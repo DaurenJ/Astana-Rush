@@ -9,6 +9,7 @@ import { createLandmarks } from './landmarks.js';
 import { createDelivery } from './delivery.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
+import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -79,8 +80,24 @@ let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = fals
 player.st.menu = true;
 $('menuBest').textContent = best ? 'Рекорд: ' + best + ' м' : '';
 
+// звук включается только после первого касания — так требуют браузеры
+const unlockAudio = () => { audio.unlock(); if (state === 'menu') audio.music('menu'); };
+root.addEventListener('pointerdown', unlockAudio);
+addEventListener('keydown', unlockAudio);
+
+function updateSoundUI() {
+  for (const b of document.querySelectorAll('.soundBtn')) {
+    b.textContent = audio.enabled ? '♪ Звук: вкл' : '♪ Звук: выкл';
+    b.setAttribute('aria-pressed', String(audio.enabled));
+  }
+}
+const toggleSound = () => { audio.unlock(); audio.setEnabled(!audio.enabled); updateSoundUI(); };
+for (const b of document.querySelectorAll('.soundBtn')) b.addEventListener('click', toggleSound);
+updateSoundUI();
+
 function startGame() {
   if (state !== 'menu') return;
+  audio.unlock(); audio.click(); audio.music('run');
   state = 'run'; runT = 0;
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
@@ -93,6 +110,7 @@ $('start').addEventListener('click', startGame);
 function setPause(on) {
   if (state !== 'run' && on) return;
   gamePaused = on;
+  audio.suspend(on);
   $('pause').hidden = !on;
   last = performance.now();
 }
@@ -128,6 +146,7 @@ function updateDelivery(dt) {
       dv.passed = true;
       dv.bag = (dv.bag + 1) % BAGS.length;
       delivery.handover(player.swapBag(BAGS[dv.bag]));
+      audio.delivery();
       dv.count++;
       timeLeft += CFG.deliveryTime;
       showBonus('+' + CFG.deliveryTime + ' с · Жеткізілді!');
@@ -151,7 +170,7 @@ function gameOver() {
   $('oDeliv').textContent = dv.count;
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
-  if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); }
+  if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   $('oDist').textContent = dist + ' м';
   $('oCoins').textContent = track.coins;
   $('oBest').textContent = best + ' м';
@@ -169,6 +188,7 @@ function restart() {
   input.clear();
   state = 'run'; deadT = 0; speed = CFG.speedStart;
   timeLeft = CFG.timeStart; endReason = 'crash';
+  audio.click(); audio.music('run');
   Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 });
   delivery.renew();
   hud.deliv.textContent = 0;
@@ -179,6 +199,7 @@ addEventListener('keydown', (e) => {
   if (state === 'over' && go) restart();
   else if (state === 'menu' && (go || e.code === 'ArrowUp')) startGame();
   else if (e.code === 'Escape' || e.code === 'KeyP') setPause(!gamePaused);
+  if (e.code === 'KeyM') toggleSound();
 });
 
 let W = 0, H = 0;
@@ -223,7 +244,11 @@ document.addEventListener('visibilitychange', () => {
 function step(dt) {
   for (let a; (a = input.next());) {
     if (state !== 'run' || dv.phase === 'approach' || dv.phase === 'hand') continue; // у точки доставки — сам
+    const was = { air: player.st.air, slide: player.st.slideT > 0, lane: player.st.lane };
     player.act(a);
+    if (!was.air && player.st.air) audio.jump();
+    else if (!was.slide && player.st.slideT > 0) audio.slide();
+    else if (was.lane !== player.st.lane) audio.lane();
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
   }
 
@@ -235,7 +260,10 @@ function step(dt) {
     // плавный старт: разгон за первые ~0.8 с
     speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8);
     timeLeft -= dt;
-    if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; }
+    if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
+    // мало времени — тикает каждую секунду
+    const sec = Math.ceil(timeLeft);
+    if (timeLeft < 10 && sec !== lastTick) { lastTick = sec; audio.tickLow(); }
   } else {
     speed = Math.max(0, speed - dt * (endReason === 'time' ? 14 : 60)); // после удара — резко, без времени — плавно
     deadT += dt;
@@ -243,7 +271,9 @@ function step(dt) {
   }
 
   player.setGround(track.groundAt(player.st.x, player.st.y, player.st.distance));
+  const wasAir = player.st.air;
   player.update(dt, speed);
+  sounds(dt, wasAir);
   world.update(dt, speed, player.st.distance);
   placeLabel = landmarks.update(player.st.distance);
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
@@ -255,22 +285,52 @@ function step(dt) {
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (side) {
       player.bounce();
+      audio.bonk();
       shake = 0.5;
       lastHit = null;
       if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* */ }
     } else if (lastHit) {
       state = 'dead'; endReason = 'crash';
+      audio.crash();
       player.die();
       shake = 1;
       if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
     } else {
       const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
-      if (n) timeLeft += n * CFG.coinTime;
+      if (n) {
+        timeLeft += n * CFG.coinTime;
+        coinStreak = performance.now() - lastCoin < 700 ? coinStreak + 1 : 0;
+        lastCoin = performance.now();
+        audio.coin(coinStreak);
+      }
     }
   }
   updateCamera(dt);
 }
 let lastHit = null, placeLabel = null, shownLabel = null;
+let lastTick = -1, coinStreak = 0, lastCoin = 0, stepAcc = 0;
+
+// шаги в такт бегу/шагу, приземления, сигналы встречных машин, темп музыки
+function sounds(dt, wasAir) {
+  const st = player.st;
+  if (state !== 'run') return;
+  audio.setTempo(speed);
+  if (wasAir && !st.air) audio.land();
+  if (!st.air && st.slideT <= 0 && speed > 0.5) {
+    const rate = speed < 6.5 ? speed * 1.1 : speed * 0.334; // шагов в секунду (шаг / бег)
+    stepAcc += dt * rate;
+    if (stepAcc >= 1) { stepAcc -= 1; audio.step(speed < 6.5 ? 0.7 : 1); }
+  }
+  for (const o of track.obstacles) {
+    if (!o.v || o.honked) continue;
+    const ahead = o.s - st.distance;
+    // встречная в нашей полосе — сигналит заранее; в соседней — иногда, когда проезжает рядом
+    if ((o.lane === st.lane && ahead < 30 && ahead > 3) || (Math.abs(o.lane - st.lane) === 1 && ahead < 8 && ahead > 0 && Math.random() < 0.35)) {
+      o.honked = true;
+      audio.horn(o.type === 'bus');
+    } else if (ahead < 0) o.honked = true;
+  }
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -295,7 +355,7 @@ requestAnimationFrame(frame);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv, startGame, setPause,
+  landmarks, dv, startGame, setPause, audio,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

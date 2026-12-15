@@ -1,0 +1,271 @@
+// Звук без файлов: всё синтезируется Web Audio.
+// Музыка — домбра (щипковые струны по алгоритму Карплуса–Стронга),
+// ритм галопа 6/8 как в кюе, бурдон на квинту и мягкий барабан.
+// Браузер разрешает звук только после касания/клика — вызываем unlock().
+
+const KEY = 'astanaRush.sound';
+let ctx = null, master, musicBus, sfxBus, comp;
+let enabled = true;
+try { enabled = localStorage.getItem(KEY) !== 'off'; } catch { /* */ }
+
+// ---------- ноты ----------
+const A4 = 440;
+const hz = (semi) => A4 * Math.pow(2, semi / 12);      // полутона от A4
+// лад: ре-дорийский / минорная пентатоника — звучит «по-степному»
+const D3 = -19, NOTE = { D3, E3: -17, F3: -16, G3: -14, A3: -12, C4: -9, D4: -7, E4: -5, F4: -4, G4: -2, A4: 0, C5: 3, D5: 5 };
+
+const pluckCache = new Map();
+// струна домбры: короткий шумовой импульс в линии задержки с затуханием
+function pluckBuffer(freq, dur = 1.1, bright = 0.5) {
+  const key = freq.toFixed(1) + bright;
+  if (pluckCache.has(key)) return pluckCache.get(key);
+  const sr = ctx.sampleRate, n = Math.floor(sr * dur);
+  const buf = ctx.createBuffer(1, n, sr);
+  const out = buf.getChannelData(0);
+  const N = Math.max(2, Math.round(sr / freq));
+  const line = new Float32Array(N);
+  for (let i = 0; i < N; i++) line[i] = (Math.random() * 2 - 1) * (1 - bright * 0.5) + (i < N / 2 ? bright : -bright) * 0.5;
+  let idx = 0, prev = 0;
+  const damp = 0.996 - 0.004 * (1 - bright);
+  for (let i = 0; i < n; i++) {
+    const cur = line[idx];
+    const nxt = line[(idx + 1) % N];
+    const v = damp * (cur + nxt) * 0.5;
+    line[idx] = v;
+    out[i] = cur * 0.8 + prev * 0.2;        // лёгкое сглаживание — «деревянный» тембр
+    prev = cur;
+    idx = (idx + 1) % N;
+  }
+  // мягкая атака, чтобы не щёлкало
+  for (let i = 0; i < 64 && i < n; i++) out[i] *= i / 64;
+  pluckCache.set(key, buf);
+  return buf;
+}
+
+function playBuf(buf, t, vol, bus, rate = 1, pan = 0) {
+  const s = ctx.createBufferSource();
+  s.buffer = buf;
+  s.playbackRate.value = rate;
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  let node = g;
+  if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); node = p; }
+  s.connect(g);
+  node.connect(bus);
+  s.start(t);
+  return s;
+}
+
+function tone(freq, t, dur, { type = 'sine', vol = 0.3, to = null, attack = 0.005, bus = sfxBus } = {}) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(bus);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+let noiseBuf = null;
+function noise(t, dur, { vol = 0.3, freq = 1200, q = 0.8, type = 'bandpass', to = null, bus = sfxBus } = {}) {
+  if (!noiseBuf) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = ctx.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter();
+  f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(bus);
+  s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+}
+
+// ---------- музыка ----------
+// Такт 6/8: «та-да-та та-да-та» — галоп. Мелодия на 8 тактов + бурдон D–A.
+const MELODY = [
+  // [доля в такте (0..5), нота] по тактам
+  [[0, 'A4'], [2, 'G4'], [3, 'A4'], [5, 'C5']],
+  [[0, 'A4'], [2, 'G4'], [3, 'F4'], [4, 'E4']],
+  [[0, 'D4'], [2, 'E4'], [3, 'F4'], [5, 'G4']],
+  [[0, 'A4'], [3, 'A4'], [4, 'G4'], [5, 'F4']],
+  [[0, 'D5'], [2, 'C5'], [3, 'A4'], [5, 'G4']],
+  [[0, 'A4'], [2, 'G4'], [3, 'F4'], [5, 'G4']],
+  [[0, 'E4'], [2, 'F4'], [3, 'E4'], [4, 'D4']],
+  [[0, 'D4'], [3, 'A3'], [5, 'C4']],
+];
+let mode = 'off', tempo = 104, nextBeat = 0, beat = 0, timer = null;
+
+function scheduleBeat(t) {
+  const bar = Math.floor(beat / 6) % MELODY.length, pos = beat % 6;
+  const calm = mode === 'menu';
+  // бурдон: нижняя струна D и верхняя A — «удар» по обеим, как на домбре
+  if (pos === 0 || pos === 3 || (!calm && (pos === 2 || pos === 5))) {
+    const v = pos === 0 ? 0.32 : 0.2;
+    playBuf(pluckBuffer(hz(NOTE.D3), 0.9, 0.35), t, v * (calm ? 0.7 : 1), musicBus, 1, -0.15);
+    playBuf(pluckBuffer(hz(NOTE.A3), 0.9, 0.35), t + 0.012, v * 0.8 * (calm ? 0.7 : 1), musicBus, 1, 0.15);
+  }
+  // мелодия (на старте — через такт)
+  if (!calm || bar % 2 === 0) {
+    for (const [p, n] of MELODY[bar]) {
+      if (p === pos) playBuf(pluckBuffer(hz(NOTE[n]), 1.1, 0.6), t + 0.006, calm ? 0.22 : 0.3, musicBus, 1, 0.05);
+    }
+  }
+  // барабан (дауылпаз): низкий удар на 1 и 4, тихий на 6
+  if (!calm) {
+    if (pos === 0 || pos === 3) tone(95, t, 0.22, { vol: pos === 0 ? 0.42 : 0.28, to: 48, bus: musicBus });
+    if (pos === 5) noise(t, 0.05, { vol: 0.06, freq: 2500, bus: musicBus });
+  }
+  beat++;
+}
+
+function tick() {
+  if (!ctx || mode === 'off') return;
+  // темп — в четвертях с точкой (6/8), одна доля такта — восьмая
+  const spb = 60 / (mode === 'menu' ? 92 : tempo) / 3;
+  while (nextBeat < ctx.currentTime + 0.12) {
+    scheduleBeat(nextBeat);
+    nextBeat += spb;
+  }
+}
+
+// ---------- публичное ----------
+export const audio = {
+  get enabled() { return enabled; },
+
+  // первое касание/клик: создать звук
+  unlock() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      comp = ctx.createDynamicsCompressor();
+      master = ctx.createGain();
+      master.gain.value = enabled ? 0.9 : 0;
+      musicBus = ctx.createGain(); musicBus.gain.value = 0.55;
+      sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8;
+      musicBus.connect(master); sfxBus.connect(master);
+      master.connect(comp); comp.connect(ctx.destination);
+      timer = setInterval(tick, 25);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+  },
+
+  setEnabled(on) {
+    enabled = on;
+    try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* */ }
+    if (master) master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05);
+  },
+
+  // 'menu' | 'run' | 'off'
+  music(m) {
+    if (!ctx) { mode = m; return; }
+    if (m === mode) return;
+    if (mode === 'off' && m !== 'off') { nextBeat = ctx.currentTime + 0.05; beat = 0; }
+    mode = m;
+  },
+  // темп растёт вместе со скоростью бега
+  setTempo(speed) { tempo = 104 + Math.max(0, speed - 11) * 1.8; },
+
+  suspend(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); },
+
+  // ---------- эффекты ----------
+  step(vol = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, 0.06, { vol: 0.09 * vol, freq: 420 + Math.random() * 120, q: 1.2, type: 'lowpass' });
+  },
+  coin(streak = 0) {
+    if (!ctx) return;
+    const t = ctx.currentTime, up = Math.min(streak, 8);
+    tone(hz(14 + up), t, 0.09, { type: 'triangle', vol: 0.22 });
+    tone(hz(19 + up), t + 0.06, 0.22, { type: 'triangle', vol: 0.2 });
+  },
+  jump() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, 0.22, { vol: 0.12, freq: 600, to: 2400, q: 0.7 });
+    tone(220, t, 0.16, { type: 'sine', vol: 0.08, to: 420 });
+  },
+  land() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(140, t, 0.12, { vol: 0.25, to: 70 });
+    noise(t, 0.08, { vol: 0.12, freq: 500, type: 'lowpass' });
+  },
+  slide() {
+    if (!ctx) return;
+    noise(ctx.currentTime, 0.45, { vol: 0.16, freq: 1800, to: 600, q: 0.6 });
+  },
+  lane() {
+    if (!ctx) return;
+    noise(ctx.currentTime, 0.12, { vol: 0.06, freq: 900, to: 1800, q: 0.9 });
+  },
+  horn(big = false) {
+    if (!ctx) return;
+    const t = ctx.currentTime, base = big ? 196 : 370, len = big ? 0.55 : 0.32;
+    for (const [f, d] of [[base, 0], [base * 1.26, 0]]) tone(f, t + d, len, { type: 'square', vol: big ? 0.06 : 0.05, attack: 0.02 });
+    if (!big) for (const [f] of [[base], [base * 1.26]]) tone(f, t + 0.4, 0.22, { type: 'square', vol: 0.045, attack: 0.02 });
+  },
+  bonk() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(300, t, 0.18, { type: 'triangle', vol: 0.25, to: 160 });
+    noise(t, 0.1, { vol: 0.15, freq: 800 });
+  },
+  crash() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(110, t, 0.5, { vol: 0.5, to: 40 });
+    noise(t, 0.45, { vol: 0.4, freq: 1500, to: 300, q: 0.5 });
+    noise(t + 0.03, 0.3, { vol: 0.15, freq: 5000, q: 2 }); // «звяк»
+    this.music('off');
+  },
+  delivery() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // домбровый «перебор» вверх и колокольчик
+    ['D4', 'F4', 'A4', 'D5'].forEach((n, i) => playBuf(pluckBuffer(hz(NOTE[n]), 1.1, 0.7), t + i * 0.07, 0.4, sfxBus));
+    tone(hz(17), t + 0.3, 0.6, { type: 'sine', vol: 0.15 });
+    tone(hz(24), t + 0.3, 0.5, { type: 'sine', vol: 0.08 });
+  },
+  tickLow() {
+    if (!ctx) return;
+    tone(1200, ctx.currentTime, 0.05, { type: 'square', vol: 0.05 });
+  },
+  timeUp() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(440, t, 0.35, { type: 'sawtooth', vol: 0.12, to: 330 });
+    tone(330, t + 0.35, 0.6, { type: 'sawtooth', vol: 0.12, to: 196 });
+    this.music('off');
+  },
+  record() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    ['D4', 'A4', 'D5', 'F4', 'A4', 'D5'].forEach((n, i) => playBuf(pluckBuffer(hz(NOTE[n]), 1.1, 0.75), t + 0.2 + i * 0.1, 0.45, sfxBus));
+    tone(hz(5), t + 0.8, 0.9, { type: 'triangle', vol: 0.16 });
+    tone(hz(9), t + 0.8, 0.9, { type: 'triangle', vol: 0.12 });
+  },
+  // для проверки: уровень сигнала на выходе за последние ~50 мс
+  level() {
+    if (!ctx) return null;
+    if (!this._an) { this._an = ctx.createAnalyser(); this._an.fftSize = 2048; comp.connect(this._an); }
+    const d = new Float32Array(this._an.fftSize);
+    this._an.getFloatTimeDomainData(d);
+    let peak = 0, sum = 0;
+    for (const v of d) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+    return { state: ctx.state, peak: +peak.toFixed(3), rms: +Math.sqrt(sum / d.length).toFixed(4), nan: d.some((v) => Number.isNaN(v)) };
+  },
+  click() {
+    if (!ctx) return;
+    tone(880, ctx.currentTime, 0.06, { type: 'triangle', vol: 0.12 });
+  },
+};

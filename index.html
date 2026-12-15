@@ -56,6 +56,12 @@
     .big small { display: block; font-size: 13px; letter-spacing: .02em; font-weight: 700; opacity: .8; }
     .big:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99a10; }
     #menu .ctrl { margin: 12px 0 0; font-size: 13px; opacity: .9; }
+    .soundBtn { pointer-events: auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; font-size: 15px; font-weight: 800;
+      cursor: pointer; background: rgba(10, 25, 45, 0.55); color: #fff; }
+    .soundBtn[aria-pressed="false"] { opacity: .7; }
+    .soundBtn:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
+    #menu .soundBtn { position: absolute; top: 14px; right: 14px; }
+    #pause .soundBtn { margin-top: 12px; width: 100%; background: #eef5fb; color: #10233d; }
     #pause { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
     #pause[hidden] { display: none; }
     /* карточка итогов сверху — внизу виден курьер (при рекорде он радуется) */
@@ -91,6 +97,7 @@
     <div id="bonus"></div>
     <div id="place"><b></b><span></span></div>
     <div id="menu">
+      <button class="soundBtn" type="button">♪ Звук: вкл</button>
       <div>
         <h1>ASTANA<br><span>RUSH</span></h1>
         <p class="sub">Курьер Астаны · Астана курьері</p>
@@ -106,6 +113,7 @@
         <h2>Пауза</h2>
         <p style="margin:6px 0 18px;color:#4a5d75">Үзіліс</p>
         <button id="resume" class="big" type="button" style="width:100%">ЖАЛҒАСТЫРУ<small>продолжить</small></button>
+        <button class="soundBtn" type="button">♪ Звук: вкл</button>
       </div>
     </div>
     <div id="over" hidden>

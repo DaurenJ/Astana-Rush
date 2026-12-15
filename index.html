@@ -37,11 +37,17 @@
     .box { width: 18px; height: 16px; border-radius: 3px; background: #f6c21c; box-shadow: inset 0 4px 0 #d9a514; }
     #bonus { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); color: #ffe66b; font-weight: 900; font-size: 18px;
       text-shadow: 0 2px 4px rgba(0,0,0,.6); opacity: 0; pointer-events: none; white-space: nowrap; }
+    #bonus.bad { color: #ff7a6b; }
+    #dvHint { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -6px); max-width: 90%; padding: 9px 16px; border-radius: 14px;
+      background: #f6c21c; color: #0d3a63; font-weight: 900; font-size: 16px; text-align: center; opacity: 0; pointer-events: none;
+      transition: opacity .25s, transform .25s; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+    #dvHint.show { opacity: 1; transform: translate(-50%, 0); animation: nudge 1s ease-in-out infinite; }
+    @keyframes nudge { 50% { transform: translate(calc(-50% + 6px), 0); } }
     #bonus.pop { animation: pop 1.6s ease-out; }
     @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
       70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
     /* стартовый экран */
-    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place { display: none; }
+    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place, #game.menu #dvHint { display: none; }
     #menu { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between; align-items: center;
       padding: 9vh 20px 7vh; color: #fff; text-align: center; pointer-events: none;
       background: linear-gradient(180deg, rgba(6,40,80,.55), rgba(6,40,80,0) 38%, rgba(6,40,80,0) 62%, rgba(6,40,80,.6)); }
@@ -55,12 +61,7 @@
       font-size: 26px; font-weight: 900; letter-spacing: .05em; cursor: pointer; box-shadow: 0 6px 0 #c99a10, 0 14px 30px rgba(0,0,0,.3); }
     .big small { display: block; font-size: 13px; letter-spacing: .02em; font-weight: 700; opacity: .8; }
     .big:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99a10; }
-    #route { pointer-events: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(86%, 340px); margin-bottom: 14px; }
-    #route button { min-height: 52px; border: 2px solid rgba(255,255,255,.55); border-radius: 14px; background: rgba(10,25,45,.55); color: #fff;
       font-size: 15px; font-weight: 900; cursor: pointer; line-height: 1.15; }
-    #route button small { display: block; font-size: 11.5px; font-weight: 700; opacity: .85; }
-    #route button[aria-pressed="true"] { background: #fff; color: #0d3a63; border-color: #f6c21c; box-shadow: 0 0 0 2px #f6c21c; }
-    #route button:focus-visible { outline: 3px solid #f2c230; outline-offset: 2px; }
     #menu .ctrl { margin: 12px 0 0; font-size: 13px; opacity: .9; }
     .soundBtn { pointer-events: auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; font-size: 15px; font-weight: 800;
       cursor: pointer; background: rgba(10, 25, 45, 0.55); color: #fff; }
@@ -88,7 +89,7 @@
       padding: 10px 16px; border-radius: 14px; background: rgba(10, 25, 45, 0.6); color: #fff;
       font-size: 15px; line-height: 1.5; text-align: center; pointer-events: none; transition: opacity .6s; }
     #hint.hide { opacity: 0; }
-    @media (prefers-reduced-motion: reduce) { #hint, #place { transition: none; } #timer.low, #bonus.pop { animation: none; } #bonus.pop { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #hint, #place { transition: none; } #timer.low, #bonus.pop, #dvHint.show { animation: none; } #bonus.pop { opacity: 1; } }
   </style>
   <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/" } }</script>
 </head>
@@ -101,6 +102,7 @@
     <div id="delivBox" class="pill"><span class="box"></span><span id="deliv">0</span></div>
     <div id="timer">0:45</div>
     <div id="bonus"></div>
+    <div id="dvHint" role="status"></div>
     <div id="place"><b></b><span></span></div>
     <div id="menu">
       <button class="soundBtn" type="button">♪ Звук: вкл</button>
@@ -110,10 +112,6 @@
         <p id="menuBest"></p>
       </div>
       <div style="width:100%;display:grid;justify-items:center">
-        <div id="route" role="group" aria-label="Маршрут">
-          <button type="button" data-d="left">Левый берег<small>пр. Мәңгілік Ел</small></button>
-          <button type="button" data-d="right">Правый берег<small>старый город</small></button>
-        </div>
         <button id="start" class="big" type="button">БАСТАУ<small>начать забег</small></button>
         <p class="ctrl">Свайпы или стрелки · успей доставить заказ</p>
       </div>
@@ -139,7 +137,7 @@
         <button id="again" type="button">ЕЩЁ РАЗ</button>
       </div>
     </div>
-    <div id="hint">Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Успей доставить заказ! Монеты дают время</div>
+    <div id="hint">Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
   <script type="module" src="src/main.js"></script>
 </body>

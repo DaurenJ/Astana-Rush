@@ -1,12 +1,10 @@
 // Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
-// остаётся позади. Маршрут повторяется каждые CYCLE метров.
+// остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
 // Пропорции — по реальным размерам, уменьшены примерно в 1,5–2 раза.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { DISTRICT } from './district.js';
 
-export const CYCLE = 2400; // длина круга маршрута, м
 const SKY = new THREE.Color(0xcfe8f7);
 
 // ---------- материалы без тумана (дымку считаем сами) ----------
@@ -520,46 +518,82 @@ function cathedral() {
   return g;
 }
 
-// ---------- расписание маршрута ----------
-// s — позиция на маршруте (м), x — отступ от оси дороги, side — сторона
-// x — сразу за тротуаром + половина ширины здания, чтобы попадало в узкий кадр.
-// Слева за разделителем ещё вторая проезжая часть, поэтому там дальше.
-// Проспект Мәңгілік Ел: арка → концертный зал «Казахстан» → Ботанический сад → EXPO
-export const ROUTE_MANGILIK_EL = [
-  { make: triumphArch, s: 160, x: -44, along: true },   // фасадом с надписью — к игроку, как с проспекта
-  { make: concertHall, s: 760, x: 46 },
-  { make: botanicalGarden, s: 1360, x: -40, along: true },
-  { make: nurAlem, s: 1960, x: 50 },
-];
-// прежний «обзорный» маршрут по Астане — можно вернуть отдельной улицей
-export const ROUTE_CITY = [
-  { make: khanShatyr, s: 320, x: -50 },
-  { make: baiterek, s: 900, x: 23 },
-  { make: akorda, s: 1500, x: -30 },
-  { make: atyrauBridge, s: 2100, x: 24, river: true, along: true },
-  { make: hazretSultan, s: 2700, x: 33 },
-  { make: nationalMuseum, s: 3300, x: -33 },
-];
-// правый берег: гостиница «Казахстан» → «Целинный» → собор → река Есиль
-export const ROUTE_RIGHT_BANK = [
-  { make: hotelKazakhstan, s: 260, x: 34 },
-  { make: tselinny, s: 800, x: -50 },
-  { make: cathedral, s: 1400, x: 36 },
-  { make: atyrauBridge, s: 2000, x: 24, river: true, along: true },
-];
-const ROUTE = DISTRICT === 'right' ? ROUTE_RIGHT_BANK : ROUTE_MANGILIK_EL;
+// ---------- маршрут: бесконечный, районы сменяются случайно ----------
+// Забег идёт без выбора берега: левый берег (новая Астана) и правый берег
+// (старый город) чередуются, между ними — мост через Есиль.
+// x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
+const POOLS = {
+  left: [
+    { make: triumphArch, x: -44, along: true },
+    { make: concertHall, x: 46 },
+    { make: botanicalGarden, x: -40, along: true },
+    { make: nurAlem, x: 50 },
+    { make: khanShatyr, x: -56 },
+    { make: baiterek, x: 24 },
+    { make: akorda, x: -50 },
+    { make: hazretSultan, x: 34 },
+    { make: nationalMuseum, x: -50 },
+  ],
+  right: [
+    { make: hotelKazakhstan, x: 34 },
+    { make: tselinny, x: -50 },
+    { make: cathedral, x: 36 },
+  ],
+};
+const BRIDGE = { make: atyrauBridge, x: 24, river: true, along: true };
+const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function createLandmarks(scene) {
-  const items = ROUTE.map((r) => {
+  // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
+  const objs = new Map();
+  for (const r of [...POOLS.left, ...POOLS.right, BRIDGE]) {
     const obj = r.make();
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
     scene.add(obj);
     const mats = new Set();
     obj.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.userData.base) mats.add(m); });
-    return { ...r, obj, mats: [...mats], side: Math.sign(r.x), cur: 0 };
-  });
+    objs.set(r.make, { obj, mats: [...mats] });
+  }
+
+  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] };
+  function reset() {
+    plan = []; zones = []; lastUsed = { left: [], right: [] };
+    // старт всегда на Мәңгілік Ел у арки, дальше — как повезёт
+    planZone('left', 0, POOLS.left[0]);
+  }
+  function planZone(district, from, first = null) {
+    const pool = POOLS[district].filter((r) => r !== first && !lastUsed[district].includes(r.make));
+    const pick = shuffle(pool.length >= 2 ? pool : POOLS[district].filter((r) => r !== first)).slice(0, district === 'right' ? 3 : 2 + ((Math.random() * 2) | 0));
+    if (first) pick.unshift(first);
+    lastUsed[district] = pick.map((r) => r.make);
+    let s = from + (first ? 160 : 240);
+    for (const r of pick) {
+      plan.push({ ...r, s, side: Math.sign(r.x), district });
+      s += rnd(520, 640);
+    }
+    const bridgeS = s - rnd(80, 160);
+    zones.push({ from, to: bridgeS, district });
+    const next = district === 'left' ? 'right' : 'left';
+    plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: 'мост через Есиль · дальше ' + DISTRICT_NAME[next] } });
+    planEnd = bridgeS;
+  }
+  function ensure(d) {
+    while (planEnd < d + 1200) {
+      const last = zones[zones.length - 1];
+      planZone(last.district === 'left' ? 'right' : 'left', planEnd);
+    }
+  }
+  // какой район на этой позиции маршрута
+  function districtAt(s) {
+    ensure(s);
+    for (let i = zones.length - 1; i >= 0; i--) if (s >= zones[i].from) return zones[i].district;
+    return 'left';
+  }
+  reset();
 
   // вода по обе стороны дороги на участке реки
   const waterTex = canvasTex(128, 128, (c, w, h) => {
@@ -600,30 +634,27 @@ export function createLandmarks(scene) {
   scene.add(water);
   let waterS = null;
 
-  // ближайший экземпляр достопримечательности (маршрут повторяется)
-  const instanceS = (base, d) => base + Math.ceil((d - 200 - base) / CYCLE) * CYCLE;
-
   function update(d) {
+    ensure(d);
     let label = null;
-    for (const it of items) {
-      const s = instanceS(it.s, d);
-      it.cur = s;
-      const ahead = s - d;
-      const vis = ahead < 520 && ahead > -180;
-      it.obj.visible = vis;
-      if (!vis) continue;
-      it.obj.position.set(it.x, 0, -ahead);
+    waterS = null;
+    for (const o of objs.values()) o.obj.visible = false;
+    for (const it of plan) {
+      const ahead = it.s - d;
+      if (ahead > 520 || ahead < -180) continue;
+      const o = objs.get(it.make);
+      o.obj.visible = true;
+      o.obj.position.set(it.x, 0, -ahead);
       // дымка: чем дальше, тем ближе к цвету неба
       const dist = Math.hypot(it.x, ahead);
       const f = THREE.MathUtils.clamp((dist - 70) / 420, 0, 0.78);
-      for (const m of it.mats) {
+      for (const m of o.mats) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.6);
       }
-      if (ahead < 240 && ahead > 40) label = it.obj.userData; // название — пока здание хорошо видно впереди
-      if (it.river) waterS = s;
+      if (ahead < 240 && ahead > 40) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
+      if (it.river) waterS = it.s;
     }
-    // вода
     if (waterS !== null && Math.abs(waterS - d) < 400) {
       water.visible = true;
       water.position.z = -(waterS - d);
@@ -634,18 +665,24 @@ export function createLandmarks(scene) {
   // Зоны, где нужен простор: возле достопримечательности (с её стороны)
   // и на всём участке реки (с обеих сторон) — там не ставим дома и деревья.
   function clear(side, s, kind) {
-    for (const it of items) {
-      const c = instanceS(it.s, s - 10);
+    for (const it of plan) {
+      const c = it.s;
+      if (c < s - 300 || c > s + 300) continue;
       if (it.river) {
         if (Math.abs(s - c) < RIVER_HALF) return kind !== 'lamp';
         continue;
       }
-      // заранее убираем дома с её стороны — открывается вид издалека
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;
       if (kind === 'tree' && side === it.side && s > c - 40 && s < c + 40) return true;
     }
     return false;
   }
 
-  return { update, clear };
+  // рядом мост/река (там не ставим прилавок)
+  function nearRiver(s) {
+    ensure(s);
+    return plan.some((it) => it.river && Math.abs(it.s - s) < RIVER_HALF + 40);
+  }
+
+  return { update, clear, districtAt, reset, nearRiver };
 }

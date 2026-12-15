@@ -2,7 +2,7 @@
 // стеклянные башни, золотая «зажигалка», дома с бирюзовыми куполами,
 // первые этажи с вывесками на казахском; флаги на фонарях, остановки.
 import * as THREE from 'three';
-import { DISTRICT } from './district.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pickOf = (arr) => arr[(Math.random() * arr.length) | 0];
@@ -274,21 +274,32 @@ const stalinTex = (wall) => canvasTex('st' + wall, 64, 64, (g, w, h) => {
 const BALC = [0xe8e6df, 0xd9d4c4, 0xc9cfd6, 0xbfc7b8, 0x9fb3c4, 0xe2cfa8, 0xc8b6a0, 0xf0f0ea];
 // балконы «кто во что горазд» и кондиционеры — главный признак постсоветского двора
 function balconies(g, w, d, floors, fh, base, step) {
-  const glassB = mat('balcGlass', { color: 0x7d93a3, roughness: 0.2, metalness: 0.3 });
-  const ac = mat('acUnit', { color: 0xf2f2ef, roughness: 0.6 });
+  // все балконы и кондиционеры дома — одной сеткой с цветами вершин (один вызов отрисовки)
+  const parts = [];
+  const part = (bw, bh, bd, color, x, y, z) => {
+    const geo = new THREE.BoxGeometry(bw, bh, bd).toNonIndexed();
+    geo.translate(x, y, z);
+    const c = new THREE.Color(color), n = geo.attributes.position.count, arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    geo.deleteAttribute('uv');
+    parts.push(geo);
+  };
   for (let x = -w / 2 + step / 2; x < w / 2 - 1; x += step) {
     if (Math.random() < 0.25) continue;
     for (let f = 1; f < floors; f++) {
       const y = base + f * fh;
-      const r = Math.random();
-      if (r < 0.55) {
-        const c = pickOf(BALC);
-        g.add(box(2.6, 1.1, 1.1, mat('balc' + c, { color: c, roughness: 0.8 }), x, y + 0.55, d / 2 + 0.55));
-        if (Math.random() < 0.6) g.add(box(2.6, 1.0, 1.08, glassB, x, y + 1.6, d / 2 + 0.56));
+      if (Math.random() < 0.55) {
+        part(2.6, 1.1, 1.1, pickOf(BALC), x, y + 0.55, d / 2 + 0.55);
+        if (Math.random() < 0.6) part(2.6, 1.0, 1.08, 0x7d93a3, x, y + 1.6, d / 2 + 0.56);
       }
-      if (Math.random() < 0.22) g.add(box(0.8, 0.5, 0.3, ac, x + 1.7, y + 1.6, d / 2 + 0.2));
+      if (Math.random() < 0.22) part(0.8, 0.5, 0.3, 0xf2f2ef, x + 1.7, y + 1.6, d / 2 + 0.2);
     }
   }
+  if (!parts.length) return;
+  const geo = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  g.add(new THREE.Mesh(geo, mat('balcVC', { vertexColors: true, roughness: 0.7 })));
 }
 function shopRu(g, w, d, fh) {
   const n = Math.max(1, Math.floor(w / 11));
@@ -353,22 +364,15 @@ function sovietOffice() {
   return g;
 }
 
-const ARCHETYPES = DISTRICT === 'right' ? [
-  [panel9, 4],
-  [brick5, 4],
-  [stalinka, 3],
-  [sovietOffice, 1],
-  [midRise, 1],
-] : [
-  [blueBandTower, 4],
-  [neoClassical, 3],
-  [greenDomeTower, 2],
-  [tealOffice, 2],
-  [midRise, 1],
-];
-export function makeBuilding() {
-  let t = Math.random() * ARCHETYPES.reduce((a, [, w]) => a + w, 0);
-  for (const [f, w] of ARCHETYPES) if ((t -= w) <= 0) return f();
+const ARCHETYPES = {
+  right: [[panel9, 4], [brick5, 4], [stalinka, 3], [sovietOffice, 1], [midRise, 1]],
+  left: [[blueBandTower, 4], [neoClassical, 3], [greenDomeTower, 2], [tealOffice, 2], [midRise, 1]],
+};
+// district: 'left' — новая Астана (Мәңгілік Ел), 'right' — старый город
+export function makeBuilding(district = 'left') {
+  const A = ARCHETYPES[district];
+  let t = Math.random() * A.reduce((a, [, w]) => a + w, 0);
+  for (const [f, w] of A) if ((t -= w) <= 0) return f();
   return midRise();
 }
 

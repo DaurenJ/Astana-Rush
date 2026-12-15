@@ -10,7 +10,6 @@ import { createDelivery } from './delivery.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
-import { DISTRICT, setDistrict } from './district.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -59,16 +58,39 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 // ---------- игра ----------
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);
-world.refresh(0, landmarks.clear);
+// точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
+const dvPlan = [];
+function deliveryS(k) {
+  while (dvPlan.length <= k) {
+    let s = dvPlan.length ? dvPlan[dvPlan.length - 1] + CFG.deliveryEvery : CFG.deliveryFirst;
+    while (landmarks.nearRiver(s)) s += 60;
+    dvPlan.push(s);
+  }
+  return dvPlan[k];
+}
+// есть ли точка доставки в окне [s - after, s + before] (для трассы и расстановки)
+function deliveryNear(s, before, after) {
+  for (let k = 0; ; k++) {
+    const c = deliveryS(k);
+    if (c > s + before) return false;
+    if (s > c - before && s < c + after) return true;
+  }
+}
+// у прилавков справа не ставим деревья и остановки
+const nearShop = (s) => deliveryNear(s, 9, 9);
+const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop') && nearShop(s));
+world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
+track.setDeliveryCheck(deliveryNear);
 const player = createPlayer(scene);
 const input = createInput(root);
 const delivery = createDelivery(scene);
+delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 new GLTFLoader().load('assets/hero.glb', (g) => player.setHero(g), undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
-  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus') };
+  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint') };
 
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
@@ -107,16 +129,6 @@ function startGame() {
   setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
 }
 $('start').addEventListener('click', startGame);
-// выбор берега: город собирается при загрузке, поэтому смена — перезагрузка страницы
-for (const b of document.querySelectorAll('#route button')) {
-  b.setAttribute('aria-pressed', String(b.dataset.d === DISTRICT));
-  b.addEventListener('click', () => {
-    if (b.dataset.d === DISTRICT) return;
-    audio.click?.();
-    setDistrict(b.dataset.d);
-    location.reload();
-  });
-}
 
 function setPause(on) {
   if (state !== 'run' && on) return;
@@ -131,28 +143,44 @@ let timeLeft = CFG.timeStart, endReason = 'crash';
 
 // доставки: k — номер следующей точки; phase: idle → approach → hand → leave
 const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, passed: false }; // mark — цвет метки текущей точки
-const deliveryS = (k) => CFG.deliveryFirst + k * CFG.deliveryEvery;
 
-function showBonus(text) {
+function showBonus(text, bad = false) {
   hud.bonus.textContent = text;
+  hud.bonus.classList.toggle('bad', bad);
   hud.bonus.classList.remove('pop');
   void hud.bonus.offsetWidth;                 // перезапуск анимации
   hud.bonus.classList.add('pop');
 }
 
+// подсказка у точки: «на тротуар к прилавку»
+function dvHint(text) {
+  if (hud.dvHint.textContent !== text) hud.dvHint.textContent = text;
+  hud.dvHint.classList.toggle('show', !!text);
+}
+const WALK = 2; // полоса-тротуар у домов
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
-  if (dv.phase === 'idle' && ahead < 48 && state === 'run') {
-    dv.phase = 'approach';
-    player.forceLane(1);                      // к правому тротуару
-  }
-  if (dv.phase === 'approach' && ahead <= 1.2) {
-    dv.phase = 'hand'; dv.t = 0; dv.passed = false;
-    player.give();                           // останавливается и протягивает руку
+  const onWalk = player.st.lane === WALK;
+  if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
+  if (dv.phase === 'approach') {
+    dvHint(onWalk ? '' : 'Заказ у прилавка → беги на тротуар');
+    if (ahead <= 1.2) {
+      dvHint('');
+      if (onWalk) {                            // встал к прилавку — передача сама
+        dv.phase = 'hand'; dv.t = 0; dv.passed = false;
+        player.give();
+      } else {                                 // пробежал мимо — штраф, заказ остаётся
+        dv.phase = 'leave';
+        timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
+        showBonus('−' + CFG.missPenalty + ' с · Мимо прилавка!', true);
+        audio.bonk();
+        delivery.miss();
+      }
+    }
   }
   if (dv.phase === 'hand') {
     dv.t += dt;
-    // сумка уходит, когда рука вытянута
+    // сумка уходит, когда рука вытянута; новая — с прилавка
     if (!dv.passed && dv.t > GIVE_TIME * 0.38) {
       dv.passed = true;
       dv.bag = (dv.bag + 1) % BAGS.length;
@@ -165,14 +193,15 @@ function updateDelivery(dt) {
     }
     if (dv.t > GIVE_TIME * 0.85) dv.phase = 'leave';
   }
-  if (dv.phase === 'leave' && ahead < -28) { dv.phase = 'idle'; dv.k++; dv.mark = dv.bag; delivery.renew(); }
-  // замедление у точки и разгон после
-  // у точки: подходит шагом, на передаче почти стоит, потом разгоняется
-  // при подходе тормозит плавно, по мере приближения (последние ~22 м)
-  const target = dv.phase === 'approach' ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
+  if (dv.phase === 'leave' && ahead < -28) {
+    dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
+    delivery.renew(landmarks.districtAt(deliveryS(dv.k)));
+  }
+  // у прилавка подходит шагом (только если бежит по тротуару), на передаче почти стоит
+  const target = dv.phase === 'approach' && onWalk ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
     : dv.phase === 'hand' ? 0.02 : 1;
   dv.slow += (target - dv.slow) * Math.min(1, dt * (dv.phase === 'hand' ? 7 : target < 1 ? 2.6 : 1.6));
-  delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark]);
+  delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark], BAGS[(dv.mark + 1) % BAGS.length]);
 }
 
 function gameOver() {
@@ -195,13 +224,16 @@ function restart() {
   hud.over.hidden = true;
   player.reset();
   track.reset();
+  landmarks.reset();                          // новый забег — новый порядок районов
+  dvPlan.length = 0;
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; speed = CFG.speedStart;
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 });
-  delivery.renew();
+  delivery.renew(landmarks.districtAt(deliveryS(0)));
+  dvHint('');
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -254,7 +286,7 @@ document.addEventListener('visibilitychange', () => {
 // один шаг игры (без отрисовки)
 function step(dt) {
   for (let a; (a = input.next());) {
-    if (state !== 'run' || dv.phase === 'approach' || dv.phase === 'hand') continue; // у точки доставки — сам
+    if (state !== 'run' || dv.phase === 'hand') continue; // у прилавка — передаёт сам
     const was = { air: player.st.air, slide: player.st.slideT > 0, lane: player.st.lane };
     player.act(a);
     if (!was.air && player.st.air) audio.jump();
@@ -281,7 +313,8 @@ function step(dt) {
     if (state === 'dead' && deadT > 1.4) gameOver();
   }
 
-  player.setGround(track.groundAt(player.st.x, player.st.y, player.st.distance));
+  const curb = player.st.x > CFG.roadHalf + 0.25 ? 0.15 : 0;   // тротуар выше дороги на бордюр
+  player.setGround(Math.max(curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   player.update(dt, speed);
   sounds(dt, wasAir);

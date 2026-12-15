@@ -245,13 +245,20 @@ export function createWorld(scene) {
     addProp(stop, -40 - (s > 0 ? 75 : 0), span(150), s, 'stop');
   }
 
-  // дома: набор готовых вариантов в стиле Астаны, при каждом повторе — новый
-  const pool = [];
-  for (let i = 0; i < 34; i++) pool.push(makeBuilding());
-  const takeBuilding = () => pool.splice((Math.random() * pool.length) | 0, 1)[0];
+  // дома: у каждого района свой набор (левый берег — новая Астана, правый — старый город);
+  // при каждом повторе берётся новый дом того района, где он окажется
+  let districtAt = () => 'left';
+  const pools = { left: [], right: [] };
+  for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(makeBuilding(k));
+  const takeBuilding = (dist) => {
+    const pool = pools[dist];
+    if (!pool.length) { const b = makeBuilding(dist); b.userData.district = dist; return b; }
+    return pool.splice((Math.random() * pool.length) | 0, 1)[0];
+  };
+  for (const k in pools) for (const b of pools[k]) b.userData.district = k;
   function setBuilding(p) {
-    if (p.current) { p.obj.remove(p.current); pool.push(p.current); }
-    const b = takeBuilding();
+    if (p.current) { p.obj.remove(p.current); pools[p.current.userData.district].push(p.current); }
+    const b = takeBuilding(districtAt(dNow - p.obj.position.z));
     p.current = b;
     // фасадом к дороге
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -262,10 +269,12 @@ export function createWorld(scene) {
       : -(leftEdge + 3 + depth.x / 2 + Math.random() * 2);
     p.obj.add(b);
   }
+  const buildingProps = [];
   for (const s of [-1, 1]) {
     for (let z = NEAR; z > NEAR - span(26); z -= 26) {
       const p = addProp(new THREE.Group(), z - (s > 0 ? 13 : 0), 26, s, 'building', setBuilding);
       setBuilding(p);
+      buildingProps.push(p);
     }
   }
 
@@ -342,9 +351,11 @@ export function createWorld(scene) {
     }
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
-  function refresh(d, fn = clearFn) {
+  function refresh(d, fn = clearFn, districtFn = null) {
     clearFn = fn;
+    if (districtFn) districtAt = districtFn;
     dNow = d;
+    for (const p of buildingProps) setBuilding(p);   // дома того района, где окажемся
     for (const p of props) p.obj.visible = !clearFn(p.side, d - p.obj.position.z, p.kind);
   }
 

@@ -17,6 +17,9 @@ export const PROPS = {
   boom:    { w: 2.0, len: 0.15, y0: 0.95, y1: 1.15, act: 'jump|slide' },
   gantry:  { w: 2.1, len: 0.3, y0: 1.0, y1: 2.7, act: 'slide' },
   hole:    { w: 1.9, len: 2.0, y0: -1, y1: 0.12, act: 'jump' },
+  // тротуар (стоят на бордюре +0.15)
+  stand:   { w: 1.0, len: 0.6, y0: 0, y1: 1.15, act: 'jump' },
+  planter: { w: 1.2, len: 1.2, y0: 0, y1: 0.95, act: 'jump' },
 };
 
 const M = {};
@@ -483,4 +486,41 @@ export function makeCoin() {
 }
 
 export { makeAnyCar, makeCar };
-export const MAKERS = { bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// ---------- тротуар: штендер кафе (раскладная табличка) ----------
+const STAND_TEXT = [['КОФЕ', '#6b3e26'], ['ШАУРМА', '#c8372d'], ['САМСА', '#d9822b'], ['АҚЦИЯ', '#1b6fa8'], ['ЛАВАШ', '#2a8a57'], ['ОБЕД 1500 ₸', '#3a3f47']];
+const standTex = {};
+function makeStand() {
+  const g = new THREE.Group();
+  const [t, bg] = STAND_TEXT[(Math.random() * STAND_TEXT.length) | 0];
+  const tex = standTex[t] ||= canvasTex(128, 160, (c, w, h) => {
+    c.fillStyle = '#20242a'; c.fillRect(0, 0, w, h);
+    c.fillStyle = bg; c.fillRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    let fs = 30; c.font = `900 ${fs}px sans-serif`;
+    while (c.measureText(t).width > w - 24 && fs > 14) { fs -= 2; c.font = `900 ${fs}px sans-serif`; }
+    c.fillText(t, w / 2, h / 2);
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+  for (const sgn of [-1, 1]) {
+    const b = box(0.85, 1.0, 0.04, m, 0, 0.15 + 0.5, sgn * 0.2);
+    b.rotation.x = sgn * 0.33;
+    g.add(b);
+  }
+  return g;
+}
+// бетонный вазон с цветами
+function makePlanter() {
+  const g = new THREE.Group();
+  g.add(box(1.15, 0.7, 1.15, mat('planter', { color: 0xb9b4aa, roughness: 0.95 }), 0, 0.15 + 0.35));
+  g.add(box(1.0, 0.1, 1.0, mat('soil', { color: 0x4a3626, roughness: 1 }), 0, 0.15 + 0.72));
+  const fl = mat('flowers' + ((Math.random() * 3) | 0), { color: [0xd8282f, 0xf2c21c, 0xe868a8][(Math.random() * 3) | 0], roughness: 0.7 });
+  const leaf = mat('leaf', { color: 0x3f8f3a, roughness: 0.8 });
+  for (let i = 0; i < 7; i++) {
+    const x = (Math.random() - 0.5) * 0.75, z = (Math.random() - 0.5) * 0.75;
+    g.add(box(0.26, 0.2, 0.26, leaf, x, 0.15 + 0.85, z));
+    g.add(box(0.16, 0.12, 0.16, fl, x, 0.15 + 0.98, z));
+  }
+  return g;
+}
+
+export const MAKERS = { stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

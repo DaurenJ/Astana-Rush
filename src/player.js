@@ -2,7 +2,7 @@
 // + анимации (бег, прыжок, подкат). Позже модель заменим на настоящую,
 // а логику движения оставим.
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG, laneX } from './config.js';
 import { dressCourier, makeBag, BAGS } from './courier.js';
 
 const COLORS = {
@@ -190,7 +190,7 @@ export function createPlayer(scene) {
   function act(a) {
     if (st.dead) return;
     if (a === 'left' || a === 'right') {
-      const to = Math.max(-1, Math.min(1, st.lane + (a === 'left' ? -1 : 1)));
+      const to = Math.max(-1, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
       if (to !== st.lane) { st.prevLane = st.lane; st.fromX = st.x; st.lane = to; st.laneT = 0; }
     } else if (a === 'jump') {
       if (!st.air) {
@@ -220,13 +220,13 @@ export function createPlayer(scene) {
     // смена полосы: плавное ускорение и торможение
     st.laneT = Math.min(1, st.laneT + dt / CFG.laneTime);
     const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
-    const target = st.lane * CFG.laneWidth;
+    const target = laneX(st.lane);
     st.x = st.fromX + (target - st.fromX) * e;
 
     // опора: если под ногами стало ниже (сбежал с крыши) — падаем,
     // если чуть выше (с багажника на крышу) — заскакиваем сам
     if (!st.air) {
-      if (st.ground < st.y - 0.03) { st.air = true; st.vy = 0; }
+      if (st.ground < st.y - 0.2) { st.air = true; st.vy = 0; }   // с бордюра (0.15) просто сходит
       else st.y = st.ground;
     }
     // прыжок и падение
@@ -262,7 +262,7 @@ export function createPlayer(scene) {
 
     m.root.position.set(st.x, st.y, 0);
     // при смене полосы корпус слегка наклоняется в сторону движения
-    const laneVel = st.laneT < 1 ? Math.sign(st.lane * CFG.laneWidth - st.fromX) * Math.sin(Math.PI * st.laneT) : 0;
+    const laneVel = st.laneT < 1 ? Math.sign(laneX(st.lane) - st.fromX) * Math.sin(Math.PI * st.laneT) : 0;
     m.root.rotation.z = -laneVel * 0.18;
     m.root.rotation.y = laneVel * 0.12;
 

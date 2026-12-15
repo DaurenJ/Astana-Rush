@@ -2,7 +2,7 @@
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG, laneX } from './config.js';
 import { PROPS, MAKERS, makeCoin } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -18,6 +18,7 @@ export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) *
 
 const BLOCKERS = { car: 3, bus: 2 };
 const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
+const WALK_OBST = { stand: 1, planter: 1 };   // на тротуаре: штендеры и вазоны — перепрыгнуть
 
 export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
@@ -43,16 +44,13 @@ export function createTrack(scene) {
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
   // участок у точки доставки — без препятствий (курьер там замедляется)
-  const inDelivery = (s) => {
-    const k = Math.round((s - CFG.deliveryFirst) / CFG.deliveryEvery);
-    const c = CFG.deliveryFirst + Math.max(0, k) * CFG.deliveryEvery;
-    return s > c - CFG.deliveryClearBefore && s < c + CFG.deliveryClearAfter;
-  };
+  let deliveryNear = () => false;               // задаёт main: где прилавки
+  const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
   function addObstacle(type, lane, s, oncoming = 0) {
     const obj = take(type);
     obj.rotation.y = type === 'bus' || type === 'car' ? (oncoming ? 0 : Math.PI) : 0;
-    const o = { type, lane, x: lane * CFG.laneWidth, s, v: oncoming, obj, p: PROPS[type] };
+    const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: PROPS[type] };
     obstacles.push(o);
     return o;
   }
@@ -62,7 +60,7 @@ export function createTrack(scene) {
     const obj = coinPool.pop() || makeCoin();
     obj.scale.setScalar(1);
     scene.add(obj);
-    coins.push({ lane, x: lane * CFG.laneWidth, s, y, obj, taken: 0 });
+    coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 ? 0.15 : 0), obj, taken: 0 });
   }
 
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
@@ -84,6 +82,13 @@ export function createTrack(scene) {
     // совсем пустой ряд в начале — нормально, но не подряд
     const alt = (open + 1) % 3;
     if (types.every((t) => !t) && !isReserved(alt - 1, s)) types[alt] = pick(BLOCKERS);
+
+    // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
+    if (!inDelivery(s, CFG.deliveryClearBefore) && Math.random() < 0.22 + 0.25 * k) {
+      const t = pick(WALK_OBST);
+      addObstacle(t, 2, s);
+      if (Math.random() < 0.5) for (let j = -2; j <= 2; j++) addCoin(2, s + 0.3 + j * 1.3, 0.7 + 1.5 * (1 - (j / 2) ** 2));
+    }
 
     let longest = 0;
     for (let i = 0; i < 3; i++) {
@@ -123,7 +128,8 @@ export function createTrack(scene) {
   }
 
   function genChainCoins(fromS, toS) {
-    const lane = ((Math.random() * 3) | 0) - 1;
+    const lane = Math.random() < 0.22 ? 2 : ((Math.random() * 3) | 0) - 1;
+    if (lane === 2 && (inDelivery(fromS, CFG.deliveryClearBefore) || inDelivery(toS, CFG.deliveryClearBefore))) return;
     const n = Math.min(10, Math.floor((toS - fromS) / 2.4));
     if (n < 4) return;
     for (let j = 0; j < n; j++) addCoin(lane, fromS + j * 2.4, 0.9);
@@ -223,5 +229,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

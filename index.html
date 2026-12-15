@@ -38,6 +38,9 @@
     #bonus { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); color: #ffe66b; font-weight: 900; font-size: 18px;
       text-shadow: 0 2px 4px rgba(0,0,0,.6); opacity: 0; pointer-events: none; white-space: nowrap; }
     #bonus.bad { color: #ff7a6b; }
+    #power { position: absolute; top: 96px; left: 14px; padding: 6px 12px; border-radius: 12px; background: #1fa64a; color: #fff;
+      font-weight: 900; font-size: 18px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #power.show { opacity: 1; }
     #dvHint { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -6px); max-width: 90%; padding: 9px 16px; border-radius: 14px;
       background: #f6c21c; color: #0d3a63; font-weight: 900; font-size: 16px; text-align: center; opacity: 0; pointer-events: none;
       transition: opacity .25s, transform .25s; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
@@ -47,7 +50,7 @@
     @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
       70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
     /* стартовый экран */
-    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place, #game.menu #dvHint { display: none; }
+    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place, #game.menu #dvHint, #game.menu #power { display: none; }
     #menu { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between; align-items: center;
       padding: 9vh 20px 7vh; color: #fff; text-align: center; pointer-events: none;
       background: linear-gradient(180deg, rgba(6,40,80,.55), rgba(6,40,80,0) 38%, rgba(6,40,80,0) 62%, rgba(6,40,80,.6)); }
@@ -103,6 +106,7 @@
     <div id="timer">0:45</div>
     <div id="bonus"></div>
     <div id="dvHint" role="status"></div>
+    <div id="power" aria-live="polite"></div>
     <div id="place"><b></b><span></span></div>
     <div id="menu">
       <button class="soundBtn" type="button">♪ Звук: вкл</button>

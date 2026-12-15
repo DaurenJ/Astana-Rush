@@ -523,4 +523,41 @@ function makePlanter() {
   return g;
 }
 
+// ---------- электросамокат (как прокатные в Астане) ----------
+export function makeScooter() {
+  const g = new THREE.Group();
+  const frame = mat('scooterFrame', { color: 0x1fa64a, roughness: 0.4, metalness: 0.3 });
+  const dark = mat('scooterDark', { color: 0x202326, roughness: 0.6 });
+  g.add(box(0.2, 0.07, 0.95, frame, 0, 0.13, 0));                         // дека
+  g.add(box(0.14, 0.02, 0.8, mat('grip', { color: 0x111214, roughness: 1 }), 0, 0.17, 0.02));
+  const stem = box(0.07, 1.0, 0.07, frame, 0, 0.62, -0.5);               // руль-стойка (впереди, к -Z)
+  stem.rotation.x = -0.18;
+  g.add(stem);
+  g.add(box(0.56, 0.05, 0.05, dark, 0, 1.1, -0.58));                      // руль
+  g.add(box(0.12, 0.06, 0.04, headl(), 0, 0.98, -0.62));                  // фара
+  const wheel = new THREE.CylinderGeometry(0.11, 0.11, 0.06, 14);
+  wheel.rotateZ(Math.PI / 2);
+  for (const z of [-0.5, 0.45]) { const w = new THREE.Mesh(wheel, tyre()); w.position.set(0, 0.11, z); g.add(w); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+// подбираемый самокат: крутится над землёй в светящемся кольце
+export function makeScooterPickup() {
+  const g = new THREE.Group();
+  const sc = makeScooter();
+  sc.position.y = 0.35;
+  sc.scale.setScalar(1.15);
+  g.add(sc);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0x7dffb0 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.08;
+  g.add(ring);
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.75, 32), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.3, depthWrite: false }));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = 0.06;
+  g.add(glow);
+  g.userData.spin = sc;
+  return g;
+}
+
 export const MAKERS = { stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

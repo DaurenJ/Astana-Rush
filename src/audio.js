@@ -217,6 +217,27 @@ export const audio = {
     for (const [f, d] of [[base, 0], [base * 1.26, 0]]) tone(f, t + d, len, { type: 'square', vol: big ? 0.06 : 0.05, attack: 0.02 });
     if (!big) for (const [f] of [[base], [base * 1.26]]) tone(f, t + 0.4, 0.22, { type: 'square', vol: 0.045, attack: 0.02 });
   },
+  // свисток инспектора: две трели
+  whistle() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [t0, len] of [[0, 0.32], [0.42, 0.55]]) {
+      for (let k = 0; k < len / 0.04; k++) tone(k % 2 ? 2650 : 3050, t + t0 + k * 0.04, 0.045, { type: 'sine', vol: 0.07, attack: 0.003 });
+    }
+  },
+  // скутер: подобрал — электрический разгон, кончился — затихание
+  scooterOn() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(260, t, 0.5, { type: 'sawtooth', vol: 0.05, to: 900 });
+    tone(hz(19), t + 0.1, 0.25, { type: 'triangle', vol: 0.15 });
+    tone(hz(26), t + 0.22, 0.35, { type: 'triangle', vol: 0.13 });
+  },
+  scooterOff() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(700, t, 0.45, { type: 'sawtooth', vol: 0.045, to: 180 });
+  },
   bonk() {
     if (!ctx) return;
     const t = ctx.currentTime;

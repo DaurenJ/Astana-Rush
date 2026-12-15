@@ -3,7 +3,7 @@
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
-import { PROPS, MAKERS, makeCoin } from './props.js';
+import { PROPS, MAKERS, makeCoin, makeScooterPickup } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (weights) => {
@@ -34,12 +34,15 @@ export function createTrack(scene) {
   const coinPool = [];
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0;
+  let powers = [], nextPower = 0;                 // самокаты на трассе
+  const powerPool = [];
 
   function reset() {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
-    obstacles = []; coins = []; reserved = [];
-    nextRow = 45; coinsTaken = 0;
+    for (const p of powers) { scene.remove(p.obj); powerPool.push(p.obj); }
+    obstacles = []; coins = []; reserved = []; powers = [];
+    nextRow = 45; coinsTaken = 0; nextPower = rnd(260, 420);
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -111,6 +114,15 @@ export function createTrack(scene) {
       longest = Math.max(longest, v ? 0 : PROPS[t].len);
     }
 
+    // самокат — перед рядом в свободной полосе (предыдущий ряд кончился ≥12 м назад)
+    if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
+      const obj = powerPool.pop() || makeScooterPickup();
+      scene.add(obj);
+      powers.push({ lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      nextPower = s + rnd(650, 1100);
+    }
+
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
     const oLane = open - 1, ot = types[open];
     if (ot && !isReserved(oLane, s)) {
@@ -175,6 +187,14 @@ export function createTrack(scene) {
       return true;
     });
     reserved = reserved.filter((r) => r.to > d - 20);
+    powers = powers.filter((p) => {
+      const z = -(p.s - d);
+      if (z > 8 || p.taken) { scene.remove(p.obj); powerPool.push(p.obj); return false; }
+      p.obj.position.set(p.x, p.lane === 2 ? 0.15 : 0, z);
+      p.obj.userData.spin.rotation.y = time * 2.5;
+      p.obj.userData.spin.position.y = 0.35 + Math.sin(time * 4) * 0.08;
+      return true;
+    });
   }
 
   // Высота крыши машины на участке [u0, u1] от её ближнего края
@@ -216,6 +236,16 @@ export function createTrack(scene) {
     return null;
   }
 
+  // подобрал самокат?
+  function collectPower(px, py, ph, d) {
+    for (const p of powers) {
+      if (p.taken || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > 1.6) continue;
+      p.taken = true;
+      return 'scooter';
+    }
+    return null;
+  }
+
   function collect(px, py, ph, d) {
     let n = 0;
     for (const c of coins) {
@@ -229,5 +259,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

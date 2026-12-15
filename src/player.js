@@ -3,6 +3,7 @@
 // а логику движения оставим.
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
+import { makeScooter } from './props.js';
 import { dressCourier, makeBag, BAGS } from './courier.js';
 
 const COLORS = {
@@ -170,6 +171,10 @@ function mix(a, b, w) {
 export function createPlayer(scene) {
   const m = buildModel();
   scene.add(m.root);
+  // самокат под ногами (показывается, пока st.scooter > 0)
+  const scooter = makeScooter();
+  scooter.visible = false;
+  m.root.add(scooter);
 
   const st = {
     lane: 0, x: 0, fromX: 0, laneT: 1,   // полосы
@@ -182,7 +187,7 @@ export function createPlayer(scene) {
     ground: 0,                           // высота опоры под ногами (асфальт 0, крыша машины выше)
     phase: 0,
     wJump: 0, wSlide: 0,
-    distance: 0,
+    distance: 0, scooter: 0,
   };
   const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
@@ -210,6 +215,7 @@ export function createPlayer(scene) {
 
   function update(dt, speed) {
     st.distance += speed * dt;
+    scooter.visible = st.scooter > 0 && !st.dead;
     if (st.dead) { // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
@@ -357,7 +363,7 @@ export function createPlayer(scene) {
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
     const want = st.celebrate ? 'victory' : st.menu ? 'wave' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
-      : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
+      : st.air ? 'jump' : st.slideT > 0 ? 'slide' : st.scooter > 0 ? 'idle' : speed < WALK_BELOW ? 'walk' : 'run';
     if (hero.actions[want]) playHero(want, want === 'walk' || hero.current === 'walk' ? 0.3 : 0.12);
     else playHero(speed < WALK_BELOW || st.giveT > 0 ? 'walk' : 'run');
     if (hero.actions.run) hero.actions.run.timeScale = Math.max(0.9, speed / 9.5); // ноги в такт скорости
@@ -377,11 +383,15 @@ export function createPlayer(scene) {
     // если своей анимации прыжка/подката ещё нет — временная замена
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
     h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
-    h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
+    h.position.y = (hero.actions.slide ? 0 : -st.wSlide * 0.35) + (scooter.visible ? 0.17 : 0);   // стоит на деке
+    // на самокате — наклон вперёд и в сторону поворота
+    if (scooter.visible && !st.air) h.rotation.x = -0.12;
     h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
   }
 
   function celebrate() { st.celebrate = true; }
+  // споткнулся (инспектор остановил, разбил самокат)
+  function stumble() { st.stumbleT = STUMBLE_TIME; }
 
   // передать сумку: курьер останавливается и протягивает руку
   function give() { st.giveT = GIVE_TIME; }
@@ -407,7 +417,7 @@ export function createPlayer(scene) {
   }
   function reset() {
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
-      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
+      slideAfterLand: false, slideT: 0, scooter: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     m.body.rotation.set(0, 0, 0);
     if (hero) {
       for (const a of Object.values(hero.actions)) a.stop();
@@ -433,5 +443,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, give, celebrate, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }

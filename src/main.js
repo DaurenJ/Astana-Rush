@@ -7,6 +7,7 @@ import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
 import { createLandmarks } from './landmarks.js';
 import { createDelivery } from './delivery.js';
+import { createInspector } from './inspector.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -85,12 +86,13 @@ track.setDeliveryCheck(deliveryNear);
 const player = createPlayer(scene);
 const input = createInput(root);
 const delivery = createDelivery(scene);
+const inspector = createInspector(scene);
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
-new GLTFLoader().load('assets/hero.glb', (g) => player.setHero(g), undefined, (e) => console.warn('hero.glb', e));
+new GLTFLoader().load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
-  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint') };
+  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power') };
 
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
@@ -204,6 +206,30 @@ function updateDelivery(dt) {
   delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark], BAGS[(dv.mark + 1) % BAGS.length]);
 }
 
+// ---------- инспектор ----------
+const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8;
+let scooterK = 0, ghostT = 0, nextInspector = 750;
+const rnd = (a, b) => a + Math.random() * (b - a);
+function updateInspector(dt) {
+  const st = player.st, d = st.distance;
+  // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
+  if (state === 'run' && !inspector.active && d > nextInspector) {
+    const ok = st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
+    if (ok && inspector.spawn(d + 80)) nextInspector = d + rnd(700, 1100);
+    else nextInspector = d + 60;
+  }
+  const ev = inspector.update(dt, { d, x: st.x, y: st.y, lane: st.lane, alive: state === 'run' });
+  if (ev === 'whistle') { audio.whistle(); showBonus('Инспектор! Уходи с дороги'); }
+  if (ev === 'caught' && state === 'run') {
+    timeLeft = Math.max(0.5, timeLeft - FINE);
+    player.stumble();
+    audio.whistle(); audio.bonk();
+    showBonus('−' + FINE + ' с · Штраф инспектора!', true);
+    shake = 0.5;
+    ghostT = 0.6;
+  }
+}
+
 function gameOver() {
   state = 'over';
   $('oTitle').textContent = endReason === 'time' ? 'Уақыт бітті!' : 'Забег окончен';
@@ -234,6 +260,8 @@ function restart() {
   Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 });
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
+  inspector.hide(); nextInspector = rnd(650, 900);
+  player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -301,7 +329,15 @@ function step(dt) {
   } else if (state === 'run') {
     runT += dt;
     // плавный старт: разгон за первые ~0.8 с
-    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8);
+    // самокат: плавный разгон до ×SCOOTER_BOOST и обратно
+    scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
+    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK);
+    if (player.st.scooter > 0) {
+      player.st.scooter = Math.max(0, player.st.scooter - dt);
+      hud.power.textContent = '🛴 ' + Math.ceil(player.st.scooter);
+      if (player.st.scooter === 0) { audio.scooterOff(); hud.power.classList.remove('show'); }
+    }
+    if (ghostT > 0) ghostT -= dt;
     timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
@@ -320,11 +356,12 @@ function step(dt) {
   sounds(dt, wasAir);
   world.update(dt, speed, player.st.distance);
   placeLabel = landmarks.update(player.st.distance);
+  updateInspector(dt);
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
 
   if (state === 'run') {
     const hb = player.hitbox();
-    lastHit = window.__game?.god ? null : track.hit(hb.x, hb.y, hb.h, player.st.distance);
+    lastHit = window.__game?.god || ghostT > 0 ? null : track.hit(hb.x, hb.y, hb.h, player.st.distance);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (side) {
@@ -333,6 +370,14 @@ function step(dt) {
       shake = 0.5;
       lastHit = null;
       if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* */ }
+    } else if (lastHit && player.st.scooter > 0) {
+      // самокат принимает удар на себя: разбит, курьер спотыкается и бежит дальше
+      player.st.scooter = 0; ghostT = 1.2; lastHit = null;
+      player.stumble(); audio.bonk(); audio.scooterOff();
+      hud.power.classList.remove('show');
+      showBonus('Самокат разбит!', true);
+      shake = 0.7;
+      if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
     } else if (lastHit) {
       state = 'dead'; endReason = 'crash';
       audio.crash();
@@ -340,6 +385,13 @@ function step(dt) {
       shake = 1;
       if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
     } else {
+      if (track.collectPower(hb.x, hb.y, hb.h, player.st.distance) === 'scooter') {
+        player.st.scooter = SCOOTER_TIME;
+        audio.scooterOn();
+        showBonus('Самокат! Быстрее на ' + SCOOTER_TIME + ' с');
+        hud.power.textContent = '🛴 ' + SCOOTER_TIME;
+        hud.power.classList.add('show');
+      }
       const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
       if (n) {
         timeLeft += n * CFG.coinTime;
@@ -399,7 +451,7 @@ requestAnimationFrame(frame);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv, startGame, setPause, audio,
+  landmarks, dv, inspector, startGame, setPause, audio,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

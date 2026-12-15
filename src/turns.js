@@ -66,6 +66,7 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
   zebra.rotation.x = -Math.PI / 2;
   zebra.position.set((CFG.roadHalf - leftEdge) / 2 + 0.0, 0.025, STREET_W / 2 + 2.5);
   zebraT.wrapS = THREE.RepeatWrapping; zebraT.repeat.set(fullW / 10, 1);
+  zebra.visible = false;     // «зебра» уже есть на перекрёстке
   root.add(zebra);
 
   // указатель над дорогой: синий щит со стрелкой и надписью
@@ -108,11 +109,16 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
   root.add(chev);
   const chevPoles = [-1.6, 1.6].map((x) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), poleM); p.position.set(x, 0.8, 0); chev.add(p); p.position.z = -0.05; p.position.y = -1.6; return p; });
 
-  const st = { next: rnd(700, 950), cur: null, anim: null };
+  const st = { next: rnd(1100, 1500), cur: null, anim: null };
   const plan = [];          // ближайшие повороты (для очистки трассы и домов)
 
+  // поворот — только на перекрёстке: там, где «зебра» и светофоры (каждые CFG.crossEvery от 60 м),
+  // боковая улица сразу за переходом
+  const CROSS0 = 60, AFTER = STREET_W / 2 + 3;
+  const snap = (s) => CROSS0 + Math.ceil((s - CROSS0) / CFG.crossEvery) * CFG.crossEvery + AFTER;
   function schedule(s) {
-    while (landmarks.nearRiver(s) || deliveryNear(s, 200, 80) || landmarks.lrtAt?.(s)) s += 80;
+    s = snap(s);
+    while (landmarks.nearRiver(s) || deliveryNear(s, 200, 80) || landmarks.lrtAt?.(s)) s += CFG.crossEvery;
     const dir = Math.random() < 0.5 ? 1 : -1;
     const t = { s, dir, done: false };
     plan.push(t);
@@ -164,7 +170,7 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
       }
       if (ahead < -45) {
         st.cur = null; root.visible = gantry.visible = false; paints.forEach((m) => { m.visible = false; });
-        st.next = c.d + rnd(650, 1050);
+        st.next = c.d + rnd(1800, 2600);          // повороты редкие
         while (plan.length && plan[0].s < c.d - 200) plan.shift();
       }
     }
@@ -185,7 +191,7 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
     return { hint, yaw, fade: Math.min(0.85, fade) };
   }
   function reset() {
-    st.cur = null; st.anim = null; st.next = rnd(700, 950); plan.length = 0;
+    st.cur = null; st.anim = null; st.next = rnd(1100, 1500); plan.length = 0;
     root.visible = gantry.visible = false; paints.forEach((m) => { m.visible = false; });
   }
   return { update, reset, near, clearAt, st, get turning() { return !!st.anim; } };

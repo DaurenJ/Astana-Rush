@@ -530,11 +530,12 @@ export function makeScooter() {
   const dark = mat('scooterDark', { color: 0x202326, roughness: 0.6 });
   g.add(box(0.2, 0.07, 0.95, frame, 0, 0.13, 0));                         // дека
   g.add(box(0.14, 0.02, 0.8, mat('grip', { color: 0x111214, roughness: 1 }), 0, 0.17, 0.02));
-  const stem = box(0.07, 1.0, 0.07, frame, 0, 0.62, -0.5);               // руль-стойка (впереди, к -Z)
-  stem.rotation.x = -0.18;
+  const stem = box(0.07, 1.02, 0.07, frame, 0, 0.66, -0.46);             // руль-стойка (впереди, к -Z)
+  stem.rotation.x = 0.06;
   g.add(stem);
-  g.add(box(0.56, 0.05, 0.05, dark, 0, 1.1, -0.58));                      // руль
-  g.add(box(0.12, 0.06, 0.04, headl(), 0, 0.98, -0.62));                  // фара
+  g.add(box(0.6, 0.05, 0.05, dark, 0, 1.16, -0.42));                      // руль (ручки на ±0.27)
+  for (const x of [-0.27, 0.27]) g.add(box(0.1, 0.07, 0.07, mat('gripH', { color: 0x111214 }), x, 1.16, -0.42));
+  g.add(box(0.12, 0.06, 0.04, headl(), 0, 1.0, -0.52));                  // фара
   const wheel = new THREE.CylinderGeometry(0.11, 0.11, 0.06, 14);
   wheel.rotateZ(Math.PI / 2);
   for (const z of [-0.5, 0.45]) { const w = new THREE.Mesh(wheel, tyre()); w.position.set(0, 0.11, z); g.add(w); }

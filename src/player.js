@@ -315,6 +315,76 @@ export function createPlayer(scene) {
     heroDress.grow = 0;
     return old;
   }
+  // ---------- поза на самокате: наклон корпуса и простая IK поверх анимации idle ----------
+  // Кости ищем по именам Mixamo; цели — в координатах персонажа (смотрит в -Z, правая рука — +X).
+  function findRig(model) {
+    const names = ['Spine', 'Spine1', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand',
+      'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
+    const rig = {};
+    model.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      for (const b of o.skeleton.bones) for (const n of names) if (b.name.endsWith(n) && !b.name.endsWith('Fore' + n) && !b.name.endsWith('Up' + n)) {
+        (rig[n] ||= new Set()).add(b);
+      }
+    });
+    for (const n in rig) rig[n] = [...rig[n]];
+    return names.every((n) => rig[n]) ? rig : null;
+  }
+  const _v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+  const _q = [0, 1, 2, 3].map(() => new THREE.Quaternion());
+  // повернуть кость (в мировых координатах) на qWorld, смешать с исходной на w, разнести по копиям
+  function applyWorld(list, qWorld, w) {
+    const b = list[0];
+    const bw = b.getWorldQuaternion(_q[1]);
+    const pw = b.parent.getWorldQuaternion(_q[2]).invert();
+    const local = _q[3].copy(pw).multiply(qWorld.clone().multiply(bw));
+    b.quaternion.slerp(local, w);
+    for (let i = 1; i < list.length; i++) list[i].quaternion.copy(b.quaternion);
+    b.updateMatrixWorld(true);
+  }
+  // направить кость так, чтобы её дочерняя оказалась в сторону target
+  function aim(list, child, target, w) {
+    const a = list[0].getWorldPosition(_v[0]);
+    const c = child[0].getWorldPosition(_v[1]);
+    const from = c.sub(a).normalize(), to = _v[2].copy(target).sub(a).normalize();
+    applyWorld(list, _q[0].setFromUnitVectors(from, to), w);
+  }
+  // двухзвенная IK: plus pole — куда сгибается локоть/колено
+  function twoBone(up, mid, end, target, pole, w) {
+    const A = up[0].getWorldPosition(new THREE.Vector3());
+    const l1 = A.distanceTo(mid[0].getWorldPosition(_v[3]));
+    const l2 = _v[3].distanceTo(end[0].getWorldPosition(_v[4]));
+    const dir = target.clone().sub(A);
+    const d = Math.min(dir.length(), (l1 + l2) * 0.999);
+    dir.normalize();
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const p = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+    const B = A.clone().addScaledVector(dir, a).addScaledVector(p, hgt);
+    aim(up, mid, B, w);
+    aim(mid, end, A.addScaledVector(dir, d), w);
+  }
+  const RIDE = {
+    hands: [[-0.27, 1.17, -0.42], [0.27, 1.17, -0.42]],   // ручки руля
+    feet: [[-0.07, 0.27, -0.16], [0.08, 0.27, 0.24]],     // щиколотки: левая нога впереди, правая сзади
+  };
+  function ridePose(hero, w, crouch) {
+    const r = hero.rig;
+    if (!r) return;
+    const root = m.root;
+    root.updateMatrixWorld(true);
+    const toW = (p) => root.localToWorld(new THREE.Vector3(...p));
+    const axisX = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+    // корпус вперёд к рулю (при подкате — ниже)
+    applyWorld(r.Spine, new THREE.Quaternion().setFromAxisAngle(axisX, -(crouch ? 0.42 : 0.28)), w);
+    applyWorld(r.Spine1, new THREE.Quaternion().setFromAxisAngle(axisX, -0.08), w);
+    // руки на руль: локти вниз и в стороны
+    twoBone(r.LeftArm, r.LeftForeArm, r.LeftHand, toW(RIDE.hands[0]), toW([-1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
+    twoBone(r.RightArm, r.RightForeArm, r.RightHand, toW(RIDE.hands[1]), toW([1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
+    // ноги на деку: колени вперёд
+    twoBone(r.LeftUpLeg, r.LeftLeg, r.LeftFoot, toW(RIDE.feet[0]), toW([-0.2, 0.5, -1]).sub(toW([0, 0.5, 0])), w);
+    twoBone(r.RightUpLeg, r.RightLeg, r.RightFoot, toW(RIDE.feet[1]), toW([0.2, 0.5, -1]).sub(toW([0, 0.5, 0])), w);
+  }
+
   function setHero(gltf) {
     const model = gltf.scene;
     model.rotation.y = Math.PI;               // модель смотрит на +Z, а бежим в -Z
@@ -342,7 +412,7 @@ export function createPlayer(scene) {
       actions[c.name] = a;
     }
     if (actions.run) actions.run.play();
-    hero = { holder, mixer, actions, current: 'run' };
+    hero = { holder, mixer, actions, current: 'run', rig: findRig(model), ride: 0 };
   }
 
   function playHero(name, fade = 0.12) {
@@ -363,7 +433,7 @@ export function createPlayer(scene) {
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
     const want = st.celebrate ? 'victory' : st.menu ? 'wave' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
-      : st.air ? 'jump' : st.slideT > 0 ? 'slide' : st.scooter > 0 ? 'idle' : speed < WALK_BELOW ? 'walk' : 'run';
+      : st.scooter > 0 ? 'idle' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
     if (hero.actions[want]) playHero(want, want === 'walk' || hero.current === 'walk' ? 0.3 : 0.12);
     else playHero(speed < WALK_BELOW || st.giveT > 0 ? 'walk' : 'run');
     if (hero.actions.run) hero.actions.run.timeScale = Math.max(0.9, speed / 9.5); // ноги в такт скорости
@@ -383,9 +453,15 @@ export function createPlayer(scene) {
     // если своей анимации прыжка/подката ещё нет — временная замена
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
     h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
-    h.position.y = (hero.actions.slide ? 0 : -st.wSlide * 0.35) + (scooter.visible ? 0.17 : 0);   // стоит на деке
-    // на самокате — наклон вперёд и в сторону поворота
-    if (scooter.visible && !st.air) h.rotation.x = -0.12;
+    h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
+    // на самокате: встал на деку, присел (подкат — ниже), руки на руле
+    const riding = scooter.visible && st.stumbleT <= 0 && st.giveT <= 0;
+    hero.ride += ((riding ? 1 : 0) - hero.ride) * Math.min(1, dt * 10);
+    if (hero.ride > 0.01) {
+      h.rotation.x = 0; h.position.z = 0;
+      h.position.y = hero.ride * (st.slideT > 0 ? -0.12 : 0.08);
+      ridePose(hero, hero.ride, st.slideT > 0);
+    }
     h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
   }
 

@@ -224,7 +224,7 @@ function updateInspector(dt) {
     timeLeft = Math.max(0.5, timeLeft - FINE);
     player.stumble();
     audio.whistle(); audio.bonk();
-    showBonus('−' + FINE + ' с · Штраф инспектора!', true);
+    showBonus('−' + FINE + ' с · Инспектор задержал!', true);
     shake = 0.5;
     ghostT = 0.6;
   }
@@ -451,7 +451,7 @@ requestAnimationFrame(frame);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv, inspector, startGame, setPause, audio,
+  landmarks, dv, inspector, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

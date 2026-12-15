@@ -15,8 +15,11 @@
     #game canvas { display: block; }
     .pill { position: absolute; top: 14px; padding: 6px 12px; border-radius: 12px;
       background: rgba(10, 25, 45, 0.55); color: #fff; font-weight: 800; font-size: 20px; pointer-events: none; }
-    #dist { left: 14px; }
-    #best { position: absolute; top: 52px; left: 16px; color: #fff; font-size: 13px; font-weight: 700;
+    #dist { left: 64px; }
+    #pauseBtn { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; border: 0; border-radius: 14px;
+      background: rgba(10, 25, 45, 0.55); color: #fff; font-size: 18px; font-weight: 900; cursor: pointer; }
+    #pauseBtn:focus-visible, .big:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
+    #best { position: absolute; top: 52px; left: 66px; color: #fff; font-size: 13px; font-weight: 700;
       text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
     #coinsBox { right: 14px; display: flex; align-items: center; gap: 8px; }
     .coin { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe27a, #f2b51c 60%, #c98a0c);
@@ -37,14 +40,34 @@
     #bonus.pop { animation: pop 1.6s ease-out; }
     @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
       70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
-    #over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
+    /* стартовый экран */
+    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint { display: none; }
+    #menu { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between; align-items: center;
+      padding: 9vh 20px 7vh; color: #fff; text-align: center; pointer-events: none;
+      background: linear-gradient(180deg, rgba(6,40,80,.55), rgba(6,40,80,0) 38%, rgba(6,40,80,0) 62%, rgba(6,40,80,.6)); }
+    #game.menu #menu { display: flex; }
+    #menu h1 { margin: 0; font-size: clamp(40px, 12vw, 60px); line-height: 1.02; font-weight: 900; letter-spacing: .02em;
+      text-shadow: 0 3px 0 #0b5c8f, 0 6px 18px rgba(0,0,0,.35); }
+    #menu h1 span { color: #f6c21c; }
+    #menu .sub { margin: 10px 0 0; font-size: 16px; font-weight: 700; opacity: .95; }
+    #menuBest { margin: 6px 0 0; font-size: 15px; font-weight: 700; color: #ffe27a; min-height: 1em; }
+    .big { pointer-events: auto; width: min(86%, 340px); min-height: 64px; border: 0; border-radius: 20px; background: #f6c21c; color: #0d3a63;
+      font-size: 26px; font-weight: 900; letter-spacing: .05em; cursor: pointer; box-shadow: 0 6px 0 #c99a10, 0 14px 30px rgba(0,0,0,.3); }
+    .big small { display: block; font-size: 13px; letter-spacing: .02em; font-weight: 700; opacity: .8; }
+    .big:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99a10; }
+    #menu .ctrl { margin: 12px 0 0; font-size: 13px; opacity: .9; }
+    #pause { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
+    #pause[hidden] { display: none; }
+    /* карточка итогов сверху — внизу виден курьер (при рекорде он радуется) */
+    #over { position: absolute; inset: 0; display: grid; justify-items: center; align-items: start; padding-top: 64px;
+      background: linear-gradient(180deg, rgba(8, 20, 38, 0.6) 55%, rgba(8, 20, 38, 0.05)); }
     #over[hidden] { display: none; }
-    .card { width: min(84%, 340px); padding: 24px 22px; border-radius: 22px; background: #fff; color: #10233d; text-align: center;
+    .card { width: min(84%, 340px); padding: 20px 22px; border-radius: 22px; background: #fff; color: #10233d; text-align: center;
       box-shadow: 0 20px 60px rgba(0,0,0,.35); }
     .card h2 { margin: 0 0 4px; font-size: 30px; line-height: 1.05; }
     .card .new { color: #d9822b; font-weight: 800; margin: 0 0 6px; }
-    .rows { margin: 16px 0 20px; display: grid; gap: 8px; }
-    .rows div { display: flex; justify-content: space-between; font-size: 17px; padding: 10px 14px; border-radius: 12px; background: #eef5fb; }
+    .rows { margin: 12px 0 16px; display: grid; gap: 6px; }
+    .rows div { display: flex; justify-content: space-between; font-size: 17px; padding: 8px 14px; border-radius: 12px; background: #eef5fb; }
     .rows b { font-size: 19px; }
     #again { width: 100%; min-height: 56px; border: 0; border-radius: 16px; background: #19a6dc; color: #fff;
       font-size: 22px; font-weight: 900; letter-spacing: .04em; cursor: pointer; }
@@ -58,7 +81,8 @@
   <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/" } }</script>
 </head>
 <body>
-  <div id="game">
+  <div id="game" class="menu">
+    <button id="pauseBtn" type="button" aria-label="Пауза">II</button>
     <div id="dist" class="pill">0 м</div>
     <div id="best"></div>
     <div id="coinsBox" class="pill"><span class="coin">₸</span><span id="coins">0</span></div>
@@ -66,6 +90,24 @@
     <div id="timer">0:45</div>
     <div id="bonus"></div>
     <div id="place"><b></b><span></span></div>
+    <div id="menu">
+      <div>
+        <h1>ASTANA<br><span>RUSH</span></h1>
+        <p class="sub">Курьер Астаны · Астана курьері</p>
+        <p id="menuBest"></p>
+      </div>
+      <div style="width:100%;display:grid;justify-items:center">
+        <button id="start" class="big" type="button">БАСТАУ<small>начать забег</small></button>
+        <p class="ctrl">Свайпы или стрелки · успей доставить заказ</p>
+      </div>
+    </div>
+    <div id="pause" hidden>
+      <div class="card">
+        <h2>Пауза</h2>
+        <p style="margin:6px 0 18px;color:#4a5d75">Үзіліс</p>
+        <button id="resume" class="big" type="button" style="width:100%">ЖАЛҒАСТЫРУ<small>продолжить</small></button>
+      </div>
+    </div>
     <div id="over" hidden>
       <div class="card">
         <h2 id="oTitle">Забег окончен</h2>

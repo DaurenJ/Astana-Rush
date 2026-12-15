@@ -177,6 +177,8 @@ export function createPlayer(scene) {
     slideT: 0,                           // > 0 — идёт подкат
     dead: false,
     giveT: 0, stumbleT: 0,               // идёт передача сумки / спотыкание
+    menu: false, celebrate: false,       // стартовый экран (машет) / новый рекорд (радуется)
+    tired: false,                        // время вышло — остановился
     ground: 0,                           // высота опоры под ногами (асфальт 0, крыша машины выше)
     phase: 0,
     wJump: 0, wSlide: 0,
@@ -354,7 +356,7 @@ export function createPlayer(scene) {
 
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
-    const want = st.dead ? 'fall' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
+    const want = st.celebrate ? 'victory' : st.menu ? 'wave' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
       : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
     if (hero.actions[want]) playHero(want, want === 'walk' || hero.current === 'walk' ? 0.3 : 0.12);
     else playHero(speed < WALK_BELOW || st.giveT > 0 ? 'walk' : 'run');
@@ -367,13 +369,19 @@ export function createPlayer(scene) {
       const t = heroDress.grow, back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
       heroDress.bag.scale.setScalar(heroDress.scale * Math.max(0.001, back));
     }
-    // если своей анимации прыжка/подката ещё нет — временная замена
+    // на старте и при рекорде — лицом к камере; в забеге — спиной (плавный разворот)
     const h = hero.holder;
+    const faceY = st.menu || st.celebrate ? Math.PI : 0;
+    h.rotation.y += (faceY - h.rotation.y) * Math.min(1, dt * 7);
+    if (st.celebrate) { h.rotation.x = 0; h.position.set(0, 0, 0); return; }
+    // если своей анимации прыжка/подката ещё нет — временная замена
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
     h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
     h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
     h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
   }
+
+  function celebrate() { st.celebrate = true; }
 
   // передать сумку: курьер останавливается и протягивает руку
   function give() { st.giveT = GIVE_TIME; }
@@ -399,7 +407,7 @@ export function createPlayer(scene) {
   }
   function reset() {
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
-      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0 });
+      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     m.body.rotation.set(0, 0, 0);
     if (hero) {
       for (const a of Object.values(hero.actions)) a.stop();
@@ -425,5 +433,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, give, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, give, celebrate, die, bounce, reset, object: m.root };
 }

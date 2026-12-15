@@ -8,6 +8,9 @@ art-src/anim-fall.fbx         — Falling Back Death
 art-src/anim-walk.fbx         — Walking (In Place) — шаг у точки доставки
 art-src/anim-stumble.fbx      — Jogging Stumble — отскок от машины боком
 art-src/anim-give.fbx         — Picking Up Object — передача сумки (берём момент, где рука вытянута)
+art-src/anim-idle.fbx         — Idle — стартовый экран
+art-src/anim-wave.fbx         — Waving — стартовый экран (машет)
+art-src/anim-victory.fbx      — Victory — новый рекорд
 Отсутствующие анимации пропускаются.
 
 Запуск из корня проекта:  python3 tools/convert.py
@@ -35,7 +38,7 @@ def serve():
 
 
 async def main():
-    anims = {n: f"../art-src/anim-{n}.fbx" for n in ("run", "jump", "slide", "fall", "walk", "stumble", "give")
+    anims = {n: f"../art-src/anim-{n}.fbx" for n in ("run", "jump", "slide", "fall", "walk", "stumble", "give", "idle", "wave", "victory")
              if (ROOT / f"art-src/anim-{n}.fbx").exists()}
     httpd = serve()
     async with async_playwright() as p:

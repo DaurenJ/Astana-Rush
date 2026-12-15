@@ -74,8 +74,30 @@ let best = 0;
 try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
 hud.best.textContent = best ? 'Рекорд ' + best + ' м' : '';
 
-// состояние забега: 'run' — бежим, 'dead' — падаем/остановился, 'over' — экран итогов
-let state = 'run', deadT = 0, speed = CFG.speedStart, shake = 0;
+// состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
+let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
+player.st.menu = true;
+$('menuBest').textContent = best ? 'Рекорд: ' + best + ' м' : '';
+
+function startGame() {
+  if (state !== 'menu') return;
+  state = 'run'; runT = 0;
+  player.st.menu = false;                     // разворачивается спиной и бежит
+  root.classList.remove('menu');
+  input.clear();
+  hud.hint.classList.remove('hide');
+  setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
+}
+$('start').addEventListener('click', startGame);
+
+function setPause(on) {
+  if (state !== 'run' && on) return;
+  gamePaused = on;
+  $('pause').hidden = !on;
+  last = performance.now();
+}
+$('pauseBtn').addEventListener('click', () => setPause(true));
+$('resume').addEventListener('click', () => setPause(false));
 let timeLeft = CFG.timeStart, endReason = 'crash';
 
 // доставки: k — номер следующей точки; phase: idle → approach → hand → leave
@@ -129,12 +151,13 @@ function gameOver() {
   $('oDeliv').textContent = dv.count;
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
-  if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } }
+  if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); }
   $('oDist').textContent = dist + ' м';
   $('oCoins').textContent = track.coins;
   $('oBest').textContent = best + ' м';
   $('oNew').hidden = !record;
   hud.over.hidden = false;
+  hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = 'Рекорд ' + best + ' м';
 }
 
@@ -151,7 +174,12 @@ function restart() {
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
-addEventListener('keydown', (e) => { if (state === 'over' && (e.code === 'Space' || e.code === 'Enter')) restart(); });
+addEventListener('keydown', (e) => {
+  const go = e.code === 'Space' || e.code === 'Enter';
+  if (state === 'over' && go) restart();
+  else if (state === 'menu' && (go || e.code === 'ArrowUp')) startGame();
+  else if (e.code === 'Escape' || e.code === 'KeyP') setPause(!gamePaused);
+});
 
 let W = 0, H = 0;
 function resize() {
@@ -186,7 +214,10 @@ function updateCamera(dt) {
 }
 
 let last = performance.now(), paused = false, hintShown = true;
-document.addEventListener('visibilitychange', () => { paused = document.hidden; last = performance.now(); });
+document.addEventListener('visibilitychange', () => {
+  paused = document.hidden; last = performance.now();
+  if (document.hidden) setPause(true);         // свернули игру — пауза, вернёмся сами
+});
 
 // один шаг игры (без отрисовки)
 function step(dt) {
@@ -196,11 +227,15 @@ function step(dt) {
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
   }
 
-  updateDelivery(dt);
-  if (state === 'run') {
-    speed = speedAt(player.st.distance) * dv.slow;
+  updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
+  if (state === 'menu') {
+    speed = 0;
+  } else if (state === 'run') {
+    runT += dt;
+    // плавный старт: разгон за первые ~0.8 с
+    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8);
     timeLeft -= dt;
-    if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; }
+    if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; }
   } else {
     speed = Math.max(0, speed - dt * (endReason === 'time' ? 14 : 60)); // после удара — резко, без времени — плавно
     deadT += dt;
@@ -242,7 +277,7 @@ function frame(now) {
   if (paused) return;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  step(dt);
+  if (!gamePaused) step(dt);
   renderer.render(scene, camera);
   hud.dist.textContent = Math.floor(player.st.distance) + ' м';
   hud.coins.textContent = track.coins;
@@ -257,11 +292,10 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
-setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv,
+  landmarks, dv, startGame, setPause,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

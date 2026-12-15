@@ -217,6 +217,42 @@ export const audio = {
     for (const [f, d] of [[base, 0], [base * 1.26, 0]]) tone(f, t + d, len, { type: 'square', vol: big ? 0.06 : 0.05, attack: 0.02 });
     if (!big) for (const [f] of [[base], [base * 1.26]]) tone(f, t + 0.4, 0.22, { type: 'square', vol: 0.045, attack: 0.02 });
   },
+  // SMS на телефон: два коротких «дзынь»
+  sms() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(hz(19), t, 0.09, { type: 'sine', vol: 0.18 });
+    tone(hz(24), t + 0.12, 0.14, { type: 'sine', vol: 0.18 });
+    tone(hz(19), t + 0.45, 0.09, { type: 'sine', vol: 0.18 });
+    tone(hz(24), t + 0.57, 0.14, { type: 'sine', vol: 0.18 });
+  },
+  // порыв ветра: шум, нарастает и уходит, фильтр «завывает»
+  wind(dur = 1.2) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, dur, { vol: 0.16, freq: 380, q: 1.6, type: 'bandpass', to: 900 });
+    noise(t + dur * 0.3, dur * 0.7, { vol: 0.08, freq: 1400, q: 3, type: 'bandpass', to: 600 });
+  },
+  // затвор фотокамеры «Сергек»
+  shutter() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, 0.04, { vol: 0.3, freq: 3500, q: 1, type: 'highpass' });
+    noise(t + 0.07, 0.05, { vol: 0.25, freq: 2500, q: 1, type: 'highpass' });
+    tone(1800, t + 0.15, 0.12, { type: 'square', vol: 0.04 });
+  },
+  // голуби взлетели: хлопанье крыльев
+  flutter() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 14; i++) noise(t + i * 0.045 + Math.random() * 0.02, 0.035, { vol: 0.12, freq: 700 + Math.random() * 600, q: 1.2 });
+  },
+  // той: кортеж сигналит «та-та-та»
+  weddingHorn() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.045, attack: 0.01 });
+  },
   // свисток инспектора: две трели
   whistle() {
     if (!ctx) return;

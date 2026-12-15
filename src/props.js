@@ -26,7 +26,10 @@ export const PROPS = {
   walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.8, block: true },
   bins:    { w: 1.6, len: 1.0, y0: 0, y1: 1.3, act: 'jump' },    // жёлтый и зелёный контейнеры раздельного сбора
   flowerbin:{ w: 0.9, len: 0.9, y0: 0, y1: 1.15, act: 'jump' },  // урна с клумбой сверху (Сарыарка)
-  meshbox: { w: 1.6, len: 1.3, y0: 0, y1: 2.0, block: true },    // сетчатый бокс для пластика — только обойти     // прохожий навстречу — только обойти
+  meshbox: { w: 1.6, len: 1.3, y0: 0, y1: 2.0, block: true },    // сетчатый бокс для пластика — только обойти
+  // свадебный кортеж (едет попутно, медленно): лимузин и машины с лентами
+  limo:    { w: 1.9, len: 7.0, y0: 0, y1: 1.5, block: true, top: [[0, 1.3, 0.95], [1.3, 5.9, 1.5], [5.9, 7.0, 0.95]] },
+  wcar:    { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true, top: [[0, 1.1, 0.98], [1.1, 3.4, 1.6], [3.4, 4.5, 0.98]] },     // прохожий навстречу — только обойти
 };
 
 const M = {};
@@ -741,4 +744,148 @@ function makeMeshBox() {
   return g;
 }
 
-export const MAKERS = { bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// ---------- той: свадебный кортеж ----------
+// украшения: ленты крест-накрест на капоте, шары, кольца на крыше
+function weddingDecor(g, L, H, belt, front) {
+  const rib = [mat('ribbonW', { color: 0xffffff, roughness: 0.5 }), mat('ribbonR', { color: 0xd8282f, roughness: 0.5 })];
+  for (let i = 0; i < 2; i++) {
+    const r = box(0.08, 0.02, 2.2, rib[i], 0, belt + 0.03, front - 1.0);
+    r.rotation.y = i ? 0.55 : -0.55;
+    g.add(r);
+  }
+  const rings = mat('weddingRings', { color: 0xf2c230, metalness: 0.9, roughness: 0.25 });
+  for (const x of [-0.26, 0.26]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 8, 24), rings);
+    ring.position.set(x, H + 0.36, front - 1.9);
+    ring.rotation.y = x * 2;
+    g.add(ring);
+  }
+  const bc = [0xffffff, 0xd8282f, 0xf2c230, 0xf7b6c8];
+  // связки шаров у задних углов — их видно, когда догоняешь кортеж
+  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), mat('balloon' + i, { color: bc[(i + (sx > 0 ? 2 : 0)) % 4], roughness: 0.25 }));
+    b.scale.y = 1.2;
+    const bx = sx * (0.7 + (i % 2) * 0.32), by = H + 0.55 + (i >> 1) * 0.5, bz = -front + 0.5 + (i % 2) * 0.25;
+    b.position.set(bx, by, bz);
+    g.add(b);
+    const str = box(0.015, by - belt, 0.015, rib[0], (bx + sx * 0.75) / 2, (by + belt) / 2, bz);
+    g.add(str);
+  }
+  // надпись «ТОЙ» на заднем стекле и бант на багажнике
+  g.add(box(0.5, 0.32, 0.03, mat('bowR', { color: 0xd8282f, roughness: 0.5 }), 0, belt + 0.05, -front + 0.15));
+  const toi = canvasTex(128, 48, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ТОЙ ♥', w / 2, h / 2 + 2); });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3), new THREE.MeshBasicMaterial({ map: toi, transparent: true }));
+  sign.position.set(0, (belt + H) / 2 + 0.05, -front + 0.95);
+  sign.rotation.y = Math.PI;
+  sign.rotation.x = 0.5;
+  g.add(sign);
+}
+// белый лимузин (строится мордой к +Z, потом разворачивается от игрока)
+function makeLimo() {
+  const inner = new THREE.Group();
+  const L = 7.0, W = 1.88, H = 1.48, h = L / 2, belt = 0.95;
+  const paint = paintM(0xf6f6f3);
+  const body = new THREE.Mesh(profile([[-h, 0.3], [h, 0.3], [h, 0.52], [h - 0.12, 0.74], [h - 1.25, belt], [-h + 1.0, belt], [-h + 0.12, 0.92], [-h, 0.68]], W), paint);
+  body.castShadow = true;
+  inner.add(body);
+  inner.add(new THREE.Mesh(profile([[h - 1.27, belt - 0.02], [h - 2.0, H - 0.06], [-h + 1.6, H - 0.06], [-h + 1.02, belt - 0.02]], W - 0.2, 0.02), glass()));
+  inner.add(new THREE.Mesh(profile([[h - 1.95, H - 0.08], [h - 2.05, H], [-h + 1.65, H], [-h + 1.55, H - 0.08]], W - 0.26, 0.02), paint));
+  const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
+  for (const z of [h - 2.6, 0, -h + 2.2]) inner.add(box(W - 0.17, H - belt - 0.1, 0.1, dark, 0, (H + belt) / 2 - 0.03, z));   // стойки
+  for (const sgn of [-1, 1]) {
+    inner.add(box(0.4, 0.12, 0.08, headl(), sgn * 0.62, 0.66, h + 0.01));
+    inner.add(box(0.36, 0.12, 0.06, taill(), sgn * 0.66, 0.8, -h - 0.04));
+  }
+  inner.add(box(0.8, 0.22, 0.05, mat('chrome', { color: 0xd7dbe0, roughness: 0.2, metalness: 0.9 }), 0, 0.55, h + 0.04));
+  weddingDecor(inner, L, H, belt, h);
+  wheels(inner, [-(W / 2 - 0.06), W / 2 - 0.06], [-(h - 1.0), h - 1.05], 0.35);
+  inner.rotation.y = Math.PI;                       // едет от игрока — к нему задом
+  const g = new THREE.Group(); g.add(inner);
+  return g;
+}
+// машина кортежа: белая Camry с лентами и шарами
+function makeWeddingCar() {
+  const inner = makeCar('camry');
+  const m = CAR_MODELS.camry;
+  inner.children[0].material = paintM(Math.random() < 0.7 ? 0xf4f4f2 : 0x16181b);
+  inner.children[2].material = inner.children[0].material;
+  weddingDecor(inner, m.L, m.H, m.belt, m.L / 2);
+  inner.rotation.y = Math.PI;
+  const g = new THREE.Group(); g.add(inner);
+  return g;
+}
+
+// ---------- камера «Сергек»: опора у бордюра, консоль над дорогой, белые камеры ----------
+let sergekSign;
+export function makeSergek() {
+  const g = new THREE.Group();
+  const grey = mat('sgPole', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.6 });
+  const white = mat('sgCam', { color: 0xf2f4f5, roughness: 0.4 });
+  const lens = mat('sgLens', { color: 0x0c0f12, roughness: 0.1, metalness: 0.5 });
+  g.add(box(0.22, 6.6, 0.22, grey, 0, 3.3, 0));
+  g.add(box(7.4, 0.18, 0.18, grey, -3.7, 6.3, 0));
+  for (const x of [-1.2, -3.4, -5.6]) {
+    g.add(box(0.36, 0.3, 0.6, white, x, 5.95, 0.05));
+    g.add(box(0.2, 0.2, 0.04, lens, x, 5.95, 0.36));
+    g.add(box(0.3, 0.06, 0.6, white, x, 6.14, 0.1));                  // козырёк
+  }
+  g.add(box(0.3, 0.3, 0.3, mat('sgBox', { color: 0xdfe3e6, roughness: 0.6 }), 0, 1.4, 0.2));   // шкаф
+  sergekSign ||= canvasTex(256, 96, (c, w, h) => {
+    c.fillStyle = '#1f5fb0'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '900 30px sans-serif'; c.fillText('📷 СЕРГЕК', w / 2, 32);
+    c.font = '700 18px sans-serif'; c.fillText('фото-видеофиксация', w / 2, 70);
+  });
+  g.add(box(1.4, 0.52, 0.04, new THREE.MeshStandardMaterial({ map: sergekSign, roughness: 0.6 }), -0.2, 4.2, 0.14));
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+// ---------- тарелка бауырсаков (бонус +время) ----------
+export function makeBaursakPickup() {
+  const g = new THREE.Group();
+  const plate = new THREE.Group();
+  const rim = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#1f5fb0'; c.lineWidth = 6; c.beginPath(); c.arc(64, 64, 56, 0, 7); c.stroke();
+    c.lineWidth = 3; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; c.beginPath(); c.arc(64 + Math.cos(a) * 52, 64 + Math.sin(a) * 52, 6, a + 1.6, a + 4.6); c.stroke(); }
+  });
+  const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.36, 0.06, 24), [mat('plateSide', { color: 0xffffff, roughness: 0.3 }), new THREE.MeshStandardMaterial({ map: rim, roughness: 0.3 }), mat('plateSide', { color: 0xffffff })]);
+  plate.add(pl);
+  const dough = [mat('baursak1', { color: 0xd99a3e, roughness: 0.6 }), mat('baursak2', { color: 0xc4802c, roughness: 0.6 })];
+  const geo = new THREE.DodecahedronGeometry(0.1, 0);
+  const pts = [[0, 0, 0], [0.16, 0, 0.05], [-0.15, 0, 0.08], [0.05, 0, -0.16], [-0.1, 0, -0.12], [0.2, 0, -0.1], [-0.22, 0, -0.04], [0.02, 0.13, 0.02], [0.1, 0.12, -0.08], [-0.08, 0.12, -0.02], [0.03, 0.24, -0.03]];
+  pts.forEach(([x, y, z], i) => { const b = new THREE.Mesh(geo, dough[i % 2]); b.position.set(x, 0.1 + y, z); b.rotation.set(i, i * 2, 0); b.scale.setScalar(0.9 + (i % 3) * 0.12); plate.add(b); });
+  plate.position.y = 0.6;
+  plate.scale.setScalar(1.5);
+  g.add(plate);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffd36b }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
+  g.add(ring);
+  g.userData.spin = plate;
+  return g;
+}
+
+// ---------- голубь ----------
+export function makePigeon() {
+  const g = new THREE.Group();
+  const greyM = mat('pigeon', { color: 0x8b93a1, roughness: 0.8 });
+  const darkM = mat('pigeonHead', { color: 0x4d5563, roughness: 0.7 });
+  const neckM = mat('pigeonNeck', { color: 0x4f8f78, roughness: 0.5, metalness: 0.3 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), greyM); body.scale.set(0.85, 0.8, 1.3); body.position.y = 0.14; g.add(body);
+  const neck = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), neckM); neck.position.set(0, 0.22, 0.1); g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), darkM); head.position.set(0, 0.28, 0.14); g.add(head);
+  g.add(box(0.02, 0.02, 0.05, mat('beak', { color: 0x2b2b2b }), 0, 0.27, 0.2));
+  g.add(box(0.1, 0.02, 0.14, darkM, 0, 0.14, -0.18));
+  const wings = [];
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx * 0.07, 0.19, 0);
+    const w = box(0.26, 0.015, 0.16, greyM, sx * 0.13, 0, -0.02); pivot.add(w);
+    pivot.rotation.z = sx * 1.2;                     // сложены
+    g.add(pivot); wings.push(pivot);
+  }
+  g.userData.wings = wings;
+  return g;
+}
+
+export const MAKERS = { limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

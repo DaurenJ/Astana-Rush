@@ -10,6 +10,7 @@ import { createDelivery } from './delivery.js';
 import { createInspector } from './inspector.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
+import { createEvents } from './events.js';
 import { setTreesWinter } from './trees.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
@@ -105,6 +106,22 @@ const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const lrt = createLRT(scene);
+// астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
+let smsTimer = 0;
+const events = createEvents({
+  scene, track, player, audio, landmarks, deliveryNear,
+  ui: {
+    bonus: (t, bad) => showBonus(t, bad),
+    addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },
+    flash: () => { hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); },
+    sms: (from, text) => {
+      hud.sms.innerHTML = '<b>⚠️ ' + from + '</b><span>' + text + '</span>';
+      hud.sms.classList.add('show');
+      clearTimeout(smsTimer);
+      smsTimer = setTimeout(() => hud.sms.classList.remove('show'), 4200);
+    },
+  },
+});
 lrt.setSegments(landmarks.lrtSegments);
 // погода: примерно каждый третий забег — астанинская зима со снегопадом
 const weather = createWeather(scene);
@@ -129,7 +146,7 @@ delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 new GLTFLoader().load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
-  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power') };
+  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash') };
 
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
@@ -245,7 +262,7 @@ function updateDelivery(dt) {
 }
 
 // ---------- инспектор ----------
-const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8;
+const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8, BAURSAK_TIME = 8;
 let scooterK = 0, ghostT = 0, nextInspector = 750;
 const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
@@ -299,6 +316,8 @@ function restart() {
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
   inspector.hide(); nextInspector = rnd(650, 900);
+  events.reset();
+  hud.sms.classList.remove('show');
   rollWeather();
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   hud.deliv.textContent = 0;
@@ -398,6 +417,11 @@ function step(dt) {
   placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
+  {
+    const d = player.st.distance;
+    const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, canPush: dv.phase !== 'hand' && dv.phase !== 'approach' }));
+  }
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
 
   if (state === 'run') {
@@ -426,7 +450,14 @@ function step(dt) {
       shake = 1;
       if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
     } else {
-      if (track.collectPower(hb.x, hb.y, hb.h, player.st.distance) === 'scooter') {
+      const pw = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);
+      if (pw === 'baursak') {
+        timeLeft += BAURSAK_TIME;
+        audio.coin(8); audio.delivery();
+        showBonus('Бауырсақ! +' + BAURSAK_TIME + ' с');
+      }
+      if (pw === 'scooter') {
+        events.onScooter(player.st.distance);
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
         showBonus('Самокат! Быстрее на ' + SCOOTER_TIME + ' с');
@@ -492,7 +523,7 @@ requestAnimationFrame(frame);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv, inspector, weather, lrt, startGame, setPause, audio, camera, scene, renderer,
+  landmarks, dv, inspector, weather, lrt, events, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

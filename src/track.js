@@ -19,7 +19,7 @@ export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) *
 const BLOCKERS = { car: 3, bus: 2 };
 const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
 // на тротуаре свои препятствия: перепрыгнуть (штендер, вазон, скамейка, люк), подкат (леса), обойти (прохожий)
-const WALK_OBST = { stand: 1, planter: 0.9, bench: 0.9, hatch: 0.7, scaffold: 0.9, walker: 1.1 };
+const WALK_OBST = { stand: 0.8, planter: 0.6, bench: 0.8, hatch: 0.7, scaffold: 0.9, walker: 1.1, bins: 1.0, flowerbin: 0.6, meshbox: 0.5 };
 
 export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
@@ -91,7 +91,8 @@ export function createTrack(scene) {
     if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k) {
       let t = pick(WALK_OBST);
       // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
-      if (t === 'walker' && (types[2] && PROPS[types[2]].block || isReserved(1, s))) t = 'stand';
+      // прохожего и сетчатый бокс обойти можно только по дороге — ставим, если правая полоса дороги свободна
+      if ((t === 'walker' || t === 'meshbox') && (types[2] && PROPS[types[2]].block || isReserved(1, s))) t = 'bins';
       if (t === 'walker') {
         const v = rnd(1.1, 1.6);
         const spawn = d + (s - d) * (speed + v) / speed;

@@ -23,7 +23,10 @@ export const PROPS = {
   bench:   { w: 1.5, len: 0.6, y0: 0, y1: 0.95, act: 'jump' },
   hatch:   { w: 1.1, len: 1.2, y0: -1, y1: 0.25, act: 'jump' },
   scaffold:{ w: 1.6, len: 2.4, y0: 1.15, y1: 3.4, act: 'slide' },
-  walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.8, block: true },     // прохожий навстречу — только обойти
+  walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.8, block: true },
+  bins:    { w: 1.6, len: 1.0, y0: 0, y1: 1.3, act: 'jump' },    // жёлтый и зелёный контейнеры раздельного сбора
+  flowerbin:{ w: 0.9, len: 0.9, y0: 0, y1: 1.15, act: 'jump' },  // урна с клумбой сверху (Сарыарка)
+  meshbox: { w: 1.6, len: 1.3, y0: 0, y1: 2.0, block: true },    // сетчатый бокс для пластика — только обойти     // прохожий навстречу — только обойти
 };
 
 const M = {};
@@ -647,4 +650,95 @@ function makeWalker() {
   return g;
 }
 
-export const MAKERS = { bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// ---------- мусорки Астаны ----------
+// контейнер раздельного сбора: корпус, крышка, колёса, наклейка
+const binTex = {};
+function binLabel(text, bg) {
+  return binTex[text] ||= canvasTex(128, 96, (c, w, h) => {
+    c.fillStyle = bg; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffffff'; c.fillRect(10, 10, w - 20, h - 20);
+    c.fillStyle = '#1b2a3a'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '900 18px sans-serif'; c.fillText(text[0], w / 2, 32);
+    c.font = '700 13px sans-serif'; c.fillText(text[1], w / 2, 56);
+    c.font = '900 22px sans-serif'; c.fillText('♻', w / 2, 76);
+  });
+}
+function wheelieBin(color, label) {
+  const g = new THREE.Group();
+  const body = mat('bin' + color, { color, roughness: 0.55 });
+  const dark = mat('binDark', { color: 0x2a2d31, roughness: 0.7 });
+  const shell = box(0.72, 1.0, 0.9, body, 0, 0.15 + 0.62, 0);
+  shell.scale.x = 1;
+  g.add(shell);
+  g.add(box(0.78, 0.08, 0.98, body, 0, 0.15 + 1.16, -0.02));                    // крышка
+  g.add(box(0.7, 0.05, 0.06, dark, 0, 0.15 + 1.12, 0.47));                      // ручка
+  const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.34), new THREE.MeshStandardMaterial({ map: binLabel(label, '#' + color.toString(16).padStart(6, '0')), roughness: 0.6 }));
+  lbl.position.set(0, 0.15 + 0.72, 0.456);
+  g.add(lbl);
+  const wheel = new THREE.CylinderGeometry(0.09, 0.09, 0.06, 10); wheel.rotateZ(Math.PI / 2);
+  for (const x of [-0.3, 0.3]) for (const z of [-0.35, 0.35]) { const w = new THREE.Mesh(wheel, tyre()); w.position.set(x, 0.15 + 0.09, z); g.add(w); }
+  return g;
+}
+// пара контейнеров: жёлтый — сухие отходы, зелёный — пищевые
+function makeBins() {
+  const g = new THREE.Group();
+  const a = wheelieBin(0xf2c21c, ['ҚҰРҒАҚ', 'сухие отходы']); a.position.x = -0.42; a.rotation.y = 0.05;
+  const b = wheelieBin(0x2a9d4a, ['ТАМАҚ', 'пищевые отходы']); b.position.x = 0.42; b.rotation.y = -0.07;
+  g.add(a, b);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+// урна с клумбой сверху: металлический цилиндр, сверху — живые цветы
+function makeFlowerBin() {
+  const g = new THREE.Group();
+  const metal = mat('fbMetal', { color: 0x3c4a57, roughness: 0.45, metalness: 0.5 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.85, 16), metal);
+  body.position.y = 0.15 + 0.43; g.add(body);
+  for (const y of [0.3, 0.7]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.02, 4, 20), mat('fbRing', { color: 0xc9d1d8, metalness: 0.7, roughness: 0.3 })); r.rotation.x = Math.PI / 2; r.position.y = 0.15 + y; g.add(r); }
+  const slot = box(0.3, 0.12, 0.02, mat('fbSlot', { color: 0x0b0c0d }), 0, 0.15 + 0.66, 0.335); g.add(slot);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.38, 0.18, 16), mat('fbBowl', { color: 0xe7e2d8, roughness: 0.8 }));
+  bowl.position.y = 0.15 + 0.95; g.add(bowl);
+  const leaf = mat('leaf', { color: 0x3f8f3a, roughness: 0.8 });
+  const fl = [0xd8282f, 0xf2c21c, 0xe868a8, 0xffffff];
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2, r = i % 3 ? 0.26 : 0.08;
+    g.add(box(0.16, 0.14, 0.16, leaf, Math.cos(a) * r, 0.15 + 1.08, Math.sin(a) * r));
+    g.add(box(0.1, 0.09, 0.1, mat('fbFl' + (i % 4), { color: fl[i % 4], roughness: 0.7 }), Math.cos(a) * r, 0.15 + 1.18, Math.sin(a) * r));
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+// сетчатый бокс для пластика: металлический каркас, сетка, внутри видны бутылки
+let meshTex;
+function makeMeshBox() {
+  const g = new THREE.Group();
+  const frame = mat('mbFrame', { color: 0x2f6d3f, roughness: 0.5, metalness: 0.4 });
+  meshTex ||= canvasTex(64, 64, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.strokeStyle = '#9fa8b0'; c.lineWidth = 2;
+    for (let i = -h; i < w; i += 8) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h, h); c.stroke(); c.beginPath(); c.moveTo(i + h, 0); c.lineTo(i, h); c.stroke(); }
+  });
+  meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping;
+  meshTex.repeat.set(4, 4);
+  const net = mat('mbNet', { map: meshTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 });
+  const W = 1.5, H = 1.8, D = 1.2;
+  for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) g.add(box(0.06, H, 0.06, frame, x, 0.15 + H / 2, z));
+  for (const y of [0.05, H]) { g.add(box(W, 0.06, 0.06, frame, 0, 0.15 + y, D / 2)); g.add(box(W, 0.06, 0.06, frame, 0, 0.15 + y, -D / 2)); g.add(box(0.06, 0.06, D, frame, W / 2, 0.15 + y, 0)); g.add(box(0.06, 0.06, D, frame, -W / 2, 0.15 + y, 0)); }
+  const sides = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), net);
+  sides.position.y = 0.15 + H / 2; g.add(sides);
+  g.add(box(W + 0.1, 0.1, D + 0.1, frame, 0, 0.15 + H + 0.05, 0));       // крыша
+  // бутылки внутри (голубые и прозрачные)
+  const bot = [mat('btl1', { color: 0x7cc4e8, transparent: true, opacity: 0.8, roughness: 0.2 }), mat('btl2', { color: 0xdfe9ee, transparent: true, opacity: 0.7, roughness: 0.2 })];
+  for (let i = 0; i < 26; i++) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 6), bot[i % 2]);
+    b.position.set((Math.random() - 0.5) * (W - 0.2), 0.15 + 0.1 + Math.random() * 0.8, (Math.random() - 0.5) * (D - 0.2));
+    b.rotation.set(Math.random() * 3, 0, Math.random() * 3);
+    g.add(b);
+  }
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshStandardMaterial({ map: binLabel(['ПЛАСТИК', 'только бутылки'], '#2f6d3f'), roughness: 0.6 }));
+  plate.position.set(0, 0.15 + 1.5, D / 2 + 0.04); g.add(plate);
+  g.traverse((o) => { if (o.isMesh && o.material !== net) o.castShadow = true; });
+  return g;
+}
+
+export const MAKERS = { bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

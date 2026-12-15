@@ -161,7 +161,7 @@ delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 new GLTFLoader().load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
-  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash'),
+  timer: $('timer'), deliv: $('deliv'), earn: $('earn'), earnBox: $('earnBox'), order: $('order'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash'),
   turnSign: $('turnSign'), turnFade: $('turnFade') };
 
 // рекорд хранится в браузере игрока
@@ -195,6 +195,7 @@ function startGame() {
   audio.unlock(); audio.click(); audio.music('run');
   state = 'run'; runT = 0;
   rollWeather();
+  dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
   input.clear();
@@ -215,7 +216,7 @@ $('resume').addEventListener('click', () => setPause(false));
 let timeLeft = CFG.timeStart, endReason = 'crash';
 
 // доставки: k — номер следующей точки; phase: idle → approach → hand → leave
-const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, passed: false }; // mark — цвет метки текущей точки
+const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, passed: false, earned: 0, price: 0, surge: false }; // mark — цвет метки текущей точки
 
 function showBonus(text, bad = false) {
   hud.bonus.textContent = text;
@@ -236,7 +237,7 @@ function updateDelivery(dt) {
   const onWalk = player.st.lane === WALK;
   if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
   if (dv.phase === 'approach') {
-    dvHint(onWalk ? '' : 'Заказ у прилавка → беги на тротуар');
+    dvHint(onWalk ? '' : 'Заказ ' + money(dv.price) + ' · к прилавку → на тротуар');
     if (ahead <= 1.2) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
@@ -245,7 +246,8 @@ function updateDelivery(dt) {
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave';
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
-        showBonus('−' + CFG.missPenalty + ' с · Мимо прилавка!', true);
+        dv.price = Math.max(500, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
+        showBonus('−' + CFG.missPenalty + ' с · Мимо прилавка! Заказ опаздывает', true);
         audio.bonk();
         delivery.miss();
       }
@@ -261,8 +263,15 @@ function updateDelivery(dt) {
       audio.delivery();
       dv.count++;
       timeLeft += CFG.deliveryTime;
-      showBonus('+' + CFG.deliveryTime + ' с · Жеткізілді!');
+      // оплата за заказ в тенге + иногда чаевые
+      const pay = dv.price;
+      const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] : 0;
+      dv.earned += pay + tip;
+      showBonus('+' + money(pay) + ' · Жеткізілді! +' + CFG.deliveryTime + ' с');
+      if (tip) setTimeout(() => showBonus('Чаевые +' + money(tip) + ' 🙏'), 1100);
       hud.deliv.textContent = dv.count;
+      updateEarn(true);
+      dv.price = orderPrice(dv.k);               // новый заказ с прилавка — своя цена
     }
     if (dv.t > GIVE_TIME * 0.85) dv.phase = 'leave';
   }
@@ -301,6 +310,28 @@ function updateInspector(dt) {
   }
 }
 
+// ---------- деньги: оплата за заказ в тенге ----------
+// как у курьеров в Астане: 700–1800 ₸ за заказ, доплата за дальность, зиму и высокий спрос, иногда чаевые
+const EARN_KEY = 'astanaRush.bestEarn';
+let bestEarn = 0;
+try { bestEarn = Number(localStorage.getItem(EARN_KEY)) || 0; } catch { /* */ }
+const round50 = (x) => Math.round(x / 50) * 50;
+const money = (x) => x.toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f') + ' ₸';
+// заказ, взятый у прилавка k (k = −1 — тот, с которым стартуем), везём до прилавка k + 1
+function orderPrice(k) {
+  const from = k < 0 ? 0 : deliveryS(k), to = deliveryS(k + 1);
+  let p = 600 + (to - from) * 0.55 + Math.random() * 250;
+  dv.surge = Math.random() < 0.2;
+  if (dv.surge) p *= 1.2;                      // высокий спрос
+  if (weather.winter) p *= 1.25;               // зимний коэффициент
+  return Math.min(2400, Math.max(700, round50(p)));
+}
+function updateEarn(pop = false) {
+  hud.earn.textContent = money(dv.earned);
+  hud.order.textContent = 'заказ ' + money(dv.price) + (dv.surge ? ' ⚡' : '');
+  if (pop) { hud.earnBox.classList.remove('pop'); void hud.earnBox.offsetWidth; hud.earnBox.classList.add('pop'); }
+}
+
 function gameOver() {
   state = 'over';
   $('oTitle').textContent = endReason === 'time' ? 'Уақыт бітті!' : 'Забег окончен';
@@ -310,6 +341,10 @@ function gameOver() {
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   $('oDist').textContent = dist + ' м';
   $('oCoins').textContent = track.coins;
+  const earnRecord = dv.earned > bestEarn;
+  if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
+  $('oEarn').textContent = money(dv.earned) + (earnRecord && dv.earned > 0 ? ' 🏆' : '');
+  $('oBestEarn').textContent = money(bestEarn);
   $('oBest').textContent = best + ' м';
   $('oNew').hidden = !record;
   hud.over.hidden = false;
@@ -328,7 +363,7 @@ function restart() {
   state = 'run'; deadT = 0; speed = CFG.speedStart;
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
-  Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 });
+  Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
   inspector.hide(); nextInspector = rnd(650, 900);
@@ -336,6 +371,7 @@ function restart() {
   turns.reset(); hud.turnSign.classList.remove('show');
   hud.sms.classList.remove('show');
   rollWeather();
+  dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   hud.deliv.textContent = 0;
 }

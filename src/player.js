@@ -263,5 +263,66 @@ export function createPlayer(scene) {
     return { x: st.x, y: st.y, w: 0.6, h };
   }
 
-  return { st, act, update, hitbox, object: m.root };
+  // ---------- настоящая модель из Mixamo (assets/hero.glb) ----------
+  // Пока она не загрузилась — бегает временная модель из простых форм.
+  // Анимации: run, jump, slide, fall; если какой-то нет — её место
+  // временно занимает поза временной логики (подъём/наклон всей модели).
+  let hero = null;
+  function setHero(gltf) {
+    const model = gltf.scene;
+    model.rotation.y = Math.PI;               // модель смотрит на +Z, а бежим в -Z
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.frustumCulled = false;                 // у анимированных мешей рамка не обновляется
+      for (const mt of [].concat(o.material)) if (mt.transparent) { mt.alphaTest = 0.4; mt.depthWrite = true; }
+    });
+    const holder = new THREE.Group();
+    holder.add(model);
+    m.root.add(holder);
+    m.body.visible = false;                    // прячем временную модель
+    const mixer = new THREE.AnimationMixer(model);
+    const actions = {};
+    for (const c of gltf.animations) {
+      const a = mixer.clipAction(c);
+      if (c.name === 'jump' || c.name === 'slide' || c.name === 'fall') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      actions[c.name] = a;
+    }
+    if (actions.run) actions.run.play();
+    hero = { holder, mixer, actions, current: 'run' };
+  }
+
+  function playHero(name, fade = 0.12) {
+    const a = hero.actions[name];
+    if (!a || hero.current === name) return;
+    const prev = hero.actions[hero.current];
+    a.reset();
+    // разовые анимации подгоняем по времени под прыжок / подкат
+    if (name === 'jump') a.setDuration(CFG.jumpTime + 0.1);
+    if (name === 'slide') a.setDuration(CFG.slideTime + 0.1);
+    a.play();
+    if (prev) a.crossFadeFrom(prev, fade, false);
+    hero.current = name;
+  }
+
+  function updateHero(dt, speed) {
+    const want = st.air ? 'jump' : st.slideT > 0 ? 'slide' : 'run';
+    if (hero.actions[want]) playHero(want);
+    else playHero('run');
+    if (hero.actions.run) hero.actions.run.timeScale = speed / 9.5; // ноги в такт скорости
+    hero.mixer.update(dt);
+    // если своей анимации прыжка/подката ещё нет — временная замена
+    const h = hero.holder;
+    h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
+    h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
+    h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
+  }
+
+  const baseUpdate = update;
+  function updateAll(dt, speed) {
+    baseUpdate(dt, speed);
+    if (hero) updateHero(dt, speed);
+  }
+
+  return { st, act, update: updateAll, hitbox, setHero, object: m.root };
 }

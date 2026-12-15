@@ -4,6 +4,7 @@ import { CFG } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
 
@@ -51,6 +52,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, CFG.viewDistance + 40);
 const world = createWorld(scene);
 const player = createPlayer(scene);
 const input = createInput(root);
+// настоящий персонаж грузится в фоне; до этого бегает временный
+new GLTFLoader().load('assets/hero.glb', (g) => player.setHero(g), undefined, (e) => console.warn('hero.glb', e));
 const hud = { dist: document.getElementById('dist'), hint: document.getElementById('hint') };
 
 let W = 0, H = 0;

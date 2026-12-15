@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Просмотр hero.glb</title>
+<style>body{margin:0;background:#9cc7ea}</style>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/jsm/" } }</script></head>
+<body><script type="module">
+// Просмотр персонажа и его анимаций: preview.html?anim=run&yaw=180
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x667755, 1.4));
+const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 3); sc.add(d);
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 50); cam.position.set(0, 1.0, 4.2); cam.lookAt(0, 0.9, 0);
+const g = await new GLTFLoader().loadAsync('../assets/hero.glb');
+g.scene.rotation.y = THREE.MathUtils.degToRad(+(q.get('yaw') || 0)); sc.add(g.scene);
+const mixer = new THREE.AnimationMixer(g.scene);
+const clip = g.animations.find((c) => c.name === q.get('anim'));
+if (clip) { const a = mixer.clipAction(clip); a.play(); mixer.setTime(+(q.get('t') || 0) * clip.duration); }
+window.info = { anims: g.animations.map((c) => c.name + ':' + c.duration.toFixed(2)) };
+r.render(sc, cam); window.done = true;
+</script></body></html>

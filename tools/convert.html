@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>FBX → GLB</title>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/jsm/" } }</script>
+</head>
+<body>
+<pre id="log">Конвертер: персонаж + анимации из Mixamo (FBX) → один сжатый assets/hero.glb.
+Запускается скриптом tools/convert.py.</pre>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const log = (s) => { document.getElementById('log').textContent += '\n' + s; };
+const loader = new FBXLoader();
+const load = (url) => new Promise((ok, fail) => loader.load(url, ok, undefined, fail));
+
+// убрать уход вперёд/вбок у корня (анимация «на месте»), высоту оставить
+function inPlace(clip) {
+  for (const t of clip.tracks) {
+    if (!/Hips\.position$/.test(t.name)) continue;
+    const v = t.values, x0 = v[0], z0 = v[2];
+    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+  }
+  return clip;
+}
+
+window.convert = async function (character, anims, maxTex = 1024, height = 1.78) {
+  const model = await load(character);
+  let tris = 0;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    // FBX даёт каждую вершину треугольника отдельно — объединяем одинаковые
+    const before = o.geometry.attributes.position.count;
+    o.geometry = mergeVertices(o.geometry, 1e-5);
+    log(`${o.name}: вершин ${before} → ${o.geometry.attributes.position.count}`);
+    const conv = (m) => new THREE.MeshStandardMaterial({
+      name: m.name, map: m.map || null, normalMap: m.normalMap || null,
+      color: m.map ? 0xffffff : (m.color || new THREE.Color(0xcccccc)),
+      roughness: 0.8, metalness: 0, transparent: !!m.transparent, alphaTest: m.alphaTest || 0,
+      side: m.side,
+    });
+    o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+  });
+  // дождаться загрузки встроенных текстур
+  const maps = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const t of [m.map, m.normalMap]) if (t) maps.push(t);
+  });
+  await Promise.all(maps.map((t) => new Promise((ok) => {
+    const tick = () => (t.image && (t.image.complete === undefined || (t.image.complete && t.image.naturalWidth)) ? ok() : setTimeout(tick, 50));
+    tick();
+  })));
+  // JPEG вместо PNG — в разы меньше (кроме материалов с прозрачностью)
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const t of [m.map, m.normalMap]) {
+      if (t && !m.transparent && !m.alphaTest) t.userData.mimeType = 'image/jpeg';
+    }
+  });
+  model.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) log(`материал ${m.name}: прозрачный=${!!m.transparent}`); });
+  log(`текстур: ${maps.length}, ` + [...new Set(maps.map((t) => t.image.width + 'x' + t.image.height))].join(', '));
+
+  // масштаб: модель ростом height метров, ступни на нуле
+  const box = new THREE.Box3().setFromObject(model);
+  const s = height / (box.max.y - box.min.y);
+  const root = new THREE.Group();
+  root.name = 'hero';
+  model.scale.multiplyScalar(s);
+  model.position.y = -box.min.y * s;
+  root.add(model);
+
+  const clips = [];
+  for (const [name, url] of Object.entries(anims)) {
+    const a = await load(url);
+    const clip = a.animations[0];
+    clip.name = name;
+    clips.push(name === 'run' || name === 'jump' || name === 'slide' ? inPlace(clip) : clip);
+    log(`анимация ${name}: ${clip.duration.toFixed(2)} с, дорожек ${clip.tracks.length}`);
+  }
+  log(`треугольников: ${tris | 0}, масштаб ${s.toFixed(4)}`);
+
+  const glb = await new Promise((ok, fail) => new GLTFExporter().parse(root, ok, fail,
+    { binary: true, animations: clips, maxTextureSize: maxTex, onlyVisible: true }));
+  const bytes = new Uint8Array(glb);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  log(`GLB: ${(bytes.length / 1048576).toFixed(2)} МБ`);
+  return { b64: btoa(bin), tris: tris | 0, log: document.getElementById('log').textContent };
+};
+window.ready = true;
+</script>
+</body>
+</html>

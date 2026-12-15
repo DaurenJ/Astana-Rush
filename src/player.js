@@ -1,0 +1,267 @@
+// Персонаж: временная модель из простых форм + состояние (полоса, прыжок, подкат)
+// + анимации (бег, прыжок, подкат). Позже модель заменим на настоящую,
+// а логику движения оставим.
+import * as THREE from 'three';
+import { CFG } from './config.js';
+
+const COLORS = {
+  hoodie: 0x18a7d8,   // голубая худи (цвет флага)
+  hood: 0x1491bd,
+  jeans: 0x2c3a57,
+  skin: 0xd9a77e,
+  hair: 0x1e1612,
+  shoe: 0xf4f4f4,
+  sole: 0xd94c3a,
+  pack: 0xf2b632,     // жёлтый рюкзак (золото флага)
+  packDark: 0xc98d16,
+};
+
+const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
+
+// Шарнир: пустая группа, к которой крепится часть тела, свисающая вниз
+function limb(parent, x, y, z, radius, length, material) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 10), material);
+  m.position.y = -length / 2 - radius * 0.3;
+  m.castShadow = true;
+  pivot.add(m);
+  parent.add(pivot);
+  return pivot;
+}
+
+function buildModel() {
+  const M = Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, mat(v, k === 'shoe' ? 0.5 : 0.75)]));
+  const root = new THREE.Group();       // стоит на земле
+  const body = new THREE.Group();       // наклоны (подкат), подскоки
+  root.add(body);
+  const hips = new THREE.Group();
+  hips.position.y = 0.98;
+  body.add(hips);
+
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.22), M.jeans);
+  pelvis.castShadow = true;
+  hips.add(pelvis);
+
+  // корпус в худи
+  const torso = new THREE.Group();
+  torso.position.y = 0.06;
+  hips.add(torso);
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.3, 4, 12), M.hoodie);
+  chest.scale.set(1.12, 1, 0.78);
+  chest.position.y = 0.3;
+  chest.castShadow = true;
+  torso.add(chest);
+  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.05, 6, 12), M.hood);
+  hood.rotation.x = Math.PI / 2.4;
+  hood.position.set(0, 0.6, 0.06);
+  torso.add(hood);
+
+  // голова
+  const head = new THREE.Group();
+  head.position.y = 0.68;
+  torso.add(head);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), M.skin);
+  head.add(neck);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), M.skin);
+  skull.scale.set(0.92, 1.05, 1);
+  skull.position.y = 0.15;
+  skull.castShadow = true;
+  head.add(skull);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.137, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), M.hair);
+  hair.position.set(0, 0.17, 0.01);
+  hair.rotation.x = 0.35;
+  hair.scale.set(0.95, 1.05, 1.05);
+  head.add(hair);
+  for (const s of [-1, 1]) { // уши
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), M.skin);
+    ear.position.set(s * 0.12, 0.14, 0.01);
+    head.add(ear);
+  }
+
+  // рюкзак на спине (спина смотрит на камеру, +Z)
+  const pack = new THREE.Group();
+  pack.position.set(0, 0.32, 0.2);
+  torso.add(pack);
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.16), M.pack);
+  bag.castShadow = true;
+  pack.add(bag);
+  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.06), M.packDark);
+  pocket.position.set(0, -0.1, 0.1);
+  pack.add(pocket);
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.18), M.packDark);
+  flap.position.set(0, 0.2, 0.005);
+  pack.add(flap);
+
+  // руки
+  const arm = (s) => {
+    const sh = limb(torso, s * 0.27, 0.5, 0, 0.06, 0.22, M.hoodie);
+    const el = limb(sh, 0, -0.31, 0, 0.052, 0.2, M.hoodie);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), M.skin);
+    hand.position.y = -0.3;
+    el.add(hand);
+    return { sh, el };
+  };
+  // ноги
+  const leg = (s) => {
+    const th = limb(hips, s * 0.1, -0.06, 0, 0.085, 0.34, M.jeans);
+    const kn = limb(th, 0, -0.45, 0, 0.07, 0.34, M.jeans);
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.47;
+    kn.add(ankle);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.27), M.shoe);
+    shoe.position.set(0, -0.02, -0.05);
+    shoe.castShadow = true;
+    ankle.add(shoe);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.035, 0.28), M.sole);
+    sole.position.set(0, -0.08, -0.05);
+    ankle.add(sole);
+    return { th, kn, ankle };
+  };
+
+  return { root, body, hips, torso, head, pack, L: { ...arm(-1), ...leg(-1) }, R: { ...arm(1), ...leg(1) } };
+}
+
+// ---------- позы ----------
+// Поза — набор углов суставов. Бег, прыжок и подкат смешиваются по весам.
+const KEYS = ['lean', 'twist', 'hipY', 'bodyX', 'thL', 'thR', 'knL', 'knR', 'shL', 'shR', 'elL', 'elR', 'ftL', 'ftR'];
+
+function runPose(ph) {
+  const s = Math.sin(ph), c = Math.cos(ph);
+  return {
+    lean: -0.2, twist: 0.16 * s, hipY: 0.98 + 0.07 * Math.abs(c), bodyX: 0,
+    thL: 0.95 * s, thR: -0.95 * s,
+    knL: -0.25 - 1.25 * Math.max(0, c), knR: -0.25 - 1.25 * Math.max(0, -c),
+    shL: -0.85 * s, shR: 0.85 * s,
+    elL: 1.25 + 0.25 * s, elR: 1.25 - 0.25 * s,
+    ftL: 0.3 * Math.max(0, -s), ftR: 0.3 * Math.max(0, s),
+  };
+}
+function jumpPose(k) { // k: 0 — взлёт, 1 — приземление
+  const tuck = Math.sin(Math.PI * k);
+  return {
+    lean: -0.12, twist: 0, hipY: 0.98, bodyX: 0,
+    thL: 0.5 + 0.7 * tuck, thR: -0.2 + 0.9 * tuck,
+    knL: -0.5 - 1.1 * tuck, knR: -0.9 - 0.8 * tuck,
+    shL: 2.4 - 0.8 * k, shR: 2.2 - 0.9 * k,
+    elL: 0.4, elR: 0.5,
+    ftL: 0.2, ftR: 0.2,
+  };
+}
+// подкат «ногами вперёд»: корпус откинут назад, передняя нога вытянута,
+// задняя подогнута, одна рука скользит по земле
+const SLIDE = {
+  lean: -0.25, twist: 0.1, hipY: 0.5, bodyX: 0.82,
+  thL: 0.75, thR: 0.2, knL: -0.15, knR: -1.75,
+  shL: -0.5, shR: 0.9, elL: 0.2, elR: 1.2,
+  ftL: -0.2, ftR: 0,
+};
+
+function mix(a, b, w) {
+  if (w <= 0) return a;
+  const o = {};
+  for (const k of KEYS) o[k] = a[k] + (b[k] - a[k]) * w;
+  return o;
+}
+
+export function createPlayer(scene) {
+  const m = buildModel();
+  scene.add(m.root);
+
+  const st = {
+    lane: 0, x: 0, fromX: 0, laneT: 1,   // полосы
+    y: 0, vy: 0, air: false, dropping: false, slideAfterLand: false,
+    slideT: 0,                           // > 0 — идёт подкат
+    phase: 0,
+    wJump: 0, wSlide: 0,
+    distance: 0,
+  };
+  const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
+  const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
+
+  function act(a) {
+    if (a === 'left' || a === 'right') {
+      const to = Math.max(-1, Math.min(1, st.lane + (a === 'left' ? -1 : 1)));
+      if (to !== st.lane) { st.fromX = st.x; st.lane = to; st.laneT = 0; }
+    } else if (a === 'jump') {
+      if (!st.air) {
+        st.slideT = 0;
+        st.air = true; st.vy = v0; st.dropping = false;
+      }
+    } else if (a === 'slide') {
+      if (st.air) { // в воздухе — резко вниз и подкат сразу после приземления
+        st.dropping = true;
+        st.vy = Math.min(st.vy, -v0 * 0.8);
+        st.slideAfterLand = true;
+      } else {
+        st.slideT = CFG.slideTime;
+      }
+    }
+  }
+
+  function update(dt, speed) {
+    st.distance += speed * dt;
+
+    // смена полосы: плавное ускорение и торможение
+    st.laneT = Math.min(1, st.laneT + dt / CFG.laneTime);
+    const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
+    const target = st.lane * CFG.laneWidth;
+    st.x = st.fromX + (target - st.fromX) * e;
+
+    // прыжок
+    if (st.air) {
+      st.vy -= g * (st.dropping ? CFG.fastDrop : 1) * dt;
+      st.y += st.vy * dt;
+      if (st.y <= 0) {
+        st.y = 0; st.vy = 0; st.air = false; st.dropping = false;
+        if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
+      }
+    }
+    // подкат
+    if (st.slideT > 0) st.slideT = Math.max(0, st.slideT - dt);
+
+    // фаза бега: шагов в секунду растёт со скоростью
+    st.phase += dt * speed * 0.42;
+
+    // веса поз — плавные переходы
+    const k = 1 - Math.exp(-dt * 18);
+    st.wJump += ((st.air ? 1 : 0) - st.wJump) * k;
+    st.wSlide += ((st.slideT > 0 ? 1 : 0) - st.wSlide) * k;
+
+    pose();
+  }
+
+  function pose() {
+    let p = runPose(st.phase);
+    const jk = st.air ? Math.min(1, Math.max(0, 0.5 - st.vy / (2 * v0))) : 1;
+    p = mix(p, jumpPose(jk), st.wJump);
+    p = mix(p, SLIDE, st.wSlide);
+
+    m.root.position.set(st.x, st.y, 0);
+    // при смене полосы корпус слегка наклоняется в сторону движения
+    const laneVel = st.laneT < 1 ? Math.sign(st.lane * CFG.laneWidth - st.fromX) * Math.sin(Math.PI * st.laneT) : 0;
+    m.root.rotation.z = -laneVel * 0.18;
+    m.root.rotation.y = laneVel * 0.12;
+
+    m.body.rotation.x = p.bodyX;
+    m.hips.position.y = p.hipY;
+    m.torso.rotation.x = p.lean;
+    m.torso.rotation.y = p.twist;
+    m.hips.rotation.y = -p.twist * 0.5;
+    m.L.th.rotation.x = p.thL; m.R.th.rotation.x = p.thR;
+    m.L.kn.rotation.x = p.knL; m.R.kn.rotation.x = p.knR;
+    m.L.ankle.rotation.x = p.ftL; m.R.ankle.rotation.x = p.ftR;
+    m.L.sh.rotation.x = p.shL; m.R.sh.rotation.x = p.shR;
+    m.L.el.rotation.x = p.elL; m.R.el.rotation.x = p.elR;
+    m.L.sh.rotation.z = -0.12; m.R.sh.rotation.z = 0.12;
+    m.pack.rotation.x = 0.06 * Math.sin(st.phase * 2) * (1 - st.wSlide);
+  }
+
+  // габариты для будущих столкновений (этап 2)
+  function hitbox() {
+    const h = st.slideT > 0 ? 0.8 : 1.75;
+    return { x: st.x, y: st.y, w: 0.6, h };
+  }
+
+  return { st, act, update, hitbox, object: m.root };
+}

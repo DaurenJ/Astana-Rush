@@ -3,6 +3,7 @@
 // а логику движения оставим.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { dressCourier } from './courier.js';
 
 const COLORS = {
   hoodie: 0x18a7d8,   // голубая худи (цвет флага)
@@ -277,6 +278,12 @@ export function createPlayer(scene) {
       o.frustumCulled = false;                 // у анимированных мешей рамка не обновляется
       for (const mt of [].concat(o.material)) if (mt.transparent) { mt.alphaTest = 0.4; mt.depthWrite = true; }
     });
+    // курьер: голубая форма и термосумка за спиной
+    const dress = dressCourier(model);
+    if (dress) {
+      dress.bag.position.set(0, 2, -20);   // в сантиметрах кости: позади спины, на уровне лопаток
+      dress.bag.rotation.y = Math.PI;      // надписью наружу
+    }
     const holder = new THREE.Group();
     holder.add(model);
     m.root.add(holder);

@@ -1,0 +1,19 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Породы деревьев</title><style>body{margin:0;background:#bfe0f5}</style>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js" } }</script></head><body><script type="module">
+// Просмотр всех пород деревьев рядом
+import * as THREE from 'three';
+import { makeTreeSlot } from '../src/trees.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0xbfe0f5);
+sc.add(new THREE.HemisphereLight(0xdaf0ff, 0x6f8f5a, 1.15));
+const d = new THREE.DirectionalLight(0xfff1dc, 2.2); d.position.set(-6, 12, 8); d.castShadow = true; sc.add(d);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 20), new THREE.MeshStandardMaterial({ color: 0x86c45e })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; sc.add(ground);
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100); cam.position.set(0, 4, 22); cam.lookAt(0, 3, 0);
+for (let i = 0; i < 6; i++) {
+  const slot = makeTreeSlot();
+  slot.children.forEach((c, k) => { if (k < 6) c.visible = k === i; else c.visible = false; });
+  slot.children[i].scale.setScalar(1); slot.position.x = -12.5 + i * 5; sc.add(slot);
+}
+r.render(sc, cam); window.done = true;
+</script></body></html>

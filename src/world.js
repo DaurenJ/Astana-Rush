@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop } from './city.js';
+import { makeTreeSlot } from './trees.js';
 
 const NEAR = 18;                         // объекты живут от z = +NEAR (за камерой)
 const FAR = () => -CFG.viewDistance;     // до z = -viewDistance
@@ -167,23 +168,15 @@ export function createWorld(scene) {
     for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(s, (i++ % 2) === 0), z - (s > 0 ? 12 : 0), 24, s, 'lamp');
   }
 
-  // деревья по краю тротуара
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5636, roughness: 1 });
-  const leafMats = [0x4f9b3f, 0x5aa846, 0x3f8a3a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
+  // деревья по краю тротуара — породы, которые сажают в Астане (см. trees.js)
   function tree(s) {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.8, 6), trunkMat);
-    trunk.position.y = 0.9;
-    g.add(trunk);
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), leafMats[(Math.random() * 3) | 0]);
-    crown.position.y = 2.6;
-    crown.scale.set(1, 1.15, 1);
-    crown.castShadow = true;
-    g.add(crown);
+    const g = makeTreeSlot();
     g.position.x = s * (CFG.roadHalf + CFG.sidewalk - 0.7);
     return g;
   }
-  for (const s of [-1, 1]) for (let z = NEAR; z > NEAR - span(12); z -= 12) addProp(tree(s), z - 6, 12, s, 'tree');
+  for (const s of [-1, 1]) {
+    for (let z = NEAR; z > NEAR - span(12); z -= 12) addProp(tree(s), z - 6 - Math.random() * 2, 12, s, 'tree', (p) => p.obj.userData.shuffle());
+  }
 
   // остановки «АЯЛДАМА» — изредка, по очереди с разных сторон
   for (const s of [-1, 1]) {

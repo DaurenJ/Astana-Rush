@@ -2,6 +2,7 @@
 // стеклянные башни, золотая «зажигалка», дома с бирюзовыми куполами,
 // первые этажи с вывесками на казахском; флаги на фонарях, остановки.
 import * as THREE from 'three';
+import { DISTRICT } from './district.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pickOf = (arr) => arr[(Math.random() * arr.length) | 0];
@@ -119,7 +120,9 @@ const SIGN_BG = ['#1b6fa8', '#c8372d', '#2a8a57', '#6b3fa0', '#d9822b', '#14a3c7
 function signTex(text, bg) {
   return canvasTex('sign' + text + bg, 256, 64, (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#fff'; g.font = '900 38px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = 38; g.font = `900 ${fs}px system-ui, sans-serif`;
+    while (g.measureText(text).width > w - 16 && fs > 18) { fs -= 2; g.font = `900 ${fs}px system-ui, sans-serif`; }
     g.fillText(text, w / 2, h / 2 + 2);
   });
 }
@@ -239,7 +242,124 @@ function tealOffice() {
   return g;
 }
 
-const ARCHETYPES = [
+// ---------- правый берег: старый город (Акмолинск / Целиноград) ----------
+// Советские панельки и кирпичные пятиэтажки, «сталинки» с карнизами,
+// разношёрстные застеклённые балконы, кондиционеры, вывески на русском.
+const SIGNS_RU = ['ПРОДУКТЫ', 'АПТЕКА', 'ЦВЕТЫ', 'ОБМЕН ВАЛЮТ', 'ШАШЛЫЧНАЯ', 'ОПТИКА', 'РЕМОНТ ОБУВИ', 'МАГАЗИН',
+  'ХОЗТОВАРЫ', 'САЛОН КРАСОТЫ', 'КАФЕ', 'СТОЛОВАЯ', 'НОТАРИУС', 'ЗООМАГАЗИН', 'ТЕЛЕФОНЫ', 'ПЕКАРНЯ', 'ДӘМХАНА', 'АЗЫҚ-ТҮЛІК'];
+// панель: окно 3 м × этаж, швы между плитами
+const panelTex = (wall) => canvasTex('pn' + wall, 64, 64, (g, w, h) => {
+  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(0, 62, w, 2); g.fillRect(62, 0, 2, h);   // швы
+  g.fillStyle = '#e9e9e4'; g.fillRect(16, 14, 32, 34);
+  g.fillStyle = '#5d6f7c'; g.fillRect(19, 17, 26, 28);
+  g.fillStyle = '#e9e9e4'; g.fillRect(31, 17, 2, 28); g.fillRect(19, 27, 12, 2);
+});
+// кирпичная пятиэтажка
+const brickTex = (wall) => canvasTex('br' + wall, 64, 64, (g, w, h) => {
+  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(0,0,0,0.07)';
+  for (let y = 0; y < h; y += 5) g.fillRect(0, y, w, 1);
+  g.fillStyle = '#f2efe8'; g.fillRect(17, 12, 30, 38);
+  g.fillStyle = '#566978'; g.fillRect(20, 15, 24, 32);
+  g.fillStyle = '#f2efe8'; g.fillRect(31, 15, 2, 32);
+});
+// «сталинка»: высокие окна с наличниками
+const stalinTex = (wall) => canvasTex('st' + wall, 64, 64, (g, w, h) => {
+  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(14, 4, 36, 52); g.fillRect(10, 2, 44, 5);
+  g.fillStyle = '#5e6b74'; g.fillRect(18, 9, 28, 44);
+  g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(31, 9, 2, 44); g.fillRect(18, 22, 28, 2);
+});
+const BALC = [0xe8e6df, 0xd9d4c4, 0xc9cfd6, 0xbfc7b8, 0x9fb3c4, 0xe2cfa8, 0xc8b6a0, 0xf0f0ea];
+// балконы «кто во что горазд» и кондиционеры — главный признак постсоветского двора
+function balconies(g, w, d, floors, fh, base, step) {
+  const glassB = mat('balcGlass', { color: 0x7d93a3, roughness: 0.2, metalness: 0.3 });
+  const ac = mat('acUnit', { color: 0xf2f2ef, roughness: 0.6 });
+  for (let x = -w / 2 + step / 2; x < w / 2 - 1; x += step) {
+    if (Math.random() < 0.25) continue;
+    for (let f = 1; f < floors; f++) {
+      const y = base + f * fh;
+      const r = Math.random();
+      if (r < 0.55) {
+        const c = pickOf(BALC);
+        g.add(box(2.6, 1.1, 1.1, mat('balc' + c, { color: c, roughness: 0.8 }), x, y + 0.55, d / 2 + 0.55));
+        if (Math.random() < 0.6) g.add(box(2.6, 1.0, 1.08, glassB, x, y + 1.6, d / 2 + 0.56));
+      }
+      if (Math.random() < 0.22) g.add(box(0.8, 0.5, 0.3, ac, x + 1.7, y + 1.6, d / 2 + 0.2));
+    }
+  }
+}
+function shopRu(g, w, d, fh) {
+  const n = Math.max(1, Math.floor(w / 11));
+  for (let i = 0; i < n; i++) {
+    const sx = -w / 2 + (i + 0.5) * (w / n);
+    g.add(box(Math.min(7, w / n - 1.2), fh - 0.6, 0.15, mat('shopGl', { color: 0x2c3a44, roughness: 0.2, metalness: 0.3 }), sx, (fh - 0.6) / 2 + 0.1, d / 2 + 0.05));
+    g.add(box(Math.min(7.5, w / n - 1), 0.9, 0.2, new THREE.MeshStandardMaterial({ map: signTex(pickOf(SIGNS_RU), pickOf(SIGN_BG)), emissive: 0x222222 }), sx, fh - 0.1, d / 2 + 0.3));
+  }
+}
+// девятиэтажка из панелей
+function panel9() {
+  const g = new THREE.Group();
+  const w = rnd(36, 48), d = rnd(12, 13), floors = 9, fh = 2.8, h = floors * fh;
+  const wall = pickOf(['#e3e1da', '#d8d6cf', '#e6e2d4', '#dfe3e3']);
+  g.add(box(w, h, d, facadeMat('p9', panelTex(wall), Math.round(w / 3), floors), 0, h / 2));
+  g.add(box(w + 0.3, 0.6, d + 0.3, mat('p9roof', { color: 0x8b8f93, roughness: 0.9 }), 0, h + 0.3));
+  // машинные отделения лифтов на крыше
+  for (const x of [-w / 4, w / 4]) g.add(box(3, 2.2, 4, mat('p9lift', { color: 0xcfccc4, roughness: 0.9 }), x, h + 1.4, 0));
+  balconies(g, w, d, floors, fh, 0, 6);
+  if (Math.random() < 0.6) shopRu(g, w, d, fh);
+  g.userData.h = h + 3;
+  return g;
+}
+// кирпичная «хрущёвка» в пять этажей
+function brick5() {
+  const g = new THREE.Group();
+  const w = rnd(34, 46), d = rnd(11, 12), floors = 5, fh = 2.9, h = floors * fh;
+  const wall = pickOf(['#e4d7b8', '#d9c9a5', '#e8e1cf', '#c98a6a', '#d3b48f']);
+  g.add(box(w, h, d, facadeMat('b5', brickTex(wall), Math.round(w / 3), floors), 0, h / 2));
+  // двускатная шиферная/жестяная крыша
+  const roofC = pickOf([0x8a8f94, 0x6f8b6a, 0x9c5b46]);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, d * 0.62, 2.4, 4, 1), mat('b5r' + roofC, { color: roofC, roughness: 0.8 }));
+  roof.rotation.y = Math.PI / 4; roof.scale.set(w / d * 1.0, 1, 1); roof.position.y = h + 1.2;
+  g.add(roof);
+  balconies(g, w, d, floors, fh, 0, 7);
+  if (Math.random() < 0.7) shopRu(g, w, d, fh);
+  g.userData.h = h + 3;
+  return g;
+}
+// «сталинка» 4–5 этажей: тёплый цвет, карнизы, высокий первый этаж с магазинами
+function stalinka() {
+  const g = new THREE.Group();
+  const w = rnd(30, 42), d = rnd(14, 16), floors = (rnd(4, 6) | 0), fh = 3.4, base = 4.2, h = base + floors * fh;
+  const wall = pickOf(['#e8c9a0', '#f0d9b5', '#e2b98f', '#eedfc4', '#d9a98a']);
+  g.add(box(w, floors * fh, d, facadeMat('sk', stalinTex(wall), Math.round(w / 3.2), floors), 0, base + floors * fh / 2));
+  g.add(box(w, base, d, mat('skb' + wall, { color: new THREE.Color(wall).multiplyScalar(0.85), roughness: 0.9 }), 0, base / 2));
+  const corn = mat('skc', { color: 0xf6f1e6, roughness: 0.7 });
+  for (const y of [base, h]) g.add(box(w + 1.2, 0.7, d + 1.2, corn, 0, y));
+  g.add(box(w * 0.22, 3, 1, corn, 0, h + 1.5, d / 2 - 0.5));                      // фронтон
+  shopRu(g, w, d, base);
+  g.userData.h = h + 3;
+  return g;
+}
+// советское административное здание: длинное, ленточные окна, флагшток
+function sovietOffice() {
+  const g = new THREE.Group();
+  const w = rnd(40, 52), d = rnd(16, 18), floors = (rnd(5, 8) | 0), fh = 3.3, h = floors * fh;
+  g.add(box(w, h, d, facadeMat('so', winTex('#e9e6dc', '#62788a'), Math.round(w / 2.4), floors), 0, h / 2));
+  for (let x = -w / 2 + 3; x < w / 2; x += 4) g.add(box(0.5, h, 0.6, mat('soFin', { color: 0xf4f1e8, roughness: 0.8 }), x, h / 2, d / 2 + 0.3));
+  g.add(box(w + 0.8, 0.8, d + 0.8, mat('soTop', { color: 0xd8d4c8, roughness: 0.8 }), 0, h + 0.4));
+  g.userData.h = h + 1;
+  return g;
+}
+
+const ARCHETYPES = DISTRICT === 'right' ? [
+  [panel9, 4],
+  [brick5, 4],
+  [stalinka, 3],
+  [sovietOffice, 1],
+  [midRise, 1],
+] : [
   [blueBandTower, 4],
   [neoClassical, 3],
   [greenDomeTower, 2],

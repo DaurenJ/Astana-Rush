@@ -4,6 +4,7 @@
 // Пропорции — по реальным размерам, уменьшены примерно в 1,5–2 раза.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { DISTRICT } from './district.js';
 
 export const CYCLE = 2400; // длина круга маршрута, м
 const SKY = new THREE.Color(0xcfe8f7);
@@ -413,6 +414,112 @@ function nurAlem() {
   return g;
 }
 
+// =================== правый берег: старый город ===================
+
+// Гостиница «Казахстан»: белая башня с синим стеклом и ажурной «короной» наверху
+function hotelKazakhstan() {
+  const g = new THREE.Group();
+  const H = 54, W = 20, D = 16;
+  const fac = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#f2f0ea'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#3f6f97'; c.fillRect(10, 10, 44, 42);
+    c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(10, 10, 44, 6);
+  }, 7, 17);
+  const facM = M({ map: fac, roughness: 0.5 });
+  g.add(mesh(new THREE.BoxGeometry(W, H, D), facM, 0, H / 2));
+  // скошенные углы-«пилоны» белого камня
+  const white = WHITE();
+  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(2.2, H + 2, D + 0.6), white, sx * (W / 2 - 0.4), (H + 2) / 2));
+  // стилобат
+  g.add(mesh(new THREE.BoxGeometry(W + 22, 8, D + 14), M({ color: 0xe6e1d6, roughness: 0.8 }), 0, 4));
+  g.add(mesh(new THREE.BoxGeometry(W + 22.4, 5, 0.3), M({ color: 0x2f4a62, roughness: 0.2, metalness: 0.4 }), 0, 3.5, (D + 14) / 2));
+  // «корона»: кольцо из золотистых зубцов и ажурный купол
+  const gold = GOLD();
+  const crownY = H + 2;
+  g.add(mesh(new THREE.CylinderGeometry(9, 9.5, 3, 24), white, 0, crownY + 1.5));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const tooth = mesh(new THREE.ConeGeometry(1.1, 7, 4), gold, Math.cos(a) * 8.6, crownY + 6.5, Math.sin(a) * 8.6);
+    g.add(tooth);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI;
+    const arc = mesh(new THREE.TorusGeometry(7.5, 0.25, 4, 24, Math.PI), gold, 0, crownY + 3, 0);
+    arc.rotation.y = a;
+    g.add(arc);
+  }
+  g.add(mesh(new THREE.ConeGeometry(0.4, 9, 6), gold, 0, crownY + 15));
+  g.userData = { h: H + 22, name: 'ҚАЗАҚСТАН', ru: 'Гостиница «Казахстан»' };
+  return g;
+}
+
+// Дворец «Целинный»: советский модернизм — стеклянный фасад с рёбрами на стилобате,
+// над входом мозаичное панно
+function tselinny() {
+  const g = new THREE.Group();
+  const W = 64, H = 16, D = 30;
+  g.add(mesh(new THREE.BoxGeometry(W + 16, 2.5, D + 20), M({ color: 0xd9d4c8, roughness: 0.9 }), 0, 1.25));
+  for (let i = 0; i < 4; i++) g.add(mesh(new THREE.BoxGeometry(W * 0.5, 0.4, 1.2), M({ color: 0xcfc9bb, roughness: 0.9 }), 0, 0.2 + i * 0.6, (D + 20) / 2 + 1.5 - i * 1.2));  // лестница
+  const glassM = M({ color: 0x2c4a63, roughness: 0.15, metalness: 0.5 });
+  g.add(mesh(new THREE.BoxGeometry(W, H, D), glassM, 0, 2.5 + H / 2));
+  const white = WHITE();
+  for (let x = -W / 2; x <= W / 2 + 0.01; x += 3.2) g.add(mesh(new THREE.BoxGeometry(0.6, H, 1.4), white, x, 2.5 + H / 2, D / 2 + 0.5));   // вертикальные рёбра
+  g.add(mesh(new THREE.BoxGeometry(W + 3, 3.2, D + 3), white, 0, 2.5 + H + 1.6));                 // массивный карниз
+  // мозаика: солнце, колосья, юрта — в цветах советской смальты
+  const mos = canvasTex(512, 96, (c, w, h) => {
+    c.fillStyle = '#c94a2c'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f2c230'; c.beginPath(); c.arc(w / 2, h / 2, 30, 0, 7); c.fill();
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; c.fillRect(w / 2 + Math.cos(a) * 38 - 3, h / 2 + Math.sin(a) * 38 - 3, 6, 6); }
+    for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) {
+      const x = w / 2 + sx * (80 + k * 34);
+      c.fillStyle = '#f2c230'; c.fillRect(x - 2, 20, 4, 60);
+      for (let j = 0; j < 6; j++) { c.beginPath(); c.ellipse(x, 24 + j * 8, 6, 3, 0.5 * sx, 0, 7); c.fill(); }
+    }
+    c.fillStyle = '#1f5f8f'; c.fillRect(0, 0, w, 8); c.fillRect(0, h - 8, w, 8);
+  });
+  g.add(mesh(new THREE.PlaneGeometry(W * 0.62, 7), M({ map: mos, roughness: 0.6 }), 0, 2.5 + H + 1.6, D / 2 + 1.52));
+  // надпись
+  const sign = canvasTex(512, 64, (c, w, h) => {
+    c.clearRect(0, 0, w, h); c.fillStyle = '#ffffff'; c.font = '900 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('ЦЕЛИННЫЙ', w / 2, h / 2 + 2);
+  });
+  g.add(mesh(new THREE.PlaneGeometry(22, 2.8), M({ map: sign, transparent: true, roughness: 0.6 }), 0, 2.5 + H + 5.2, D / 2 + 1));
+  g.userData = { h: 26, name: 'ЦЕЛИННЫЙ', ru: 'Центр культуры «Целинный», бывший Дворец целинников' };
+  return g;
+}
+
+// Православный собор: белые стены, голубые купола-луковицы с золотыми крестами, колокольня
+function cathedral() {
+  const g = new THREE.Group();
+  const white = WHITE();
+  const blue = M({ color: 0x2f7fc8, roughness: 0.3, metalness: 0.4 });
+  const gold = GOLD();
+  const winT = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#f6f4ef'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#4b5d6c'; c.beginPath(); c.moveTo(24, 56); c.lineTo(24, 24); c.arc(32, 24, 8, Math.PI, 0); c.lineTo(40, 56); c.fill();
+  }, 6, 3);
+  const wallM = M({ map: winT, roughness: 0.6 });
+  g.add(mesh(new THREE.BoxGeometry(26, 18, 26), wallM, 0, 9));
+  for (const [x, z] of [[0, 14.5], [0, -14.5], [14.5, 0], [-14.5, 0]]) g.add(mesh(new THREE.BoxGeometry(x ? 3 : 12, 14, x ? 12 : 3), white, x, 7, z));
+  g.add(mesh(new THREE.BoxGeometry(27, 1, 27), white, 0, 18.5));
+  const onion = (r, x, y, z) => {
+    g.add(mesh(new THREE.CylinderGeometry(r * 0.75, r * 0.75, r * 1.6, 16), wallM, x, y + r * 0.8, z));        // барабан
+    const pts = [];
+    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(r * Math.sin(Math.PI * t) * (1.15 - 0.4 * t) + 0.01, r * 2.2 * t)); }
+    g.add(mesh(new THREE.LatheGeometry(pts, 18), blue, x, y + r * 1.6, z));
+    g.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, r * 1.4, 6), gold, x, y + r * 3.8 + r * 0.7, z));
+    g.add(mesh(new THREE.BoxGeometry(r * 0.7, 0.15, 0.15), gold, x, y + r * 3.8 + r * 0.95, z));
+  };
+  onion(5, 0, 19, 0);                               // главный купол
+  for (const [x, z] of [[9, 9], [-9, 9], [9, -9], [-9, -9]]) onion(2.4, x, 19, z);
+  // колокольня
+  g.add(mesh(new THREE.BoxGeometry(7, 26, 7), wallM, 0, 13, 22));
+  g.add(mesh(new THREE.BoxGeometry(7.6, 0.8, 7.6), white, 0, 26.4, 22));
+  onion(2.2, 0, 26.8, 22);
+  g.userData = { h: 40, name: 'СОБОР', ru: 'Свято-Константино-Еленинский собор' };
+  return g;
+}
+
 // ---------- расписание маршрута ----------
 // s — позиция на маршруте (м), x — отступ от оси дороги, side — сторона
 // x — сразу за тротуаром + половина ширины здания, чтобы попадало в узкий кадр.
@@ -433,7 +540,14 @@ export const ROUTE_CITY = [
   { make: hazretSultan, s: 2700, x: 33 },
   { make: nationalMuseum, s: 3300, x: -33 },
 ];
-const ROUTE = ROUTE_MANGILIK_EL;
+// правый берег: гостиница «Казахстан» → «Целинный» → собор → река Есиль
+export const ROUTE_RIGHT_BANK = [
+  { make: hotelKazakhstan, s: 260, x: 34 },
+  { make: tselinny, s: 800, x: -50 },
+  { make: cathedral, s: 1400, x: 36 },
+  { make: atyrauBridge, s: 2000, x: 24, river: true, along: true },
+];
+const ROUTE = DISTRICT === 'right' ? ROUTE_RIGHT_BANK : ROUTE_MANGILIK_EL;
 const RIVER_HALF = 95;
 
 export function createLandmarks(scene) {
@@ -457,8 +571,11 @@ export function createLandmarks(scene) {
   }, 40, 20);
   const waterMat = new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.15, metalness: 0.3 });
   const water = new THREE.Group();
-  const inner = CFG.roadHalf + CFG.sidewalk;
+  // справа вода сразу за тротуаром, слева — за второй проезжей частью
+  const innerR = CFG.roadHalf + CFG.sidewalk;
+  const innerL = CFG.roadHalf + CFG.median + CFG.farRoad + CFG.farWalk;
   for (const s of [-1, 1]) {
+    const inner = s > 0 ? innerR : innerL;
     const w = new THREE.Mesh(new THREE.PlaneGeometry(400, RIVER_HALF * 2), waterMat);
     w.rotation.x = -Math.PI / 2;
     w.position.set(s * (inner + 200), 0.03, 0);

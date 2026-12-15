@@ -10,6 +10,7 @@ import { createDelivery } from './delivery.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
+import { DISTRICT, setDistrict } from './district.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -106,6 +107,16 @@ function startGame() {
   setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
 }
 $('start').addEventListener('click', startGame);
+// выбор берега: город собирается при загрузке, поэтому смена — перезагрузка страницы
+for (const b of document.querySelectorAll('#route button')) {
+  b.setAttribute('aria-pressed', String(b.dataset.d === DISTRICT));
+  b.addEventListener('click', () => {
+    if (b.dataset.d === DISTRICT) return;
+    audio.click?.();
+    setDistrict(b.dataset.d);
+    location.reload();
+  });
+}
 
 function setPause(on) {
   if (state !== 'run' && on) return;

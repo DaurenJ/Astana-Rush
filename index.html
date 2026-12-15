@@ -41,7 +41,7 @@
     @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
       70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
     /* стартовый экран */
-    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint { display: none; }
+    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place { display: none; }
     #menu { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between; align-items: center;
       padding: 9vh 20px 7vh; color: #fff; text-align: center; pointer-events: none;
       background: linear-gradient(180deg, rgba(6,40,80,.55), rgba(6,40,80,0) 38%, rgba(6,40,80,0) 62%, rgba(6,40,80,.6)); }
@@ -55,6 +55,12 @@
       font-size: 26px; font-weight: 900; letter-spacing: .05em; cursor: pointer; box-shadow: 0 6px 0 #c99a10, 0 14px 30px rgba(0,0,0,.3); }
     .big small { display: block; font-size: 13px; letter-spacing: .02em; font-weight: 700; opacity: .8; }
     .big:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99a10; }
+    #route { pointer-events: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(86%, 340px); margin-bottom: 14px; }
+    #route button { min-height: 52px; border: 2px solid rgba(255,255,255,.55); border-radius: 14px; background: rgba(10,25,45,.55); color: #fff;
+      font-size: 15px; font-weight: 900; cursor: pointer; line-height: 1.15; }
+    #route button small { display: block; font-size: 11.5px; font-weight: 700; opacity: .85; }
+    #route button[aria-pressed="true"] { background: #fff; color: #0d3a63; border-color: #f6c21c; box-shadow: 0 0 0 2px #f6c21c; }
+    #route button:focus-visible { outline: 3px solid #f2c230; outline-offset: 2px; }
     #menu .ctrl { margin: 12px 0 0; font-size: 13px; opacity: .9; }
     .soundBtn { pointer-events: auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; font-size: 15px; font-weight: 800;
       cursor: pointer; background: rgba(10, 25, 45, 0.55); color: #fff; }
@@ -104,6 +110,10 @@
         <p id="menuBest"></p>
       </div>
       <div style="width:100%;display:grid;justify-items:center">
+        <div id="route" role="group" aria-label="Маршрут">
+          <button type="button" data-d="left">Левый берег<small>пр. Мәңгілік Ел</small></button>
+          <button type="button" data-d="right">Правый берег<small>старый город</small></button>
+        </div>
         <button id="start" class="big" type="button">БАСТАУ<small>начать забег</small></button>
         <p class="ctrl">Свайпы или стрелки · успей доставить заказ</p>
       </div>

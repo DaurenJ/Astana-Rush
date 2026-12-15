@@ -3,7 +3,7 @@
 // а логику движения оставим.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { dressCourier } from './courier.js';
+import { dressCourier, makeBag, BAGS } from './courier.js';
 
 const COLORS = {
   hoodie: 0x18a7d8,   // голубая худи (цвет флага)
@@ -283,7 +283,25 @@ export function createPlayer(scene) {
   // Пока она не загрузилась — бегает временная модель из простых форм.
   // Анимации: run, jump, slide, fall; если какой-то нет — её место
   // временно занимает поза временной логики (подъём/наклон всей модели).
-  let hero = null;
+  let hero = null, heroDress = null;
+  function placeBag(bag) {
+    bag.position.set(0, 2, -20);   // в сантиметрах кости: позади спины, на уровне лопаток
+    bag.rotation.y = Math.PI;      // надписью наружу
+  }
+  // Отдать сумку (она переходит в мир с тем же положением) и надеть новую
+  function swapBag(pal) {
+    if (!heroDress) return null;
+    const old = heroDress.bag;
+    scene.attach(old);
+    const nb = makeBag(pal);
+    placeBag(nb);
+    nb.scale.setScalar(0.001);
+    heroDress.spine.add(nb);
+    heroDress.bag = nb;
+    heroDress.pal = pal;
+    heroDress.grow = 0;
+    return old;
+  }
   function setHero(gltf) {
     const model = gltf.scene;
     model.rotation.y = Math.PI;               // модель смотрит на +Z, а бежим в -Z
@@ -296,8 +314,8 @@ export function createPlayer(scene) {
     // курьер: голубая форма и термосумка за спиной
     const dress = dressCourier(model);
     if (dress) {
-      dress.bag.position.set(0, 2, -20);   // в сантиметрах кости: позади спины, на уровне лопаток
-      dress.bag.rotation.y = Math.PI;      // надписью наружу
+      placeBag(dress.bag);
+      heroDress = { ...dress, grow: 1 };
     }
     const holder = new THREE.Group();
     holder.add(model);
@@ -333,6 +351,12 @@ export function createPlayer(scene) {
     else playHero('run');
     if (hero.actions.run) hero.actions.run.timeScale = Math.max(0.9, speed / 9.5); // ноги в такт скорости
     hero.mixer.update(dt);
+    // новая сумка «вырастает» на спине с лёгким пружинением
+    if (heroDress && heroDress.grow < 1) {
+      heroDress.grow = Math.min(1, heroDress.grow + dt * 3.5);
+      const t = heroDress.grow, back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+      heroDress.bag.scale.setScalar(heroDress.scale * Math.max(0.001, back));
+    }
     // если своей анимации прыжка/подката ещё нет — временная замена
     const h = hero.holder;
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
@@ -347,6 +371,11 @@ export function createPlayer(scene) {
     st.slideT = 0; st.slideAfterLand = false;
   }
   function setGround(h) { st.ground = h; }
+  // принудительно перейти в полосу (к точке доставки)
+  function forceLane(l) {
+    if (st.lane === l) return;
+    st.prevLane = st.lane; st.fromX = st.x; st.lane = l; st.laneT = 0;
+  }
 
   // задел машину боком при смене полосы — отскок обратно в прежнюю полосу
   function bounce() {
@@ -365,6 +394,15 @@ export function createPlayer(scene) {
       hero.current = 'run';
       hero.actions.run?.reset().play();
     }
+    // снова первая сумка
+    if (heroDress && heroDress.pal !== BAGS[0]) {
+      heroDress.spine.remove(heroDress.bag);
+      heroDress.bag = makeBag(BAGS[0]);
+      placeBag(heroDress.bag);
+      heroDress.bag.scale.setScalar(heroDress.scale);
+      heroDress.spine.add(heroDress.bag);
+      heroDress.grow = 1;
+    }
   }
 
   const baseUpdate = update;
@@ -373,5 +411,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, setGround, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, die, bounce, reset, object: m.root };
 }

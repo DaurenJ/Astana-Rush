@@ -6,6 +6,8 @@ import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
 import { createLandmarks } from './landmarks.js';
+import { createDelivery } from './delivery.js';
+import { BAGS } from './courier.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -58,10 +60,12 @@ world.refresh(0, landmarks.clear);
 const track = createTrack(scene);
 const player = createPlayer(scene);
 const input = createInput(root);
+const delivery = createDelivery(scene);
 // настоящий персонаж грузится в фоне; до этого бегает временный
 new GLTFLoader().load('assets/hero.glb', (g) => player.setHero(g), undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
-const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place') };
+const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
+  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus') };
 
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
@@ -69,11 +73,48 @@ let best = 0;
 try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
 hud.best.textContent = best ? 'Рекорд ' + best + ' м' : '';
 
-// состояние забега: 'run' — бежим, 'dead' — падаем, 'over' — экран итогов
+// состояние забега: 'run' — бежим, 'dead' — падаем/остановился, 'over' — экран итогов
 let state = 'run', deadT = 0, speed = CFG.speedStart, shake = 0;
+let timeLeft = CFG.timeStart, endReason = 'crash';
+
+// доставки: k — номер следующей точки; phase: idle → approach → hand → leave
+const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 }; // mark — цвет метки текущей точки
+const deliveryS = (k) => CFG.deliveryFirst + k * CFG.deliveryEvery;
+
+function showBonus(text) {
+  hud.bonus.textContent = text;
+  hud.bonus.classList.remove('pop');
+  void hud.bonus.offsetWidth;                 // перезапуск анимации
+  hud.bonus.classList.add('pop');
+}
+
+function updateDelivery(dt) {
+  const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
+  if (dv.phase === 'idle' && ahead < 48 && state === 'run') {
+    dv.phase = 'approach';
+    player.forceLane(1);                      // к правому тротуару
+  }
+  if (dv.phase === 'approach' && ahead <= 0.8) {
+    dv.phase = 'hand'; dv.t = 0;
+    dv.bag = (dv.bag + 1) % BAGS.length;
+    delivery.handover(player.swapBag(BAGS[dv.bag]));
+    dv.count++;
+    timeLeft += CFG.deliveryTime;
+    showBonus('+' + CFG.deliveryTime + ' с · Жеткізілді!');
+    hud.deliv.textContent = dv.count;
+  }
+  if (dv.phase === 'hand' && (dv.t += dt) > 0.55) dv.phase = 'leave';
+  if (dv.phase === 'leave' && ahead < -28) { dv.phase = 'idle'; dv.k++; dv.mark = dv.bag; delivery.renew(); }
+  // замедление у точки и разгон после
+  const target = dv.phase === 'approach' || dv.phase === 'hand' ? CFG.deliverySlow : 1;
+  dv.slow += (target - dv.slow) * Math.min(1, dt * (target < 1 ? 2.6 : 1.6));
+  delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark]);
+}
 
 function gameOver() {
   state = 'over';
+  $('oTitle').textContent = endReason === 'time' ? 'Уақыт бітті!' : 'Забег окончен';
+  $('oDeliv').textContent = dv.count;
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } }
@@ -92,6 +133,10 @@ function restart() {
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; speed = CFG.speedStart;
+  timeLeft = CFG.timeStart; endReason = 'crash';
+  Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 });
+  delivery.renew();
+  hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
 addEventListener('keydown', (e) => { if (state === 'over' && (e.code === 'Space' || e.code === 'Enter')) restart(); });
@@ -134,15 +179,18 @@ document.addEventListener('visibilitychange', () => { paused = document.hidden; 
 // один шаг игры (без отрисовки)
 function step(dt) {
   for (let a; (a = input.next());) {
-    if (state !== 'run') continue;
+    if (state !== 'run' || dv.phase === 'approach' || dv.phase === 'hand') continue; // у точки доставки — сам
     player.act(a);
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
   }
 
+  updateDelivery(dt);
   if (state === 'run') {
-    speed = speedAt(player.st.distance);
+    speed = speedAt(player.st.distance) * dv.slow;
+    timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; }
   } else {
-    speed = Math.max(0, speed - dt * 60);            // резкая остановка после удара
+    speed = Math.max(0, speed - dt * (endReason === 'time' ? 14 : 60)); // после удара — резко, без времени — плавно
     deadT += dt;
     if (state === 'dead' && deadT > 1.4) gameOver();
   }
@@ -151,7 +199,7 @@ function step(dt) {
   player.update(dt, speed);
   world.update(dt, speed, player.st.distance);
   placeLabel = landmarks.update(player.st.distance);
-  track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run');
+  track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
 
   if (state === 'run') {
     const hb = player.hitbox();
@@ -164,12 +212,13 @@ function step(dt) {
       lastHit = null;
       if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* */ }
     } else if (lastHit) {
-      state = 'dead';
+      state = 'dead'; endReason = 'crash';
       player.die();
       shake = 1;
       if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
     } else {
-      track.collect(hb.x, hb.y, hb.h, player.st.distance);
+      const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
+      if (n) timeLeft += n * CFG.coinTime;
     }
   }
   updateCamera(dt);
@@ -185,6 +234,9 @@ function frame(now) {
   renderer.render(scene, camera);
   hud.dist.textContent = Math.floor(player.st.distance) + ' м';
   hud.coins.textContent = track.coins;
+  const sec = Math.ceil(timeLeft);
+  hud.timer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  hud.timer.classList.toggle('low', timeLeft < 10 && state === 'run');
   // название места, мимо которого бежим
   if (placeLabel !== shownLabel) {
     shownLabel = placeLabel;
@@ -197,7 +249,8 @@ setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
 
 // для проверки в браузере
 window.__game = {
-  landmarks,
+  landmarks, dv,
+  get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)

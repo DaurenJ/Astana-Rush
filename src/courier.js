@@ -4,11 +4,19 @@ import * as THREE from 'three';
 
 export const COURIER = {
   uniform: 0x1b9fd6,   // цвет свитера (форма)
-  bag: '#f6c21c',      // жёлтая сумка
-  gold: '#1593cf',     // узор и солнце — голубые, чтобы читались на жёлтом
-  text: '#0d3a63',     // надпись — тёмно-синяя
   brand: 'ЖЕТКІЗ',
 };
+
+// Сумки заказов: после каждой доставки курьер получает следующую по списку.
+// bag — цвет короба, gold — узор и солнце, text — надпись
+export const BAGS = [
+  { name: 'жёлтая', bag: '#f6c21c', gold: '#1593cf', text: '#0d3a63' },
+  { name: 'красная', bag: '#e0453a', gold: '#ffd34d', text: '#ffffff' },
+  { name: 'зелёная', bag: '#2fae68', gold: '#fff3b0', text: '#ffffff' },
+  { name: 'фиолетовая', bag: '#8a5ad6', gold: '#ffd34d', text: '#ffffff' },
+  { name: 'оранжевая', bag: '#ff8a1e', gold: '#ffffff', text: '#5a2a00' },
+  { name: 'голубая', bag: '#19a6dc', gold: '#f2c230', text: '#ffffff' },
+];
 
 // Узор «қошқар мүйіз» (бараний рог) — упрощённый завиток, рисуем полосой
 function ornamentBand(g, x, y, w, h, color) {
@@ -32,11 +40,14 @@ function ornamentBand(g, x, y, w, h, color) {
   g.restore();
 }
 
-function bagTexture(front) {
+const texCache = {};
+function bagTexture(front, pal) {
+  const key = pal.bag + front;
+  if (texCache[key]) return texCache[key];
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
   const g = c.getContext('2d');
-  g.fillStyle = COURIER.bag;
+  g.fillStyle = pal.bag;
   g.fillRect(0, 0, 512, 512);
   // лёгкий объём: светлее сверху
   const gr = g.createLinearGradient(0, 0, 0, 512);
@@ -50,12 +61,12 @@ function bagTexture(front) {
   g.strokeRect(7, 7, 498, 498);
   if (front) {
     // золотые полосы орнамента сверху и снизу
-    ornamentBand(g, 24, 30, 464, 70, COURIER.gold);
-    ornamentBand(g, 24, 412, 464, 70, COURIER.gold);
+    ornamentBand(g, 24, 30, 464, 70, pal.gold);
+    ornamentBand(g, 24, 412, 464, 70, pal.gold);
     // солнце с лучами — как на флаге
     g.save();
     g.translate(256, 215);
-    g.fillStyle = COURIER.gold;
+    g.fillStyle = pal.gold;
     for (let i = 0; i < 24; i++) {
       g.rotate(Math.PI / 12);
       g.beginPath();
@@ -65,27 +76,27 @@ function bagTexture(front) {
     g.beginPath(); g.arc(0, 0, 44, 0, 7); g.fill();
     g.restore();
     // надпись
-    g.fillStyle = COURIER.text;
+    g.fillStyle = pal.text;
     g.font = '900 76px system-ui, "Segoe UI", Roboto, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.shadowColor = 'rgba(255,255,255,0.5)';
+    g.shadowColor = pal.text === '#ffffff' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)';
     g.shadowBlur = 4;
     g.fillText(COURIER.brand, 256, 345);
   } else {
-    ornamentBand(g, 24, 221, 464, 70, COURIER.gold);
+    ornamentBand(g, 24, 221, 464, 70, pal.gold);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  return t;
+  return (texCache[key] = t);
 }
 
 // Короб 42×44×30 см с крышкой и лямками
-export function makeBag() {
-  const back = new THREE.MeshStandardMaterial({ map: bagTexture(true), roughness: 0.6 });
-  const side = new THREE.MeshStandardMaterial({ map: bagTexture(false), roughness: 0.6 });
-  const plain = new THREE.MeshStandardMaterial({ color: COURIER.bag, roughness: 0.6 });
+export function makeBag(pal = BAGS[0]) {
+  const back = new THREE.MeshStandardMaterial({ map: bagTexture(true, pal), roughness: 0.6 });
+  const side = new THREE.MeshStandardMaterial({ map: bagTexture(false, pal), roughness: 0.6 });
+  const plain = new THREE.MeshStandardMaterial({ color: pal.bag, roughness: 0.6 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1d2a36, roughness: 0.8 });
   const g = new THREE.Group();
   // порядок граней BoxGeometry: +x, -x, +y, -y, +z, -z. Спина персонажа и надпись — +z (к камере)

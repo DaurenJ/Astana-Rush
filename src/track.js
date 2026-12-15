@@ -42,6 +42,12 @@ export function createTrack(scene) {
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
+  // участок у точки доставки — без препятствий (курьер там замедляется)
+  const inDelivery = (s) => {
+    const k = Math.round((s - CFG.deliveryFirst) / CFG.deliveryEvery);
+    const c = CFG.deliveryFirst + Math.max(0, k) * CFG.deliveryEvery;
+    return s > c - CFG.deliveryClearBefore && s < c + CFG.deliveryClearAfter;
+  };
 
   function addObstacle(type, lane, s, oncoming = 0) {
     const obj = take(type);
@@ -125,10 +131,13 @@ export function createTrack(scene) {
 
   // ---------- кадр ----------
   // d — дистанция игрока, speed — скорость, player — состояние для столкновений
-  function update(dt, d, speed, alive) {
+  // slow — во сколько раз игрок сейчас медленнее обычного (у точки доставки):
+  // встречные машины замедляются так же, чтобы встретиться там, где задумано
+  function update(dt, d, speed, alive, slow = 1) {
     time += dt;
     // дорисовываем ряды до горизонта
     while (nextRow < d + CFG.viewDistance) {
+      if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       const longest = genRow(nextRow, d, speed);
       const k = difficulty(nextRow);
       const gap = Math.max(THREE.MathUtils.lerp(30, 16, k) + rnd(0, 7), longest + 12);
@@ -137,7 +146,7 @@ export function createTrack(scene) {
     }
 
     // встречные едут
-    if (alive) for (const o of obstacles) if (o.v) o.s -= o.v * dt;
+    if (alive) for (const o of obstacles) if (o.v) o.s -= o.v * slow * dt;
 
     // расстановка и уборка
     obstacles = obstacles.filter((o) => {

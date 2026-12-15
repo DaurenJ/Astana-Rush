@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}</style>
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/jsm/"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { MAKERS } from '../src/props.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1400, 700); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0xbfd9ee);
+sc.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6)); const d = new THREE.DirectionalLight(0xffffff, 1.8); d.position.set(8, 12, 10); sc.add(d);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x55585c })); ground.rotation.x = -Math.PI / 2; sc.add(ground);
+const seen = {}; let n = 0;
+while (Object.keys(seen).length < 3 && n < 200) { const b = MAKERS.bus(); n++; if (!seen[b.userData.livery]) seen[b.userData.livery] = b; }
+const view = new URLSearchParams(location.search).get('v') || 'side';
+['qaz', 'iveco', 'blue'].forEach((k, i) => { const b = seen[k]; b.position.x = (i - 1) * 5.5; if (view === 'back') b.rotation.y = Math.PI; if (view === 'side') b.rotation.y = -0.75; sc.add(b); });
+const cam = new THREE.PerspectiveCamera(40, 2, 0.1, 200);
+if (view === 'side') cam.position.set(4, 4, 24); else cam.position.set(0, 4, 22); cam.lookAt(0, 1.6, 0);
+r.render(sc, cam); window.done = true;
+</script></body></html>

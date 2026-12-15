@@ -58,36 +58,161 @@ function wheels(g, xs, zs, r, y = r) {
   }
 }
 
-// ---------- городской автобус ----------
-// маршруты, которые ходят по проспекту Мәңгілік Ел
-const BUS_ROUTES = ['12', '47', '51'];
+// ---------- городской автобус (как в Астане) ----------
+// Три ливреи по фото: Yutong QAZTEHNA (чёрный/серый с зелёной полосой),
+// IVECO (белый с зелёной полосой), Yutong голубой с казахским орнаментом.
+const BUS_ROUTES = [['12', 'EXPO'], ['47', 'ХАН ШАТЫР'], ['51', 'ВОКЗАЛ'], ['503', 'АРНАУ ТК']];
+const LIVERIES = {
+  qaz:   { w: 0.45, body: '#2b2f34', skirt: '#b7bcc2', band: '#14181c', belt: '#1fa64a', roof: '#1fa64a', top: '#eef0f2',
+           brand: 'YUTONG', logo: 'QAZTEHNA', logoCol: '#ffffff', front: '#c4c8cd' },
+  iveco: { w: 0.30, body: '#f3f5f6', skirt: '#f3f5f6', band: '#1a2229', belt: '#22a447', roof: '#22a447', top: '#f3f5f6',
+           brand: 'IVECO', logo: '', logoCol: '#22a447', front: '#f3f5f6' },
+  blue:  { w: 0.25, body: '#3ba7de', skirt: '#eef3f6', band: '#173049', belt: null, roof: '#3ba7de', top: '#3ba7de',
+           brand: 'YUTONG', logo: 'QAZTEHNA', logoCol: '#ffffff', front: '#eef3f6', ornament: true },
+};
+const BUS_L = 11, BUS_W = 2.5, BUS_Y0 = 0.32, BUS_Y1 = 3.2;   // кузов по высоте
+const AXLES = [3.15, -2.55];                                  // z осей (перед — +Z)
+const BUS_TEX = {};
+const pickLivery = () => {
+  let r = Math.random();
+  for (const k in LIVERIES) { if ((r -= LIVERIES[k].w) < 0) return k; }
+  return 'qaz';
+};
+
+// бок: canvas 1024×256 = 11 м × 2.88 м; frontLeft — перед автобуса слева на холсте
+function busSide(key, frontLeft, doors) {
+  const L = LIVERIES[key];
+  const H = BUS_Y1 - BUS_Y0;
+  return canvasTex(1024, 256, (c, w, h) => {
+    const X = m => (frontLeft ? m : BUS_L - m) * w / BUS_L;      // m — метры от передка
+    const Y = y => (BUS_Y1 - y) * h / H;                          // y — высота над землёй
+    const rect = (m0, m1, y0, y1, col) => { c.fillStyle = col; const a = X(m0), b = X(m1); c.fillRect(Math.min(a, b), Y(y1), Math.abs(b - a), Y(y0) - Y(y1)); };
+    c.fillStyle = L.body; c.fillRect(0, 0, w, h);
+    rect(0, BUS_L, BUS_Y0, 0.78, L.skirt);                                // юбка
+    rect(0, BUS_L, 1.22, 2.88, L.band);                                   // ленточное остекление
+    for (let m = 1.6; m < BUS_L - 0.3; m += 1.45) rect(m, m + 0.07, 1.22, 2.88, '#3a454f');  // стойки
+    if (L.belt) rect(0, BUS_L, 1.02, 1.22, L.belt);                       // зелёная полоса под окнами
+    rect(0, BUS_L, 2.92, BUS_Y1, L.roof);                                 // полоса по крыше
+    if (key === 'qaz') {                                                  // зелёный «росчерк» у передней двери
+      c.fillStyle = L.belt; c.beginPath();
+      c.moveTo(X(1.55), Y(1.22)); c.lineTo(X(1.85), Y(1.22)); c.lineTo(X(0.55), Y(0.35)); c.lineTo(X(0.2), Y(0.35)); c.fill();
+    }
+    if (key === 'iveco') {                                                // зелёная волна к носу
+      c.fillStyle = L.belt; c.beginPath();
+      c.moveTo(X(0), Y(2.92)); c.lineTo(X(3.2), Y(2.92)); c.lineTo(X(1.2), Y(2.6)); c.lineTo(X(0), Y(2.6)); c.fill();
+    }
+    if (L.ornament) {                                                     // казахский орнамент: ромбы
+      for (let i = 0; i < 9; i++) {
+        const m = 4.2 + i * 0.75, yc = 0.75 + (i % 2) * 0.22, r = 0.26 + (i % 3) * 0.05;
+        c.strokeStyle = i % 2 ? '#f2c21b' : '#cfeefc'; c.lineWidth = 5;
+        c.beginPath(); c.moveTo(X(m), Y(yc + r)); c.lineTo(X(m + r * 0.8), Y(yc)); c.lineTo(X(m), Y(yc - r)); c.lineTo(X(m - r * 0.8), Y(yc)); c.closePath(); c.stroke();
+        c.fillStyle = i % 2 ? '#cfeefc' : '#f2c21b';
+        const q = r * 0.4; c.beginPath(); c.moveTo(X(m), Y(yc + q)); c.lineTo(X(m + q * 0.8), Y(yc)); c.lineTo(X(m), Y(yc - q)); c.lineTo(X(m - q * 0.8), Y(yc)); c.fill();
+      }
+      c.fillStyle = '#1e6fae'; c.fillRect(0, Y(BUS_Y1), w, Y(2.95) - Y(BUS_Y1));
+    }
+    if (doors) {                                                          // двери (справа по ходу)
+      for (const [m0, m1] of [[0.25, 1.45], [5.0, 6.3]]) {
+        rect(m0, m1, BUS_Y0 + 0.05, 2.88, '#9aa3ab');
+        rect(m0 + 0.06, (m0 + m1) / 2 - 0.02, BUS_Y0 + 0.12, 2.8, '#1c2630');
+        rect((m0 + m1) / 2 + 0.02, m1 - 0.06, BUS_Y0 + 0.12, 2.8, '#1c2630');
+      }
+    }
+    // колёсные арки
+    c.fillStyle = '#121416';
+    for (const z of AXLES) {
+      const m = BUS_L / 2 - z;
+      c.beginPath(); c.arc(X(m), Y(0.5), 0.62 * w / BUS_L, Math.PI, 0); c.lineTo(X(m) + 0.62 * w / BUS_L, h); c.lineTo(X(m) - 0.62 * w / BUS_L, h); c.fill();
+    }
+    // надписи (без зеркалирования)
+    c.textBaseline = 'middle';
+    if (L.logo) { c.fillStyle = L.logoCol; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText(L.logo, X(3.4), Y(3.06) + (key === 'blue' ? 0 : 0)); }
+    c.fillStyle = key === 'iveco' ? '#222' : '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
+    c.fillText('A ' + (100 + ((Math.random() * 899) | 0)), X(2.3), Y(2.72));
+  });
+}
+
+// перёд: 2.5 × 2.88 м; большое тёмное стекло, табло маршрута, низ в цвет ливреи
+function busFront(key, route) {
+  const L = LIVERIES[key];
+  return canvasTex(256, 296, (c, w, h) => {
+    const Y = y => (BUS_Y1 - y) * h / (BUS_Y1 - BUS_Y0);
+    c.fillStyle = L.front; c.fillRect(0, 0, w, h);
+    c.fillStyle = key === 'iveco' ? L.belt : L.roof; c.fillRect(0, 0, w, Y(2.95));    // кромка крыши
+    c.fillStyle = '#10151a'; c.fillRect(10, Y(2.95), w - 20, Y(0.98) - Y(2.95));      // лобовое стекло
+    c.fillStyle = '#2a3540'; c.fillRect(w / 2 - 1, Y(2.55), 2, Y(0.98) - Y(2.55));     // стык стёкол
+    // табло: номер + конечная, янтарные светодиоды
+    c.fillStyle = '#050607'; c.fillRect(16, Y(2.9), w - 32, Y(2.58) - Y(2.9));
+    c.fillStyle = '#ffae22'; c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.font = 'bold 24px monospace'; c.fillText(route[0], 24, Y(2.74));
+    c.font = 'bold 15px monospace'; c.fillText(route[1], 24 + route[0].length * 15 + 8, Y(2.74));
+    if (key === 'iveco') { c.fillStyle = L.belt; c.beginPath(); c.moveTo(0, Y(0.98)); c.lineTo(w, Y(0.98)); c.lineTo(w, Y(0.82)); c.quadraticCurveTo(w / 2, Y(0.6), 0, Y(0.82)); c.fill(); }
+    if (key === 'qaz') { c.fillStyle = L.belt; c.beginPath(); c.moveTo(w - 30, Y(0.98)); c.lineTo(w - 4, Y(0.98)); c.lineTo(w - 4, Y(0.4)); c.fill(); }
+    if (key === 'blue') { c.fillStyle = '#3ba7de'; c.fillRect(0, Y(2.95), 10, Y(0.98) - Y(2.95)); c.fillRect(w - 10, Y(2.95), 10, Y(0.98) - Y(2.95)); }
+    c.fillStyle = '#1c1f23'; c.fillRect(64, Y(0.62), w - 128, Y(0.4) - Y(0.62));     // решётка / номер
+    c.fillStyle = '#f4f4f4'; c.fillRect(96, Y(0.6), w - 192, Y(0.44) - Y(0.6));
+    c.fillStyle = key === 'iveco' ? '#555' : '#e8eaec'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center';
+    c.fillText(L.brand, w / 2, Y(0.85));
+  });
+}
+
+function busBack(key, route) {
+  const L = LIVERIES[key];
+  return canvasTex(256, 296, (c, w, h) => {
+    const Y = y => (BUS_Y1 - y) * h / (BUS_Y1 - BUS_Y0);
+    c.fillStyle = L.body; c.fillRect(0, 0, w, h);
+    c.fillStyle = L.roof; c.fillRect(0, 0, w, Y(2.95));
+    c.fillStyle = L.skirt; c.fillRect(0, Y(0.78), w, h);
+    c.fillStyle = '#10151a'; c.fillRect(22, Y(2.85), w - 44, Y(1.95) - Y(2.85));     // заднее стекло
+    c.fillStyle = '#050607'; c.fillRect(70, Y(2.82), w - 140, Y(2.6) - Y(2.82));       // номер маршрута
+    c.fillStyle = '#ffae22'; c.font = 'bold 20px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(route[0], w / 2, Y(2.71));
+    if (L.belt) { c.fillStyle = L.belt; c.fillRect(0, Y(1.22), w, Y(1.02) - Y(1.22)); }
+    c.fillStyle = '#1c1f23'; c.fillRect(48, Y(1.85), w - 96, Y(1.3) - Y(1.85));        // решётка мотора
+    for (let i = 0; i < 6; i++) { c.fillStyle = '#33383e'; c.fillRect(54, Y(1.8) + i * 7, w - 108, 3); }
+    c.fillStyle = '#f4f4f4'; c.fillRect(92, Y(0.66), w - 184, Y(0.5) - Y(0.66));
+    c.fillStyle = key === 'iveco' ? '#555' : '#e8eaec'; c.font = 'bold 14px sans-serif';
+    c.fillText(L.brand, w / 2, Y(0.95));
+  });
+}
+
 function makeBus() {
   const g = new THREE.Group();
-  const white = mat('busWhite', { color: 0xf3f5f7, roughness: 0.5 });
-  const accent = mat('busAccent', { color: 0x14a3c7, roughness: 0.5 });
-  const L = 11, W = 2.5;
-  g.add(box(W, 1.15, L, white, 0, 0.92));                 // низ кузова
-  g.add(box(W + 0.02, 1.15, L - 0.6, glass(), 0, 2.07));  // окна по бокам
-  g.add(box(W, 0.4, L, white, 0, 2.85));                  // крыша
-  g.add(box(1.6, 0.3, 3, white, 0, 3.15, -1));            // кондиционер
-  g.add(box(W + 0.03, 0.22, L - 0.2, accent, 0, 1.35));   // полоса
-  g.add(box(W + 0.03, 0.12, L - 0.2, accent, 0, 0.55));
-  // перед: большое лобовое стекло, фары, табло маршрута
-  g.add(box(2.3, 1.55, 0.06, glass(), 0, 1.95, L / 2 + 0.01));
-  for (const x of [-0.85, 0.85]) g.add(box(0.45, 0.16, 0.06, headl(), x, 0.72, L / 2 + 0.02));
-  const route = BUS_ROUTES[(Math.random() * BUS_ROUTES.length) | 0];
-  const sign = canvasTex(256, 48, (c, w, h) => {
-    c.fillStyle = '#111'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#ffae22'; c.font = 'bold 34px monospace'; c.textBaseline = 'middle';
-    c.fillText(route, 14, h / 2 + 2);
-    c.font = 'bold 24px monospace'; c.fillText('EXPO', 92, h / 2 + 2);
-  });
-  const signMesh = box(1.9, 0.32, 0.05, new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.6 }), 0, 2.88, L / 2 + 0.03);
-  g.add(signMesh);
-  // зад: окно, фонари
-  g.add(box(2.1, 0.9, 0.06, glass(), 0, 2.15, -L / 2 - 0.01));
-  for (const x of [-1.05, 1.05]) g.add(box(0.22, 0.5, 0.06, taill(), x, 1.0, -L / 2 - 0.02));
-  wheels(g, [-1.1, 1.1], [-3.4, 3.6], 0.5);
+  const key = pickLivery(), L = LIVERIES[key];
+  const ri = (Math.random() * BUS_ROUTES.length) | 0, route = BUS_ROUTES[ri];
+  const tk = BUS_TEX[key] ||= {
+    left: busSide(key, true, false),            // +X — слева по ходу, без дверей
+    right: busSide(key, false, true),           // −X — справа по ходу, двери
+    top: new THREE.MeshStandardMaterial({ color: L.top, roughness: 0.6 }),
+  };
+  const fb = BUS_TEX[key + ri] ||= { front: busFront(key, route), back: busBack(key, route) };
+  const sm = t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.1 });
+  tk.mats ||= [sm(tk.left), sm(tk.right), tk.top, tk.top];
+  const mats = [...tk.mats, fb.fm ||= sm(fb.front), fb.bm ||= sm(fb.back)];
+  const H = BUS_Y1 - BUS_Y0;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(BUS_W, H, BUS_L), mats);
+  body.position.y = BUS_Y0 + H / 2;
+  body.castShadow = true;
+  g.add(body);
+  // скруглённая кромка крыши и блок кондиционера / газовые баллоны
+  g.add(box(BUS_W - 0.3, 0.12, BUS_L - 0.4, tk.top, 0, BUS_Y1 + 0.06));
+  g.add(box(1.7, 0.32, 3.4, mat('busAC_' + key, { color: key === 'blue' ? 0x3ba7de : 0xe9ecef, roughness: 0.6 }), 0, BUS_Y1 + 0.26, -0.6));
+  // свечение табло спереди
+  const glow = mat('busGlow', { color: 0x221400, emissive: 0xffa21c, emissiveIntensity: 0.35, transparent: true, opacity: 0.35 });
+  g.add(box(2.1, 0.28, 0.02, glow, 0, 2.74, BUS_L / 2 + 0.02));
+  // фары и задние фонари
+  for (const x of [-0.92, 0.92]) {
+    g.add(box(0.42, 0.18, 0.06, headl(), x, 0.86, BUS_L / 2 + 0.02));
+    g.add(box(0.2, 0.55, 0.06, taill(), x * 1.13, 1.0, -BUS_L / 2 - 0.02));
+  }
+  // зеркала-«уши», как у городских автобусов
+  const mirM = mat('busMirror', { color: 0x15181b, roughness: 0.5 });
+  for (const s of [-1, 1]) {
+    g.add(box(0.05, 0.05, 0.5, mirM, s * 1.28, 2.95, BUS_L / 2 - 0.1));
+    g.add(box(0.12, 0.42, 0.08, mirM, s * 1.3, 2.62, BUS_L / 2 + 0.16));
+  }
+  wheels(g, [-1.1, 1.1], AXLES, 0.5);
+  g.userData.livery = key;
   return g;
 }
 

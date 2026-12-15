@@ -216,58 +216,140 @@ function makeBus() {
   return g;
 }
 
-// ---------- легковая машина ----------
-// как на улицах Астаны: в основном белые, серебристые, серые и чёрные
-const CAR_COLORS = [0xf2f2f2, 0xf2f2f2, 0xb8bec7, 0xb8bec7, 0x6b7078, 0x23262b, 0x23262b, 0xe6e2d6, 0x8a1f24];
-// внедорожник (как Prado / Highlander / Santa Fe) — по габаритам столкновений как легковая
-function makeSUV() {
-  const g = new THREE.Group();
-  const c = CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0];
-  const paint = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.35 });
-  g.add(box(1.88, 0.78, 4.6, paint, 0, 0.72));
-  const cab = box(1.78, 0.6, 2.9, glass(), 0, 1.38, -0.35);
-  const p = cab.geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.95); p.setZ(i, p.getZ(i) * 0.9); }
-  p.needsUpdate = true;
-  cab.geometry.computeVertexNormals();
-  g.add(cab);
-  g.add(box(1.7, 0.07, 2.5, paint, 0, 1.66, -0.4));                    // крыша
-  for (const x of [-0.7, 0.7]) g.add(box(0.05, 0.05, 2.2, mat('rail', { color: 0x30333a }), x, 1.72, -0.4)); // рейлинги
-  for (const x of [-0.68, 0.68]) {
-    g.add(box(0.38, 0.16, 0.05, headl(), x, 0.86, 2.31));
-    g.add(box(0.3, 0.22, 0.05, taill(), x, 0.95, -2.31));
-  }
-  g.add(box(1.9, 0.24, 0.14, mat('bumper', { color: 0x2a2c30, roughness: 0.7 }), 0, 0.42, 2.3));
-  g.add(box(1.9, 0.24, 0.14, mat('bumper'), 0, 0.42, -2.3));
-  wheels(g, [-0.86, 0.86], [-1.5, 1.55], 0.38);
-  return g;
-}
-const makeAnyCar = () => (Math.random() < 0.45 ? makeSUV() : makeSedan());
+// ---------- легковые машины (как на улицах Астаны) ----------
+// Силуэт выдавливается из бокового профиля — так получается узнаваемая форма.
+// Габариты все в пределах хитбокса PROPS.car: длина ≤ 4.5, ширина ≤ 1.85,
+// капот/багажник ≈ 0.98, крыша ≈ 1.6 — по ним бегает курьер.
+const CAR_MODELS = {
+  // Toyota Camry — самая «астанинская» машина
+  camry:  { w: 0.30, L: 4.45, W: 1.82, H: 1.58, bot: 0.28, belt: 0.98, nose: 0.7, tail: 0.96, ws: 1.08, wsTop: 0.0, rwTop: -0.82, rw: -1.68, r: 0.35, round: 0.07, camry: true,
+            colors: [0xf4f4f2, 0xf4f4f2, 0x16181b, 0x16181b, 0xb9bfc6, 0x6f747b, 0xe9e4d8], grille: 'dark' },
+  // Chevrolet Cobalt / Hyundai Accent — компактный седан
+  cobalt: { w: 0.22, L: 4.3, W: 1.74, H: 1.58, bot: 0.3, belt: 1.0, nose: 0.8, tail: 0.97, ws: 0.78, wsTop: -0.02, rwTop: -0.92, rw: -1.45, r: 0.32, round: 0.04,
+            colors: [0xf4f4f2, 0xf4f4f2, 0xc2c6cb, 0xd9ccb2, 0x7a1c22, 0x5d6168], grille: 'dark' },
+  // Toyota Land Cruiser / Lexus LX — большой рамный внедорожник
+  cruiser:{ w: 0.20, L: 4.5, W: 1.85, H: 1.62, bot: 0.4, belt: 1.02, nose: 0.98, tail: 1.02, ws: 1.2, wsTop: 0.62, rwTop: -2.08, rw: -2.18, r: 0.39,
+            colors: [0x111316, 0x111316, 0x111316, 0xf2f2ef, 0xe8e4da, 0x6b7076], grille: 'chrome', rails: true },
+  // Hyundai Tucson / Kia Sportage — кроссовер
+  tucson: { w: 0.20, L: 4.45, W: 1.84, H: 1.6, bot: 0.36, belt: 1.0, nose: 0.86, tail: 1.0, ws: 1.12, wsTop: 0.36, rwTop: -1.82, rw: -2.08, r: 0.37,
+            colors: [0xf4f4f2, 0x8d939a, 0x16181b, 0x1f3a5c, 0x4a4f55], grille: 'dark' },
+  // такси — Cobalt с шашечками
+  taxi:   { w: 0.08, base: 'cobalt', colors: [0xf6c21c, 0xf4f4f2], taxi: true },
+};
+const CAR_GEO = {};
+const pickCar = () => { let r = Math.random(); for (const k in CAR_MODELS) if ((r -= CAR_MODELS[k].w) < 0) return k; return 'camry'; };
 
-function makeSedan() {
-  const g = new THREE.Group();
-  const c = CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0];
-  const paint = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.35 });
-  g.add(box(1.82, 0.62, 4.45, paint, 0, 0.6));                 // кузов
-  g.add(box(1.6, 0.12, 4.0, paint, 0, 0.96));                  // плечи
-  const cab = box(1.56, 0.55, 2.2, glass(), 0, 1.28, -0.25);   // стёкла
-  cab.geometry.translate(0, 0, 0);
-  // сужаем кабину кверху
-  const p = cab.geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.88); p.setZ(i, p.getZ(i) * 0.82); }
-  p.needsUpdate = true;
-  cab.geometry.computeVertexNormals();
-  g.add(cab);
-  g.add(box(1.36, 0.07, 1.75, paint, 0, 1.57, -0.3));          // крыша
-  for (const x of [-0.66, 0.66]) {
-    g.add(box(0.36, 0.14, 0.05, headl(), x, 0.7, 2.23));
-    g.add(box(0.36, 0.14, 0.05, taill(), x, 0.75, -2.23));
+// выдавливание профиля (z — вдоль машины, y — вверх) на ширину width по оси X
+function profile(pts, width, bevel = 0.04) {
+  const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(width / 2 - bevel, 0, 0);
+  return geo;
+}
+function carGeo(key) {
+  if (CAR_GEO[key]) return CAR_GEO[key];
+  const m = CAR_MODELS[key], h = m.L / 2;
+  const body = profile([
+    [-h, m.bot], [h, m.bot], [h, m.nose - 0.22], [h - 0.1, m.nose], ...(m.camry ? [[h - 0.6, m.nose + 0.12]] : []), [m.ws, m.belt],
+    [m.rw, m.belt], [-h + 0.12, m.tail], [-h, m.tail - 0.24],
+  ], m.W);
+  // скруглённая линия стёкол: лобовое и заднее чуть выпуклые, крыша — дугой
+  const b = m.round || 0, top = m.H - 0.06, A = [m.ws - 0.03, m.belt - 0.02], B = [m.wsTop, top], C = [m.rwTop, top], D = [m.rw + 0.03, m.belt - 0.02];
+  const mid = (p, q, t, bulge) => [p[0] + (q[0] - p[0]) * t + bulge * 0.6, p[1] + (q[1] - p[1]) * t + bulge];
+  const gl = b ? [A, mid(A, B, 0.55, b), [B[0] + 0.12, top - 0.01], [(B[0] + C[0]) / 2, top + b * 0.3], [C[0] - 0.12, top - 0.01], mid(D, C, 0.55, b).map((v, i) => i ? v : v - b * 1.2), D] : [A, B, C, D];
+  const glassG = profile(gl, m.W - 0.2, 0.02);
+  const rb = (m.round || 0) * 0.3;
+  const roof = profile([[m.wsTop + 0.1, m.H - 0.08], [m.wsTop - 0.02, m.H - 0.01], [(m.wsTop + m.rwTop) / 2, m.H + rb], [m.rwTop + 0.03, m.H - 0.01], [m.rwTop - 0.08, m.H - 0.08]], m.W - 0.26, 0.02);
+  return (CAR_GEO[key] = { body, glassG, roof });
+}
+
+// казахстанский номер: флаг и KZ слева, «123 ABC», код региона 01 (Астана)
+const PLATES = [];
+function plateTex() {
+  if (PLATES.length < 14) {
+    const L = 'ABCEHKMOPTXYZ';
+    const num = String(100 + ((Math.random() * 900) | 0)) + ' ' + Array.from({ length: 3 }, () => L[(Math.random() * L.length) | 0]).join('');
+    PLATES.push(canvasTex(256, 56, (c, w, h) => {
+      c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#111'; c.lineWidth = 4; c.strokeRect(2, 2, w - 4, h - 4);
+      c.fillStyle = '#00afca'; c.fillRect(8, 8, 30, 22);                  // флаг
+      c.fillStyle = '#fec50c'; c.beginPath(); c.arc(23, 18, 5, 0, 7); c.fill();
+      c.fillStyle = '#111'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('KZ', 23, 41);
+      c.font = 'bold 36px sans-serif'; c.fillText(num, 128, 30);
+      c.fillRect(206, 6, 3, h - 12);
+      c.font = 'bold 30px sans-serif'; c.fillText('01', 230, 30);
+    }));
   }
-  g.add(box(1.84, 0.16, 0.12, mat('bumper', { color: 0x2a2c30, roughness: 0.7 }), 0, 0.34, 2.22));
-  g.add(box(1.84, 0.16, 0.12, mat('bumper'), 0, 0.34, -2.22));
-  wheels(g, [-0.84, 0.84], [-1.4, 1.45], 0.33);
+  return PLATES[(Math.random() * PLATES.length) | 0];
+}
+const plateMats = [];
+const plateMat = () => {
+  if (plateMats.length < 14) plateMats.push(new THREE.MeshStandardMaterial({ map: plateTex(), roughness: 0.5 }));
+  return plateMats[(Math.random() * plateMats.length) | 0];
+};
+
+const paintM = c => mat('paint' + c, { color: c, roughness: 0.32, metalness: 0.4 });
+let taxiTex;
+function makeCar(kind = pickCar()) {
+  const spec = CAR_MODELS[kind];
+  const key = spec.base || kind, m = { ...CAR_MODELS[key], ...spec };
+  const g = new THREE.Group();
+  const geo = carGeo(key);
+  const paint = paintM(m.colors[(Math.random() * m.colors.length) | 0]);
+  const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
+  const chrome = mat('chrome', { color: 0xd7dbe0, roughness: 0.2, metalness: 0.9 });
+  const add = (geom, material) => { const o = new THREE.Mesh(geom, material); o.castShadow = true; g.add(o); return o; };
+  add(geo.body, paint);
+  add(geo.glassG, glass());
+  add(geo.roof, paint);
+  const h = m.L / 2;
+  // стойка B между окнами
+  g.add(box(m.W - 0.17, m.H - m.belt - 0.1, 0.1, dark, 0, (m.H + m.belt) / 2 - 0.03, (m.wsTop + m.rwTop) / 2 + 0.12));
+  // фары, решётка, бамперы
+  for (const s of [-1, 1]) {
+    if (m.camry) g.add(box(0.5, 0.07, 0.1, headl(), s * (m.W / 2 - 0.32), m.nose - 0.05, h - 0.03).rotateX(-0.5));   // узкие фары Camry
+    else g.add(box(0.42, 0.12, 0.08, headl(), s * (m.W / 2 - 0.3), m.nose - 0.1, h + 0.01));
+    g.add(box(m.camry ? 0.5 : 0.38, m.camry ? 0.09 : 0.13, 0.06, taill(), s * (m.W / 2 - 0.28), m.tail - 0.1, -h - 0.04));
+    g.add(box(0.07, 0.1, 0.26, dark, s * (m.W / 2 + 0.04), m.belt + 0.08, m.ws - 0.12));   // зеркала
+  }
+  if (m.grille === 'chrome') {
+    g.add(box(0.95, 0.36, 0.05, chrome, 0, m.nose - 0.24, h + 0.04));
+    for (let i = 0; i < 4; i++) g.add(box(0.88, 0.03, 0.06, dark, 0, m.nose - 0.36 + i * 0.08, h + 0.05));
+  } else {
+    if (m.camry) {   // у Camry узкая верхняя и большая нижняя решётка «в сетку»
+      g.add(box(0.5, 0.06, 0.06, dark, 0, m.nose - 0.08, h + 0.03));
+      g.add(box(1.35, 0.26, 0.06, dark, 0, m.bot + 0.17, h + 0.04));
+      g.add(box(0.2, 0.06, 0.07, chrome, 0, m.nose - 0.08, h + 0.04));
+    } else {
+      g.add(box(0.72, 0.16, 0.05, dark, 0, m.nose - 0.14, h + 0.04));
+      g.add(box(1.1, 0.16, 0.05, dark, 0, m.bot + 0.14, h + 0.04));
+    }
+  }
+  g.add(box(m.W - 0.04, 0.12, 0.08, dark, 0, m.bot + 0.06, -h + 0.02));
+  // номера
+  g.add(box(0.52, 0.11, 0.02, plateMat(), 0, m.bot + 0.24, h + 0.07));
+  const rear = box(0.52, 0.11, 0.02, plateMat(), 0, m.tail - 0.34, -h - 0.07);
+  rear.rotation.y = Math.PI; g.add(rear);
+  if (m.rails) for (const s of [-1, 1]) g.add(box(0.05, 0.05, m.wsTop - m.rwTop - 0.3, dark, s * (m.W / 2 - 0.2), m.H + 0.03, (m.wsTop + m.rwTop) / 2));
+  if (m.taxi) {
+    taxiTex ||= canvasTex(128, 32, (c, w, hh) => {
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#f6c21c'; c.fillRect(i * 8, j * 8, 8, 8); }
+      c.fillStyle = '#f6c21c'; c.fillRect(0, 16, w, 16);
+      c.fillStyle = '#111'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('TAXI', w / 2, 24);
+    });
+    const tm = mat('taxiSign', { map: taxiTex, emissive: 0x332600, roughness: 0.5 });
+    g.add(box(0.62, 0.18, 0.24, tm, 0, m.H + 0.09, (m.wsTop + m.rwTop) / 2));
+    // шашечки по борту
+    for (const s of [-1, 1]) g.add(box(0.02, 0.07, 1.8, mat('checker', { map: taxiTex, roughness: 0.5 }), s * (m.W / 2 + 0.005), m.belt - 0.12, -0.3));
+  }
+  wheels(g, [-(m.W / 2 - 0.06), m.W / 2 - 0.06], [-(h - 0.92), h - 0.98], m.r);
+  g.userData.model = kind;
   return g;
 }
+const makeAnyCar = () => makeCar();
 
 // ---------- водоналивное ограждение ----------
 function makeBarrier() {
@@ -400,5 +482,5 @@ export function makeCoin() {
   return m;
 }
 
-export { makeAnyCar };
+export { makeAnyCar, makeCar };
 export const MAKERS = { bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

@@ -238,5 +238,5 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     plow.cars = null; plow.next = rnd(500, 800);
     for (const b of flock.birds) b.m.visible = false;
   }
-  return { update, reset, onScooter, debug: { wind, cam, wed, flock, plow } };
+  return { update, reset, onScooter, busy: () => !!(wed.cars || plow.cars), debug: { wind, cam, wed, flock, plow } };
 }

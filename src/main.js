@@ -11,6 +11,7 @@ import { createInspector } from './inspector.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
+import { createTurns } from './turns.js';
 import { setTreesWinter } from './trees.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
@@ -96,11 +97,13 @@ function deliveryNear(s, before, after) {
 }
 // у прилавков справа не ставим деревья и остановки
 const nearShop = (s) => deliveryNear(s, 9, 9);
+let turns = null;
 const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop') && nearShop(s))
+  || (turns ? turns.clearAt(side, s, kind) : false)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
-track.setDeliveryCheck(deliveryNear);
+track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
 const player = createPlayer(scene);
 const input = createInput(root);
 const delivery = createDelivery(scene);
@@ -124,6 +127,18 @@ const events = createEvents({
 });
 lrt.setSegments(landmarks.lrtSegments);
 // погода: примерно каждый третий забег — астанинская зима со снегопадом
+// повороты на перекрёстках
+turns = createTurns({
+  scene, landmarks, deliveryNear, audio, busy: () => events.busy(),
+  ui: {
+    bonus: (t, bad) => showBonus(t, bad),
+    addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },
+    // новая улица после поворота: другие дома, чуть «перемешанная» трасса
+    newStreet: () => { world.refresh(player.st.distance); },
+  },
+});
+let turnYaw = 0;
+const UP = new THREE.Vector3(0, 1, 0);
 const weather = createWeather(scene);
 weather.onChange((on) => {
   scene.background = on ? skyWinter : skySummer;
@@ -146,7 +161,8 @@ delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 new GLTFLoader().load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
-  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash') };
+  timer: $('timer'), deliv: $('deliv'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash'),
+  turnSign: $('turnSign'), turnFade: $('turnFade') };
 
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
@@ -317,6 +333,7 @@ function restart() {
   dvHint('');
   inspector.hide(); nextInspector = rnd(650, 900);
   events.reset();
+  turns.reset(); hud.turnSign.classList.remove('show');
   hud.sms.classList.remove('show');
   rollWeather();
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
@@ -358,6 +375,8 @@ function updateCamera(dt) {
   const sh = shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY + (Math.random() - 0.5) * sh, CFG.camBack);
   camera.lookAt(camX * 0.6, CFG.camLookHeight + player.st.y * 0.25, -CFG.camLookAhead);
+  if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
+  player.object.rotation.y = turnYaw * 0.7;
   // тень следует за персонажем
   sun.position.set(player.st.x - 6, 12, 4);
   sun.target.position.set(player.st.x, 0, -3);
@@ -417,6 +436,18 @@ function step(dt) {
   placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
+  {
+    const tr = turns.update(dt, { d: player.st.distance, state, lane: player.st.lane });
+    turnYaw = tr.yaw;
+    hud.turnFade.style.opacity = tr.fade.toFixed(3);
+    const h = tr.hint;
+    if (h) {
+      const txt = (h.dir > 0 ? '↱ НАПРАВО' : '↰ НАЛЕВО') + (h.ok ? ' ✓' : (h.dir > 0 ? ' — правая полоса' : ' — левая полоса'));
+      if (hud.turnSign.textContent !== txt) hud.turnSign.textContent = txt;
+      hud.turnSign.classList.add('show');
+      hud.turnSign.classList.toggle('ok', h.ok);
+    } else hud.turnSign.classList.remove('show');
+  }
   {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
@@ -523,7 +554,7 @@ requestAnimationFrame(frame);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv, inspector, weather, lrt, events, startGame, setPause, audio, camera, scene, renderer,
+  landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

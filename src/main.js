@@ -147,6 +147,7 @@ function step(dt) {
     if (state === 'dead' && deadT > 1.4) gameOver();
   }
 
+  player.setGround(track.groundAt(player.st.x, player.st.y, player.st.distance));
   player.update(dt, speed);
   world.update(dt, speed, player.st.distance);
   placeLabel = landmarks.update(player.st.distance);

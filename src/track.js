@@ -94,6 +94,8 @@ export function createTrack(scene) {
         addObstacle(t, lane, spawn, v);
       } else {
         addObstacle(t, lane, s);
+        // монеты на крыше — повод запрыгнуть
+        if (t === 'car' && Math.random() < 0.45) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
       }
       longest = Math.max(longest, v ? 0 : PROPS[t].len);
     }
@@ -160,6 +162,29 @@ export function createTrack(scene) {
     reserved = reserved.filter((r) => r.to > d - 20);
   }
 
+  // Высота крыши машины на участке [u0, u1] от её ближнего края
+  function topOver(p, u0, u1) {
+    let h = -1;
+    for (const [a, b, y] of p.top) if (u1 > a && u0 < b) h = Math.max(h, y);
+    return h;
+  }
+  // Насколько можно «шагнуть» вверх без прыжка: с асфальта почти никак,
+  // а с багажника на крышу — да
+  const stepUp = (py) => (py > 0.5 ? 0.7 : 0.25);
+
+  // Опора под игроком: асфальт или крыша машины
+  function groundAt(px, py, d) {
+    let gnd = 0;
+    for (const o of obstacles) {
+      const p = o.p;
+      if (!p.top || Math.abs(o.x - px) > p.w / 2 + 0.05) continue;
+      if (o.s > d + 0.25 || o.s + p.len < d - 0.25) continue;
+      const top = topOver(p, d - 0.25 - o.s, d + 0.25 - o.s);
+      if (top > 0 && py + stepUp(py) >= top) gnd = Math.max(gnd, top);
+    }
+    return gnd;
+  }
+
   // Пересечение игрока с препятствиями. Возвращает препятствие или null.
   function hit(px, py, ph, d) {
     for (const o of obstacles) {
@@ -167,6 +192,10 @@ export function createTrack(scene) {
       if (o.s > d + 0.3 || o.s + p.len < d - 0.3) continue;
       if (Math.abs(o.x - px) > p.w / 2 + 0.2) continue;
       if (py >= p.y1 || py + ph <= p.y0) continue;
+      if (p.top) { // на машину можно запрыгнуть: удар только если ниже крыши
+        const top = topOver(p, d - 0.3 - o.s, d + 0.3 - o.s);
+        if (py + stepUp(py) >= top) continue;
+      }
       return o;
     }
     return null;
@@ -185,5 +214,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { reset, update, hit, collect, get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

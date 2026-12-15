@@ -174,6 +174,7 @@ export function createPlayer(scene) {
     y: 0, vy: 0, air: false, dropping: false, slideAfterLand: false,
     slideT: 0,                           // > 0 — идёт подкат
     dead: false,
+    ground: 0,                           // высота опоры под ногами (асфальт 0, крыша машины выше)
     phase: 0,
     wJump: 0, wSlide: 0,
     distance: 0,
@@ -205,7 +206,7 @@ export function createPlayer(scene) {
   function update(dt, speed) {
     st.distance += speed * dt;
     if (st.dead) { // падаем на землю, если врезались в воздухе
-      if (st.y > 0) { st.vy -= g * dt; st.y = Math.max(0, st.y + st.vy * dt); }
+      if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
       if (!hero) m.body.rotation.x = Math.min(1.4, m.body.rotation.x + dt * 5);
       return;
@@ -217,12 +218,18 @@ export function createPlayer(scene) {
     const target = st.lane * CFG.laneWidth;
     st.x = st.fromX + (target - st.fromX) * e;
 
-    // прыжок
+    // опора: если под ногами стало ниже (сбежал с крыши) — падаем,
+    // если чуть выше (с багажника на крышу) — заскакиваем сам
+    if (!st.air) {
+      if (st.ground < st.y - 0.03) { st.air = true; st.vy = 0; }
+      else st.y = st.ground;
+    }
+    // прыжок и падение
     if (st.air) {
       st.vy -= g * (st.dropping ? CFG.fastDrop : 1) * dt;
       st.y += st.vy * dt;
-      if (st.y <= 0) {
-        st.y = 0; st.vy = 0; st.air = false; st.dropping = false;
+      if (st.y <= st.ground && st.vy <= 0) {
+        st.y = st.ground; st.vy = 0; st.air = false; st.dropping = false;
         if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
       }
     }
@@ -339,6 +346,8 @@ export function createPlayer(scene) {
     st.dead = true;
     st.slideT = 0; st.slideAfterLand = false;
   }
+  function setGround(h) { st.ground = h; }
+
   // задел машину боком при смене полосы — отскок обратно в прежнюю полосу
   function bounce() {
     st.fromX = st.x;
@@ -347,7 +356,7 @@ export function createPlayer(scene) {
   }
   function reset() {
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
-      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0 });
+      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0 });
     m.body.rotation.set(0, 0, 0);
     if (hero) {
       for (const a of Object.values(hero.actions)) a.stop();
@@ -364,5 +373,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, setGround, die, bounce, reset, object: m.root };
 }

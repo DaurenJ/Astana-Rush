@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 
-export const CYCLE = 3600;
+export const CYCLE = 2400; // длина круга маршрута, м
 const SKY = new THREE.Color(0xcfe8f7);
 
 // ---------- материалы без тумана (дымку считаем сами) ----------
@@ -250,10 +250,182 @@ function atyrauBridge() {
   return g;
 }
 
+
+// =================== проспект Мәңгілік Ел ===================
+
+// Триумфальная арка «Мәңгілік Ел»: белый мрамор, золотая надпись, гербы,
+// бронзовые фигуры в нишах; на круглой площади с тумбами на цепях и «I ♥ ASTANA»
+function triumphArch() {
+  const g = new THREE.Group();
+  const marble = M({ color: 0xf3efe6, roughness: 0.55 });
+  const carved = canvasTex(128, 128, (c, w, h) => {      // резной орнамент на мраморе
+    c.fillStyle = '#f3efe6'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(160,145,120,0.45)'; c.lineWidth = 3;
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(64, 64, 14 + i * 13, 0, 7); c.stroke(); }
+    c.strokeRect(6, 6, w - 12, h - 12);
+  }, 3, 5);
+  const carvedM = M({ map: carved, roughness: 0.6 });
+  const bronze = M({ color: 0x3b3a36, metalness: 0.6, roughness: 0.45 });
+  const W = 22, H = 25, D = 11, openW = 8, openH = 15;
+  // опоры
+  for (const sx of [-1, 1]) {
+    const pierW = (W - openW) / 2;
+    g.add(mesh(new THREE.BoxGeometry(pierW, H - 6, D), carvedM, sx * (openW / 2 + pierW / 2), (H - 6) / 2));
+    // ниша с бронзовой фигурой
+    g.add(mesh(new THREE.BoxGeometry(3, 6, 0.4), M({ color: 0xe3ddd0, roughness: 0.8 }), sx * (openW / 2 + pierW / 2), 5, D / 2 + 0.05));
+    g.add(mesh(new THREE.CapsuleGeometry(0.55, 2.6, 4, 8), bronze, sx * (openW / 2 + pierW / 2), 5, D / 2 + 0.5));
+    g.add(mesh(new THREE.SphereGeometry(0.45, 10, 8), bronze, sx * (openW / 2 + pierW / 2), 7.4, D / 2 + 0.5));
+    // герб — тёмный медальон
+    const coat = mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.4, 24), bronze, sx * (openW / 2 + pierW / 2), 13.5, D / 2 + 0.2);
+    coat.rotation.x = Math.PI / 2;
+    g.add(coat);
+  }
+  // свод арки
+  const vault = mesh(new THREE.CylinderGeometry(openW / 2, openW / 2, D, 24, 1, true, 0, Math.PI), M({ color: 0xe8e2d4, roughness: 0.7, side: THREE.DoubleSide }), 0, openH - openW / 2 + 0.5);
+  vault.rotation.x = Math.PI / 2;
+  vault.rotation.z = Math.PI / 2;
+  g.add(vault);
+  // верх с золотой надписью
+  const frieze = canvasTex(1024, 128, (c, w, h) => {
+    c.fillStyle = '#f3efe6'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#c9982e'; c.font = '700 74px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('МӘҢГІЛІК ЕЛ', w / 2, h / 2 + 4);
+  });
+  const top = mesh(new THREE.BoxGeometry(W, 6, D), [marble, marble, marble, marble, M({ map: frieze, roughness: 0.6 }), M({ map: frieze, roughness: 0.6 })], 0, H - 3);
+  g.add(top);
+  g.add(mesh(new THREE.BoxGeometry(W + 1, 0.8, D + 1), marble, 0, H + 0.4));
+  // аттик с гербом
+  const att = mesh(new THREE.BoxGeometry(W * 0.55, 3.2, D * 0.7), marble, 0, H + 2.4);
+  g.add(att);
+  const sun = mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.3, 24), GOLD(), 0, H + 2.6, D * 0.35 + 0.1);
+  sun.rotation.x = Math.PI / 2;
+  g.add(sun);
+  // площадь: круг, тумбы на цепях, «I ♥ ASTANA»
+  g.add(mesh(new THREE.CylinderGeometry(24, 24, 0.3, 48), M({ color: 0xd8d2c6, roughness: 0.9 }), 0, 0.15));
+  const post = M({ color: 0xb8b4ac, roughness: 0.8 });
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    g.add(mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.1, 10), post, Math.cos(a) * 22, 0.85, Math.sin(a) * 22));
+  }
+  const word = canvasTex(1024, 256, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = '#ffffff'; c.font = '900 190px system-ui, sans-serif'; c.textBaseline = 'middle';
+    c.fillText('I', 20, h / 2 + 10);
+    c.fillStyle = '#e8524a';
+    c.beginPath(); c.moveTo(150, 90); c.bezierCurveTo(150, 30, 250, 30, 250, 95); c.bezierCurveTo(250, 30, 350, 30, 350, 90);
+    c.bezierCurveTo(350, 150, 250, 200, 250, 230); c.bezierCurveTo(250, 200, 150, 150, 150, 90); c.fill();
+    c.fillStyle = '#ffffff'; c.fillText('ASTANA', 370, h / 2 + 10);
+  });
+  const letters = mesh(new THREE.PlaneGeometry(14, 3.5), M({ map: word, transparent: true, side: THREE.DoubleSide, roughness: 0.5 }), 0, 2.1, D / 2 + 5);
+  g.add(letters);
+  g.userData = { h: H + 4, name: 'МӘҢГІЛІК ЕЛ', ru: 'Триумфальная арка' };
+  return g;
+}
+
+// Центральный концертный зал «Қазақстан»: бирюзовые изогнутые «лепестки»
+function concertHall() {
+  const g = new THREE.Group();
+  const fins = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#3aa6b8'; c.fillRect(0, 0, w, h);
+    const gr = c.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(0,40,60,0.2)');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(230,248,252,0.8)';
+    for (let x = 0; x < w; x += 16) c.fillRect(x, 0, 3, h);               // вертикальные ламели
+  }, 10, 3);
+  const petalM = M({ map: fins, roughness: 0.25, metalness: 0.35, side: THREE.DoubleSide });
+  g.add(mesh(new THREE.CylinderGeometry(34, 35, 4, 48), M({ color: 0xe9e6df, roughness: 0.8 }), 0, 2));
+  // лепестки раскрываются наружу (шире кверху), разной высоты, по спирали — как цветок
+  const petals = [[31, 14, 0], [27, 19, 1.25], [23, 24, 2.5], [19, 29, 3.75], [15, 34, 5.0]];
+  for (const [r, h, a] of petals) {
+    const geo = new THREE.CylinderGeometry(r * 1.1, r * 0.86, h, 44, 1, true, a, Math.PI * 1.2);
+    g.add(mesh(geo, petalM, 0, 4 + h / 2, 0));
+    // светлая кромка лепестка
+    g.add(mesh(new THREE.TorusGeometry(r * 1.1, 0.3, 4, 44, Math.PI * 1.2), M({ color: 0xf4f7f8, roughness: 0.4 }), 0, 4 + h, 0).rotateX(Math.PI / 2).rotateZ(-a));
+  }
+  g.userData = { h: 40, name: 'ҚАЗАҚСТАН', ru: 'Концертный зал «Казахстан»' };
+  return g;
+}
+
+// Ботанический сад: ограда, ворота с надписью, стеклянная оранжерея, много деревьев
+function botanicalGarden() {
+  const g = new THREE.Group();
+  const L = 140;
+  const fence = M({ color: 0x2f3b33, metalness: 0.5, roughness: 0.5 });
+  for (let z = -L / 2; z <= L / 2; z += 3) g.add(mesh(new THREE.BoxGeometry(0.1, 1.8, 0.1), fence, 18, 0.9, z));
+  g.add(mesh(new THREE.BoxGeometry(0.08, 0.08, L), fence, 18, 1.7, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.08, 0.08, L), fence, 18, 0.4, 0));
+  // ворота
+  const sign = canvasTex(512, 96, (c, w, h) => {
+    c.fillStyle = '#245a3a'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffffff'; c.font = '800 44px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('БОТАНИКАЛЫҚ БАҚ', w / 2, h / 2 + 2);
+  });
+  for (const z of [-4, 4]) g.add(mesh(new THREE.BoxGeometry(0.8, 5, 0.8), M({ color: 0xe7e1d4, roughness: 0.8 }), 18, 2.5, z));
+  g.add(mesh(new THREE.BoxGeometry(0.4, 1.6, 9.5), [M({ map: sign }), M({ map: sign }), M({ color: 0x245a3a }), M({ color: 0x245a3a }), M({ color: 0x245a3a }), M({ color: 0x245a3a })], 18, 5.4, 0));
+  // оранжерея — стеклянный купол
+  const dome = mesh(new THREE.SphereGeometry(14, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M({ color: 0xbfe3ec, roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.75 }), -12, 0, 10);
+  dome.scale.y = 0.8;
+  g.add(dome);
+  // деревья: тёмные и светлые кроны, ели
+  const leaf = [M({ color: 0x3f7f35, roughness: 0.9, flatShading: true }), M({ color: 0x6aaa3f, roughness: 0.9, flatShading: true }), M({ color: 0x5f8f86, roughness: 0.8, flatShading: true })];
+  const trunk = M({ color: 0x5e4a3a });
+  for (let i = 0; i < 70; i++) {
+    const x = 16 - Math.random() * 40, z = (Math.random() - 0.5) * L;
+    if (Math.hypot(x + 12, z - 10) < 15) continue;
+    const k = (Math.random() * 3) | 0, sc = 0.8 + Math.random() * 0.8;
+    g.add(mesh(new THREE.CylinderGeometry(0.15 * sc, 0.2 * sc, 2.5 * sc, 6), trunk, x, 1.25 * sc, z));
+    g.add(k === 2 ? mesh(new THREE.ConeGeometry(1.5 * sc, 4.5 * sc, 8), leaf[2], x, 4 * sc, z) : mesh(new THREE.IcosahedronGeometry(1.8 * sc, 0), leaf[k], x, 3.6 * sc, z));
+  }
+  g.userData = { h: 12, name: 'БОТАНИКАЛЫҚ БАҚ', ru: 'Ботанический сад' };
+  return g;
+}
+
+// EXPO: стеклянный шар «Нұр Әлем» (в жизни 80 м в диаметре, 100 м высотой) и павильоны вокруг
+function nurAlem() {
+  const g = new THREE.Group();
+  const R = 21;
+  const grid = canvasTex(512, 256, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#cfe8f6'); gr.addColorStop(0.5, '#6aa9d6'); gr.addColorStop(1, '#2f6f9e');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(235,245,252,0.75)'; c.lineWidth = 2;
+    for (let i = -16; i < 32; i++) {                                     // треугольная сетка
+      c.beginPath(); c.moveTo(i * 24, 0); c.lineTo(i * 24 + h * 0.6, h); c.stroke();
+      c.beginPath(); c.moveTo(i * 24, 0); c.lineTo(i * 24 - h * 0.6, h); c.stroke();
+    }
+    for (let j = 0; j <= h; j += 32) { c.beginPath(); c.moveTo(0, j); c.lineTo(w, j); c.stroke(); }
+  });
+  const sphere = mesh(new THREE.SphereGeometry(R, 48, 32), M({ map: grid, roughness: 0.12, metalness: 0.55 }), 0, R + 6, 0);
+  g.add(sphere);
+  g.add(mesh(new THREE.CylinderGeometry(R * 0.7, R * 0.85, 8, 40), M({ color: 0xdfe4e8, roughness: 0.6 }), 0, 4, 0));
+  // изогнутые серебристые павильоны вокруг
+  const pav = M({ color: 0xc9d1d8, roughness: 0.35, metalness: 0.5 });
+  const glassP = M({ color: 0x8ab8d6, roughness: 0.15, metalness: 0.4 });
+  for (let i = 0; i < 5; i++) {
+    const a0 = -0.9 + i * 0.5;
+    const ring = mesh(new THREE.CylinderGeometry(R + 18, R + 18, 10 + (i % 2) * 4, 40, 1, true, a0, 0.4), i % 2 ? glassP : pav, 0, 5 + (i % 2) * 2, 0);
+    ring.material.side = THREE.DoubleSide;
+    g.add(ring);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(R + 30, R + 30, 0.25, 48), M({ color: 0xd7d3cb, roughness: 0.9 }), 0, 0.12, 0));
+  g.userData = { h: 2 * R + 6, name: 'НҰР ӘЛЕМ · EXPO', ru: 'Шар «Нур Алем», EXPO-2017' };
+  return g;
+}
+
 // ---------- расписание маршрута ----------
 // s — позиция на маршруте (м), x — отступ от оси дороги, side — сторона
-// x — сразу за тротуаром + половина ширины здания, чтобы попадало в узкий кадр
-const ROUTE = [
+// x — сразу за тротуаром + половина ширины здания, чтобы попадало в узкий кадр.
+// Слева за разделителем ещё вторая проезжая часть, поэтому там дальше.
+// Проспект Мәңгілік Ел: арка → концертный зал «Казахстан» → Ботанический сад → EXPO
+export const ROUTE_MANGILIK_EL = [
+  { make: triumphArch, s: 160, x: -44, along: true },   // фасадом с надписью — к игроку, как с проспекта
+  { make: concertHall, s: 760, x: 46 },
+  { make: botanicalGarden, s: 1360, x: -40, along: true },
+  { make: nurAlem, s: 1960, x: 50 },
+];
+// прежний «обзорный» маршрут по Астане — можно вернуть отдельной улицей
+export const ROUTE_CITY = [
   { make: khanShatyr, s: 320, x: -50 },
   { make: baiterek, s: 900, x: 23 },
   { make: akorda, s: 1500, x: -30 },
@@ -261,6 +433,7 @@ const ROUTE = [
   { make: hazretSultan, s: 2700, x: 33 },
   { make: nationalMuseum, s: 3300, x: -33 },
 ];
+const ROUTE = ROUTE_MANGILIK_EL;
 const RIVER_HALF = 95;
 
 export function createLandmarks(scene) {
@@ -270,7 +443,7 @@ export function createLandmarks(scene) {
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
     scene.add(obj);
     const mats = new Set();
-    obj.traverse((o) => { if (o.material) mats.add(o.material); });
+    obj.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.userData.base) mats.add(m); });
     return { ...r, obj, mats: [...mats], side: Math.sign(r.x), cur: 0 };
   });
 

@@ -149,11 +149,102 @@ function midRise() {
   return g;
 }
 
+// ---------- дома проспекта Мәңгілік Ел (по фото) ----------
+// фасад: окно в клетке с рамкой; arch — арочное окно (верхний этаж неоклассики)
+const stoneWin = (wall, glass, arch = false) => canvasTex('sw' + wall + glass + arch, 64, 64, (g, w, h) => {
+  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, 60, w, 4);                 // межэтажная тяга
+  g.fillStyle = '#f7f3ea'; g.fillRect(17, 8, 30, 46);                        // наличник
+  g.fillStyle = glass;
+  if (arch) { g.beginPath(); g.moveTo(21, 52); g.lineTo(21, 26); g.arc(32, 26, 11, Math.PI, 0); g.lineTo(43, 52); g.fill(); }
+  else g.fillRect(21, 12, 22, 40);
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(21, 12, 22, 5);
+});
+const shopTex = (wall) => canvasTex('shop' + wall, 64, 64, (g, w, h) => {
+  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#2b3a44'; g.fillRect(6, 10, 52, 50);
+  g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(6, 10, 52, 8);
+  g.fillStyle = wall; g.fillRect(30, 10, 4, 50);
+});
+const SIGNS2 = ['ДӘМХАНА', 'АПТЕКА', 'КОФЕ', 'ГҮЛДЕР', 'КІТАП', 'НАН', 'ДҮКЕН', 'ОПТИКА', 'СТОМАТОЛОГИЯ', 'БАНК', 'ШАШТАРАЗ'];
+function shopFront(g, w, d, h, wall) {
+  // первые этажи с витринами и вывесками — со стороны дороги (+z)
+  const m = facadeMat('sf', shopTex(wall), Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 3.3)));
+  g.add(box(w + 0.4, h, d + 0.4, m, 0, h / 2));
+  const n = Math.max(1, Math.floor(w / 12));
+  for (let i = 0; i < n; i++) {
+    const sx = -w / 2 + (i + 0.5) * (w / n);
+    g.add(box(Math.min(7, w / n - 1), 0.9, 0.15, new THREE.MeshStandardMaterial({ map: signTex(pickOf(SIGNS2), pickOf(SIGN_BG)), emissive: 0x222222 }), sx, h - 0.6, d / 2 + 0.3));
+  }
+}
+
+// бежевый ЖК 16–20 этажей с вертикальными полосами синего стекла (фото 5)
+function blueBandTower() {
+  const g = new THREE.Group();
+  const w = rnd(24, 32), d = rnd(15, 18), floors = (rnd(15, 21) | 0), fh = 3, base = 2 * fh, h = base + floors * fh;
+  const wall = pickOf(['#e9dcc3', '#efe4cf', '#e3d3b6']);
+  g.add(box(w, h - base, d, facadeMat('bb', stoneWin(wall, '#6f8fa8'), Math.round(w / 2.6), floors), 0, base + (h - base) / 2));
+  const glass = facadeMat('bbg', glassTex('#2f5f8f'), 1, floors, 0xffffff, { roughness: 0.15, metalness: 0.4 });
+  for (const fx of [-0.34, 0.02, 0.36]) g.add(box(2.4, h - base + 1.5, d + 0.5, glass, fx * w, base + (h - base) / 2 + 0.75));
+  g.add(box(w + 0.6, 0.6, d + 0.6, mat('corn' + wall, { color: wall, roughness: 0.8 }), 0, h + 0.3));
+  shopFront(g, w, d, base, '#8d5d4a');
+  g.userData.h = h + 2;
+  return g;
+}
+
+// белый неоклассический дом: арочные окна наверху, карнизы, тёмный низ (фото 1)
+function neoClassical() {
+  const g = new THREE.Group();
+  const w = rnd(30, 40), d = rnd(16, 20), floors = (rnd(7, 10) | 0), fh = 3.3, base = 2 * fh;
+  const h = base + floors * fh;
+  const wall = pickOf(['#f4f1ea', '#f1ece1']);
+  g.add(box(w, (floors - 1) * fh, d, facadeMat('nc', stoneWin(wall, '#7a6a58'), Math.round(w / 3), floors - 1), 0, base + (floors - 1) * fh / 2));
+  g.add(box(w, fh, d, facadeMat('nca', stoneWin(wall, '#7a6a58', true), Math.round(w / 3), 1), 0, h - fh / 2));
+  const corn = mat('nccorn', { color: 0xfbf8f1, roughness: 0.7 });
+  for (const y of [base, h - fh, h]) g.add(box(w + 1, 0.5, d + 1, corn, 0, y));
+  g.add(box(w * 0.3, 2.2, 1, corn, 0, h + 1.1, d / 2 - 0.5));        // аттик по центру
+  shopFront(g, w, d, base, '#4a3a2f');
+  g.userData.h = h + 3;
+  return g;
+}
+
+// бежевая башня с зелёным куполом и шпилем (фото 4)
+function greenDomeTower() {
+  const g = new THREE.Group();
+  const w = rnd(16, 20), d = rnd(16, 20), floors = (rnd(14, 20) | 0), fh = 3.1, h = floors * fh;
+  const wall = pickOf(['#e6d6b8', '#eadfc8']);
+  g.add(box(w, h, d, facadeMat('gd', stoneWin(wall, '#6d8aa0'), Math.round(w / 2.6), floors), 0, h / 2));
+  for (const sx of [-1, 1]) g.add(box(w * 0.5, h * 0.55, d * 0.9, facadeMat('gdw', stoneWin(wall, '#6d8aa0'), Math.round(w / 5), Math.round(floors * 0.55)), sx * w * 0.7, h * 0.275, 0));
+  g.add(box(w * 0.7, fh * 2, d * 0.7, mat('st' + wall, { color: wall, roughness: 0.8 }), 0, h + fh));
+  const green = mat('greenDome', { color: 0x2f7d5a, roughness: 0.35, metalness: 0.3 });
+  g.add(box(w * 0.5, 1.2, d * 0.5, green, 0, h + fh * 2 + 0.6));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(w * 0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), green);
+  dome.position.y = h + fh * 2 + 1.2;
+  dome.scale.y = 1.3;
+  g.add(dome);
+  const sp = new THREE.Mesh(new THREE.ConeGeometry(0.5, 7, 8), mat('goldSp', { color: 0xd9a531, metalness: 0.7, roughness: 0.3 }));
+  sp.position.y = h + fh * 2 + 1.2 + w * 0.31 + 3.5;
+  g.add(sp);
+  g.userData.h = h + 20;
+  return g;
+}
+
+// бирюзовое стеклянное офисное здание (фото 4, справа)
+function tealOffice() {
+  const g = new THREE.Group();
+  const w = rnd(28, 38), d = rnd(16, 20), h = rnd(22, 34);
+  g.add(box(w, h, d, facadeMat('to', glassTex('#2b8a86'), Math.round(w / 3), Math.round(h / 3.4), 0xffffff, { roughness: 0.15, metalness: 0.4 }), 0, h / 2));
+  g.add(box(w + 0.4, 0.8, d + 0.4, mat('toTop', { color: 0xdfe6e6, roughness: 0.6 }), 0, h + 0.4));
+  g.userData.h = h;
+  return g;
+}
+
 const ARCHETYPES = [
-  [residentialTower, 4],
-  [midRise, 4],
-  [glassTower, 3],
-  [goldCylinder, 1],
+  [blueBandTower, 4],
+  [neoClassical, 3],
+  [greenDomeTower, 2],
+  [tealOffice, 2],
+  [midRise, 1],
 ];
 export function makeBuilding() {
   let t = Math.random() * ARCHETYPES.reduce((a, [, w]) => a + w, 0);

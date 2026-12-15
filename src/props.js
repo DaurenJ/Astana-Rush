@@ -59,7 +59,8 @@ function wheels(g, xs, zs, r, y = r) {
 }
 
 // ---------- городской автобус ----------
-const BUS_ROUTES = ['12', '10', '21', '32', '46', '4'];
+// маршруты, которые ходят по проспекту Мәңгілік Ел
+const BUS_ROUTES = ['12', '47', '51'];
 function makeBus() {
   const g = new THREE.Group();
   const white = mat('busWhite', { color: 0xf3f5f7, roughness: 0.5 });
@@ -79,7 +80,7 @@ function makeBus() {
     c.fillStyle = '#111'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#ffae22'; c.font = 'bold 34px monospace'; c.textBaseline = 'middle';
     c.fillText(route, 14, h / 2 + 2);
-    c.font = 'bold 24px monospace'; c.fillText('АСТАНА', 92, h / 2 + 2);
+    c.font = 'bold 24px monospace'; c.fillText('EXPO', 92, h / 2 + 2);
   });
   const signMesh = box(1.9, 0.32, 0.05, new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.6 }), 0, 2.88, L / 2 + 0.03);
   g.add(signMesh);
@@ -91,8 +92,34 @@ function makeBus() {
 }
 
 // ---------- легковая машина ----------
-const CAR_COLORS = [0xf2f2f2, 0xb8bec7, 0x23262b, 0xb3262b, 0x2c5aa0, 0xe6e2d6, 0x3b4a3e];
-function makeCar() {
+// как на улицах Астаны: в основном белые, серебристые, серые и чёрные
+const CAR_COLORS = [0xf2f2f2, 0xf2f2f2, 0xb8bec7, 0xb8bec7, 0x6b7078, 0x23262b, 0x23262b, 0xe6e2d6, 0x8a1f24];
+// внедорожник (как Prado / Highlander / Santa Fe) — по габаритам столкновений как легковая
+function makeSUV() {
+  const g = new THREE.Group();
+  const c = CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0];
+  const paint = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.35 });
+  g.add(box(1.88, 0.78, 4.6, paint, 0, 0.72));
+  const cab = box(1.78, 0.6, 2.9, glass(), 0, 1.38, -0.35);
+  const p = cab.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.95); p.setZ(i, p.getZ(i) * 0.9); }
+  p.needsUpdate = true;
+  cab.geometry.computeVertexNormals();
+  g.add(cab);
+  g.add(box(1.7, 0.07, 2.5, paint, 0, 1.66, -0.4));                    // крыша
+  for (const x of [-0.7, 0.7]) g.add(box(0.05, 0.05, 2.2, mat('rail', { color: 0x30333a }), x, 1.72, -0.4)); // рейлинги
+  for (const x of [-0.68, 0.68]) {
+    g.add(box(0.38, 0.16, 0.05, headl(), x, 0.86, 2.31));
+    g.add(box(0.3, 0.22, 0.05, taill(), x, 0.95, -2.31));
+  }
+  g.add(box(1.9, 0.24, 0.14, mat('bumper', { color: 0x2a2c30, roughness: 0.7 }), 0, 0.42, 2.3));
+  g.add(box(1.9, 0.24, 0.14, mat('bumper'), 0, 0.42, -2.3));
+  wheels(g, [-0.86, 0.86], [-1.5, 1.55], 0.38);
+  return g;
+}
+const makeAnyCar = () => (Math.random() < 0.45 ? makeSUV() : makeSedan());
+
+function makeSedan() {
   const g = new THREE.Group();
   const c = CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0];
   const paint = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.35 });
@@ -248,4 +275,5 @@ export function makeCoin() {
   return m;
 }
 
-export const MAKERS = { bus: makeBus, car: makeCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+export { makeAnyCar };
+export const MAKERS = { bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

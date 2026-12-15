@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeTreeSlot } from './trees.js';
+import { makeAnyCar } from './props.js';
 
 const NEAR = 18;                         // объекты живут от z = +NEAR (за камерой)
 const FAR = () => -CFG.viewDistance;     // до z = -viewDistance
@@ -92,17 +93,54 @@ export function createWorld(scene) {
   walkTex.repeat.set(CFG.sidewalk / WALK_TILE, len / WALK_TILE);
   const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95 });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.8 });
-  for (const s of [-1, 1]) {
-    const walk = new THREE.Mesh(new THREE.PlaneGeometry(CFG.sidewalk, len), walkMat);
-    walk.rotation.x = -Math.PI / 2;
-    walk.position.set(s * (CFG.roadHalf + CFG.sidewalk / 2), 0.15, NEAR - len / 2);
-    walk.receiveShadow = true;
-    scene.add(walk);
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, len), curbMat);
-    curb.position.set(s * (CFG.roadHalf + 0.05), 0.075, NEAR - len / 2);
-    scene.add(curb);
-  }
+  const strip = (w, x, y, mat) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, NEAR - len / 2);
+    m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  };
+  const curbAt = (x) => {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, len), curbMat);
+    c.position.set(x, 0.075, NEAR - len / 2);
+    scene.add(c);
+  };
+  // справа — тротуар
+  strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, 0.15, walkMat);
+  curbAt(CFG.roadHalf + 0.05);
   scrollers.push({ tex: walkTex, tile: WALK_TILE });
+
+  // слева — разделитель с газоном и красными цветами по краям, как на Мәңгілік Ел
+  const MED_TILE = 6;
+  const medTex = canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = '#7fbf55'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${60 + Math.random() * 40},${130 + Math.random() * 50},50,0.5)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 3); }
+    for (const x0 of [6, w - 30]) {                  // клумбы вдоль бордюров
+      g.fillStyle = '#5a3a26'; g.fillRect(x0, 0, 24, h);
+      for (let i = 0; i < 160; i++) { g.fillStyle = Math.random() < 0.8 ? '#d8282f' : '#ff5a5f'; g.beginPath(); g.arc(x0 + 3 + Math.random() * 18, Math.random() * h, 2.6, 0, 7); g.fill(); }
+    }
+  });
+  medTex.repeat.set(1, len / MED_TILE);
+  const medL = CFG.roadHalf, medR = CFG.roadHalf + CFG.median;
+  strip(CFG.median, -(medL + medR) / 2, 0.15, new THREE.MeshStandardMaterial({ map: medTex, roughness: 1 }));
+  curbAt(-(medL + 0.05)); curbAt(-(medR - 0.05));
+  scrollers.push({ tex: medTex, tile: MED_TILE });
+
+  // вторая проезжая часть (по ней едет поток) и тротуар за ней
+  const farTex = roadTexture();
+  farTex.repeat.set(1, len / ROAD_TILE);
+  const farX = -(medR + CFG.farRoad / 2);
+  strip(CFG.farRoad, farX, 0.005, new THREE.MeshStandardMaterial({ map: farTex, roughness: 0.92 }));
+  scrollers.push({ tex: farTex, tile: ROAD_TILE });
+  const farWalkTex = walkTex.clone();
+  farWalkTex.needsUpdate = true;
+  farWalkTex.repeat.set(CFG.farWalk / WALK_TILE, len / WALK_TILE);
+  const farWalkX = -(medR + CFG.farRoad + CFG.farWalk / 2);
+  strip(CFG.farWalk, farWalkX, 0.15, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }));
+  curbAt(-(medR + CFG.farRoad + 0.05));
+  scrollers.push({ tex: farWalkTex, tile: WALK_TILE });
+  const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
   // газон за тротуаром и земля до горизонта
   const lawn = new THREE.Mesh(
@@ -163,15 +201,36 @@ export function createWorld(scene) {
     g.position.x = s * (CFG.roadHalf + 0.5);
     return g;
   }
-  for (const s of [-1, 1]) {
+  { // справа — фонари с флагами
     let i = 0;
-    for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(s, (i++ % 2) === 0), z - (s > 0 ? 12 : 0), 24, s, 'lamp');
+    for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(1, (i++ % 2) === 0), z - 12, 24, 1, 'lamp');
   }
+  // на разделителе — высокие двухрожковые фонари над обеими проезжими частями
+  function doubleLamp() {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 9, 8), poleMat);
+    pole.position.y = 4.5;
+    pole.castShadow = true;
+    g.add(pole);
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 6), poleMat);
+      arm.rotation.z = s * 1.2;
+      arm.position.set(s * 1.05, 8.9, 0);
+      g.add(arm);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.3), lampMat);
+      head.position.set(s * 2.1, 9.35, 0);
+      g.add(head);
+    }
+    g.position.x = -(medL + medR) / 2;
+    return g;
+  }
+  for (let z = NEAR; z > NEAR - span(30); z -= 30) addProp(doubleLamp(), z, 30, -1, 'lamp');
 
   // деревья по краю тротуара — породы, которые сажают в Астане (см. trees.js)
   function tree(s) {
     const g = makeTreeSlot();
-    g.position.x = s * (CFG.roadHalf + CFG.sidewalk - 0.7);
+    if (s > 0) g.position.x = CFG.roadHalf + CFG.sidewalk - 0.7;
+    else { g.position.x = -(medL + medR) / 2 + (Math.random() < 0.5 ? -1.3 : 1.3); g.scale.setScalar(0.72); } // молодые деревья на разделителе
     return g;
   }
   for (const s of [-1, 1]) {
@@ -181,7 +240,7 @@ export function createWorld(scene) {
   // остановки «АЯЛДАМА» — изредка, по очереди с разных сторон
   for (const s of [-1, 1]) {
     const stop = makeBusStop();
-    stop.position.x = s * (CFG.roadHalf + CFG.sidewalk - 1.4);
+    stop.position.x = s > 0 ? CFG.roadHalf + CFG.sidewalk - 1.4 : -(leftEdge - 1.4);
     stop.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
     addProp(stop, -40 - (s > 0 ? 75 : 0), span(150), s, 'stop');
   }
@@ -198,7 +257,9 @@ export function createWorld(scene) {
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
     const depth = new THREE.Box3().setFromObject(b).getSize(new THREE.Vector3());
     b.position.set(0, 0, (Math.random() - 0.5) * 3);
-    p.obj.position.x = p.side * (CFG.roadHalf + CFG.sidewalk + 4 + depth.x / 2 + Math.random() * 2);
+    p.obj.position.x = p.side > 0
+      ? CFG.roadHalf + CFG.sidewalk + 4 + depth.x / 2 + Math.random() * 2
+      : -(leftEdge + 3 + depth.x / 2 + Math.random() * 2);
     p.obj.add(b);
   }
   for (const s of [-1, 1]) {
@@ -208,11 +269,73 @@ export function createWorld(scene) {
     }
   }
 
+  // ---------- перекрёсток: «зебра» через обе стороны и светофоры в жёлтых корпусах ----------
+  const zebraTex = canvasTex(512, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(245,245,240,0.95)';
+    for (let x = 4; x < w; x += 24) g.fillRect(x, 0, 13, h);
+  });
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf2c21c, roughness: 0.5 });
+  const lightOn = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9 });
+  const lightOff = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4 });
+  function trafficLight(x, faceZ = 1) {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 3.6, 8), poleMat);
+    pole.position.y = 1.8;
+    g.add(pole);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.05, 0.3), yellow);
+    housing.position.y = 3.3;
+    g.add(housing);
+    [[0xe0302a, 3.62], [0xf2b21c, 3.3], [0x2fd36b, 2.98]].forEach(([c, y], i) => {
+      const l = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), i === 2 ? lightOn(c) : lightOff);
+      l.position.set(0, y, 0.16 * faceZ);
+      if (faceZ < 0) l.rotation.y = Math.PI;
+      g.add(l);
+    });
+    g.position.x = x;
+    return g;
+  }
+  function crossing() {
+    const g = new THREE.Group();
+    const totalW = CFG.roadHalf * 2 + CFG.median + CFG.farRoad;
+    const z = new THREE.Mesh(new THREE.PlaneGeometry(totalW, 4), new THREE.MeshStandardMaterial({ map: zebraTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    z.rotation.x = -Math.PI / 2;
+    z.position.set(CFG.roadHalf - totalW / 2, 0.02, 0);
+    zebraTex.repeat.set(totalW / 12, 1);
+    zebraTex.wrapS = THREE.RepeatWrapping;
+    g.add(z);
+    g.add(trafficLight(CFG.roadHalf + 0.6));
+    g.add(trafficLight(-(medL + 0.6)));
+    g.add(trafficLight(-(medR + CFG.farRoad + 0.6)));
+    return g;
+  }
+  addProp(crossing(), -60, CFG.crossEvery, 0, 'cross');
+
+  // ---------- поток машин по второй проезжей части (едут в ту же сторону) ----------
+  const farLanes = [-1, 0, 1].map((k) => farX + k * CFG.laneWidth * 1.05);
+  const traffic = [];
+  for (let i = 0; i < 9; i++) {
+    const car = makeAnyCar();
+    car.rotation.y = Math.PI;                        // к нам задом
+    scene.add(car);
+    traffic.push({ obj: car, v: 0 });
+  }
+  function respawnCar(c, z) {
+    c.obj.position.set(farLanes[(Math.random() * 3) | 0], 0, z);
+    c.v = 10 + Math.random() * 8;
+  }
+  traffic.forEach((c, i) => respawnCar(c, -10 - i * 16 - Math.random() * 8));
+
   // ---------- движение ----------
   function update(dt, speed, d = dNow) {
     dNow = d;
     const dz = speed * dt;
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;
+    for (const c of traffic) {
+      c.obj.position.z += (speed - c.v) * dt;        // мир едет на нас, машина — от нас
+      if (c.obj.position.z > 20) respawnCar(c, -CFG.viewDistance - Math.random() * 20);
+      else if (c.obj.position.z < -CFG.viewDistance - 30) respawnCar(c, 18);
+    }
     for (const p of props) {
       p.obj.position.z += dz;
       if (p.obj.position.z > NEAR) { p.obj.position.z -= span(p.spacing); place(p); }

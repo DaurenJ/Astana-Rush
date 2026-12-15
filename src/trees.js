@@ -148,3 +148,15 @@ export function makeTreeSlot() {
   g.userData.shuffle();
   return g;
 }
+
+// зима: кроны и хвоя под снегом (цвет листвы смешивается с белым)
+const LEAVES = ['birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce'];
+export function setTreesWinter(on) {
+  for (const k of Object.keys(M)) {
+    if (!LEAVES.includes(k)) continue;
+    const m = M[k];
+    m.userData.base ||= m.color.clone();
+    m.color.copy(m.userData.base);
+    if (on) m.color.lerp(new THREE.Color(0xf4f7fa), 0.62);
+  }
+}

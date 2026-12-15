@@ -412,6 +412,128 @@ function nurAlem() {
   return g;
 }
 
+// =================== ещё левый берег ===================
+
+// Пирамида — Дворец мира и согласия: светлый камень, верхушка из сине-жёлтого витража, на зелёном холме
+function pyramid() {
+  const g = new THREE.Group();
+  const B = 44, H = 42;
+  g.add(mesh(new THREE.CylinderGeometry(B * 0.95, B * 1.05, 5, 4, 1), M({ color: 0x7fb85a, roughness: 1 }), 0, 2.5).rotateY(Math.PI / 4));
+  const stone = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#e3dccd'; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 31, w, 2); c.fillRect(31, 0, 2, h);
+  }, 10, 8);
+  const body = mesh(new THREE.ConeGeometry(B / Math.SQRT2, H * 0.78, 4, 1), M({ map: stone, roughness: 0.85, flatShading: true }), 0, 5 + H * 0.39);
+  body.rotation.y = Math.PI / 4;
+  g.add(body);
+  // витражная верхушка: жёлтые голуби на синем
+  const glassT = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#2d6fb3'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f2c230';
+    for (let i = 0; i < 6; i++) { const x = 20 + (i % 3) * 40, y = 30 + ((i / 3) | 0) * 50; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 10, y - 12, x + 22, y); c.quadraticCurveTo(x + 10, y - 4, x, y); c.fill(); }
+  });
+  const topH = H * 0.24;
+  const tip = mesh(new THREE.ConeGeometry((B / Math.SQRT2) * 0.24, topH, 4, 1), M({ map: glassT, roughness: 0.2, metalness: 0.3, emissive: 0x2a3a50, emissiveIntensity: 0.5, flatShading: true }), 0, 5 + H * 0.78 + topH / 2 - 0.3);
+  tip.rotation.y = Math.PI / 4;
+  g.add(tip);
+  g.userData = { h: H + 5, name: 'ПИРАМИДА', ru: 'Дворец мира и согласия' };
+  return g;
+}
+
+// «Қазақ Елі»: белая стела на площади Независимости с золотым Самруком наверху
+function kazakhEli() {
+  const g = new THREE.Group();
+  const H = 52, white = WHITE(), gold = GOLD();
+  g.add(mesh(new THREE.CylinderGeometry(26, 26, 0.3, 48, 1, false, 0, Math.PI), M({ color: 0xd8d2c6, roughness: 0.9 }), 0, 0.15));
+  g.add(mesh(new THREE.CylinderGeometry(6, 7, 3, 24), white, 0, 1.5));
+  g.add(mesh(new THREE.CylinderGeometry(1.6, 2.2, H, 16), white, 0, 3 + H / 2));
+  g.add(mesh(new THREE.CylinderGeometry(2.6, 1.6, 2, 16), white, 0, 3 + H + 1));
+  // Самрук: тело и раскрытые крылья
+  const bird = new THREE.Group();
+  const body = mesh(new THREE.SphereGeometry(1.1, 12, 10), gold);
+  body.scale.set(1, 0.9, 1.8);
+  bird.add(body);
+  for (const sx of [-1, 1]) {
+    const wing = mesh(new THREE.ConeGeometry(1.2, 6.5, 4), gold, sx * 3.3, 1.4, 0);
+    wing.rotation.z = sx * -1.15;
+    wing.scale.z = 0.35;
+    bird.add(wing);
+  }
+  bird.add(mesh(new THREE.ConeGeometry(0.6, 1.6, 6), gold, 0, 1.5, 1.6).rotateX(0.6));
+  bird.position.y = 3 + H + 3.2;
+  g.add(bird);
+  // монумент у подножия: полукруглая колоннада
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (0.1 + 0.8 * i / 8);
+    g.add(mesh(new THREE.BoxGeometry(1.2, 7, 1.2), white, Math.cos(a) * 18, 3.5, -Math.sin(a) * 18));
+  }
+  g.userData = { h: H + 8, name: 'ҚАЗАҚ ЕЛІ', ru: 'Монумент «Казах Ели», площадь Независимости' };
+  return g;
+}
+
+// Абу-Даби Плаза: самая высокая башня города — светлое стекло, ступенчатые грани, шпиль
+function abuDhabiPlaza() {
+  const g = new THREE.Group();
+  const facade = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#9fc3dc'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#e8eef2'; c.fillRect(0, 0, w, 6); c.fillRect(0, 0, 4, h);
+    c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(4, 6, 20, 58);
+  }, 8, 40);
+  const glassM = M({ map: facade, roughness: 0.18, metalness: 0.4 });
+  const H = 120;
+  g.add(mesh(new THREE.BoxGeometry(34, 14, 26), M({ color: 0xe3e6e8, roughness: 0.6 }), 0, 7));
+  const tower = mesh(new THREE.CylinderGeometry(9, 11, H, 8), glassM, 0, 14 + H / 2);
+  tower.rotation.y = Math.PI / 8;
+  g.add(tower);
+  for (const [r, y, h] of [[8, 14 + H, 8], [6.5, 22 + H, 7], [4.5, 29 + H, 6]]) g.add(mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 8), glassM, 0, y + h / 2));
+  g.add(mesh(new THREE.CylinderGeometry(0.25, 0.6, 20, 6), M({ color: 0xdfe6ea, metalness: 0.6, roughness: 0.3 }), 0, 35 + H + 10));
+  // вторая башня пониже
+  const t2 = mesh(new THREE.CylinderGeometry(7, 8, 70, 8), glassM, 18, 14 + 35, -4);
+  t2.rotation.y = Math.PI / 8;
+  g.add(t2);
+  g.userData = { h: H + 55, name: 'ABU DHABI PLAZA', ru: 'Абу-Даби Плаза — самое высокое здание Астаны' };
+  return g;
+}
+
+// здание «КазМунайГаз»: две башни, соединённые аркой, в арке — проход
+function kmgArch() {
+  const g = new THREE.Group();
+  const fac = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#d9cdb4'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#5f7f93'; c.fillRect(14, 10, 36, 44);
+  }, 6, 22);
+  const stoneM = M({ map: fac, roughness: 0.7 });
+  const H = 62, W = 46;
+  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(14, H, 22), stoneM, sx * (W / 2 - 7), H / 2));
+  // арка-перемычка с полукруглым проёмом
+  g.add(mesh(new THREE.BoxGeometry(W - 28, 16, 22), stoneM, 0, H - 8));
+  const arch = mesh(new THREE.TorusGeometry((W - 28) / 2, 1.2, 6, 24, Math.PI), M({ color: 0xf2ede2, roughness: 0.6 }), 0, H - 16, 11.2);
+  g.add(arch);
+  g.add(mesh(new THREE.CylinderGeometry(8, 8, 3, 24, 1, false, 0, Math.PI), M({ color: 0xe9e2d2, roughness: 0.7 }), 0, H + 1.5).rotateZ(Math.PI / 2).rotateY(Math.PI / 2));
+  g.add(mesh(new THREE.BoxGeometry(W + 6, 4, 26), M({ color: 0xcfc5b0, roughness: 0.8 }), 0, 2));
+  g.userData = { h: H + 6, name: 'ҚАЗМҰНАЙГАЗ', ru: 'Здание «КазМунайГаз» с аркой' };
+  return g;
+}
+
+// «Шабыт» — Дворец творчества: синий стеклянный цилиндр со скошенным верхом
+function shabyt() {
+  const g = new THREE.Group();
+  const R = 22, H = 34;
+  const geo = new THREE.CylinderGeometry(R, R, H, 48, 6, false);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, p.getY(i) + p.getX(i) * 0.35);   // скос крыши
+  geo.computeVertexNormals();
+  const fac = canvasTex(128, 64, (c, w, h) => {
+    c.fillStyle = '#2b6fae'; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(255,255,255,0.35)'; for (let x = 0; x < w; x += 8) c.fillRect(x, 0, 2, h);
+    c.fillStyle = '#f2c230'; c.fillRect(0, h - 8, w, 3);
+  }, 12, 6);
+  g.add(mesh(geo, M({ map: fac, roughness: 0.2, metalness: 0.4 }), 0, H / 2 + 2));
+  g.add(mesh(new THREE.CylinderGeometry(R + 4, R + 5, 2, 48), M({ color: 0xe1ddd4, roughness: 0.8 }), 0, 1));
+  g.userData = { h: H + 12, name: 'ШАБЫТ', ru: 'Дворец творчества «Шабыт»' };
+  return g;
+}
+
 // =================== правый берег: старый город ===================
 
 // Гостиница «Казахстан»: белая башня с синим стеклом и ажурной «короной» наверху
@@ -533,6 +655,11 @@ const POOLS = {
     { make: akorda, x: -50 },
     { make: hazretSultan, x: 34 },
     { make: nationalMuseum, x: -50 },
+    { make: pyramid, x: 48 },
+    { make: kazakhEli, x: -42, along: true },
+    { make: abuDhabiPlaza, x: 46 },
+    { make: kmgArch, x: -50 },
+    { make: shabyt, x: 46 },
   ],
   right: [
     { make: hotelKazakhstan, x: 34 },
@@ -684,5 +811,5 @@ export function createLandmarks(scene) {
     return plan.some((it) => it.river && Math.abs(it.s - s) < RIVER_HALF + 40);
   }
 
-  return { update, clear, districtAt, reset, nearRiver };
+  return { update, clear, districtAt, reset, nearRiver, get plan() { return plan; } };
 }

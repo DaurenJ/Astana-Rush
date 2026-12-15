@@ -123,9 +123,17 @@ export function createWorld(scene) {
   });
   medTex.repeat.set(1, len / MED_TILE);
   const medL = CFG.roadHalf, medR = CFG.roadHalf + CFG.median;
-  strip(CFG.median, -(medL + medR) / 2, 0.15, new THREE.MeshStandardMaterial({ map: medTex, roughness: 1 }));
+  const medMat = new THREE.MeshStandardMaterial({ map: medTex, roughness: 1 });
+  strip(CFG.median, -(medL + medR) / 2, 0.15, medMat);
+  // зимний вариант разделителя: снег, из-под него торчат сухие стебли
+  const medSnow = canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = '#eef3f7'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(160,180,200,${0.08 + Math.random() * 0.12})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 2); }
+    for (let i = 0; i < 70; i++) { g.fillStyle = 'rgba(110,90,70,0.6)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 5); }
+  });
+  medSnow.repeat.set(1, len / MED_TILE);
   curbAt(-(medL + 0.05)); curbAt(-(medR - 0.05));
-  scrollers.push({ tex: medTex, tile: MED_TILE });
+  scrollers.push({ tex: medTex, tile: MED_TILE }, { tex: medSnow, tile: MED_TILE });
 
   // вторая проезжая часть (по ней едет поток) и тротуар за ней
   const farTex = roadTexture();
@@ -148,6 +156,7 @@ export function createWorld(scene) {
     new THREE.MeshStandardMaterial({ color: 0x86c45e, roughness: 1 }),
   );
   lawn.rotation.x = -Math.PI / 2;
+  const lawnSummer = lawn.material.color.clone();
   lawn.position.set(0, -0.02, NEAR - len / 2 - 100);
   scene.add(lawn);
 
@@ -359,5 +368,24 @@ export function createWorld(scene) {
     for (const p of props) p.obj.visible = !clearFn(p.side, d - p.obj.position.z, p.kind);
   }
 
-  return { update, refresh };
+  // ---------- зима ----------
+  const driftMat = new THREE.MeshStandardMaterial({ color: 0xf2f6f9, roughness: 0.95 });
+  const drifts = [];
+  for (const [x, y] of [[CFG.roadHalf + 0.35, 0.15], [-(medL + 0.35), 0.15], [-(medR - 0.35), 0.15], [-(medR + CFG.farRoad + 0.35), 0.15]]) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, len, 6, 1, false, 0, Math.PI), driftMat);
+    d.rotation.x = -Math.PI / 2;
+    d.rotation.y = Math.PI / 2;
+    d.position.set(x, y - 0.12, NEAR - len / 2);
+    d.visible = false;
+    scene.add(d);
+    drifts.push(d);
+  }
+  function setWinter(on) {
+    lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);
+    medMat.map = on ? medSnow : medTex;
+    medMat.needsUpdate = true;
+    for (const d of drifts) d.visible = on;
+  }
+
+  return { update, refresh, setWinter };
 }

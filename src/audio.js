@@ -4,6 +4,8 @@
 // Браузер разрешает звук только после касания/клика — вызываем unlock().
 
 const KEY = 'astanaRush.sound';
+// фоновая музыка выключена — остаются только звуки (поставить true, чтобы вернуть домбру)
+const MUSIC = false;
 let ctx = null, master, musicBus, sfxBus, comp;
 let enabled = true;
 try { enabled = localStorage.getItem(KEY) !== 'off'; } catch { /* */ }
@@ -166,6 +168,7 @@ export const audio = {
 
   // 'menu' | 'run' | 'off'
   music(m) {
+    if (!MUSIC) m = 'off';
     if (!ctx) { mode = m; return; }
     if (m === mode) return;
     if (mode === 'off' && m !== 'off') { nextBeat = ctx.currentTime + 0.05; beat = 0; }

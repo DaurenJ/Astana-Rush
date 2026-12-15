@@ -9,7 +9,7 @@ import { makeSergek, makePigeon } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-export function createEvents({ scene, track, player, audio, landmarks, deliveryNear, ui }) {
+export function createEvents({ scene, track, player, audio, landmarks, deliveryNear, ui, isWinter = () => false }) {
   // ---------- ветер ----------
   const wind = { next: rnd(650, 950), phase: 'off', t: 0, dir: 1, pushT: 0 };
   const streakM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, fog: false });
@@ -152,6 +152,28 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (lead < c.d - 15 || lead > c.d + 400) { wed.cars = null; wed.next = c.d + rnd(1800, 2800); }
   }
 
+  // ---------- зима: снегоуборочная колонна ----------
+  // 3 оранжевые КДМ лесенкой в двух полосах, мигалки, стрелка «объезжай» в сторону свободной полосы
+  const plow = { next: rnd(500, 800), cars: null, warned: false, hornT: 0 };
+  function updatePlows(dt, c) {
+    if (!isWinter()) { plow.cars = null; return; }
+    if (!plow.cars) {
+      if (c.state === 'run' && c.d > plow.next && c.calm && !wed.cars && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
+        && !deliveryNear(c.d + 250, 260, 60)) {
+        const leftFree = Math.random() < 0.5;                 // свободна левая полоса или правая
+        const [a, b] = leftFree ? [1, 0] : [-1, 0];
+        plow.cars = track.spawnConvoy(c.d, c.speed, { vc: 6, open: leftFree ? 0 : 2, items: [['plow', a, 0], ['plow', b, 13], ['plow', a, 26]] });
+        for (const o of plow.cars) o.obj.userData.setArrow(leftFree ? -1 : 1);
+        plow.warned = false;
+      } else if (c.d > plow.next) plow.next = c.d + 80;
+      return;
+    }
+    const near = plow.cars.reduce((m, o) => Math.min(m, o.s - c.d), 1e9);
+    if (!plow.warned && near < 70) { plow.warned = true; ui.bonus('Снегоуборка! Объезжай по стрелке'); audio.horn(true); }
+    const lead = plow.cars.reduce((m, o) => Math.max(m, o.s), -1e9);
+    if (lead < c.d - 15 || lead > c.d + 400) { plow.cars = null; plow.next = c.d + rnd(900, 1500); }
+  }
+
   // ---------- голуби ----------
   const flock = { birds: [], s: 0, x: 0, phase: 'off', t: 0, next: rnd(500, 800), usedBaiterek: new Set() };
   for (let i = 0; i < 16; i++) { const p = makePigeon(); p.scale.setScalar(1.7); p.visible = false; scene.add(p); flock.birds.push({ m: p, ox: 0, oz: 0, y: 0, v: new THREE.Vector3(), ph: Math.random() * 6 }); }
@@ -203,6 +225,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     updateSergek(dt, c);
     updateWedding(dt, c);
     updatePigeons(dt, c);
+    updatePlows(dt, c);
     return shake;
   }
   function reset() {
@@ -212,7 +235,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     placeCam(rnd(450, 650));
     wed.cars = null; wed.next = rnd(1100, 1600);
     flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
+    plow.cars = null; plow.next = rnd(500, 800);
     for (const b of flock.birds) b.m.visible = false;
   }
-  return { update, reset, onScooter, debug: { wind, cam, wed, flock } };
+  return { update, reset, onScooter, debug: { wind, cam, wed, flock, plow } };
 }

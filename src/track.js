@@ -79,7 +79,7 @@ export function createTrack(scene) {
     const types = [null, null, null];
     // пока рядом кортеж — свободна левая полоса (максимум перепрыгнуть)
     const inRoof = roofRun && s > roofRun.from - 25 && s < roofRun.to + 5;
-    const open = convoy && s > convoy.from && s < convoy.to ? 0 : inRoof ? roofRun.open : (Math.random() * 3) | 0;
+    const open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open : (Math.random() * 3) | 0;
     const emptyChance = 0.55 - 0.4 * k;
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
@@ -113,17 +113,27 @@ export function createTrack(scene) {
     }
 
     // колонна для бега по крышам: эвакуатор-трамплин и 2–3 автобуса подряд в одной полосе
+    if (convoy && s > convoy.to + 40) convoy = null;           // кортеж проехал — окно закрыто
     if (!inRoof && !convoy && s >= nextRoofRun && !inDelivery(s, CFG.deliveryClearBefore) && !inDelivery(s + 50, CFG.deliveryClearBefore)) {
       const lane = ((Math.random() * 3) | 0) - 1;
       const n = 2 + ((Math.random() * 2) | 0);
-      const from = s, busStart = s + PROPS.tow.len + 0.6, to = busStart + n * (PROPS.bus.len + 1.4);
+      // два варианта: эвакуатор-трамплин или легковушка вплотную к автобусу (прыжок на крышу, второй — на автобус)
+      const viaCar = Math.random() < 0.5;
+      const lead = viaCar ? 'car' : 'tow';
+      const from = s, busStart = s + PROPS[lead].len + (viaCar ? 0.8 : 0.6), to = busStart + n * (PROPS.bus.len + 1.4);
       if (![-1, 0, 1].some((l) => l === lane && reserved.some((r) => r.lane === l && r.to > from && r.from < to))) {
         types[lane + 1] = null;                        // в этом ряду полоса — под эвакуатор
-        addObstacle('tow', lane, from);
+        addObstacle(lead, lane, from);
         for (let i = 0; i < n; i++) addObstacle('bus', lane, busStart + i * (PROPS.bus.len + 1.4));
         reserved.push({ lane, from: from - 3, to: to + 2 });
-        // монеты: по платформе вверх и дорожкой по крышам
-        for (let u = 1; u < PROPS.tow.len; u += 1.2) addCoinRaw(lane, from + u, 0.9 + PROPS.tow.top.find(([a, b]) => u >= a && u < b)[2]);
+        if (viaCar) {
+          // монеты подсказывают: дуга на крышу машины и вторая дуга — на автобус
+          for (let j = 0; j < 5; j++) addCoinRaw(lane, from - 4 + j * 1.1, 0.9 + 1.4 * Math.sin((j / 4) * Math.PI * 0.6));
+          for (let j = 0; j < 4; j++) addCoinRaw(lane, from + 1.6 + j * 1.1, 2.6 + 1.6 * Math.sin((j / 3) * Math.PI * 0.55));
+        } else {
+          // монеты: по платформе вверх
+          for (let u = 1; u < PROPS.tow.len; u += 1.2) addCoinRaw(lane, from + u, 0.9 + PROPS.tow.top.find(([a, b]) => u >= a && u < b)[2]);
+        }
         for (let u = busStart + 0.8; u < to - 1; u += 1.6) addCoinRaw(lane, u, 4.1);
         // открытая полоса рядом — для тех, кто не полез наверх
         roofRun = { from, to, lane, open: lane === 1 ? 1 : lane + 2 };
@@ -294,22 +304,24 @@ export function createTrack(scene) {
 
   // свадебный кортеж: лимузин и машины едут попутно в полосах 0 и 1, игрок их обгоняет.
   // На пути кортежа убираем препятствия и держим левую полосу открытой.
-  function spawnConvoy(d, speed, vc = 7) {
+  // колонна попутных машин (свадебный кортеж, снегоуборочная техника): едут медленнее игрока,
+  // занимают свои полосы; на их пути убираем препятствия и держим одну полосу открытой.
+  // items: [тип, полоса, смещение вперёд, м]; open — индекс открытой полосы (0..2)
+  function spawnConvoy(d, speed, { vc = 7, items = null, open = 0 } = {}) {
+    items ||= [['limo', 1, 0], ['wcar', 0, 2], ['wcar', 1, 11], ['wcar', 0, 13]];
+    const lanes = [...new Set(items.map((i) => i[1]))];
     const A = 150, rel = Math.max(3, speed - vc), t = A / rel;
-    const from = d + A - 10, to = d + A + vc * t * 1.6 + 40;
-    convoy = { from, to };
+    const span = Math.max(...items.map(([ty, , off]) => off + PROPS[ty].len));
+    const from = d + A - 10, to = d + A + vc * t * 1.6 + span + 30;
+    convoy = { from, to, open };
+    const openLane = open - 1;
     obstacles = obstacles.filter((o) => {
-      if ((o.lane === 0 || o.lane === 1) && o.s > from - 15 && o.s < to) { give(o.type, o.obj); return false; }
-      if (o.lane === -1 && o.s > from && o.s < to && o.p.block) { give(o.type, o.obj); return false; }
+      if (lanes.includes(o.lane) && o.s > from - 15 && o.s < to) { give(o.type, o.obj); return false; }
+      if (o.lane === openLane && o.s > from && o.s < to && o.p.block) { give(o.type, o.obj); return false; }
       return true;
     });
-    for (const lane of [0, 1]) reserved.push({ lane, from, to });
-    const list = [];
-    list.push(addObstacle('limo', 1, d + A, -vc));
-    list.push(addObstacle('wcar', 0, d + A + 2, -vc));
-    list.push(addObstacle('wcar', 1, d + A + 11, -vc));
-    list.push(addObstacle('wcar', 0, d + A + 13, -vc));
-    return list;
+    for (const lane of lanes) reserved.push({ lane, from, to });
+    return items.map(([ty, lane, off]) => addObstacle(ty, lane, d + A + off, -vc));
   }
   const addCoinAt = (lane, s, y) => addCoin(lane, s, y);
 

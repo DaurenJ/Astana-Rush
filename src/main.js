@@ -109,7 +109,7 @@ const lrt = createLRT(scene);
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
 let smsTimer = 0;
 const events = createEvents({
-  scene, track, player, audio, landmarks, deliveryNear,
+  scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter,
   ui: {
     bonus: (t, bad) => showBonus(t, bad),
     addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },

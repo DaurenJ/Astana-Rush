@@ -38,12 +38,13 @@ export function createTrack(scene) {
   let powers = [], nextPower = 0, nextBaursak = 0;  // самокаты и бауырсаки на трассе
   const powerPool = { scooter: [], baursak: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
+  let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
   function reset() {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
-    obstacles = []; coins = []; reserved = []; powers = []; convoy = null;
+    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; nextRoofRun = rnd(350, 550);
     nextRow = 45; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
   }
 
@@ -62,6 +63,9 @@ export function createTrack(scene) {
 
   function addCoin(lane, s, y) {
     if (isReserved(lane, s)) return;
+    addCoinRaw(lane, s, y);
+  }
+  function addCoinRaw(lane, s, y) {
     const obj = coinPool.pop() || makeCoin();
     obj.scale.setScalar(1);
     scene.add(obj);
@@ -74,7 +78,8 @@ export function createTrack(scene) {
     const k = difficulty(s);
     const types = [null, null, null];
     // пока рядом кортеж — свободна левая полоса (максимум перепрыгнуть)
-    const open = convoy && s > convoy.from && s < convoy.to ? 0 : (Math.random() * 3) | 0;
+    const inRoof = roofRun && s > roofRun.from - 25 && s < roofRun.to + 5;
+    const open = convoy && s > convoy.from && s < convoy.to ? 0 : inRoof ? roofRun.open : (Math.random() * 3) | 0;
     const emptyChance = 0.55 - 0.4 * k;
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
@@ -105,6 +110,25 @@ export function createTrack(scene) {
         if (t === 'scaffold') for (let j = -2; j <= 2; j++) addCoin(2, s + 1.2 + j * 1.1, 0.4);
         else if (Math.random() < 0.5) for (let j = -2; j <= 2; j++) addCoin(2, s + 0.3 + j * 1.3, 0.7 + 1.5 * (1 - (j / 2) ** 2));
       }
+    }
+
+    // колонна для бега по крышам: эвакуатор-трамплин и 2–3 автобуса подряд в одной полосе
+    if (!inRoof && !convoy && s >= nextRoofRun && !inDelivery(s, CFG.deliveryClearBefore) && !inDelivery(s + 50, CFG.deliveryClearBefore)) {
+      const lane = ((Math.random() * 3) | 0) - 1;
+      const n = 2 + ((Math.random() * 2) | 0);
+      const from = s, busStart = s + PROPS.tow.len + 0.6, to = busStart + n * (PROPS.bus.len + 1.4);
+      if (![-1, 0, 1].some((l) => l === lane && reserved.some((r) => r.lane === l && r.to > from && r.from < to))) {
+        types[lane + 1] = null;                        // в этом ряду полоса — под эвакуатор
+        addObstacle('tow', lane, from);
+        for (let i = 0; i < n; i++) addObstacle('bus', lane, busStart + i * (PROPS.bus.len + 1.4));
+        reserved.push({ lane, from: from - 3, to: to + 2 });
+        // монеты: по платформе вверх и дорожкой по крышам
+        for (let u = 1; u < PROPS.tow.len; u += 1.2) addCoinRaw(lane, from + u, 0.9 + PROPS.tow.top.find(([a, b]) => u >= a && u < b)[2]);
+        for (let u = busStart + 0.8; u < to - 1; u += 1.6) addCoinRaw(lane, u, 4.1);
+        // открытая полоса рядом — для тех, кто не полез наверх
+        roofRun = { from, to, lane, open: lane === 1 ? 1 : lane + 2 };
+        nextRoofRun = to + rnd(450, 800);
+      } else nextRoofRun = s + 60;
     }
 
     let longest = 0;
@@ -227,7 +251,7 @@ export function createTrack(scene) {
   }
   // Насколько можно «шагнуть» вверх без прыжка: с асфальта почти никак,
   // а с багажника на крышу — да
-  const stepUp = (py) => (py > 0.5 ? 0.7 : 0.25);
+  const stepUp = (py) => (py > 0.5 ? 0.7 : 0.35);   // 0.35 — чтобы забежать на платформу эвакуатора
 
   // Опора под игроком: асфальт или крыша машины
   function groundAt(px, py, d) {

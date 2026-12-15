@@ -6,8 +6,15 @@ import * as THREE from 'three';
 
 // Габариты для столкновений: w — ширина, len — длина вдоль дороги,
 // y0..y1 — по высоте. Персонаж задевает препятствие, если пересекается по всем трём.
+// эвакуатор: платформа опущена к земле и поднимается до крыши кабины — трамплин на автобусы
+const TOW_RAMP = 7.0, TOW_LEN = 9.0, TOW_TOP = 3.05;
+const towTop = [];
+for (let u = 0; u < TOW_RAMP; u += 0.35) towTop.push([u, u + 0.35, 0.05 + (TOW_TOP - 0.05) * (u / TOW_RAMP)]);
+towTop.push([TOW_RAMP, TOW_LEN, TOW_TOP]);
+
 export const PROPS = {
-  bus:     { w: 2.5, len: 11.0, y0: 0, y1: 3.2, block: true },
+  tow:     { w: 2.3, len: TOW_LEN, y0: 0, y1: TOW_TOP, block: true, top: towTop },
+  bus:     { w: 2.5, len: 11.0, y0: 0, y1: 3.2, block: true, top: [[0, 11.0, 3.2]] },   // по крыше можно бежать
   // по машине можно пробежать: top — рельеф крыши вдоль длины [от, до, высота]
   // (багажник/капот ниже, крыша выше)
   car:     { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true,
@@ -189,6 +196,21 @@ function busBack(key, route) {
   });
 }
 
+// крыша: панели, люки, решётки и цветная кромка — по ней бегают
+function busRoof(key) {
+  const L = LIVERIES[key];
+  return canvasTex(128, 512, (c, w, h) => {
+    c.fillStyle = L.top; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let y = 0; y < h; y += 46) c.fillRect(0, y, w, 2);                 // швы панелей
+    c.fillStyle = L.roof; c.fillRect(0, 0, 10, h); c.fillRect(w - 10, 0, 10, h);   // кромка в цвет ливреи
+    c.fillStyle = '#5d646b';
+    for (const y of [90, 330]) { c.fillRect(38, y, 52, 40); c.fillStyle = '#7d858c'; c.fillRect(42, y + 4, 44, 32); c.fillStyle = '#5d646b'; }   // люки
+    c.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let i = 0; i < 6; i++) c.fillRect(30, 200 + i * 8, 68, 3);          // решётка вентиляции
+  });
+}
+
 function makeBus() {
   const g = new THREE.Group();
   const key = pickLivery(), L = LIVERIES[key];
@@ -196,7 +218,7 @@ function makeBus() {
   const tk = BUS_TEX[key] ||= {
     left: busSide(key, true, false),            // +X — слева по ходу, без дверей
     right: busSide(key, false, true),           // −X — справа по ходу, двери
-    top: new THREE.MeshStandardMaterial({ color: L.top, roughness: 0.6 }),
+    top: new THREE.MeshStandardMaterial({ map: busRoof(key), roughness: 0.6 }),
   };
   const fb = BUS_TEX[key + ri] ||= { front: busFront(key, route), back: busBack(key, route) };
   const sm = t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.1 });
@@ -209,7 +231,8 @@ function makeBus() {
   g.add(body);
   // скруглённая кромка крыши и блок кондиционера / газовые баллоны
   g.add(box(BUS_W - 0.3, 0.12, BUS_L - 0.4, tk.top, 0, BUS_Y1 + 0.06));
-  g.add(box(1.7, 0.32, 3.4, mat('busAC_' + key, { color: key === 'blue' ? 0x3ba7de : 0xe9ecef, roughness: 0.6 }), 0, BUS_Y1 + 0.26, -0.6));
+  // кондиционер — у края крыши, чтобы по середине можно было бежать
+  g.add(box(0.6, 0.3, 3.0, mat('busAC_' + key, { color: key === 'blue' ? 0x3ba7de : 0xe9ecef, roughness: 0.6 }), 0.8, BUS_Y1 + 0.2, -1.2));
   // свечение табло спереди
   const glow = mat('busGlow', { color: 0x221400, emissive: 0xffa21c, emissiveIntensity: 0.35, transparent: true, opacity: 0.35 });
   g.add(box(2.1, 0.28, 0.02, glow, 0, 2.74, BUS_L / 2 + 0.02));
@@ -922,4 +945,49 @@ export function makePigeon() {
   return g;
 }
 
-export const MAKERS = { limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// ---------- эвакуатор с опущенной платформой ----------
+let towSign;
+function makeTowTruck() {
+  const g = new THREE.Group();
+  const yellow = mat('towYellow', { color: 0xf2b51c, roughness: 0.5 });
+  const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
+  const steel = mat('towSteel', { color: 0x8f969d, roughness: 0.4, metalness: 0.6 });
+  const L = TOW_LEN, near = L / 2, far = -L / 2;
+  // кабина у дальнего конца, мордой от игрока
+  g.add(box(2.3, 2.3, 2.0, yellow, 0, 0.45 + 1.15, far + 1.0));
+  g.add(box(2.1, 0.8, 0.05, glass(), 0, 2.15, far - 0.01));
+  g.add(box(2.32, 0.1, 2.02, mat('towLight', { color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 0.8 }), 0, 2.85, far + 1.0));
+  // рама и колёса
+  g.add(box(1.2, 0.4, L - 1.0, dark, 0, 0.55, -0.3));
+  wheels(g, [-1.05, 1.05], [far + 1.1, near - 2.6, near - 3.8], 0.48);
+  // наклонная платформа: от земли (ближний край) до крыши кабины
+  const len = Math.hypot(TOW_RAMP, TOW_TOP - 0.1), ang = Math.atan2(TOW_TOP - 0.1, TOW_RAMP);
+  const bedTex = canvasTex(64, 256, (c, w, h) => {
+    c.fillStyle = '#7d848b'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#5f666d'; for (let y = 0; y < h; y += 16) c.fillRect(0, y, w, 4);   // рифление
+    c.fillStyle = '#f2b51c'; for (let y = 0; y < h; y += 32) { c.fillRect(0, y, 8, 16); c.fillRect(w - 8, y + 16, 8, 16); }
+  });
+  const bed = box(2.2, 0.14, len, new THREE.MeshStandardMaterial({ map: bedTex, roughness: 0.6, metalness: 0.4 }), 0, 0, 0);
+  bed.rotation.x = ang;
+  bed.position.set(0, (0.1 + TOW_TOP) / 2 - 0.07, near - TOW_RAMP / 2);
+  g.add(bed);
+  for (const sx of [-1, 1]) {                                      // борта платформы
+    const rail = box(0.08, 0.18, len, steel, sx * 1.1, 0, 0);
+    rail.rotation.x = ang;
+    rail.position.set(sx * 1.1, (0.1 + TOW_TOP) / 2 + 0.05, near - TOW_RAMP / 2);
+    g.add(rail);
+  }
+  g.add(box(2.2, 0.14, L - TOW_RAMP, steel, 0, TOW_TOP - 0.07, far + (L - TOW_RAMP) / 2));   // площадка над кабиной
+  // гидроцилиндр под платформой
+  const cyl = box(0.18, 0.18, 3.2, steel, 0, 1.3, near - 4.6); cyl.rotation.x = 0.55; g.add(cyl);
+  // табличка «ЭВАКУАТОР» на кабине сзади
+  towSign ||= canvasTex(256, 64, (c, w, h) => {
+    c.fillStyle = '#111'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f2b51c'; c.font = '900 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ЭВАКУАТОР', w / 2, h / 2 + 2);
+  });
+  g.add(box(1.8, 0.45, 0.04, new THREE.MeshStandardMaterial({ map: towSign, roughness: 0.6 }), 0, 1.6, far + 2.02));
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+export const MAKERS = { tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

@@ -5,6 +5,7 @@ import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
+import { createLandmarks } from './landmarks.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -35,6 +36,7 @@ scene.background = (() => {
   return t;
 })();
 scene.fog = new THREE.Fog(SKY_LOW, CFG.viewDistance * 0.45, CFG.viewDistance);
+// камера видит дальше тумана — для достопримечательностей на горизонте
 
 // свет: небо + солнце сбоку-сверху, тень только у персонажа и близких объектов
 scene.add(new THREE.HemisphereLight(0xdaf0ff, 0x6f8f5a, 1.15));
@@ -47,17 +49,19 @@ sc.left = -8; sc.right = 8; sc.top = 10; sc.bottom = -10; sc.near = 1; sc.far = 
 sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
 
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, CFG.viewDistance + 40);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 
 // ---------- игра ----------
 const world = createWorld(scene);
+const landmarks = createLandmarks(scene);
+world.refresh(0, landmarks.clear);
 const track = createTrack(scene);
 const player = createPlayer(scene);
 const input = createInput(root);
 // настоящий персонаж грузится в фоне; до этого бегает временный
 new GLTFLoader().load('assets/hero.glb', (g) => player.setHero(g), undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
-const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over') };
+const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place') };
 
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
@@ -85,6 +89,7 @@ function restart() {
   hud.over.hidden = true;
   player.reset();
   track.reset();
+  world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; speed = CFG.speedStart;
 }
@@ -143,12 +148,13 @@ function step(dt) {
   }
 
   player.update(dt, speed);
-  world.update(dt, speed);
+  world.update(dt, speed, player.st.distance);
+  placeLabel = landmarks.update(player.st.distance);
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run');
 
   if (state === 'run') {
     const hb = player.hitbox();
-    lastHit = track.hit(hb.x, hb.y, hb.h, player.st.distance);
+    lastHit = window.__game?.god ? null : track.hit(hb.x, hb.y, hb.h, player.st.distance);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (side) {
@@ -167,7 +173,7 @@ function step(dt) {
   }
   updateCamera(dt);
 }
-let lastHit = null;
+let lastHit = null, placeLabel = null, shownLabel = null;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -178,13 +184,23 @@ function frame(now) {
   renderer.render(scene, camera);
   hud.dist.textContent = Math.floor(player.st.distance) + ' м';
   hud.coins.textContent = track.coins;
+  // название места, мимо которого бежим
+  if (placeLabel !== shownLabel) {
+    shownLabel = placeLabel;
+    if (placeLabel) { hud.place.querySelector('b').textContent = placeLabel.name; hud.place.querySelector('span').textContent = placeLabel.ru; }
+    hud.place.classList.toggle('show', !!placeLabel);
+  }
 }
 requestAnimationFrame(frame);
 setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
 
 // для проверки в браузере
 window.__game = {
+  landmarks,
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
+  // перенестись на дистанцию d (для проверки достопримечательностей)
+  teleport(d) { player.st.distance = d; world.refresh(d); },
+  god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 };

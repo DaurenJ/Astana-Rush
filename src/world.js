@@ -5,6 +5,7 @@
 // Временные «дома»-коробки дают глубину; на этапе 3 их заменит Астана.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { makeBuilding, makeFlag, makeBusStop } from './city.js';
 
 const NEAR = 18;                         // объекты живут от z = +NEAR (за камерой)
 const FAR = () => -CFG.viewDistance;     // до z = -viewDistance
@@ -112,35 +113,61 @@ export function createWorld(scene) {
   scene.add(lawn);
 
   // ---------- придорожные объекты ----------
+  // Каждый объект знает свою сторону и вид; когда уезжает за камеру, его
+  // переставляют вперёд и решают, показывать ли (у достопримечательностей
+  // и на мосту — простор).
   const props = [];
-  function addProp(obj, z, spacing) {
+  let clearFn = () => false;
+  let dNow = 0;
+  const span = (spacing) => Math.ceil(len / spacing) * spacing;
+  function addProp(obj, z, spacing, side, kind, onRecycle) {
     obj.position.z = z;
     scene.add(obj);
-    props.push({ obj, spacing });
+    const p = { obj, spacing, side, kind, onRecycle };
+    props.push(p);
+    return p;
   }
-  const span = (spacing) => Math.ceil(len / spacing) * spacing;
+  function place(p) {
+    const s = dNow - p.obj.position.z;
+    if (p.onRecycle) p.onRecycle(p);
+    p.obj.visible = !clearFn(p.side, s, p.kind);
+  }
 
-  // фонари: через каждые 24 м с обеих сторон
+  // фонари через 24 м, на каждом втором — флаг Казахстана
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x5b6270, roughness: 0.5, metalness: 0.4 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 0.4 });
-  function lamp(s) {
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a531, metalness: 0.7, roughness: 0.3 });
+  function lamp(s, withFlag) {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.5, 8), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6.5, 8), poleMat);
     pole.position.y = 3.25;
     pole.castShadow = true;
     g.add(pole);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), goldMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 2.6;
+    g.add(ring);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.08), poleMat);
     arm.position.set(-s * 0.65, 6.4, 0);
     g.add(arm);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.25), lampMat);
     head.position.set(-s * 1.3, 6.32, 0);
     g.add(head);
+    if (withFlag) {
+      const f = makeFlag();
+      f.position.set(0, 4.6, 0);
+      f.rotation.y = Math.PI / 2; // полотнище вдоль дороги, видно с дороги
+      g.add(f);
+    }
     g.position.x = s * (CFG.roadHalf + 0.5);
     return g;
   }
-  for (const s of [-1, 1]) for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(s), z - (s > 0 ? 12 : 0), 24);
+  for (const s of [-1, 1]) {
+    let i = 0;
+    for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(s, (i++ % 2) === 0), z - (s > 0 ? 12 : 0), 24, s, 'lamp');
+  }
 
-  // деревья: по краю тротуара
+  // деревья по краю тротуара
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5636, roughness: 1 });
   const leafMats = [0x4f9b3f, 0x5aa846, 0x3f8a3a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
   function tree(s) {
@@ -156,39 +183,54 @@ export function createWorld(scene) {
     g.position.x = s * (CFG.roadHalf + CFG.sidewalk - 0.7);
     return g;
   }
-  for (const s of [-1, 1]) for (let z = NEAR; z > NEAR - span(12); z -= 12) addProp(tree(s), z - 6, 12);
+  for (const s of [-1, 1]) for (let z = NEAR; z > NEAR - span(12); z -= 12) addProp(tree(s), z - 6, 12, s, 'tree');
 
-  // временные дома — простые коробки с окнами
-  const winTex = canvasTex(64, 64, (g, w, h) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#9fc3dd';
-    g.fillRect(10, 12, 44, 38);
-    g.fillStyle = 'rgba(255,255,255,0.5)';
-    g.fillRect(10, 12, 44, 8);
-  });
-  const facade = [0xf3e3c3, 0xdfe7ee, 0xf0d2b8, 0xe7e2f1, 0xd6ead9, 0xf5efe4];
-  function building(s) {
-    const w = 8 + Math.random() * 8, d = 10 + Math.random() * 6, h = 12 + Math.random() * 30;
-    const t = winTex.clone();
-    t.needsUpdate = true;
-    t.repeat.set(Math.round(w / 3), Math.round(h / 3.2));
-    const m = new THREE.MeshStandardMaterial({ color: facade[(Math.random() * facade.length) | 0], map: t, roughness: 0.85 });
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    b.position.set(s * (CFG.roadHalf + CFG.sidewalk + 4 + w / 2 + Math.random() * 3), h / 2, 0);
-    return b;
+  // остановки «АЯЛДАМА» — изредка, по очереди с разных сторон
+  for (const s of [-1, 1]) {
+    const stop = makeBusStop();
+    stop.position.x = s * (CFG.roadHalf + CFG.sidewalk - 1.4);
+    stop.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+    addProp(stop, -40 - (s > 0 ? 75 : 0), span(150), s, 'stop');
   }
-  for (const s of [-1, 1]) for (let z = NEAR; z > NEAR - span(20); z -= 20) addProp(building(s), z - Math.random() * 4, 20);
 
-  // ---------- движение ----------
-  function update(dt, speed) {
-    const d = speed * dt;
-    for (const s of scrollers) s.tex.offset.y += d / s.tile;
-    for (const p of props) {
-      p.obj.position.z += d;
-      if (p.obj.position.z > NEAR) p.obj.position.z -= span(p.spacing);
+  // дома: набор готовых вариантов в стиле Астаны, при каждом повторе — новый
+  const pool = [];
+  for (let i = 0; i < 34; i++) pool.push(makeBuilding());
+  const takeBuilding = () => pool.splice((Math.random() * pool.length) | 0, 1)[0];
+  function setBuilding(p) {
+    if (p.current) { p.obj.remove(p.current); pool.push(p.current); }
+    const b = takeBuilding();
+    p.current = b;
+    // фасадом к дороге
+    b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    const depth = new THREE.Box3().setFromObject(b).getSize(new THREE.Vector3());
+    b.position.set(0, 0, (Math.random() - 0.5) * 3);
+    p.obj.position.x = p.side * (CFG.roadHalf + CFG.sidewalk + 4 + depth.x / 2 + Math.random() * 2);
+    p.obj.add(b);
+  }
+  for (const s of [-1, 1]) {
+    for (let z = NEAR; z > NEAR - span(26); z -= 26) {
+      const p = addProp(new THREE.Group(), z - (s > 0 ? 13 : 0), 26, s, 'building', setBuilding);
+      setBuilding(p);
     }
   }
 
-  return { update };
+  // ---------- движение ----------
+  function update(dt, speed, d = dNow) {
+    dNow = d;
+    const dz = speed * dt;
+    for (const s of scrollers) s.tex.offset.y += dz / s.tile;
+    for (const p of props) {
+      p.obj.position.z += dz;
+      if (p.obj.position.z > NEAR) { p.obj.position.z -= span(p.spacing); place(p); }
+    }
+  }
+  // новый забег или новая карта зон — пересчитать видимость всех объектов
+  function refresh(d, fn = clearFn) {
+    clearFn = fn;
+    dNow = d;
+    for (const p of props) p.obj.visible = !clearFn(p.side, d - p.obj.position.z, p.kind);
+  }
+
+  return { update, refresh };
 }

@@ -1,0 +1,361 @@
+// Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
+// участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
+// остаётся позади. Маршрут повторяется каждые CYCLE метров.
+// Пропорции — по реальным размерам, уменьшены примерно в 1,5–2 раза.
+import * as THREE from 'three';
+import { CFG } from './config.js';
+
+export const CYCLE = 3600;
+const SKY = new THREE.Color(0xcfe8f7);
+
+// ---------- материалы без тумана (дымку считаем сами) ----------
+const hazeList = [];
+function M(opts) {
+  const m = new THREE.MeshStandardMaterial({ fog: false, ...opts });
+  m.userData.base = m.color.clone();
+  m.userData.baseE = m.emissive.clone();
+  return m;
+}
+function canvasTex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.anisotropy = 4;
+  return t;
+}
+const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
+const WHITE = () => M({ color: 0xf6f4ef, roughness: 0.6 });
+const GOLD = () => M({ color: 0xf0b43a, metalness: 0.85, roughness: 0.25, emissive: 0x6b4300, emissiveIntensity: 0.35 });
+
+// ---------- Байтерек: белый ствол из рёбер, крона, золотой шар ----------
+function baiterek() {
+  const g = new THREE.Group();
+  const S = 0.75, H = 97 * S;
+  const white = WHITE();
+  g.add(mesh(new THREE.CylinderGeometry(16 * S, 18 * S, 2.5, 40), M({ color: 0xe9e4da, roughness: 0.8 }), 0, 1.25));
+  g.add(mesh(new THREE.CylinderGeometry(9 * S, 11 * S, 6 * S, 32), white, 0, 2.5 + 3 * S));
+  g.add(mesh(new THREE.CylinderGeometry(2.4 * S, 2.6 * S, 0.75 * H, 16), white, 0, 0.375 * H)); // шахта лифта
+  // профиль ствола: радиус от высоты — сужается, потом раскрывается кроной
+  const prof = [[7.5, 0.02], [5.5, 0.25], [3.6, 0.52], [4.4, 0.66], [8.5, 0.76], [11.8, 0.84], [12, 0.9], [9.5, 0.97]];
+  const N = 16;
+  for (const twist of [0.55, -0.55]) {
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2;
+      const pts = prof.map(([r, h], k) => {
+        const a = a0 + twist * (k / (prof.length - 1)) * Math.sin(Math.PI * h); // лёгкое переплетение
+        return new THREE.Vector3(Math.cos(a) * r * S, h * H, Math.sin(a) * r * S);
+      });
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.32, 5), white));
+    }
+  }
+  // золотой шар диаметром 22 м
+  const ball = mesh(new THREE.SphereGeometry(11 * S, 40, 28), M({ color: 0xf2b632, metalness: 0.9, roughness: 0.18, emissive: 0x7a4a00, emissiveIntensity: 0.45 }), 0, 0.86 * H);
+  g.add(ball);
+  g.userData = { h: H, name: 'БӘЙТЕРЕК', ru: 'Байтерек' };
+  return g;
+}
+
+// ---------- Хан Шатыр: прозрачный шатёр на эллипсе, наклонная мачта ----------
+function khanShatyr() {
+  const g = new THREE.Group();
+  const S = 0.36;
+  const base = mesh(new THREE.CylinderGeometry(96 * S, 100 * S, 20 * S, 64), M({ color: 0xd9cfbe, roughness: 0.85 }), 0, 10 * S);
+  base.scale.z = 0.975;
+  g.add(base);
+  // шатёр: вогнутый конус по сетке тросов
+  const pts = [];
+  const R0 = 72 * S, y0 = 20 * S, Ht = 90 * S;
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24;
+    pts.push(new THREE.Vector2(Math.max(0.6, R0 * Math.pow(1 - u, 1.7)), y0 + (Ht - y0) * u));
+  }
+  const geo = new THREE.LatheGeometry(pts, 64);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { // эллипс 143×115 и наклон вершины
+    const u = (p.getY(i) - y0) / (Ht - y0);
+    p.setZ(i, p.getZ(i) * 0.8);
+    p.setX(i, p.getX(i) - u * u * 9 * S);
+  }
+  geo.computeVertexNormals();
+  const net = canvasTex(512, 256, (c, w, h) => {
+    c.fillStyle = '#e3eef4'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(120,140,155,0.55)'; c.lineWidth = 2;
+    for (let i = 0; i <= 64; i++) { c.beginPath(); c.moveTo(i * w / 64, 0); c.lineTo(i * w / 64, h); c.stroke(); }
+    c.strokeStyle = 'rgba(120,140,155,0.8)'; c.lineWidth = 3;
+    for (let j = 0; j <= 16; j++) { c.beginPath(); c.moveTo(0, j * h / 16); c.lineTo(w, j * h / 16); c.stroke(); }
+  });
+  const tent = new THREE.Mesh(geo, M({ map: net, color: 0xffffff, roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+  g.add(tent);
+  // мачта до 150 м
+  const mast = mesh(new THREE.CylinderGeometry(0.35, 1.1, 60 * S, 8), M({ color: 0xe6e6e6, metalness: 0.6, roughness: 0.3 }), -9 * S, Ht + 30 * S - 2);
+  g.add(mast);
+  g.add(mesh(new THREE.TorusGeometry(3 * S, 0.5, 6, 20), mast.material, -9 * S, Ht - 1).rotateX(Math.PI / 2));
+  g.userData = { h: 150 * S, name: 'ХАН ШАТЫР', ru: 'Хан Шатыр' };
+  return g;
+}
+
+// ---------- Акорда: белый мрамор, сине-золотой купол, золотой шпиль ----------
+function akorda() {
+  const g = new THREE.Group();
+  const facade = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#f5f2ea'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#8eb4cf'; c.fillRect(20, 14, 24, 38);
+    c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(20, 14, 24, 6);
+  }, 18, 5);
+  const fm = M({ map: facade, roughness: 0.6 });
+  const white = WHITE(), gold = GOLD();
+  g.add(mesh(new THREE.BoxGeometry(48, 16, 30), fm, 0, 8));
+  for (const x of [-34, 34]) g.add(mesh(new THREE.BoxGeometry(22, 11, 24), fm, x, 5.5));
+  g.add(mesh(new THREE.BoxGeometry(49, 0.8, 31), gold, 0, 16.3));        // золотой карниз
+  // барабан с колоннадой
+  g.add(mesh(new THREE.CylinderGeometry(9, 9, 10, 40), white, 0, 21.5));
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    g.add(mesh(new THREE.CylinderGeometry(0.45, 0.45, 9, 8), white, Math.cos(a) * 10, 21.2, Math.sin(a) * 10));
+  }
+  g.add(mesh(new THREE.CylinderGeometry(10.6, 10.6, 1, 40), white, 0, 26.6));
+  // купол: синий с золотыми рёбрами
+  const domeTex = canvasTex(512, 128, (c, w, h) => {
+    c.fillStyle = '#1d5fae'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f0b43a';
+    for (let i = 0; i < 16; i++) c.fillRect(i * w / 16 - 3, 0, 6, h);
+    c.fillRect(0, h - 10, w, 10);
+  });
+  const dome = mesh(new THREE.SphereGeometry(9.8, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), M({ map: domeTex, roughness: 0.3, metalness: 0.35 }), 0, 27);
+  dome.scale.y = 1.15;
+  g.add(dome);
+  g.add(mesh(new THREE.CylinderGeometry(1.4, 1.8, 3, 16), gold, 0, 39));
+  g.add(mesh(new THREE.ConeGeometry(1.1, 12, 12), gold, 0, 46.5));
+  // солнце на шпиле
+  const sun = mesh(new THREE.TorusGeometry(1.6, 0.25, 8, 24), gold, 0, 53.5);
+  g.add(sun);
+  g.add(mesh(new THREE.SphereGeometry(0.9, 16, 12), gold, 0, 53.5));
+  g.userData = { h: 55, name: 'АҚОРДА', ru: 'Акорда' };
+  return g;
+}
+
+// ---------- мечеть Хазрет Султан: белая, 1 большой + 8 малых куполов, 4 минарета ----------
+function hazretSultan() {
+  const g = new THREE.Group();
+  const S = 0.6;
+  const arches = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#f7f5f0'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#9fbfd6';
+    c.beginPath(); c.moveTo(18, 58); c.lineTo(18, 26); c.quadraticCurveTo(32, 6, 46, 26); c.lineTo(46, 58); c.fill();
+    c.strokeStyle = '#d7b56d'; c.lineWidth = 3; c.stroke();
+  }, 12, 2);
+  const white = WHITE(), gold = GOLD();
+  const W = 60 * S, Hb = 20 * S;
+  g.add(mesh(new THREE.BoxGeometry(W, Hb, W), M({ map: arches, roughness: 0.6 }), 0, Hb / 2));
+  g.add(mesh(new THREE.BoxGeometry(W + 1, 0.8, W + 1), gold, 0, Hb + 0.4));
+  // центральный купол 51 м, диаметр 28 м
+  const R = 14 * S;
+  g.add(mesh(new THREE.CylinderGeometry(R * 1.05, R * 1.1, 8 * S, 32), white, 0, Hb + 4 * S));
+  const dome = mesh(new THREE.SphereGeometry(R, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, Hb + 8 * S);
+  dome.scale.y = 1.25;
+  g.add(dome);
+  g.add(mesh(new THREE.TorusGeometry(R * 1.02, 0.35, 6, 40), gold, 0, Hb + 8 * S).rotateX(Math.PI / 2));
+  const tipY = Hb + 8 * S + R * 1.25;
+  g.add(mesh(new THREE.ConeGeometry(0.6, 5, 10), gold, 0, tipY + 2.5));
+  const cres = mesh(new THREE.TorusGeometry(1.1, 0.18, 6, 20, Math.PI * 1.4), gold, 0, tipY + 6);
+  cres.rotation.z = Math.PI * 0.8;
+  g.add(cres);
+  // 8 малых куполов
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2, big = i % 2 === 0;
+    const r = (big ? 10.45 : 7.6) / 2 * S * 1.15, dist = big ? R * 1.7 : R * 1.95;
+    const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
+    g.add(mesh(new THREE.CylinderGeometry(r, r, 2.5 * S, 20), white, x, Hb + 1.2 * S, z));
+    const d = mesh(new THREE.SphereGeometry(r, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), white, x, Hb + 2.5 * S, z);
+    d.scale.y = 1.2;
+    g.add(d);
+    g.add(mesh(new THREE.ConeGeometry(0.25, 2.2, 8), gold, x, Hb + 2.5 * S + r * 1.2 + 1, z));
+  }
+  // 4 минарета по 77 м
+  const Hm = 77 * S;
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const mx = x * (W / 2 + 2), mz = z * (W / 2 + 2);
+    g.add(mesh(new THREE.CylinderGeometry(1.25, 1.6, Hm * 0.88, 12), white, mx, Hm * 0.44, mz));
+    for (const k of [0.55, 0.78]) {
+      g.add(mesh(new THREE.CylinderGeometry(2.1, 1.7, 0.9, 12), white, mx, Hm * k, mz));
+      g.add(mesh(new THREE.TorusGeometry(2.1, 0.12, 4, 16), gold, mx, Hm * k + 0.5, mz).rotateX(Math.PI / 2));
+    }
+    g.add(mesh(new THREE.ConeGeometry(1.4, Hm * 0.12, 12), white, mx, Hm * 0.94, mz));
+    g.add(mesh(new THREE.ConeGeometry(0.25, 3, 8), gold, mx, Hm + 1.5, mz));
+  }
+  g.userData = { h: Hm + 3, name: 'ӘЗІРЕТ СҰЛТАН', ru: 'Мечеть Хазрет Султан' };
+  return g;
+}
+
+// ---------- Национальный музей: семь блоков из синего стекла и белого мрамора ----------
+function nationalMuseum() {
+  const g = new THREE.Group();
+  const glassT = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#2f78b8'; c.fillRect(0, 0, w, h);
+    const gr = c.createLinearGradient(0, 0, w, h);
+    gr.addColorStop(0, 'rgba(255,255,255,0.28)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(240,248,255,0.85)'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, h);
+  });
+  const glass = (w, h) => { const t = glassT.clone(); t.needsUpdate = true; t.repeat.set(Math.round(w / 3), Math.round(h / 3.5)); return M({ map: t, roughness: 0.15, metalness: 0.4 }); };
+  const marble = M({ color: 0xf4f2ec, roughness: 0.55 });
+  const blocks = [
+    // [x, z, w, h, d, стекло?]
+    [-30, 4, 22, 13, 30, false],
+    [-12, 0, 16, 20, 26, true],
+    [3, -2, 14, 28, 22, true],
+    [16, 0, 12, 36, 18, true],
+    [28, 3, 14, 24, 22, true],
+    [40, 5, 16, 15, 26, false],
+    [6, 14, 70, 7, 10, false],
+  ];
+  for (const [x, z, w, h, d, isGlass] of blocks) {
+    g.add(mesh(new THREE.BoxGeometry(w, h, d), isGlass ? glass(w, h) : marble, x, h / 2, z));
+    if (isGlass) g.add(mesh(new THREE.BoxGeometry(w + 0.6, 0.8, d + 0.6), marble, x, h, z));
+  }
+  g.userData = { h: 36, name: 'ҰЛТТЫҚ МУЗЕЙ', ru: 'Национальный музей' };
+  return g;
+}
+
+// ---------- Есиль и мост «Атырау көпірі» (навес из лепестков, в плане — рыба) ----------
+function atyrauBridge() {
+  const g = new THREE.Group();
+  const L = 150, white = WHITE();
+  g.add(mesh(new THREE.BoxGeometry(9, 1.2, L), M({ color: 0xdedad2, roughness: 0.7 }), 0, 5.4));
+  for (let z = -L / 2 + 15; z < L / 2; z += 30) g.add(mesh(new THREE.CylinderGeometry(1.2, 1.5, 5, 10), white, 0, 2.5, z));
+  // навес: арки, ширина меняется по длине — силуэт рыбы
+  const petals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 0.9), M({ color: 0xffffff, roughness: 0.4, metalness: 0.2, side: THREE.DoubleSide }), 1400);
+  const tmp = new THREE.Object3D();
+  let n = 0;
+  for (let i = 0; i <= 50; i++) {
+    const u = i / 50, z = -L / 2 + u * L;
+    const r = 3.5 + 3.2 * Math.sin(Math.PI * Math.pow(u, 0.8));    // толще к «голове»
+    const arch = mesh(new THREE.TorusGeometry(r, 0.12, 4, 20, Math.PI), white, 0, 6, z);
+    g.add(arch);
+    for (let k = 0; k < 28 && n < 1400; k++) {
+      const a = (k / 27) * Math.PI;
+      tmp.position.set(Math.cos(a) * r, 6 + Math.sin(a) * r, z + (Math.random() - 0.5) * 1.2);
+      tmp.rotation.set(Math.random() * 0.6, 0, a - Math.PI / 2 + (Math.random() - 0.5) * 0.5);
+      tmp.updateMatrix();
+      petals.setMatrixAt(n++, tmp.matrix);
+    }
+  }
+  petals.count = n;
+  g.add(petals);
+  g.userData = { h: 15, name: 'ЕСІЛ · АТЫРАУ КӨПІРІ', ru: 'река Есиль, мост Атырау' };
+  return g;
+}
+
+// ---------- расписание маршрута ----------
+// s — позиция на маршруте (м), x — отступ от оси дороги, side — сторона
+// x — сразу за тротуаром + половина ширины здания, чтобы попадало в узкий кадр
+const ROUTE = [
+  { make: khanShatyr, s: 320, x: -50 },
+  { make: baiterek, s: 900, x: 23 },
+  { make: akorda, s: 1500, x: -30 },
+  { make: atyrauBridge, s: 2100, x: 24, river: true, along: true },
+  { make: hazretSultan, s: 2700, x: 33 },
+  { make: nationalMuseum, s: 3300, x: -33 },
+];
+const RIVER_HALF = 95;
+
+export function createLandmarks(scene) {
+  const items = ROUTE.map((r) => {
+    const obj = r.make();
+    obj.visible = false;
+    obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
+    scene.add(obj);
+    const mats = new Set();
+    obj.traverse((o) => { if (o.material) mats.add(o.material); });
+    return { ...r, obj, mats: [...mats], side: Math.sign(r.x), cur: 0 };
+  });
+
+  // вода по обе стороны дороги на участке реки
+  const waterTex = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#3f86b4'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      c.fillStyle = `rgba(255,255,255,${0.08 + Math.random() * 0.18})`;
+      c.fillRect(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 1.5);
+    }
+  }, 40, 20);
+  const waterMat = new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.15, metalness: 0.3 });
+  const water = new THREE.Group();
+  const inner = CFG.roadHalf + CFG.sidewalk;
+  for (const s of [-1, 1]) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(400, RIVER_HALF * 2), waterMat);
+    w.rotation.x = -Math.PI / 2;
+    w.position.set(s * (inner + 200), 0.03, 0);
+    water.add(w);
+    // перила моста
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, RIVER_HALF * 2), new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.6, roughness: 0.3 }));
+    rail.position.set(s * (inner - 0.1), 1.15, 0);
+    water.add(rail);
+    for (let z = -RIVER_HALF; z <= RIVER_HALF; z += 2.5) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), rail.material);
+      post.position.set(s * (inner - 0.1), 0.65, z);
+      water.add(post);
+    }
+    // гранитная набережная на концах
+    for (const e of [-1, 1]) {
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(400, 1.2, 3), new THREE.MeshStandardMaterial({ color: 0xb9ada0, roughness: 0.9 }));
+      bank.position.set(s * (inner + 200), 0.1, e * RIVER_HALF);
+      water.add(bank);
+    }
+  }
+  water.visible = false;
+  scene.add(water);
+  let waterS = null;
+
+  // ближайший экземпляр достопримечательности (маршрут повторяется)
+  const instanceS = (base, d) => base + Math.ceil((d - 200 - base) / CYCLE) * CYCLE;
+
+  function update(d) {
+    let label = null;
+    for (const it of items) {
+      const s = instanceS(it.s, d);
+      it.cur = s;
+      const ahead = s - d;
+      const vis = ahead < 520 && ahead > -180;
+      it.obj.visible = vis;
+      if (!vis) continue;
+      it.obj.position.set(it.x, 0, -ahead);
+      // дымка: чем дальше, тем ближе к цвету неба
+      const dist = Math.hypot(it.x, ahead);
+      const f = THREE.MathUtils.clamp((dist - 70) / 420, 0, 0.78);
+      for (const m of it.mats) {
+        m.color.copy(m.userData.base).lerp(SKY, f);
+        m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.6);
+      }
+      if (ahead < 240 && ahead > 40) label = it.obj.userData; // название — пока здание хорошо видно впереди
+      if (it.river) waterS = s;
+    }
+    // вода
+    if (waterS !== null && Math.abs(waterS - d) < 400) {
+      water.visible = true;
+      water.position.z = -(waterS - d);
+    } else water.visible = false;
+    return label;
+  }
+
+  // Зоны, где нужен простор: возле достопримечательности (с её стороны)
+  // и на всём участке реки (с обеих сторон) — там не ставим дома и деревья.
+  function clear(side, s, kind) {
+    for (const it of items) {
+      const c = instanceS(it.s, s - 10);
+      if (it.river) {
+        if (Math.abs(s - c) < RIVER_HALF) return kind !== 'lamp';
+        continue;
+      }
+      // заранее убираем дома с её стороны — открывается вид издалека
+      if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;
+      if (kind === 'tree' && side === it.side && s > c - 40 && s < c + 40) return true;
+    }
+    return false;
+  }
+
+  return { update, clear };
+}

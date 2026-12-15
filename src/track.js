@@ -62,6 +62,18 @@ export function createTrack(scene) {
     return o;
   }
 
+  // попутной машине по пути (от места появления до встречи) ничто не должно мешать в её полосе
+  function sameWayOk(lane, from, to) {
+    return !obstacles.some((o) => o.lane === lane && o.s + o.p.len > from - 2 && o.s < to);
+  }
+  // монеты в полосе, по которой проедет машина, убираем
+  function dropCoins(lane, from, to) {
+    coins = coins.filter((c) => {
+      if (c.lane === lane && c.s > from && c.s < to && !c.taken) { scene.remove(c.obj); coinPool.push(c.obj); return false; }
+      return true;
+    });
+  }
+
   function addCoin(lane, s, y) {
     if (isReserved(lane, s)) return;
     addCoinRaw(lane, s, y);
@@ -149,13 +161,25 @@ export function createTrack(scene) {
       if (!t) continue;
       const lane = i - 1;
       let v = 0;
-      // встречная машина: едет навстречу и встречает игрока ровно на этом ряду
-      if ((t === 'car' || t === 'bus') && Math.random() < 0.12 + 0.3 * k) {
+      // Машины и автобусы едут. Скорость — доля от скорости игрока (o.k), поэтому
+      // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
+      const moving = t === 'car' || t === 'bus';
+      const sameLen = d + (s - d) * (1 - (t === 'bus' ? 0.22 : 0.3));
+      // попутной нужен свободный путь в полосе; если занят — пусть едет навстречу
+      const oncoming = moving && (Math.random() < 0.3 + 0.25 * k || !sameWayOk(lane, sameLen, s + PROPS[t].len));
+      if (oncoming) {
+        // встречная: появляется дальше и едет навстречу
         v = t === 'bus' ? rnd(5, 7) : rnd(6, 10);
-        const spawn = d + (s - d) * (speed + v) / speed;
-        // её путь от s до места появления — только для неё
+        const kk = v / speed, spawn = d + (s - d) * (1 + kk);
         reserved.push({ lane, from: s - 2, to: spawn + PROPS[t].len + 6 });
-        addObstacle(t, lane, spawn, v);
+        addObstacle(t, lane, spawn, v).k = kk;
+      } else if (moving) {
+        // попутная: едет в ту же сторону медленнее игрока — он её догоняет ровно на этом ряду
+        const kk = (t === 'bus' ? rnd(0.14, 0.22) : rnd(0.18, 0.3)), s0 = d + (s - d) * (1 - kk);
+        dropCoins(lane, s0 - 1, s + PROPS[t].len);
+        const o = addObstacle(t, lane, s0, 0);
+        o.k = -kk;
+        if (t === 'car' && Math.random() < 0.3) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
       } else {
         addObstacle(t, lane, s);
         // монеты на крыше — повод запрыгнуть
@@ -221,7 +245,10 @@ export function createTrack(scene) {
     }
 
     // встречные едут
-    if (alive) for (const o of obstacles) if (o.v) o.s -= o.v * slow * dt;
+    if (alive) for (const o of obstacles) {
+      if (o.k) o.s -= o.k * speed * dt;        // привязка к скорости игрока
+      else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
+    }
 
     // расстановка и уборка
     obstacles = obstacles.filter((o) => {

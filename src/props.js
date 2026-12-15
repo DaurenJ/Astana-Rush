@@ -20,6 +20,10 @@ export const PROPS = {
   // тротуар (стоят на бордюре +0.15)
   stand:   { w: 1.0, len: 0.6, y0: 0, y1: 1.15, act: 'jump' },
   planter: { w: 1.2, len: 1.2, y0: 0, y1: 0.95, act: 'jump' },
+  bench:   { w: 1.5, len: 0.6, y0: 0, y1: 0.95, act: 'jump' },
+  hatch:   { w: 1.1, len: 1.2, y0: -1, y1: 0.25, act: 'jump' },
+  scaffold:{ w: 1.6, len: 2.4, y0: 1.15, y1: 3.4, act: 'slide' },
+  walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.8, block: true },     // прохожий навстречу — только обойти
 };
 
 const M = {};
@@ -561,4 +565,86 @@ export function makeScooterPickup() {
   return g;
 }
 
-export const MAKERS = { stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// скамейка поперёк тротуара
+function makeBench() {
+  const g = new THREE.Group();
+  const wood = mat('benchWood', { color: 0x9a6a3e, roughness: 0.8 });
+  const iron = mat('benchIron', { color: 0x2b2f35, roughness: 0.5, metalness: 0.5 });
+  for (const x of [-0.6, 0.6]) g.add(box(0.08, 0.5, 0.5, iron, x, 0.15 + 0.25, 0));
+  for (let i = 0; i < 3; i++) g.add(box(1.5, 0.06, 0.13, wood, 0, 0.15 + 0.5, -0.18 + i * 0.15));
+  for (let i = 0; i < 2; i++) g.add(box(1.5, 0.12, 0.05, wood, 0, 0.15 + 0.72 + i * 0.16, 0.24));
+  return g;
+}
+// открытый люк: колодец, сдвинутая крышка, два конуса
+function makeHatch() {
+  const g = new THREE.Group();
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), mat('hatchHole', { color: 0x0b0b0c, roughness: 1 }));
+  hole.rotation.x = -Math.PI / 2; hole.position.y = 0.16;
+  g.add(hole);
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 20), mat('hatchRim', { color: 0x4a4d52, roughness: 0.7, metalness: 0.4 }));
+  rim.rotation.x = -Math.PI / 2; rim.position.y = 0.161;
+  g.add(rim);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 20), mat('hatchLid', { color: 0x3a3d42, roughness: 0.6, metalness: 0.5 }));
+  lid.position.set(0.55, 0.18, 0.35); lid.rotation.z = 0.08;
+  g.add(lid);
+  const cone = mat('cone', { color: 0xff6a1a, roughness: 0.6 });
+  for (const x of [-0.55, 0.55]) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 10), cone);
+    c.position.set(x, 0.15 + 0.25, -0.45); c.castShadow = true;
+    g.add(c);
+  }
+  return g;
+}
+// строительные леса над тротуаром: стойки по краям, настил, зелёная сетка — пройти подкатом
+let scaffoldSign;
+function makeScaffold() {
+  const g = new THREE.Group();
+  const pipe = mat('scaffPipe', { color: 0xb9bec6, roughness: 0.4, metalness: 0.6 });
+  for (const x of [-1.0, 1.0]) for (const z of [-1.1, 1.1]) g.add(box(0.07, 3.6, 0.07, pipe, x, 0.15 + 1.8, z));
+  g.add(box(2.1, 0.12, 2.5, mat('scaffDeck', { color: 0x8a6a45, roughness: 0.9 }), 0, 0.15 + 1.25, 0));
+  for (const y of [1.25, 2.4, 3.6]) for (const z of [-1.1, 1.1]) g.add(box(2.1, 0.06, 0.06, pipe, 0, 0.15 + y, z));
+  const net = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.1, 0.04), mat('scaffNet', { color: 0x2f8a45, roughness: 0.9, transparent: true, opacity: 0.85 }));
+  net.position.set(0, 0.15 + 2.45, 1.12);
+  g.add(net);
+  scaffoldSign ||= canvasTex(256, 64, (c, w, h) => {
+    c.fillStyle = '#f2c21c'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#111'; c.font = '900 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('ФАСАД ЖӨНДЕУ', w / 2, h / 2 + 2);
+  });
+  g.add(box(1.8, 0.45, 0.04, new THREE.MeshStandardMaterial({ map: scaffoldSign, roughness: 0.6 }), 0, 0.15 + 1.6, 1.16));
+  return g;
+}
+// прохожий: идёт навстречу, ноги и руки качаются (tick вызывает трасса)
+const PED_TOP = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff, 0x8a1f24];
+const PED_SKIN = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
+function makeWalker() {
+  const g = new THREE.Group();
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  const top = mat('pedTop' + pick(PED_TOP), { color: pick(PED_TOP), roughness: 0.75 });
+  const legsM = mat('pedLegs', { color: 0x2c3a57, roughness: 0.8 });
+  const skin = mat('pedSkin' + pick(PED_SKIN), { color: pick(PED_SKIN), roughness: 0.7 });
+  const cap = (r, l, m) => { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 8), m); o.castShadow = true; return o; };
+  const limb = (r, l, m, x, y) => { const pivot = new THREE.Group(); pivot.position.set(x, y, 0); const c = cap(r, l, m); c.position.y = -l / 2 - r; pivot.add(c); g.add(pivot); return pivot; };
+  const legs = [limb(0.09, 0.62, legsM, -0.11, 0.95), limb(0.09, 0.62, legsM, 0.11, 0.95)];
+  const body = cap(0.22, 0.45, top); body.position.y = 1.3; body.scale.set(1, 1, 0.75); g.add(body);
+  const arms = [limb(0.06, 0.5, top, -0.3, 1.55), limb(0.06, 0.5, top, 0.3, 1.55)];
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), skin); head.position.y = 1.8; g.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mat('pedHair', { color: 0x1e1612, roughness: 0.8 }));
+  hair.position.y = 1.82; g.add(hair);
+  // в руке телефон — смотрит в экран и не замечает курьера
+  if (Math.random() < 0.5) { arms[1].rotation.x = -1.2; const ph = box(0.08, 0.14, 0.02, mat('phone', { color: 0x111111 }), 0, -0.55, 0.05); arms[1].add(ph); arms[1].userData.fixed = true; }
+  const inner = new THREE.Group();
+  while (g.children.length) inner.add(g.children[0]);
+  inner.position.y = 0.15;
+  g.add(inner);
+  g.userData.tick = (t) => {
+    const a = Math.sin(t * 7) * 0.5;
+    legs[0].rotation.x = a; legs[1].rotation.x = -a;
+    if (!arms[0].userData.fixed) arms[0].rotation.x = -a * 0.7;
+    if (!arms[1].userData.fixed) arms[1].rotation.x = a * 0.7;
+    inner.position.y = 0.15 + Math.abs(Math.cos(t * 7)) * 0.04;
+  };
+  return g;
+}
+
+export const MAKERS = { bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

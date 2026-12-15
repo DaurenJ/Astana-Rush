@@ -18,7 +18,8 @@ export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) *
 
 const BLOCKERS = { car: 3, bus: 2 };
 const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
-const WALK_OBST = { stand: 1, planter: 1 };   // на тротуаре: штендеры и вазоны — перепрыгнуть
+// на тротуаре свои препятствия: перепрыгнуть (штендер, вазон, скамейка, люк), подкат (леса), обойти (прохожий)
+const WALK_OBST = { stand: 1, planter: 0.9, bench: 0.9, hatch: 0.7, scaffold: 0.9, walker: 1.1 };
 
 export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
@@ -87,10 +88,20 @@ export function createTrack(scene) {
     if (types.every((t) => !t) && !isReserved(alt - 1, s)) types[alt] = pick(BLOCKERS);
 
     // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
-    if (!inDelivery(s, CFG.deliveryClearBefore) && Math.random() < 0.22 + 0.25 * k) {
-      const t = pick(WALK_OBST);
-      addObstacle(t, 2, s);
-      if (Math.random() < 0.5) for (let j = -2; j <= 2; j++) addCoin(2, s + 0.3 + j * 1.3, 0.7 + 1.5 * (1 - (j / 2) ** 2));
+    if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k) {
+      let t = pick(WALK_OBST);
+      // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
+      if (t === 'walker' && (types[2] && PROPS[types[2]].block || isReserved(1, s))) t = 'stand';
+      if (t === 'walker') {
+        const v = rnd(1.1, 1.6);
+        const spawn = d + (s - d) * (speed + v) / speed;
+        reserved.push({ lane: 2, from: s - 2, to: spawn + PROPS.walker.len + 4 });
+        addObstacle(t, 2, spawn, v);
+      } else {
+        addObstacle(t, 2, s);
+        if (t === 'scaffold') for (let j = -2; j <= 2; j++) addCoin(2, s + 1.2 + j * 1.1, 0.4);
+        else if (Math.random() < 0.5) for (let j = -2; j <= 2; j++) addCoin(2, s + 0.3 + j * 1.3, 0.7 + 1.5 * (1 - (j / 2) ** 2));
+      }
     }
 
     let longest = 0;
@@ -171,6 +182,7 @@ export function createTrack(scene) {
       const z = -(o.s - d) - o.p.len / 2;
       if (z > 14) { give(o.type, o.obj); return false; }
       o.obj.position.set(o.x, 0, z);
+      if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
     coins = coins.filter((c) => {

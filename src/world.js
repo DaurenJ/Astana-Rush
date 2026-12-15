@@ -195,11 +195,13 @@ export function createWorld(scene) {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 2.6;
     g.add(ring);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.08), poleMat);
-    arm.position.set(-s * 0.65, 6.4, 0);
+    // столб у домов, длинная стрела над тротуаром к дороге (камера с тротуара не упирается в столб)
+    const reach = s > 0 ? 4.6 : 1.4;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(reach, 0.08, 0.08), poleMat);
+    arm.position.set(-s * (reach / 2 - 0.05), 6.4, 0);
     g.add(arm);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.25), lampMat);
-    head.position.set(-s * 1.3, 6.32, 0);
+    head.position.set(-s * (reach - 0.1), 6.32, 0);
     g.add(head);
     if (withFlag) {
       const f = makeFlag();
@@ -207,7 +209,7 @@ export function createWorld(scene) {
       f.rotation.y = Math.PI / 2; // полотнище вдоль дороги, видно с дороги
       g.add(f);
     }
-    g.position.x = s * (CFG.roadHalf + 0.5);
+    g.position.x = s > 0 ? CFG.roadHalf + CFG.sidewalk - 0.35 : s * (CFG.roadHalf + 0.5);
     return g;
   }
   { // справа — фонари с флагами

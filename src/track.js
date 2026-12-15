@@ -44,7 +44,7 @@ export function createTrack(scene) {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
-    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; nextRoofRun = rnd(350, 550);
+    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9; nextRoofRun = rnd(350, 550);
     nextRow = 45; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
   }
 
@@ -52,11 +52,14 @@ export function createTrack(scene) {
   // участок у точки доставки — без препятствий (курьер там замедляется)
   let deliveryNear = () => false;               // задаёт main: где прилавки
   let underLrt = () => false;                    // задаёт main: где эстакада LRT
+  let stopsBetween = () => [];                   // задаёт main: где остановки справа
+  let lastStopBus = -1e9, stopWin = null;
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
   function addObstacle(type, lane, s, oncoming = 0) {
     const obj = take(type);
     obj.rotation.y = type === 'bus' || type === 'car' ? (oncoming ? 0 : Math.PI) : 0;
+    if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
     const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: PROPS[type] };
     obstacles.push(o);
     return o;
@@ -92,11 +95,16 @@ export function createTrack(scene) {
     const types = [null, null, null];
     // пока рядом кортеж — свободна левая полоса (максимум перепрыгнуть)
     const inRoof = roofRun && s > roofRun.from - 25 && s < roofRun.to + 5;
-    const open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open : (Math.random() * 3) | 0;
+    // автобус на остановке: если в этом ряду остановка справа — автобус в правой полосе подъезжает и стоит
+    const stopS = (!convoy && !inRoof && !inDelivery(s, 40)) ? stopsBetween(s - 2, s + 14)[0] : undefined;
+    const stopBus = stopS !== undefined && stopS !== lastStopBus && Math.random() < 0.7 && !isReserved(1, stopS - 8) && !isReserved(1, stopS + 3);
+    let open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open : (Math.random() * 3) | 0;
+    if ((stopBus || (stopWin && s > stopWin.from && s < stopWin.to)) && open === 2) open = 1;   // правая полоса занята автобусом у остановки
     const emptyChance = 0.55 - 0.4 * k;
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
+      if (stopBus && lane === 1) continue;             // тут встанет автобус у остановки
       if (i === open) {
         if (Math.random() < 0.2 + 0.4 * k) types[i] = pick(ACTIONS);
       } else if (Math.random() > emptyChance) {
@@ -123,6 +131,19 @@ export function createTrack(scene) {
         if (t === 'scaffold') for (let j = -2; j <= 2; j++) addCoin(2, s + 1.2 + j * 1.1, 0.4);
         else if (Math.random() < 0.5) for (let j = -2; j <= 2; j++) addCoin(2, s + 0.3 + j * 1.3, 0.7 + 1.5 * (1 - (j / 2) ** 2));
       }
+    }
+
+    if (stopBus) {
+      lastStopBus = stopS;
+      stopWin = { from: stopS - 8 - 3, to: stopS - 8 + PROPS.bus.len + 3 };
+      const at = stopS - 8;                            // передняя дверь — у навеса
+      const from = at - 34;
+      const clearPath = !obstacles.some((o) => o.lane === 1 && o.s + o.p.len > from - 2 && o.s < at + PROPS.bus.len);
+      const o = addObstacle('bus', 1, clearPath ? from : at, 0);
+      if (clearPath) { o.k = -0.3; o.stopAt = at; o.obj.userData.arriving = true; o.obj.userData.setStopped(false); }
+      else o.obj.userData.setStopped(true);
+      dropCoins(1, from - 1, at + PROPS.bus.len);
+      reserved.push({ lane: 1, from: from - 2, to: at + PROPS.bus.len + 2 });
     }
 
     // колонна для бега по крышам: эвакуатор-трамплин и 2–3 автобуса подряд в одной полосе
@@ -246,7 +267,12 @@ export function createTrack(scene) {
 
     // встречные едут
     if (alive) for (const o of obstacles) {
-      if (o.k) o.s -= o.k * speed * dt;        // привязка к скорости игрока
+      if (o.k) {
+        o.s -= o.k * speed * dt;                 // привязка к скорости игрока
+        if (o.stopAt !== undefined && o.s >= o.stopAt) {   // подъехал к остановке — встал
+          o.s = o.stopAt; o.k = 0; o.obj.userData.arriving = false; o.obj.userData.setStopped(true);
+        }
+      }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
     }
 
@@ -367,5 +393,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

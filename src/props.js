@@ -249,6 +249,26 @@ function makeBus() {
     g.add(box(0.12, 0.42, 0.08, mirM, s * 1.3, 2.62, BUS_L / 2 + 0.16));
   }
   wheels(g, [-1.1, 1.1], AXLES, 0.5);
+  // на остановке: открытые двери (справа по ходу — сторона −X), поворотник, наклон к бордюру
+  const doorM = mat('busDoorOpen', { color: 0x0d1115, roughness: 0.9 });
+  const doors = [];
+  for (const [m0, m1] of [[0.25, 1.45], [5.0, 6.3]]) {
+    const dz = BUS_L / 2 - (m0 + m1) / 2;
+    const d = box(0.06, 2.4, m1 - m0 - 0.1, doorM, -BUS_W / 2 - 0.02, BUS_Y0 + 1.25, dz);
+    d.visible = false; g.add(d); doors.push(d);
+  }
+  const blinkM = new THREE.MeshStandardMaterial({ color: 0xff9a1a, emissive: 0xff8a00, emissiveIntensity: 0 });
+  const blinkers = [box(0.12, 0.2, 0.08, blinkM, -BUS_W / 2 + 0.1, 1.45, -BUS_L / 2 - 0.03), box(0.08, 0.2, 0.12, blinkM, -BUS_W / 2 - 0.02, 1.6, BUS_L / 2 - 0.6)];
+  blinkers.forEach((b) => g.add(b));
+  let stopped = false;
+  g.userData.setStopped = (on) => {
+    stopped = on;
+    doors.forEach((d) => { d.visible = on; });
+    g.rotation.z = 0;
+  };
+  g.userData.tick = (t) => {
+    blinkM.emissiveIntensity = stopped || g.userData.arriving ? (Math.sin(t * 8) > 0 ? 1.4 : 0) : 0;
+  };
   g.userData.livery = key;
   return g;
 }

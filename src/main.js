@@ -104,6 +104,7 @@ const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
 track.setLrtCheck((s) => landmarks.lrtAt(s));
+track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
 const player = createPlayer(scene);
 const input = createInput(root);

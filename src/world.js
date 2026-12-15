@@ -389,5 +389,13 @@ export function createWorld(scene) {
     for (const d of drifts) d.visible = on;
   }
 
-  return { update, refresh, setWinter };
+  // остановки справа: s = 115 + 300·n (если на этом месте их не убрали)
+  const STOP0 = 115, STOP_EVERY = span(150);
+  function stopsBetween(a, b) {
+    const out = [];
+    for (let s = STOP0 + Math.ceil((a - STOP0) / STOP_EVERY) * STOP_EVERY; s <= b; s += STOP_EVERY) if (!clearFn(1, s, 'stop')) out.push(s);
+    return out;
+  }
+
+  return { update, refresh, setWinter, stopsBetween };
 }

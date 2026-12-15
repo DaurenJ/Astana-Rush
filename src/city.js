@@ -428,5 +428,22 @@ export function makeBusStop() {
   g.add(box(3, 0.08, 0.45, frame, 0, 0.5, -0.45));
   const sign = box(1.6, 0.4, 0.06, new THREE.MeshStandardMaterial({ map: signTex('АЯЛДАМА', '#0f5f8f'), emissive: 0x111111 }), 0, 2.85, 0.4);
   g.add(sign);
+  // ждущие пассажиры: двое-трое у навеса
+  const tops = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
+  const skin = mat('paxSkin', { color: 0xd9a77e, roughness: 0.7 });
+  const legs = mat('paxLegs', { color: 0x2c3a57, roughness: 0.8 });
+  const n = 2 + ((Math.random() * 2) | 0);
+  for (let i = 0; i < n; i++) {
+    const p = new THREE.Group();
+    const c = tops[(Math.random() * tops.length) | 0];
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 8), mat('paxTop' + c, { color: c, roughness: 0.75 }));
+    body.position.y = 1.15; body.scale.z = 0.75; p.add(body);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 4, 8), legs); leg.position.y = 0.45; p.add(leg);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skin); head.position.y = 1.62; p.add(head);
+    p.position.set(-1.6 + i * 1.3 + Math.random() * 0.3, 0.15, 0.4 + Math.random() * 0.2);   // под навесом, не на пути курьера
+    p.rotation.y = (Math.random() - 0.5) * 0.8;
+    p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    g.add(p);
+  }
   return g;
 }

@@ -17,6 +17,8 @@ const COLORS = {
   packDark: 0xc98d16,
 };
 
+export const GIVE_TIME = 1.0, STUMBLE_TIME = 0.7, WALK_BELOW = 6.5; // с, с, м/с
+
 const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
 
 // Шарнир: пустая группа, к которой крепится часть тела, свисающая вниз
@@ -174,6 +176,7 @@ export function createPlayer(scene) {
     y: 0, vy: 0, air: false, dropping: false, slideAfterLand: false,
     slideT: 0,                           // > 0 — идёт подкат
     dead: false,
+    giveT: 0, stumbleT: 0,               // идёт передача сумки / спотыкание
     ground: 0,                           // высота опоры под ногами (асфальт 0, крыша машины выше)
     phase: 0,
     wJump: 0, wSlide: 0,
@@ -235,6 +238,8 @@ export function createPlayer(scene) {
     }
     // подкат
     if (st.slideT > 0) st.slideT = Math.max(0, st.slideT - dt);
+    if (st.giveT > 0) st.giveT = Math.max(0, st.giveT - dt);
+    if (st.stumbleT > 0) st.stumbleT = Math.max(0, st.stumbleT - dt);
 
     // фаза бега: шагов в секунду растёт со скоростью
     st.phase += dt * speed * 0.42;
@@ -325,7 +330,7 @@ export function createPlayer(scene) {
     const actions = {};
     for (const c of gltf.animations) {
       const a = mixer.clipAction(c);
-      if (c.name === 'jump' || c.name === 'slide' || c.name === 'fall') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+      if (['jump', 'slide', 'fall', 'give', 'stumble'].includes(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
       actions[c.name] = a;
     }
     if (actions.run) actions.run.play();
@@ -340,16 +345,21 @@ export function createPlayer(scene) {
     // разовые анимации подгоняем по времени под прыжок / подкат
     if (name === 'jump') a.setDuration(CFG.jumpTime);
     if (name === 'slide') a.setDuration(CFG.slideTime);
+    if (name === 'give') a.setDuration(GIVE_TIME);
+    if (name === 'stumble') a.setDuration(STUMBLE_TIME);
     a.play();
     if (prev) a.crossFadeFrom(prev, fade, false);
     hero.current = name;
   }
 
   function updateHero(dt, speed) {
-    const want = st.dead ? 'fall' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : 'run';
-    if (hero.actions[want]) playHero(want);
-    else playHero('run');
+    // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
+    const want = st.dead ? 'fall' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
+      : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
+    if (hero.actions[want]) playHero(want, want === 'walk' || hero.current === 'walk' ? 0.3 : 0.12);
+    else playHero(speed < WALK_BELOW || st.giveT > 0 ? 'walk' : 'run');
     if (hero.actions.run) hero.actions.run.timeScale = Math.max(0.9, speed / 9.5); // ноги в такт скорости
+    if (hero.actions.walk) hero.actions.walk.timeScale = THREE.MathUtils.clamp(speed / 1.7, 0.6, 2.4);
     hero.mixer.update(dt);
     // новая сумка «вырастает» на спине с лёгким пружинением
     if (heroDress && heroDress.grow < 1) {
@@ -365,6 +375,9 @@ export function createPlayer(scene) {
     h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
   }
 
+  // передать сумку: курьер останавливается и протягивает руку
+  function give() { st.giveT = GIVE_TIME; }
+
   // столкновение: падение, мир останавливается (это делает main)
   function die() {
     st.dead = true;
@@ -379,13 +392,14 @@ export function createPlayer(scene) {
 
   // задел машину боком при смене полосы — отскок обратно в прежнюю полосу
   function bounce() {
+    st.stumbleT = STUMBLE_TIME;
     st.fromX = st.x;
     st.lane = st.prevLane ?? 0;
     st.laneT = 0;
   }
   function reset() {
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
-      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0 });
+      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0 });
     m.body.rotation.set(0, 0, 0);
     if (hero) {
       for (const a of Object.values(hero.actions)) a.stop();
@@ -411,5 +425,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, give, die, bounce, reset, object: m.root };
 }

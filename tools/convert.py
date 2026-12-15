@@ -4,7 +4,10 @@ art-src/character.fbx         — персонаж (With Skin / T-pose)
 art-src/anim-run.fbx          — Running (In Place, Without Skin)
 art-src/anim-jump.fbx         — Jump
 art-src/anim-slide.fbx        — Running Slide
-art-src/anim-fall.fbx         — Falling Back Death / Stumble
+art-src/anim-fall.fbx         — Falling Back Death
+art-src/anim-walk.fbx         — Walking (In Place) — шаг у точки доставки
+art-src/anim-stumble.fbx      — Jogging Stumble — отскок от машины боком
+art-src/anim-give.fbx         — Picking Up Object — передача сумки (берём момент, где рука вытянута)
 Отсутствующие анимации пропускаются.
 
 Запуск из корня проекта:  python3 tools/convert.py
@@ -32,7 +35,7 @@ def serve():
 
 
 async def main():
-    anims = {n: f"../art-src/anim-{n}.fbx" for n in ("run", "jump", "slide", "fall")
+    anims = {n: f"../art-src/anim-{n}.fbx" for n in ("run", "jump", "slide", "fall", "walk", "stumble", "give")
              if (ROOT / f"art-src/anim-{n}.fbx").exists()}
     httpd = serve()
     async with async_playwright() as p:

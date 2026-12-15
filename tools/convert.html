@@ -109,9 +109,11 @@ window.convert = async function (character, anims, maxTex = 1024, height = 1.78)
     const a = await load(url);
     let clip = a.animations[0];
     clip.name = name;
-    if (name === 'run' || name === 'jump' || name === 'slide') clip = inPlace(clip);
+    if (['run', 'jump', 'slide', 'walk', 'stumble'].includes(name)) clip = inPlace(clip);
     if (name === 'jump') clip = trimJump(clip);
     if (name === 'slide') clip = trimSlide(clip);
+    // передача: от начала движения руки до её возврата (кадры 15–70 из ~103)
+    if (name === 'give') clip = THREE.AnimationUtils.subclip(clip, 'give', 15, 70, 30);
     clips.push(clip);
     log(`анимация ${name}: ${clip.duration.toFixed(2)} с, дорожек ${clip.tracks.length}`);
   }

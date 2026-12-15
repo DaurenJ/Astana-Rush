@@ -8,6 +8,7 @@ import { createTrack, speedAt } from './track.js';
 import { createLandmarks } from './landmarks.js';
 import { createDelivery } from './delivery.js';
 import { BAGS } from './courier.js';
+import { GIVE_TIME } from './player.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -78,7 +79,7 @@ let state = 'run', deadT = 0, speed = CFG.speedStart, shake = 0;
 let timeLeft = CFG.timeStart, endReason = 'crash';
 
 // доставки: k — номер следующей точки; phase: idle → approach → hand → leave
-const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0 }; // mark — цвет метки текущей точки
+const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, passed: false }; // mark — цвет метки текущей точки
 const deliveryS = (k) => CFG.deliveryFirst + k * CFG.deliveryEvery;
 
 function showBonus(text) {
@@ -94,20 +95,31 @@ function updateDelivery(dt) {
     dv.phase = 'approach';
     player.forceLane(1);                      // к правому тротуару
   }
-  if (dv.phase === 'approach' && ahead <= 0.8) {
-    dv.phase = 'hand'; dv.t = 0;
-    dv.bag = (dv.bag + 1) % BAGS.length;
-    delivery.handover(player.swapBag(BAGS[dv.bag]));
-    dv.count++;
-    timeLeft += CFG.deliveryTime;
-    showBonus('+' + CFG.deliveryTime + ' с · Жеткізілді!');
-    hud.deliv.textContent = dv.count;
+  if (dv.phase === 'approach' && ahead <= 1.2) {
+    dv.phase = 'hand'; dv.t = 0; dv.passed = false;
+    player.give();                           // останавливается и протягивает руку
   }
-  if (dv.phase === 'hand' && (dv.t += dt) > 0.55) dv.phase = 'leave';
+  if (dv.phase === 'hand') {
+    dv.t += dt;
+    // сумка уходит, когда рука вытянута
+    if (!dv.passed && dv.t > GIVE_TIME * 0.38) {
+      dv.passed = true;
+      dv.bag = (dv.bag + 1) % BAGS.length;
+      delivery.handover(player.swapBag(BAGS[dv.bag]));
+      dv.count++;
+      timeLeft += CFG.deliveryTime;
+      showBonus('+' + CFG.deliveryTime + ' с · Жеткізілді!');
+      hud.deliv.textContent = dv.count;
+    }
+    if (dv.t > GIVE_TIME * 0.85) dv.phase = 'leave';
+  }
   if (dv.phase === 'leave' && ahead < -28) { dv.phase = 'idle'; dv.k++; dv.mark = dv.bag; delivery.renew(); }
   // замедление у точки и разгон после
-  const target = dv.phase === 'approach' || dv.phase === 'hand' ? CFG.deliverySlow : 1;
-  dv.slow += (target - dv.slow) * Math.min(1, dt * (target < 1 ? 2.6 : 1.6));
+  // у точки: подходит шагом, на передаче почти стоит, потом разгоняется
+  // при подходе тормозит плавно, по мере приближения (последние ~22 м)
+  const target = dv.phase === 'approach' ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
+    : dv.phase === 'hand' ? 0.02 : 1;
+  dv.slow += (target - dv.slow) * Math.min(1, dt * (dv.phase === 'hand' ? 7 : target < 1 ? 2.6 : 1.6));
   delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark]);
 }
 

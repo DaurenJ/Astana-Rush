@@ -51,6 +51,7 @@ export function createTrack(scene) {
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
   // участок у точки доставки — без препятствий (курьер там замедляется)
   let deliveryNear = () => false;               // задаёт main: где прилавки
+  let underLrt = () => false;                    // задаёт main: где эстакада LRT
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
   function addObstacle(type, lane, s, oncoming = 0) {
@@ -115,7 +116,8 @@ export function createTrack(scene) {
     // колонна для бега по крышам: эвакуатор-трамплин и 2–3 автобуса подряд в одной полосе
     if (convoy && s > convoy.to + 40) convoy = null;           // кортеж проехал — окно закрыто
     if (!inRoof && !convoy && s >= nextRoofRun && !inDelivery(s, CFG.deliveryClearBefore) && !inDelivery(s + 50, CFG.deliveryClearBefore)) {
-      const lane = ((Math.random() * 3) | 0) - 1;
+      // под эстакадой LRT левую полосу не берём — камера на крыше упрётся в эстакаду
+      const lane = underLrt(s) || underLrt(s + 45) ? ((Math.random() * 2) | 0) : ((Math.random() * 3) | 0) - 1;
       const n = 2 + ((Math.random() * 2) | 0);
       // два варианта: эвакуатор-трамплин или легковушка вплотную к автобусу (прыжок на крышу, второй — на автобус)
       const viaCar = Math.random() < 0.5;
@@ -338,5 +340,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

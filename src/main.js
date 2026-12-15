@@ -103,6 +103,7 @@ const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
+track.setLrtCheck((s) => landmarks.lrtAt(s));
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
 const player = createPlayer(scene);
 const input = createInput(root);
@@ -402,15 +403,20 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-let camX = 0, camY = CFG.camHeight;
+let camX = 0, camY = CFG.camHeight, camGround = 0;
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 10);
   shake = Math.max(0, shake - dt * 2.5);
   camX += (player.st.x * CFG.camFollowX - camX) * k;
-  camY += (CFG.camHeight + player.st.y * 0.35 - camY) * (1 - Math.exp(-dt * 6));
+  // как в Subway Surfers: камера поднимается вместе с поверхностью (крыша машины, автобуса),
+  // а прыжок отрабатывает лишь слегка — путь впереди всегда виден сверху
+  camGround += (player.st.ground - camGround) * (1 - Math.exp(-dt * (player.st.ground > camGround ? 5 : 3.5)));
+  const jumpY = Math.max(0, player.st.y - player.st.ground);
+  const onRoof = Math.min(1, camGround / 3);
+  camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
   const sh = shake * shake * 0.35;
-  camera.position.set(camX + (Math.random() - 0.5) * sh, camY + (Math.random() - 0.5) * sh, CFG.camBack);
-  camera.lookAt(camX * 0.6, CFG.camLookHeight + player.st.y * 0.25, -CFG.camLookAhead);
+  camera.position.set(camX + (Math.random() - 0.5) * sh, camY + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2);
+  camera.lookAt(camX * 0.6, CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
   // тень следует за персонажем

@@ -1,11 +1,12 @@
-// Образ курьера: термосумка-короб за спиной и форма в цветах флага.
+// Образ курьера: жёлтая термосумка-короб за спиной, голубая форма.
 // Бренд «ЖЕТКІЗ» («Доставь») выдуманный.
 import * as THREE from 'three';
 
 export const COURIER = {
   uniform: 0x1b9fd6,   // цвет свитера (форма)
-  bag: '#19a6dc',      // небесно-голубой
-  gold: '#f2c230',     // золото флага
+  bag: '#f6c21c',      // жёлтая сумка
+  gold: '#1593cf',     // узор и солнце — голубые, чтобы читались на жёлтом
+  text: '#0d3a63',     // надпись — тёмно-синяя
   brand: 'ЖЕТКІЗ',
 };
 
@@ -44,7 +45,7 @@ function bagTexture(front) {
   g.fillStyle = gr;
   g.fillRect(0, 0, 512, 512);
   // окантовка
-  g.strokeStyle = 'rgba(0,40,70,0.45)';
+  g.strokeStyle = 'rgba(120,80,0,0.45)';
   g.lineWidth = 14;
   g.strokeRect(7, 7, 498, 498);
   if (front) {
@@ -64,12 +65,12 @@ function bagTexture(front) {
     g.beginPath(); g.arc(0, 0, 44, 0, 7); g.fill();
     g.restore();
     // надпись
-    g.fillStyle = '#ffffff';
+    g.fillStyle = COURIER.text;
     g.font = '900 76px system-ui, "Segoe UI", Roboto, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.shadowColor = 'rgba(0,30,60,0.5)';
-    g.shadowBlur = 6;
+    g.shadowColor = 'rgba(255,255,255,0.5)';
+    g.shadowBlur = 4;
     g.fillText(COURIER.brand, 256, 345);
   } else {
     ornamentBand(g, 24, 221, 464, 70, COURIER.gold);

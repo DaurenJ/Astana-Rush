@@ -173,6 +173,7 @@ export function createPlayer(scene) {
     lane: 0, x: 0, fromX: 0, laneT: 1,   // полосы
     y: 0, vy: 0, air: false, dropping: false, slideAfterLand: false,
     slideT: 0,                           // > 0 — идёт подкат
+    dead: false,
     phase: 0,
     wJump: 0, wSlide: 0,
     distance: 0,
@@ -181,9 +182,10 @@ export function createPlayer(scene) {
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
 
   function act(a) {
+    if (st.dead) return;
     if (a === 'left' || a === 'right') {
       const to = Math.max(-1, Math.min(1, st.lane + (a === 'left' ? -1 : 1)));
-      if (to !== st.lane) { st.fromX = st.x; st.lane = to; st.laneT = 0; }
+      if (to !== st.lane) { st.prevLane = st.lane; st.fromX = st.x; st.lane = to; st.laneT = 0; }
     } else if (a === 'jump') {
       if (!st.air) {
         st.slideT = 0;
@@ -202,6 +204,12 @@ export function createPlayer(scene) {
 
   function update(dt, speed) {
     st.distance += speed * dt;
+    if (st.dead) { // падаем на землю, если врезались в воздухе
+      if (st.y > 0) { st.vy -= g * dt; st.y = Math.max(0, st.y + st.vy * dt); }
+      m.root.position.set(st.x, st.y, 0);
+      if (!hero) m.body.rotation.x = Math.min(1.4, m.body.rotation.x + dt * 5);
+      return;
+    }
 
     // смена полосы: плавное ускорение и торможение
     st.laneT = Math.min(1, st.laneT + dt / CFG.laneTime);
@@ -313,16 +321,41 @@ export function createPlayer(scene) {
   }
 
   function updateHero(dt, speed) {
-    const want = st.air ? 'jump' : st.slideT > 0 ? 'slide' : 'run';
+    const want = st.dead ? 'fall' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : 'run';
     if (hero.actions[want]) playHero(want);
     else playHero('run');
-    if (hero.actions.run) hero.actions.run.timeScale = speed / 9.5; // ноги в такт скорости
+    if (hero.actions.run) hero.actions.run.timeScale = Math.max(0.9, speed / 9.5); // ноги в такт скорости
     hero.mixer.update(dt);
     // если своей анимации прыжка/подката ещё нет — временная замена
     const h = hero.holder;
+    if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
     h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
     h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
     h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
+  }
+
+  // столкновение: падение, мир останавливается (это делает main)
+  function die() {
+    st.dead = true;
+    st.slideT = 0; st.slideAfterLand = false;
+  }
+  // задел машину боком при смене полосы — отскок обратно в прежнюю полосу
+  function bounce() {
+    st.fromX = st.x;
+    st.lane = st.prevLane ?? 0;
+    st.laneT = 0;
+  }
+  function reset() {
+    Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
+      slideAfterLand: false, slideT: 0, dead: false, wJump: 0, wSlide: 0, distance: 0 });
+    m.body.rotation.set(0, 0, 0);
+    if (hero) {
+      for (const a of Object.values(hero.actions)) a.stop();
+      hero.holder.rotation.set(0, 0, 0);
+      hero.holder.position.set(0, 0, 0);
+      hero.current = 'run';
+      hero.actions.run?.reset().play();
+    }
   }
 
   const baseUpdate = update;
@@ -331,5 +364,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, die, bounce, reset, object: m.root };
 }

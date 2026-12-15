@@ -25,6 +25,7 @@ export function createInput(el) {
   // не дожидаясь отпускания — так управление ощущается без задержки.
   let sx = 0, sy = 0, id = null, fired = false;
   el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;   // кнопки работают как обычно
     id = e.pointerId; sx = e.clientX; sy = e.clientY; fired = false;
     e.preventDefault();
   });

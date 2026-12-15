@@ -4,6 +4,7 @@ import { CFG } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
+import { createTrack, speedAt } from './track.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const root = document.getElementById('game');
@@ -50,11 +51,45 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, CFG.viewDistance + 40);
 
 // ---------- игра ----------
 const world = createWorld(scene);
+const track = createTrack(scene);
 const player = createPlayer(scene);
 const input = createInput(root);
 // настоящий персонаж грузится в фоне; до этого бегает временный
 new GLTFLoader().load('assets/hero.glb', (g) => player.setHero(g), undefined, (e) => console.warn('hero.glb', e));
-const hud = { dist: document.getElementById('dist'), hint: document.getElementById('hint') };
+const $ = (id) => document.getElementById(id);
+const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over') };
+
+// рекорд хранится в браузере игрока
+const BEST_KEY = 'astanaRush.best';
+let best = 0;
+try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
+hud.best.textContent = best ? 'Рекорд ' + best + ' м' : '';
+
+// состояние забега: 'run' — бежим, 'dead' — падаем, 'over' — экран итогов
+let state = 'run', deadT = 0, speed = CFG.speedStart, shake = 0;
+
+function gameOver() {
+  state = 'over';
+  const dist = Math.floor(player.st.distance);
+  const record = dist > best;
+  if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } }
+  $('oDist').textContent = dist + ' м';
+  $('oCoins').textContent = track.coins;
+  $('oBest').textContent = best + ' м';
+  $('oNew').hidden = !record;
+  hud.over.hidden = false;
+  hud.best.textContent = 'Рекорд ' + best + ' м';
+}
+
+function restart() {
+  hud.over.hidden = true;
+  player.reset();
+  track.reset();
+  input.clear();
+  state = 'run'; deadT = 0; speed = CFG.speedStart;
+}
+$('again').addEventListener('click', restart);
+addEventListener('keydown', (e) => { if (state === 'over' && (e.code === 'Space' || e.code === 'Enter')) restart(); });
 
 let W = 0, H = 0;
 function resize() {
@@ -77,9 +112,11 @@ resize();
 let camX = 0, camY = CFG.camHeight;
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 10);
+  shake = Math.max(0, shake - dt * 2.5);
   camX += (player.st.x * CFG.camFollowX - camX) * k;
   camY += (CFG.camHeight + player.st.y * 0.35 - camY) * (1 - Math.exp(-dt * 6));
-  camera.position.set(camX, camY, CFG.camBack);
+  const sh = shake * shake * 0.35;
+  camera.position.set(camX + (Math.random() - 0.5) * sh, camY + (Math.random() - 0.5) * sh, CFG.camBack);
   camera.lookAt(camX * 0.6, CFG.camLookHeight + player.st.y * 0.25, -CFG.camLookAhead);
   // тень следует за персонажем
   sun.position.set(player.st.x - 6, 12, 4);
@@ -89,26 +126,65 @@ function updateCamera(dt) {
 let last = performance.now(), paused = false, hintShown = true;
 document.addEventListener('visibilitychange', () => { paused = document.hidden; last = performance.now(); });
 
+// один шаг игры (без отрисовки)
+function step(dt) {
+  for (let a; (a = input.next());) {
+    if (state !== 'run') continue;
+    player.act(a);
+    if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
+  }
+
+  if (state === 'run') {
+    speed = speedAt(player.st.distance);
+  } else {
+    speed = Math.max(0, speed - dt * 60);            // резкая остановка после удара
+    deadT += dt;
+    if (state === 'dead' && deadT > 1.4) gameOver();
+  }
+
+  player.update(dt, speed);
+  world.update(dt, speed);
+  track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run');
+
+  if (state === 'run') {
+    const hb = player.hitbox();
+    lastHit = track.hit(hb.x, hb.y, hb.h, player.st.distance);
+    // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
+    const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
+    if (side) {
+      player.bounce();
+      shake = 0.5;
+      lastHit = null;
+      if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* */ }
+    } else if (lastHit) {
+      state = 'dead';
+      player.die();
+      shake = 1;
+      if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
+    } else {
+      track.collect(hb.x, hb.y, hb.h, player.st.distance);
+    }
+  }
+  updateCamera(dt);
+}
+let lastHit = null;
+
 function frame(now) {
   requestAnimationFrame(frame);
   if (paused) return;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-
-  for (let a; (a = input.next());) {
-    player.act(a);
-    if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
-  }
-  const speed = CFG.speed;
-  player.update(dt, speed);
-  world.update(dt, speed);
-  updateCamera(dt);
+  step(dt);
   renderer.render(scene, camera);
-
   hud.dist.textContent = Math.floor(player.st.distance) + ' м';
+  hud.coins.textContent = track.coins;
 }
 requestAnimationFrame(frame);
 setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
 
 // для проверки в браузере
-window.__game = { CFG, player, act: (a) => player.act(a) };
+window.__game = {
+  CFG, player, track, restart, act: (a) => player.act(a),
+  get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
+  sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
+};

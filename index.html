@@ -13,9 +13,26 @@
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
     #game { position: relative; overflow: hidden; background: #8fc6ef; }
     #game canvas { display: block; }
-    #dist { position: absolute; top: 14px; left: 14px; padding: 6px 12px; border-radius: 10px;
-      background: rgba(10, 25, 45, 0.55); color: #fff; font-weight: 800; font-size: 20px;
-      letter-spacing: 0.02em; pointer-events: none; }
+    .pill { position: absolute; top: 14px; padding: 6px 12px; border-radius: 12px;
+      background: rgba(10, 25, 45, 0.55); color: #fff; font-weight: 800; font-size: 20px; pointer-events: none; }
+    #dist { left: 14px; }
+    #best { position: absolute; top: 52px; left: 16px; color: #fff; font-size: 13px; font-weight: 700;
+      text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
+    #coinsBox { right: 14px; display: flex; align-items: center; gap: 8px; }
+    .coin { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe27a, #f2b51c 60%, #c98a0c);
+      color: #8a5a00; font-size: 15px; display: grid; place-items: center; font-weight: 900; }
+    #over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
+    #over[hidden] { display: none; }
+    .card { width: min(84%, 340px); padding: 24px 22px; border-radius: 22px; background: #fff; color: #10233d; text-align: center;
+      box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+    .card h2 { margin: 0 0 4px; font-size: 30px; line-height: 1.05; }
+    .card .new { color: #d9822b; font-weight: 800; margin: 0 0 6px; }
+    .rows { margin: 16px 0 20px; display: grid; gap: 8px; }
+    .rows div { display: flex; justify-content: space-between; font-size: 17px; padding: 10px 14px; border-radius: 12px; background: #eef5fb; }
+    .rows b { font-size: 19px; }
+    #again { width: 100%; min-height: 56px; border: 0; border-radius: 16px; background: #19a6dc; color: #fff;
+      font-size: 22px; font-weight: 900; letter-spacing: .04em; cursor: pointer; }
+    #again:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
     #hint { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); width: max-content; max-width: 90%;
       padding: 10px 16px; border-radius: 14px; background: rgba(10, 25, 45, 0.6); color: #fff;
       font-size: 15px; line-height: 1.5; text-align: center; pointer-events: none; transition: opacity .6s; }
@@ -26,7 +43,21 @@
 </head>
 <body>
   <div id="game">
-    <div id="dist">0 м</div>
+    <div id="dist" class="pill">0 м</div>
+    <div id="best"></div>
+    <div id="coinsBox" class="pill"><span class="coin">₸</span><span id="coins">0</span></div>
+    <div id="over" hidden>
+      <div class="card">
+        <h2>Забег окончен</h2>
+        <p class="new" id="oNew" hidden>Новый рекорд!</p>
+        <div class="rows">
+          <div><span>Дистанция</span><b id="oDist">0 м</b></div>
+          <div><span>Монеты</span><b id="oCoins">0</b></div>
+          <div><span>Рекорд</span><b id="oBest">0 м</b></div>
+        </div>
+        <button id="again" type="button">ЕЩЁ РАЗ</button>
+      </div>
+    </div>
     <div id="hint">Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат</div>
   </div>
   <script type="module" src="src/main.js"></script>

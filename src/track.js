@@ -1,0 +1,189 @@
+// Трасса: бесконечная генерация препятствий и монет, встречные машины,
+// столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
+// (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
+import * as THREE from 'three';
+import { CFG } from './config.js';
+import { PROPS, MAKERS, makeCoin } from './props.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (weights) => {
+  let t = Math.random() * Object.values(weights).reduce((a, b) => a + b, 0);
+  for (const [k, w] of Object.entries(weights)) if ((t -= w) <= 0) return k;
+  return Object.keys(weights)[0];
+};
+
+// Сложность и скорость от пройденного пути — плавно, без скачков
+export const difficulty = (s) => Math.min(1, s / 4000);
+export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp));
+
+const BLOCKERS = { car: 3, bus: 2 };
+const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
+
+export function createTrack(scene) {
+  const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
+  const take = (type) => {
+    const list = (pools[type] ||= []);
+    const o = list.pop() || MAKERS[type]();
+    o.visible = true;
+    scene.add(o);
+    return o;
+  };
+  const give = (type, o) => { scene.remove(o); (pools[type] ||= []).push(o); };
+
+  const coinPool = [];
+  let obstacles = [], coins = [], reserved = [];
+  let nextRow = 0, coinsTaken = 0, time = 0;
+
+  function reset() {
+    for (const o of obstacles) give(o.type, o.obj);
+    for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
+    obstacles = []; coins = []; reserved = [];
+    nextRow = 45; coinsTaken = 0;
+  }
+
+  const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
+
+  function addObstacle(type, lane, s, oncoming = 0) {
+    const obj = take(type);
+    obj.rotation.y = type === 'bus' || type === 'car' ? (oncoming ? 0 : Math.PI) : 0;
+    const o = { type, lane, x: lane * CFG.laneWidth, s, v: oncoming, obj, p: PROPS[type] };
+    obstacles.push(o);
+    return o;
+  }
+
+  function addCoin(lane, s, y) {
+    if (isReserved(lane, s)) return;
+    const obj = coinPool.pop() || makeCoin();
+    obj.scale.setScalar(1);
+    scene.add(obj);
+    coins.push({ lane, x: lane * CFG.laneWidth, s, y, obj, taken: 0 });
+  }
+
+  // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
+  // машины/автобуса (её можно пройти, максимум прыжком или подкатом).
+  function genRow(s, d, speed) {
+    const k = difficulty(s);
+    const types = [null, null, null];
+    const open = (Math.random() * 3) | 0;
+    const emptyChance = 0.55 - 0.4 * k;
+    for (let i = 0; i < 3; i++) {
+      const lane = i - 1;
+      if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
+      if (i === open) {
+        if (Math.random() < 0.2 + 0.4 * k) types[i] = pick(ACTIONS);
+      } else if (Math.random() > emptyChance) {
+        types[i] = Math.random() < 0.6 ? pick(BLOCKERS) : pick(ACTIONS);
+      }
+    }
+    // совсем пустой ряд в начале — нормально, но не подряд
+    const alt = (open + 1) % 3;
+    if (types.every((t) => !t) && !isReserved(alt - 1, s)) types[alt] = pick(BLOCKERS);
+
+    let longest = 0;
+    for (let i = 0; i < 3; i++) {
+      const t = types[i];
+      if (!t) continue;
+      const lane = i - 1;
+      let v = 0;
+      // встречная машина: едет навстречу и встречает игрока ровно на этом ряду
+      if ((t === 'car' || t === 'bus') && Math.random() < 0.12 + 0.3 * k) {
+        v = t === 'bus' ? rnd(5, 7) : rnd(6, 10);
+        const spawn = d + (s - d) * (speed + v) / speed;
+        // её путь от s до места появления — только для неё
+        reserved.push({ lane, from: s - 2, to: spawn + PROPS[t].len + 6 });
+        addObstacle(t, lane, spawn, v);
+      } else {
+        addObstacle(t, lane, s);
+      }
+      longest = Math.max(longest, v ? 0 : PROPS[t].len);
+    }
+
+    // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
+    const oLane = open - 1, ot = types[open];
+    if (ot && !isReserved(oLane, s)) {
+      if (ot === 'gantry') {
+        for (let j = -2; j <= 2; j++) addCoin(oLane, s + j * 1.4, 0.45);
+      } else {
+        const half = CFG.jumpTime * speed * 0.42;
+        for (let j = -3; j <= 3; j++) {
+          const u = j / 3;
+          addCoin(oLane, s + PROPS[ot].len / 2 + u * half, 0.7 + CFG.jumpHeight * 0.95 * (1 - u * u));
+        }
+      }
+    }
+    return longest;
+  }
+
+  function genChainCoins(fromS, toS) {
+    const lane = ((Math.random() * 3) | 0) - 1;
+    const n = Math.min(10, Math.floor((toS - fromS) / 2.4));
+    if (n < 4) return;
+    for (let j = 0; j < n; j++) addCoin(lane, fromS + j * 2.4, 0.9);
+  }
+
+  // ---------- кадр ----------
+  // d — дистанция игрока, speed — скорость, player — состояние для столкновений
+  function update(dt, d, speed, alive) {
+    time += dt;
+    // дорисовываем ряды до горизонта
+    while (nextRow < d + CFG.viewDistance) {
+      const longest = genRow(nextRow, d, speed);
+      const k = difficulty(nextRow);
+      const gap = Math.max(THREE.MathUtils.lerp(30, 16, k) + rnd(0, 7), longest + 12);
+      if (Math.random() < 0.7) genChainCoins(nextRow + longest + 3, nextRow + gap - 4);
+      nextRow += gap;
+    }
+
+    // встречные едут
+    if (alive) for (const o of obstacles) if (o.v) o.s -= o.v * dt;
+
+    // расстановка и уборка
+    obstacles = obstacles.filter((o) => {
+      const z = -(o.s - d) - o.p.len / 2;
+      if (z > 14) { give(o.type, o.obj); return false; }
+      o.obj.position.set(o.x, 0, z);
+      return true;
+    });
+    coins = coins.filter((c) => {
+      const z = -(c.s - d);
+      if (z > 8 || c.taken > 0.25) { scene.remove(c.obj); coinPool.push(c.obj); return false; }
+      if (c.taken) { // монета взлетает и тает
+        c.taken += dt;
+        c.obj.position.y += dt * 6;
+        c.obj.scale.setScalar(Math.max(0.01, 1 - c.taken * 4));
+      } else {
+        c.obj.position.set(c.x, c.y + Math.sin(time * 4 + c.s) * 0.06, z);
+      }
+      c.obj.rotation.y = time * 4 + c.s * 0.3;
+      return true;
+    });
+    reserved = reserved.filter((r) => r.to > d - 20);
+  }
+
+  // Пересечение игрока с препятствиями. Возвращает препятствие или null.
+  function hit(px, py, ph, d) {
+    for (const o of obstacles) {
+      const p = o.p;
+      if (o.s > d + 0.3 || o.s + p.len < d - 0.3) continue;
+      if (Math.abs(o.x - px) > p.w / 2 + 0.2) continue;
+      if (py >= p.y1 || py + ph <= p.y0) continue;
+      return o;
+    }
+    return null;
+  }
+
+  function collect(px, py, ph, d) {
+    let n = 0;
+    for (const c of coins) {
+      if (c.taken || Math.abs(c.s - d) > 0.9 || Math.abs(c.x - px) > 0.9) continue;
+      if (c.y < py - 0.4 || c.y > py + ph + 0.4) continue;
+      c.taken = 0.0001;
+      n++;
+    }
+    coinsTaken += n;
+    return n;
+  }
+
+  reset();
+  return { reset, update, hit, collect, get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+}

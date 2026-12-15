@@ -438,41 +438,71 @@ function makeGantry() {
 }
 
 // ---------- яма / ремонт дороги: только прыжок ----------
+// яма с водой: светлый край разбитого асфальта, внутри лужа с отражением неба — видно издалека
 const holeTex = () => (M.hole ||= canvasTex(256, 320, (c, w, h) => {
   c.clearRect(0, 0, w, h);
-  c.fillStyle = '#2a2018';
-  c.beginPath();
-  const n = 18;
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2, r = 0.86 + Math.sin(i * 2.7) * 0.07;
-    const x = w / 2 + Math.cos(a) * w * 0.48 * r, y = h / 2 + Math.sin(a) * h * 0.48 * r;
-    i ? c.lineTo(x, y) : c.moveTo(x, y);
+  const blob = (k, wob, col) => {
+    c.fillStyle = col; c.beginPath();
+    const n = 22;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2, r = k * (0.9 + Math.sin(i * 2.7) * wob);
+      const x = w / 2 + Math.cos(a) * w * 0.48 * r, y = h / 2 + Math.sin(a) * h * 0.48 * r;
+      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.fill();
+  };
+  blob(1.0, 0.08, '#b9b4a8');                     // светлый выкрошенный асфальт
+  for (let i = 0; i < 220; i++) {                 // крошка по краю
+    const a = Math.random() * 7, r = 0.36 + Math.random() * 0.13;
+    c.fillStyle = `rgba(${150 + Math.random() * 70},${145 + Math.random() * 60},${130 + Math.random() * 50},0.95)`;
+    c.fillRect(w / 2 + Math.cos(a) * w * r, h / 2 + Math.sin(a) * h * r, 3, 3);
   }
-  c.fill();
-  c.fillStyle = '#120d09';
-  c.beginPath(); c.ellipse(w / 2, h / 2, w * 0.33, h * 0.34, 0, 0, 7); c.fill();
-  for (let i = 0; i < 160; i++) { // щебень по краю
-    const a = Math.random() * 7, r = 0.38 + Math.random() * 0.12;
-    c.fillStyle = `rgba(${120 + Math.random() * 60},${110 + Math.random() * 40},90,0.9)`;
-    c.fillRect(w / 2 + Math.cos(a) * w * r * 1.05, h / 2 + Math.sin(a) * h * r * 1.05, 3, 3);
-  }
+  blob(0.8, 0.06, '#6b5a45');                     // земля
+  // вода: отражение неба — светло-голубая сверху, глубже к низу
+  c.save();
+  c.beginPath(); c.ellipse(w / 2, h / 2, w * 0.34, h * 0.35, 0, 0, 7); c.clip();
+  const gr = c.createLinearGradient(0, h * 0.15, 0, h * 0.85);
+  gr.addColorStop(0, '#cfe8fb'); gr.addColorStop(0.5, '#7fb6e0'); gr.addColorStop(1, '#3f73a6');
+  c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 3;   // рябь
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.ellipse(w / 2 + (i - 1.5) * 18, h / 2 + (i % 2 ? -20 : 25), 30 + i * 8, 8, 0, 0, 7); c.stroke(); }
+  c.fillStyle = 'rgba(255,255,255,0.9)';                      // блики
+  c.fillRect(w * 0.36, h * 0.3, 46, 5); c.fillRect(w * 0.5, h * 0.36, 28, 4);
+  c.restore();
 }));
 function makeHole() {
   const g = new THREE.Group();
   const decal = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.1),
-    new THREE.MeshStandardMaterial({ map: holeTex(), transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    new THREE.MeshStandardMaterial({ map: holeTex(), transparent: true, roughness: 0.25, metalness: 0.1, emissive: 0x1c2630, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   decal.rotation.x = -Math.PI / 2;
   decal.position.y = 0.012;
   g.add(decal);
-  const orange = mat('cone');
+  // конусы со светоотражающими полосами
+  const orange = mat('cone', { color: 0xff6a1a, roughness: 0.6 });
+  const stripe = mat('coneStripe', { color: 0xffffff, emissive: 0x777777, roughness: 0.4 });
   for (const [x, z] of [[-1.0, 0.95], [1.0, 0.95], [-1.0, -0.95], [1.0, -0.95]]) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 12), orange);
-    c.position.set(x, 0.28, z);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.62, 12), orange);
+    c.position.set(x, 0.31, z);
     c.castShadow = true;
     g.add(c);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.125, 0.1, 12), stripe);
+    st.position.set(x, 0.33, z);
+    g.add(st);
   }
+  // знак «!» сбоку, повёрнут к игроку
+  holeSign ||= canvasTex(128, 112, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = '#d8282f'; c.beginPath(); c.moveTo(w / 2, 4); c.lineTo(w - 4, h - 4); c.lineTo(4, h - 4); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(w / 2, 22); c.lineTo(w - 22, h - 14); c.lineTo(22, h - 14); c.fill();
+    c.fillStyle = '#111'; c.font = '900 52px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', w / 2, h * 0.62);
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.62), new THREE.MeshBasicMaterial({ map: holeSign, transparent: true, side: THREE.DoubleSide }));
+  sign.position.set(1.15, 0.95, 1.05);
+  g.add(sign);
+  g.add(box(0.04, 0.7, 0.04, mat('sgPole', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.6 }), 1.15, 0.35, 1.04));
   return g;
 }
+let holeSign;
 
 // ---------- монета ₸ ----------
 let coinGeo = null, coinMats = null;
@@ -587,17 +617,21 @@ function makeHatch() {
   const hole = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), mat('hatchHole', { color: 0x0b0b0c, roughness: 1 }));
   hole.rotation.x = -Math.PI / 2; hole.position.y = 0.16;
   g.add(hole);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 20), mat('hatchRim', { color: 0x4a4d52, roughness: 0.7, metalness: 0.4 }));
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.6, 20), mat('hatchRim', { color: 0xd9dde1, emissive: 0x3a3c3e, roughness: 0.5, metalness: 0.3 }));
   rim.rotation.x = -Math.PI / 2; rim.position.y = 0.161;
   g.add(rim);
   const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 20), mat('hatchLid', { color: 0x3a3d42, roughness: 0.6, metalness: 0.5 }));
   lid.position.set(0.55, 0.18, 0.35); lid.rotation.z = 0.08;
   g.add(lid);
   const cone = mat('cone', { color: 0xff6a1a, roughness: 0.6 });
-  for (const x of [-0.55, 0.55]) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 10), cone);
-    c.position.set(x, 0.15 + 0.25, -0.45); c.castShadow = true;
+  const stripe = mat('coneStripe', { color: 0xffffff, emissive: 0x777777, roughness: 0.4 });
+  for (const [x, z] of [[-0.6, -0.5], [0.6, -0.5], [-0.6, 0.55]]) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.58, 10), cone);
+    c.position.set(x, 0.15 + 0.29, z); c.castShadow = true;
     g.add(c);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.115, 0.09, 10), stripe);
+    st.position.set(x, 0.15 + 0.31, z);
+    g.add(st);
   }
   return g;
 }

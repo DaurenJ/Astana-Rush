@@ -298,8 +298,8 @@ export function createPlayer(scene) {
     const prev = hero.actions[hero.current];
     a.reset();
     // разовые анимации подгоняем по времени под прыжок / подкат
-    if (name === 'jump') a.setDuration(CFG.jumpTime + 0.1);
-    if (name === 'slide') a.setDuration(CFG.slideTime + 0.1);
+    if (name === 'jump') a.setDuration(CFG.jumpTime);
+    if (name === 'slide') a.setDuration(CFG.slideTime);
     a.play();
     if (prev) a.crossFadeFrom(prev, fade, false);
     hero.current = name;

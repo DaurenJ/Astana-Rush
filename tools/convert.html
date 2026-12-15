@@ -28,6 +28,35 @@ function inPlace(clip) {
   return clip;
 }
 
+// высота таза по кадрам
+function hipsY(clip) {
+  const t = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
+  const y = [];
+  for (let i = 1; i < t.values.length; i += 3) y.push(t.values[i]);
+  return { t, y };
+}
+// Прыжок: оставить только кадры в воздухе, подъём таза убрать (высоту даёт игра)
+function trimJump(clip) {
+  const { y } = hipsY(clip);
+  const y0 = y[0], max = Math.max(...y);
+  const up = y.map((v) => v > y0 + 0.2 * (max - y0));
+  const a = Math.max(0, up.indexOf(true) - 2), b = Math.min(y.length - 1, up.lastIndexOf(true) + 2);
+  const sub = THREE.AnimationUtils.subclip(clip, clip.name, a, b, 30);
+  const tr = hipsY(sub).t;
+  for (let i = 1; i < tr.values.length; i += 3) tr.values[i] = y0;
+  log(`  прыжок: кадры ${a}–${b} из ${y.length}`);
+  return sub;
+}
+// Подкат: оставить только скольжение (таз ниже обычного), с короткими краями
+function trimSlide(clip) {
+  const { y } = hipsY(clip);
+  const y0 = y[0], min = Math.min(...y);
+  const low = y.map((v) => v < y0 - 0.3 * (y0 - min));
+  const a = Math.max(0, low.indexOf(true) - 4), b = Math.min(y.length - 1, low.lastIndexOf(true) + 3);
+  log(`  подкат: кадры ${a}–${b} из ${y.length}`);
+  return THREE.AnimationUtils.subclip(clip, clip.name, a, b, 30);
+}
+
 window.convert = async function (character, anims, maxTex = 1024, height = 1.78) {
   const model = await load(character);
   let tris = 0;
@@ -78,9 +107,12 @@ window.convert = async function (character, anims, maxTex = 1024, height = 1.78)
   const clips = [];
   for (const [name, url] of Object.entries(anims)) {
     const a = await load(url);
-    const clip = a.animations[0];
+    let clip = a.animations[0];
     clip.name = name;
-    clips.push(name === 'run' || name === 'jump' || name === 'slide' ? inPlace(clip) : clip);
+    if (name === 'run' || name === 'jump' || name === 'slide') clip = inPlace(clip);
+    if (name === 'jump') clip = trimJump(clip);
+    if (name === 'slide') clip = trimSlide(clip);
+    clips.push(clip);
     log(`анимация ${name}: ${clip.duration.toFixed(2)} с, дорожек ${clip.tracks.length}`);
   }
   log(`треугольников: ${tris | 0}, масштаб ${s.toFixed(4)}`);

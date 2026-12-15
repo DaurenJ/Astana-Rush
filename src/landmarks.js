@@ -670,6 +670,8 @@ const POOLS = {
 const BRIDGE = { make: atyrauBridge, x: 24, river: true, along: true };
 const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
+const LRT_STATIONS = [['БӘЙТЕРЕК', 'Байтерек'], ['МИНИСТРЛІКТЕР ҮЙІ', 'Дом министерств'], ['ҰЛТТЫҚ МУЗЕЙ', 'Национальный музей'],
+  ['МЫҢЖЫЛДЫҚ АЛЛЕЯСЫ', 'Аллея тысячелетия'], ['EXPO', 'EXPO'], ['ӘУЕЖАЙ', 'Аэропорт']];
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -686,9 +688,9 @@ export function createLandmarks(scene) {
     objs.set(r.make, { obj, mats: [...mats] });
   }
 
-  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] };
+  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0;
   function reset() {
-    plan = []; zones = []; lastUsed = { left: [], right: [] };
+    plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = (Math.random() * 6) | 0;
     // старт всегда на Мәңгілік Ел у арки, дальше — как повезёт
     planZone('left', 0, POOLS.left[0]);
   }
@@ -704,6 +706,14 @@ export function createLandmarks(scene) {
     }
     const bridgeS = s - rnd(80, 160);
     zones.push({ from, to: bridgeS, district });
+    // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
+    if (district === 'left') {
+      const a = from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
+      if (b - a > 400) {
+        const SPAN = 30, a2 = Math.round(a / SPAN) * SPAN, b2 = Math.round(b / SPAN) * SPAN;
+        lrt.push({ from: a2, to: b2, station: Math.round((a2 + b2) / 2), name: LRT_STATIONS[lrtN++ % LRT_STATIONS.length] });
+      }
+    }
     const next = district === 'left' ? 'right' : 'left';
     plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: 'мост через Есиль · дальше ' + DISTRICT_NAME[next] } });
     planEnd = bridgeS;
@@ -811,5 +821,9 @@ export function createLandmarks(scene) {
     return plan.some((it) => it.river && Math.abs(it.s - s) < RIVER_HALF + 40);
   }
 
-  return { update, clear, districtAt, reset, nearRiver, get plan() { return plan; } };
+  // участки эстакады LRT рядом с s
+  function lrtSegments(s) { ensure(s + 400); return lrt.filter((g) => g.to > s - 300 && g.from < s + 600); }
+  const lrtAt = (s) => lrt.some((g) => s >= g.from - 8 && s <= g.to + 8);
+
+  return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, get plan() { return plan; } };
 }

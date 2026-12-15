@@ -9,6 +9,7 @@ import { createLandmarks } from './landmarks.js';
 import { createDelivery } from './delivery.js';
 import { createInspector } from './inspector.js';
 import { createWeather } from './weather.js';
+import { createLRT } from './lrt.js';
 import { setTreesWinter } from './trees.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
@@ -58,7 +59,7 @@ const skyWinter = (() => {
 // камера видит дальше тумана — для достопримечательностей на горизонте
 
 // свет: небо + солнце сбоку-сверху, тень только у персонажа и близких объектов
-const hemi = new THREE.HemisphereLight(0xdaf0ff, 0x6f8f5a, 1.15);
+const hemi = new THREE.HemisphereLight(0xdaf0ff, 0x858c7c, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
 sun.position.set(-6, 12, 4);
@@ -94,7 +95,8 @@ function deliveryNear(s, before, after) {
 }
 // у прилавков справа не ставим деревья и остановки
 const nearShop = (s) => deliveryNear(s, 9, 9);
-const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop') && nearShop(s));
+const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop') && nearShop(s))
+  || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
 track.setDeliveryCheck(deliveryNear);
@@ -102,13 +104,15 @@ const player = createPlayer(scene);
 const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
+const lrt = createLRT(scene);
+lrt.setSegments(landmarks.lrtSegments);
 // погода: примерно каждый третий забег — астанинская зима со снегопадом
 const weather = createWeather(scene);
 weather.onChange((on) => {
   scene.background = on ? skyWinter : skySummer;
   scene.fog.color.set(on ? 0xe3e8ec : SKY_LOW);
   hemi.color.set(on ? 0xe8eef4 : 0xdaf0ff);
-  hemi.groundColor.set(on ? 0xc9d2da : 0x6f8f5a);
+  hemi.groundColor.set(on ? 0xc9d2da : 0x858c7c);
   sun.intensity = on ? 1.3 : 2.2;
   world.setWinter(on);
   setTreesWinter(on);
@@ -391,6 +395,7 @@ function step(dt) {
   sounds(dt, wasAir);
   world.update(dt, speed, player.st.distance);
   placeLabel = landmarks.update(player.st.distance);
+  placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
@@ -487,7 +492,7 @@ requestAnimationFrame(frame);
 
 // для проверки в браузере
 window.__game = {
-  landmarks, dv, inspector, weather, startGame, setPause, audio, camera, scene, renderer,
+  landmarks, dv, inspector, weather, lrt, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, act: (a) => player.act(a),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

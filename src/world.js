@@ -235,7 +235,7 @@ export function createWorld(scene) {
     g.position.x = -(medL + medR) / 2;
     return g;
   }
-  for (let z = NEAR; z > NEAR - span(30); z -= 30) addProp(doubleLamp(), z, 30, -1, 'lamp');
+  for (let z = NEAR; z > NEAR - span(30); z -= 30) addProp(doubleLamp(), z, 30, -1, 'mlamp');   // под эстакадой LRT не ставим
 
   // деревья по краю тротуара — породы, которые сажают в Астане (см. trees.js)
   function tree(s) {

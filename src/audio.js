@@ -253,6 +253,15 @@ export const audio = {
     const t = ctx.currentTime;
     for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.045, attack: 0.01 });
   },
+  // сирена кортежа: «вой» вверх-вниз
+  siren(dur = 4) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < dur / 0.5; i++) {
+      tone(620, t + i * 0.5, 0.25, { type: 'sawtooth', vol: 0.035, to: 980, attack: 0.02 });
+      tone(980, t + i * 0.5 + 0.25, 0.25, { type: 'sawtooth', vol: 0.035, to: 620, attack: 0.02 });
+    }
+  },
   // свисток инспектора: две трели
   whistle() {
     if (!ctx) return;

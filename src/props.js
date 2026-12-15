@@ -15,6 +15,9 @@ towTop.push([TOW_RAMP, TOW_LEN, TOW_TOP]);
 export const PROPS = {
   tow:     { w: 2.3, len: TOW_LEN, y0: 0, y1: TOW_TOP, block: true, top: towTop },
   plow:    { w: 2.5, len: 8.5, y0: 0, y1: 3.0, block: true, top: [[0, 8.5, 3.0]] },   // снегоуборочная машина (зимой)
+  // правительственный кортеж: полиция и чёрные внедорожники (хитбокс как у легковушки)
+  police:  { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true, top: [[0, 1.1, 0.98], [1.1, 3.4, 1.6], [3.4, 4.5, 0.98]] },
+  govcar:  { w: 1.85, len: 4.5, y0: 0, y1: 1.62, block: true, top: [[0, 0.9, 1.0], [0.9, 4.0, 1.62], [4.0, 4.5, 1.0]] },
   bus:     { w: 2.5, len: 11.0, y0: 0, y1: 3.2, block: true, top: [[0, 11.0, 3.2]] },   // по крыше можно бежать
   // по машине можно пробежать: top — рельеф крыши вдоль длины [от, до, высота]
   // (багажник/капот ниже, крыша выше)
@@ -1083,4 +1086,55 @@ function makeSnowplow() {
   return g;
 }
 
-export const MAKERS = { plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// ---------- правительственный кортеж ----------
+// полицейская машина: белая, синяя полоса «ПОЛИЦИЯ», мигалка красно-синяя
+let policeTex;
+function makePolice() {
+  const g = makeCar('camry');
+  g.children[0].material = paintM(0xf6f7f8);
+  g.children[2].material = g.children[0].material;
+  const m = CAR_MODELS.camry;
+  policeTex ||= canvasTex(256, 40, (c, w, h) => {
+    c.fillStyle = '#1f4fa8'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffffff'; c.font = '900 26px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ПОЛИЦИЯ', w / 2, h / 2 + 1);
+  });
+  const stripe = new THREE.MeshStandardMaterial({ map: policeTex, roughness: 0.5 });
+  for (const sx of [-1, 1]) {
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.32), stripe);
+    st.position.set(sx * (m.W / 2 + 0.01), m.belt - 0.2, -0.2);
+    st.rotation.y = sx * Math.PI / 2;
+    g.add(st);
+  }
+  const red = new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff0000, emissiveIntensity: 0 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x2060ff, emissive: 0x0040ff, emissiveIntensity: 0 });
+  g.add(box(0.5, 0.14, 0.26, red, -0.27, m.H + 0.08, -0.4));
+  g.add(box(0.5, 0.14, 0.26, blue, 0.27, m.H + 0.08, -0.4));
+  g.userData.tick = (t) => { const a = Math.sin(t * 14) > 0; red.emissiveIntensity = a ? 2 : 0.05; blue.emissiveIntensity = a ? 0.05 : 2; };
+  return g;
+}
+// чёрный внедорожник кортежа с флажками на крыльях и мигалкой за решёткой
+function makeGovCar() {
+  const g = makeCar('cruiser');
+  g.children[0].material = paintM(0x0b0c0e);
+  g.children[2].material = g.children[0].material;
+  const m = CAR_MODELS.cruiser;
+  const flagT = canvasTex(64, 40, (c, w, h) => {
+    c.fillStyle = '#00afca'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#fec50c'; c.beginPath(); c.arc(w / 2, h / 2 - 2, 8, 0, 7); c.fill();
+    c.fillRect(4, 4, 4, h - 8);
+  });
+  const flagM = new THREE.MeshStandardMaterial({ map: flagT, side: THREE.DoubleSide, roughness: 0.6 });
+  for (const sx of [-1, 1]) {
+    g.add(box(0.02, 0.5, 0.02, mat('chrome', { color: 0xd7dbe0, roughness: 0.2, metalness: 0.9 }), sx * (m.W / 2 - 0.15), m.nose + 0.25, m.L / 2 - 0.4));
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), flagM);
+    f.position.set(sx * (m.W / 2 - 0.15), m.nose + 0.4, m.L / 2 - 0.58);
+    f.rotation.y = Math.PI / 2;
+    g.add(f);
+  }
+  const blue = new THREE.MeshStandardMaterial({ color: 0x2060ff, emissive: 0x0040ff, emissiveIntensity: 0 });
+  g.add(box(0.7, 0.08, 0.04, blue, 0, m.nose - 0.2, m.L / 2 + 0.07));
+  g.userData.tick = (t) => { blue.emissiveIntensity = Math.sin(t * 16) > 0 ? 2 : 0.05; };
+  return g;
+}
+
+export const MAKERS = { police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

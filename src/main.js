@@ -139,7 +139,7 @@ turns = createTurns({
     newStreet: () => { world.refresh(player.st.distance); },
   },
 });
-let turnYaw = 0;
+let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 const weather = createWeather(scene);
 weather.onChange((on) => {
@@ -495,6 +495,13 @@ function step(dt) {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
     shake = Math.max(shake, events.update(dt, { d, speed, state, calm, canPush: dv.phase !== 'hand' && dv.phase !== 'approach' }));
+    // час пик: предупреждение перед пробкой
+    const jam = track.jam;
+    if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
+      jamWarned = jam.from;
+      showBonus('Кептеліс! Час пик — беги по крышам 🚗🚗🚗');
+      audio.horn(true);
+    }
   }
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
 

@@ -174,6 +174,28 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (lead < c.d - 15 || lead > c.d + 400) { plow.cars = null; plow.next = c.d + rnd(900, 1500); }
   }
 
+  // ---------- правительственный кортеж ----------
+  const gov = { next: rnd(1600, 2400), cars: null };
+  function updateGov(dt, c) {
+    if (!gov.cars) {
+      const jam = track.jam, jamNear = jam && c.d > jam.from - 300 && c.d < jam.to + 50;
+      if (c.state === 'run' && c.d > gov.next && c.calm && !wed.cars && !plow.cars && !jamNear) {
+        if (landmarks.nearRiver(c.d + 120) || deliveryNear(c.d + 120, 150, 60)) { gov.next = c.d + 80; return; }
+        // занимает две полосы; свободна левая или правая
+        const leftFree = Math.random() < 0.5;
+        const lanes = leftFree ? [0, 1] : [-1, 0];
+        gov.cars = track.spawnMotorcade(c.d, c.speed, lanes, leftFree ? 0 : 2);
+        gov.free = leftFree ? -1 : 1;
+        audio.siren(5);
+        ui.sms('Полиция', 'Перекрытие движения: правительственный кортеж! Освободите полосы — ' + (leftFree ? 'левая свободна ←' : 'правая свободна →'));
+        ui.bonus('Кортеж! Уйди ' + (leftFree ? 'влево ←' : 'вправо →'));
+      } else if (c.d > gov.next) gov.next = c.d + 80;
+      return;
+    }
+    const last = gov.cars.reduce((m, o) => Math.min(m, o.s), 1e9);
+    if (gov.cars.every((o) => o.s < c.d - 10) || last > c.d + 600) { gov.cars = null; gov.next = c.d + rnd(2500, 3800); }
+  }
+
   // ---------- голуби ----------
   const flock = { birds: [], s: 0, x: 0, phase: 'off', t: 0, next: rnd(500, 800), usedBaiterek: new Set() };
   for (let i = 0; i < 16; i++) { const p = makePigeon(); p.scale.setScalar(1.7); p.visible = false; scene.add(p); flock.birds.push({ m: p, ox: 0, oz: 0, y: 0, v: new THREE.Vector3(), ph: Math.random() * 6 }); }
@@ -226,6 +248,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     updateWedding(dt, c);
     updatePigeons(dt, c);
     updatePlows(dt, c);
+    updateGov(dt, c);
     return shake;
   }
   function reset() {
@@ -236,7 +259,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     wed.cars = null; wed.next = rnd(1100, 1600);
     flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
     plow.cars = null; plow.next = rnd(500, 800);
+    gov.cars = null; gov.next = rnd(1600, 2400);
     for (const b of flock.birds) b.m.visible = false;
   }
-  return { update, reset, onScooter, busy: () => !!(wed.cars || plow.cars), debug: { wind, cam, wed, flock, plow } };
+  return { update, reset, onScooter, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov } };
 }

@@ -44,7 +44,8 @@ export function createTrack(scene) {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
-    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9; nextRoofRun = rnd(350, 550);
+    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
+    jam = null; nextJam = rnd(900, 1400); nextRoofRun = rnd(350, 550);
     nextRow = 45; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
   }
 
@@ -54,6 +55,7 @@ export function createTrack(scene) {
   let underLrt = () => false;                    // задаёт main: где эстакада LRT
   let stopsBetween = () => [];                   // задаёт main: где остановки справа
   let lastStopBus = -1e9, stopWin = null;
+  let jam = null, nextJam = 0;                      // час пик: пробка во всех полосах
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
   function addObstacle(type, lane, s, oncoming = 0) {
@@ -158,7 +160,8 @@ export function createTrack(scene) {
       const from = s, busStart = s + PROPS[lead].len + (viaCar ? 0.8 : 0.6), to = busStart + n * (PROPS.bus.len + 1.4);
       if (![-1, 0, 1].some((l) => l === lane && reserved.some((r) => r.lane === l && r.to > from && r.from < to))) {
         types[lane + 1] = null;                        // в этом ряду полоса — под эвакуатор
-        addObstacle(lead, lane, from);
+        const leadO = addObstacle(lead, lane, from);
+        if (viaCar) leadO.p = CAR_BEFORE_BUS;
         for (let i = 0; i < n; i++) addObstacle('bus', lane, busStart + i * (PROPS.bus.len + 1.4));
         reserved.push({ lane, from: from - 3, to: to + 2 });
         if (viaCar) {
@@ -258,6 +261,11 @@ export function createTrack(scene) {
     // дорисовываем ряды до горизонта
     while (nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
+      if (nextRow >= nextJam) {
+        const L = tryJam(nextRow);
+        if (L) { nextRow += L + 16; continue; }
+        nextJam = nextRow + 60;
+      }
       const longest = genRow(nextRow, d, speed);
       const k = difficulty(nextRow);
       const gap = Math.max(THREE.MathUtils.lerp(30, 16, k) + rnd(0, 7), longest + 12);
@@ -380,6 +388,70 @@ export function createTrack(scene) {
   }
   const addCoinAt = (lane, s, y) => addCoin(lane, s, y);
 
+  // ---------- час пик: машины бампер к бамперу во всех полосах, местами автобусы ----------
+  // Стоят. Проход — по крышам: на багажник первой машины прыжком, дальше с крыши на крышу;
+  // перед автобусом всегда легковушка вплотную — с её крыши допрыгнуть. Тротуар заставлен (перепрыгивать).
+  const CAR_BEFORE_BUS = { ...PROPS.car, top: [[0, 1.1, 0.98], [1.1, PROPS.car.len, 1.6]] };
+  function tryJam(s) {
+    const L = rnd(130, 200);
+    if (convoy || (roofRun && s < roofRun.to + 20) || inDelivery(s, 10) || inDelivery(s + L, L + 20)) return 0;
+    if ([-1, 0, 1, 2].some((l) => reserved.some((r) => r.lane === l && r.to > s - 5 && r.from < s + L + 5))) return 0;
+    const best = ((Math.random() * 3) | 0) - 1;      // в этой полосе — монеты по крышам
+    for (const lane of [-1, 0, 1]) {
+      let pos = s + rnd(0, 4), prevCar = false, lastCar = null;
+      while (pos < s + L) {
+        const ty = prevCar && Math.random() < 0.16 ? 'bus' : 'car';
+        if (ty === 'bus') {
+          pos -= 0.6;                                    // вплотную к машине — допрыгнуть с крыши
+          if (lastCar) lastCar.p = CAR_BEFORE_BUS;       // по её крыше можно добежать до самого автобуса
+        }
+        const ob = addObstacle(ty, lane, pos, 0);
+        lastCar = ty === 'car' ? ob : null;
+        if (lane === best) {
+          if (ty === 'car') for (let u = 1.3; u < 3.3; u += 1.0) addCoinRaw(lane, pos + u, 2.5);
+          else for (let u = 1.0; u < 10.5; u += 1.6) addCoinRaw(lane, pos + u, 4.1);
+        }
+        pos += PROPS[ty].len + (ty === 'bus' ? 1.4 : rnd(1.0, 1.6));
+        prevCar = ty === 'car';
+      }
+      reserved.push({ lane, from: s - 3, to: s + L + 4 });
+    }
+    // тротуар: урны, скамейки, штендеры — перепрыгивать
+    const JUMPS = ['bins', 'bench', 'stand', 'planter', 'flowerbin'];
+    for (let u = s + rnd(6, 10); u < s + L; u += rnd(11, 16)) addObstacle(JUMPS[(Math.random() * JUMPS.length) | 0], 2, u);
+    reserved.push({ lane: 2, from: s - 3, to: s + L + 4 });
+    jam = { from: s, to: s + L };
+    nextJam = s + L + rnd(1600, 2600);
+    return L;
+  }
+
+  // ---------- правительственный кортеж: на скорости навстречу по двум полосам ----------
+  // lanes — занятые полосы, open — индекс свободной (0..2). Встреча через ~110 м.
+  function spawnMotorcade(d, speed, lanes, open) {
+    const k = 1.6, meet = d + 110, n = 5, gapS = 7.5;
+    const types = ['police', 'govcar', 'govcar', 'govcar', 'police'];
+    const far = d + (meet + n * gapS - d) * (1 + k) + 10;
+    const openLane = open - 1;
+    obstacles = obstacles.filter((o) => {
+      if (lanes.includes(o.lane) && o.s + o.p.len > d + 12 && o.s < far) { give(o.type, o.obj); return false; }
+      // в свободной полосе убираем то, что не перепрыгнуть (машины, автобусы у остановок)
+      if (o.lane === openLane && o.p.block && o.s + o.p.len > d + 12 && o.s < meet + n * gapS + 30) { give(o.type, o.obj); return false; }
+      return true;
+    });
+    for (const lane of lanes) reserved.push({ lane, from: d + 12, to: far });
+    convoy = { from: d + 12, to: meet + n * gapS + 20, open };
+    const list = [];
+    lanes.forEach((lane, li) => {
+      for (let i = 0; i < n; i++) {
+        const sm = meet + i * gapS + li * 3.5;           // точка встречи этой машины
+        const o = addObstacle(types[i], lane, d + (sm - d) * (1 + k), 1);
+        o.k = k;
+        list.push(o);
+      }
+    });
+    return list;
+  }
+
   function collect(px, py, ph, d) {
     let n = 0;
     for (const c of coins) {
@@ -393,5 +465,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

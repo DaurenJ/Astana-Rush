@@ -93,7 +93,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   // рисованные деревья (картонки) — если загрузились, заменяют объёмные
   try { setTreeBillboards(await new THREE.TextureLoader().loadAsync('assets/trees2d.webp')); } catch (e) { console.warn('trees2d', e); }
   // рисованные машины из 8 ракурсов (седан, перекрашенный в разные цвета)
-  try { await loadCarSprites('assets/car_sedan8.webp'); } catch (e) { console.warn('car_sedan8', e); }
+  // выключены по решению: обычные машины — объёмные Kenney. Посмотреть рисованные: ?carsprites=1
+  if (new URLSearchParams(location.search).get('carsprites') === '1') try { await loadCarSprites('assets/car_sedan8.webp'); } catch (e) { console.warn('car_sedan8', e); }
   // рисованные виды машин (assets/cars2d.webp) выключены: на объёмном кузове смотрятся как наклейка
   if (new URLSearchParams(location.search).get('carart') === '1') try { setCarArt(await new THREE.TextureLoader().loadAsync('assets/cars2d.webp')); } catch (e) { console.warn('cars2d', e); }
 }

@@ -140,10 +140,10 @@ function tick() {
 }
 
 // ---------- записи (ElevenLabs) ----------
-const SFX = ['scooterLoop', 'step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
+const SFX = ['energyDrink', 'energyJump', 'scooterLoop', 'step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
   'flutter', 'weddingHorn', 'siren', 'whistle', 'scooterOn', 'scooterOff', 'bonk', 'crash', 'delivery', 'tick', 'timeUp', 'record', 'click'];
 // громкость каждого звука в общем миксе (шаги — фоном, сигналы — заметно)
-const GAIN = { scooterLoop: 0.5, step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.6, hornBus: 0.65,
+const GAIN = { energyDrink: 0.75, energyJump: 0.6, scooterLoop: 0.5, step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.6, hornBus: 0.65,
   sms: 0.55, wind: 0.55, shutter: 0.5, flutter: 0.55, weddingHorn: 0.55, siren: 0.4, whistle: 0.5, scooterOn: 0.55, scooterOff: 0.5,
   bonk: 0.6, crash: 0.7, delivery: 0.7, tick: 0.35, timeUp: 0.6, record: 0.7, click: 0.4 };
 const bufs = {};
@@ -229,6 +229,9 @@ export const audio = {
 
   // самокат: on — едет (k 0..1 — насколько быстро), off — слез
   ride(on, k) { rideSet(on, k); },
+  // NOMAD ENERGY: открыл банку и выпил; высокий прыжок
+  energyDrink() { if (!ctx) return; if (!sample('energyDrink')) this.scooterOn(); },
+  energyJump() { if (!ctx) return; if (!sample('energyJump', 1, vary())) this.jump(); },
   get riding() { return !!ride; },
 
   // ---------- эффекты ----------

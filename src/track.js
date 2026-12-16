@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { PROPS, MAKERS, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeWorkZone } from './props.js';
+import { makeEnergyPickup } from './energy.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (weights) => {
@@ -63,8 +64,8 @@ export function createTrack(scene) {
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
-  let powers = [], nextPower = 0, nextBaursak = 0;  // самокаты и бауырсаки на трассе
-  const powerPool = { scooter: [], baursak: [] };
+  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  const powerPool = { scooter: [], baursak: [], energy: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -75,7 +76,7 @@ export function createTrack(scene) {
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
     jam = null; nextJam = rnd(900, 1400);
     works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
-    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
+    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700);
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -276,6 +277,16 @@ export function createTrack(scene) {
       scene.add(obj);
       powers.push({ type: 'baursak', lane, x: laneX(lane), s: s - 6, obj, taken: false });
       nextBaursak = s + rnd(480, 800);
+    } else if (s >= nextEnergy && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // банка NOMAD ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
+      const free = [open - 1, -1, 0, 1].filter((l) => !isReserved(l, s - 6));
+      if (free.length) {
+        const lane = free[0];
+        const obj = powerPool.energy.pop() || makeEnergyPickup();
+        scene.add(obj);
+        powers.push({ type: 'energy', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      }
+      nextEnergy = s + rnd(700, 1150);
     }
 
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
@@ -380,7 +391,7 @@ export function createTrack(scene) {
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); return false; }
       p.obj.position.set(p.x, p.lane === 2 ? 0.15 : 0, z);
       p.obj.userData.spin.rotation.y = time * 2.5;
-      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : 0.35) + Math.sin(time * 4) * 0.08;
+      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : 0.35) + Math.sin(time * 4) * 0.08;
       return true;
     });
   }
@@ -577,5 +588,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; } };
 }

@@ -16,6 +16,7 @@ import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards 
 import { setCityNight } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
+import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
@@ -135,6 +136,7 @@ const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const lrt = createLRT(scene);
+const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD ENERGY
 if (lrtModel) lrt.setTrainModel(lrtModel);
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
 let smsTimer = 0;
@@ -338,7 +340,15 @@ function updateDelivery(dt) {
 }
 
 // ---------- инспектор ----------
-const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8, BAURSAK_TIME = 8;
+const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8, BAURSAK_TIME = 8, ENERGY_TIME = 6;
+// значок действующих усилений (самокат, энергетик) — один на все
+function powerHud() {
+  const parts = [];
+  if (player.st.scooter > 0) parts.push('🛴 ' + Math.ceil(player.st.scooter));
+  if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
+  hud.power.textContent = parts.join('   ');
+  hud.power.classList.toggle('show', parts.length > 0);
+}
 let scooterK = 0, ghostT = 0, nextInspector = 750;
 // право на ошибку: первый удар — курьер встаёт и бежит дальше, но платит из заработка;
 // второй удар, пока право не восстановилось, — конец забега. Восстанавливается за GUARD_TIME секунд бега.
@@ -436,6 +446,7 @@ function restart() {
   dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   guard = 1; updateGuard(); player.object.visible = true;
+  player.st.energy = 0; energyFx.reset();
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -521,9 +532,11 @@ function step(dt) {
     speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
-      hud.power.textContent = '🛴 ' + Math.ceil(player.st.scooter);
-      if (player.st.scooter === 0) { audio.scooterOff(); hud.power.classList.remove('show'); }
+      if (player.st.scooter === 0) audio.scooterOff();
     }
+    if (player.st.energy > 0) player.st.energy = Math.max(0, player.st.energy - dt);
+    powerHud();
+    if (player.st.superJump) { player.st.superJump = false; energyFx.jump(player.st.ground); audio.energyJump(); }
     if (ghostT > 0) {
       ghostT -= dt;
       player.object.visible = ghostT <= 0 || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
@@ -625,8 +638,14 @@ function step(dt) {
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
         showBonus('Самокат! Быстрее на ' + SCOOTER_TIME + ' с');
-        hud.power.textContent = '🛴 ' + SCOOTER_TIME;
-        hud.power.classList.add('show');
+        powerHud();
+      }
+      if (pw === 'energy') {
+        player.st.energy = ENERGY_TIME;
+        energyFx.pickup();
+        audio.energyDrink();
+        showBonus('NOMAD ENERGY! Высокий прыжок ' + ENERGY_TIME + ' с');
+        powerHud();
       }
       const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
       if (n) {
@@ -639,6 +658,7 @@ function step(dt) {
   }
   updateCamera(dt);
   updateTreeBillboards(camera);
+  energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0);
   updateCarSprites(camera);
 }
 let lastHit = null, placeLabel = null, shownLabel = null;

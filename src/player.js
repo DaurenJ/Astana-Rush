@@ -187,7 +187,7 @@ export function createPlayer(scene) {
     ground: 0,                           // высота опоры под ногами (асфальт 0, крыша машины выше)
     phase: 0,
     wJump: 0, wSlide: 0,
-    distance: 0, scooter: 0,
+    distance: 0, scooter: 0, energy: 0, superJump: false,
   };
   const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
@@ -200,7 +200,10 @@ export function createPlayer(scene) {
     } else if (a === 'jump') {
       if (!st.air) {
         st.slideT = 0;
-        st.air = true; st.vy = v0; st.dropping = false;
+        // NOMAD ENERGY: очень высокий прыжок (×1.75 скорости ≈ ×3 высоты); обычный прыжок не меняется
+        const hi = st.energy > 0;
+        st.air = true; st.vy = v0 * (hi ? 1.75 : 1); st.dropping = false;
+        if (hi) st.superJump = true;
       }
     } else if (a === 'slide') {
       if (st.air) { // в воздухе — резко вниз и подкат сразу после приземления
@@ -493,7 +496,7 @@ export function createPlayer(scene) {
   }
   function reset() {
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
-      slideAfterLand: false, slideT: 0, scooter: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
+      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     m.body.rotation.set(0, 0, 0);
     if (hero) {
       for (const a of Object.values(hero.actions)) a.stop();

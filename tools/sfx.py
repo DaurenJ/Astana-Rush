@@ -42,6 +42,8 @@ SFX = {
     'timeUp': ('time is up, descending game over buzzer, cartoon, short', 1.5, 0.6),
     'record': ('short joyful victory fanfare jingle, new high score, plucked strings, mobile game', 2.5, 0.5),
     'click': ('soft user interface button click, short', 0.5, 0.7),
+    'energyDrink': ('energy drink aluminum can cracked open with fizz, then two quick gulps, then short electric power-up zap, video game', 1.6, 0.6),
+    'energyJump': ('powerful electric zap whoosh, super jump launch, crackling electricity, short, video game', 0.8, 0.6),
     'scooterLoop': ('electric kick scooter riding on smooth asphalt, steady electric motor hum and soft wheel rolling, constant, seamless loop, no beginning no end', 4.0, 0.6),
 }
 

@@ -2,7 +2,36 @@
 // вяз мелколистный, голубая ель, сосна обыкновенная, тополь, липа;
 // у бордюра — подстриженные кусты (спирея, кизильник).
 import * as THREE from 'three';
-import { bake } from './bake.js';
+import { bake, toFloat } from './bake.js';
+
+// модели из Blender (assets/trees.glb, tools/blender/trees.py): порода → варианты → части по материалам
+const GLB = {};
+export function setTreeModels(gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    let p = o; while (p.parent && !/^[a-z]+_\d+$/.test(p.name)) p = p.parent;
+    const m = /^([a-z]+)_(\d+)$/.exec(p.name);
+    if (!m) return;
+    const g = toFloat(o.geometry.clone());
+    g.applyMatrix4(o.matrixWorld);
+    ((GLB[m[1]] ||= {})[m[2]] ||= []).push({ geo: g, mat: o.material.name });
+  });
+}
+const LEAF_OPTS = { roughness: 0.85, vertexColors: true };   // тень кроны записана в цвет вершин
+function glbTree(species, trunkOpts, leafOpts) {
+  const vars = GLB[species];
+  if (!vars) return null;
+  const parts = Object.values(vars)[(Math.random() * Object.keys(vars).length) | 0];
+  const g = new THREE.Group();
+  for (const { geo, mat: key } of parts) {
+    const leaf = !/Trunk$|^birch$/.test(key);
+    const m = mat(key, leaf ? { ...LEAF_OPTS, ...leafOpts } : trunkOpts);
+    if (leaf && !m.vertexColors) { m.vertexColors = true; m.flatShading = false; m.needsUpdate = true; }
+    g.add(mesh(geo, m, 0, 0, 0, leaf));
+  }
+  return g;
+}
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const M = {};
@@ -45,6 +74,7 @@ function birchBark() {
 
 // ---------- породы ----------
 function birch() {
+  const t = glbTree('birch', { map: birchBark() }, { color: 0x8cc152 }); if (t) return t;
   const g = new THREE.Group();
   const bark = mat('birch', { map: birchBark() });
   const h = rnd(4.2, 5.2);
@@ -62,6 +92,7 @@ function birch() {
 }
 
 function elm() { // вяз мелколистный: плотная округлая тёмная крона
+  const t = glbTree('elm', { color: 0x5e4a3a }, { color: 0x3f7f35 }); if (t) return t;
   const g = new THREE.Group();
   const trunk = mat('elmTrunk', { color: 0x5e4a3a });
   g.add(mesh(new THREE.CylinderGeometry(0.11, 0.17, 2.3, 7), trunk, 0, 1.15));
@@ -76,6 +107,7 @@ function elm() { // вяз мелколистный: плотная округл
 }
 
 function blueSpruce() { // голубая ель: ярусы конусов
+  const t = glbTree('spruce', { color: 0x4a3426 }, { color: 0x5f8f86 }); if (t) return t;
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.8, 6), mat('spruceTrunk', { color: 0x4a3426 }), 0, 0.4));
   const needle = mat('spruce', { color: 0x5f8f86, flatShading: true, roughness: 0.8 });
@@ -88,6 +120,7 @@ function blueSpruce() { // голубая ель: ярусы конусов
 }
 
 function pine() { // сосна: высокий рыжеватый ствол, «шапки» хвои наверху
+  const t = glbTree('pine', { color: 0xa0603a }, { color: 0x2f5e3a }); if (t) return t;
   const g = new THREE.Group();
   const h = rnd(5.5, 6.8);
   g.add(mesh(new THREE.CylinderGeometry(0.1, 0.16, h, 7), mat('pineTrunk', { color: 0xa0603a }), 0, h / 2));
@@ -103,6 +136,7 @@ function pine() { // сосна: высокий рыжеватый ствол, �
 }
 
 function poplar() { // тополь: высокая узкая крона
+  const t = glbTree('poplar', { color: 0x8a8070 }, { color: 0x5c9a3c }); if (t) return t;
   const g = new THREE.Group();
   const h = rnd(6.5, 8);
   g.add(mesh(new THREE.CylinderGeometry(0.1, 0.16, 1.6, 7), mat('poplarTrunk', { color: 0x8a8070 }), 0, 0.8));
@@ -115,6 +149,7 @@ function poplar() { // тополь: высокая узкая крона
 }
 
 function linden() { // липа / ясень: правильная округлая крона
+  const t = glbTree('linden', { color: 0x6b5644 }, { color: 0x6aaa3f }); if (t) return t;
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(0.1, 0.15, 2.2, 7), mat('lindenTrunk', { color: 0x6b5644 }), 0, 1.1));
   const b = blob(1.45, mat('linden', { color: 0x6aaa3f, flatShading: true }), 1);

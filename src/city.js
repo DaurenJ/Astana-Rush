@@ -37,11 +37,53 @@ const glassTex = (tint) => canvasTex('glass' + tint, 64, 64, (g, w, h) => {
 
 const MAT = {};
 const mat = (key, opts) => (MAT[key] ||= new THREE.MeshStandardMaterial(opts));
+// ночью окна горят вразнобой: свой «свет окон» на каждый фасад, клетка — одно окно
+const FACADES = [];
+let litBase = null;
+function litTexture(rx, ry) {
+  litBase ||= (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;                       // 8×8 окон
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
+    const warm = ['#ffd58a', '#ffe2a8', '#ffc670', '#fff1cf', '#cfe6ff'];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      if (Math.random() < 0.45) { g.fillStyle = warm[(Math.random() * warm.length) | 0]; g.fillRect(x * 64 + 17, y * 64 + 13, 30, 36); }
+    }
+    return c;
+  })();
+  const t = new THREE.CanvasTexture(litBase);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx / 8, ry / 8);
+  t.offset.set(Math.random(), Math.random() * 0.5);   // у каждого дома свой рисунок
+  t.offset.x = Math.floor(t.offset.x * 8) / 8; t.offset.y = Math.floor(t.offset.y * 8) / 8;
+  return t;
+}
 function facadeMat(key, tex, rx, ry, color = 0xffffff, extra = {}) {
   const t = tex.clone();
   t.needsUpdate = true;
   t.repeat.set(rx, ry);
-  return new THREE.MeshStandardMaterial({ map: t, color, roughness: 0.75, ...extra });
+  const m = new THREE.MeshStandardMaterial({ map: t, color, roughness: 0.75, ...extra });
+  m.userData.lit = { rx, ry };
+  if (nightOn) applyNight(m, true);
+  FACADES.push(m);
+  return m;
+}
+let nightOn = false;
+function applyNight(m, on) {
+  if (on) {
+    m.userData.dayE ||= { c: m.emissive.clone(), i: m.emissiveIntensity, map: m.emissiveMap };
+    m.emissiveMap = m.userData.litMap ||= litTexture(m.userData.lit.rx, m.userData.lit.ry);
+    m.emissive.set(0xffffff); m.emissiveIntensity = 1.1;
+  } else if (m.userData.dayE) {
+    m.emissiveMap = m.userData.dayE.map; m.emissive.copy(m.userData.dayE.c); m.emissiveIntensity = m.userData.dayE.i;
+  }
+  m.needsUpdate = true;
+}
+export function setCityNight(on) {
+  nightOn = on;
+  for (const m of FACADES) applyNight(m, on);
 }
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);

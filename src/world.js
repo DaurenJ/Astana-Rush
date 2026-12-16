@@ -185,6 +185,20 @@ export function createWorld(scene) {
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x5b6270, roughness: 0.5, metalness: 0.4 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 0.4 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a531, metalness: 0.7, roughness: 0.3 });
+  // ночью под фонарями — тёплые пятна света
+  const poolTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,214,150,0.9)'); gr.addColorStop(0.5, 'rgba(255,200,120,0.35)'); gr.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 });
+  const lightPools = [];
+  const lightPool = (r, x, y = 0.2) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), poolMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, 0); m.visible = false; lightPools.push(m); return m;
+  };
   function lamp(s, withFlag) {
     const g = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6.5, 8), poleMat);
@@ -203,6 +217,7 @@ export function createWorld(scene) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.25), lampMat);
     head.position.set(-s * (reach - 0.1), 6.32, 0);
     g.add(head);
+    g.add(lightPool(4.5, -s * (reach - 0.1)));
     if (withFlag) {
       const f = makeFlag();
       f.position.set(0, 4.6, 0);
@@ -231,6 +246,7 @@ export function createWorld(scene) {
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.3), lampMat);
       head.position.set(s * 2.1, 9.35, 0);
       g.add(head);
+      g.add(lightPool(5, s * 2.1, 0.04));
     }
     g.position.x = -(medL + medR) / 2;
     return g;
@@ -382,6 +398,10 @@ export function createWorld(scene) {
     scene.add(d);
     drifts.push(d);
   }
+  function setNight(on) {
+    for (const p of lightPools) p.visible = on;
+    lampMat.emissiveIntensity = on ? 2.5 : 0.4;
+  }
   function setWinter(on) {
     lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);
     medMat.map = on ? medSnow : medTex;
@@ -397,5 +417,5 @@ export function createWorld(scene) {
     return out;
   }
 
-  return { update, refresh, setWinter, stopsBetween };
+  return { update, refresh, setWinter, setNight, stopsBetween };
 }

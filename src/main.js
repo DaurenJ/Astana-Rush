@@ -13,6 +13,8 @@ import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter } from './trees.js';
+import { setCityNight } from './city.js';
+import { setVehiclesNight } from './props.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -142,20 +144,43 @@ turns = createTurns({
 let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 const weather = createWeather(scene);
-weather.onChange((on) => {
-  scene.background = on ? skyWinter : skySummer;
-  scene.fog.color.set(on ? 0xe3e8ec : SKY_LOW);
-  hemi.color.set(on ? 0xe8eef4 : 0xdaf0ff);
-  hemi.groundColor.set(on ? 0xc9d2da : 0x858c7c);
-  sun.intensity = on ? 1.3 : 2.2;
+const gradTex = (stops) => {
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+  const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
+  stops.forEach(([p, col]) => gr.addColorStop(p, col)); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+const skyNight = gradTex([[0, '#050b1c'], [0.55, '#0e1d3d'], [1, '#26365a']]);
+const skyNightWinter = gradTex([[0, '#141a26'], [0.6, '#2a3446'], [1, '#3d4a5e']]);
+// атмосфера: лето/зима × день/ночь
+weather.onChange((on, night) => {
+  scene.background = night ? (on ? skyNightWinter : skyNight) : on ? skyWinter : skySummer;
+  const fogC = night ? (on ? 0x3a4658 : 0x1c2a48) : on ? 0xe3e8ec : SKY_LOW;
+  scene.fog.color.set(fogC);
+  hemi.color.set(night ? 0x6f82b0 : on ? 0xe8eef4 : 0xdaf0ff);
+  hemi.groundColor.set(night ? 0x2b3040 : on ? 0xc9d2da : 0x858c7c);
+  hemi.intensity = night ? 0.75 : 1.15;
+  sun.intensity = night ? 0.45 : on ? 1.3 : 2.2;
+  sun.color.set(night ? 0xa9c0ff : 0xfff1dc);          // ночью — лунный свет
   world.setWinter(on);
   setTreesWinter(on);
+  world.setNight(night);
+  setCityNight(night);
+  setVehiclesNight(night);
+  landmarks.setNight(night, night ? fogC : 0xcfe8f7);
+  courierLight.intensity = night ? 9 : 0;
 });
-const WINTER_CHANCE = 0.33;
+const WINTER_CHANCE = 0.33, NIGHT_CHANCE = 0.25;
+// ночью курьера мягко подсвечивает «свет витрин» — чтобы его было видно
+const courierLight = new THREE.PointLight(0xffe6c0, 0, 9, 1.4);
+scene.add(courierLight);
 function rollWeather() {
   const q = new URLSearchParams(location.search).get('w');   // ?w=snow / ?w=summer — для проверки
   const on = q ? q === 'snow' : Math.random() < WINTER_CHANCE;
-  weather.set(on);
+  const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
+  const night = qn ? qn === '1' : Math.random() < NIGHT_CHANCE;
+  weather.set(on, night);
+  if (night && !on) setTimeout(() => showBonus('Түнгі Астана 🌙'), 900);
   if (on) setTimeout(() => showBonus('Қыс! Астанада −25°'), 900);
 }
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
@@ -479,6 +504,7 @@ function step(dt) {
   placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
+  if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
     const tr = turns.update(dt, { d: player.st.distance, state, lane: player.st.lane });
     turnYaw = tr.yaw;

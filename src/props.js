@@ -56,6 +56,11 @@ const tyre = () => mat('tyre', { color: 0x1a1a1c, roughness: 0.9 });
 const rim = () => mat('rim', { color: 0xb9bec6, roughness: 0.4, metalness: 0.6 });
 const headl = () => mat('headl', { color: 0xfffbe6, emissive: 0xfff2c4, emissiveIntensity: 0.8 });
 const taill = () => mat('taill', { color: 0xc81e1e, emissive: 0xff2a2a, emissiveIntensity: 0.6 });
+// ночью фары и стоп-сигналы горят ярче
+export function setVehiclesNight(on) {
+  headl().emissiveIntensity = on ? 3 : 0.8;
+  taill().emissiveIntensity = on ? 2.2 : 0.6;
+}
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');

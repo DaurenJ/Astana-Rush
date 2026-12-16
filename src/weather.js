@@ -27,16 +27,38 @@ export function createWeather(scene) {
   flakes.frustumCulled = false;
   scene.add(flakes);
 
-  let on = false, time = 0;
+  // ночное небо: звёзды и луна (без тумана)
+  const starPos = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) {
+    const a = Math.random() * Math.PI * 2, e = 0.12 + Math.random() * 1.3, r = 420;
+    starPos[i * 3] = Math.cos(a) * Math.cos(e) * r; starPos[i * 3 + 1] = Math.sin(e) * r; starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r - 150;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 1.6, color: 0xffffff, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+  stars.visible = false;
+  scene.add(stars);
+  const moonC = document.createElement('canvas'); moonC.width = moonC.height = 128;
+  { const g = moonC.getContext('2d'); const gr = g.createRadialGradient(64, 64, 20, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,250,230,1)'); gr.addColorStop(0.45, 'rgba(255,248,220,1)'); gr.addColorStop(0.5, 'rgba(255,245,210,0.35)'); gr.addColorStop(1, 'rgba(255,245,210,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(moonC), fog: false, depthWrite: false }));
+  moon.scale.setScalar(70); moon.position.set(-140, 170, -380); moon.visible = false;
+  scene.add(moon);
+
+  let on = false, night = false, time = 0;
   const hooks = [];
+  const fire = () => { for (const fn of hooks) fn(on, night); };
   return {
     get winter() { return on; },
-    // кто перекрашивается зимой: hooks(on)
+    get night() { return night; },
+    // кто перекрашивается зимой/ночью: hooks(winter, night)
     onChange(fn) { hooks.push(fn); },
-    set(v) {
-      on = !!v;
+    set(v, n = night) {
+      on = !!v; night = !!n;
       flakes.visible = on;
-      for (const fn of hooks) fn(on);
+      stars.visible = moon.visible = night && !on;   // зимой ночью — тучи, без звёзд
+      fire();
     },
     update(dt, speed, px) {
       if (!on) return;

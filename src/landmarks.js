@@ -825,5 +825,14 @@ export function createLandmarks(scene) {
   function lrtSegments(s) { ensure(s + 400); return lrt.filter((g) => g.to > s - 300 && g.from < s + 600); }
   const lrtAt = (s) => lrt.some((g) => s >= g.from - 8 && s <= g.to + 8);
 
-  return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, get plan() { return plan; } };
+  // ночь: дымка к ночному небу, здания подсвечены прожекторами снизу
+  function setNight(on, skyColor) {
+    SKY.set(skyColor);
+    for (const o of objs.values()) for (const m of o.mats) {
+      m.userData.baseEday ||= m.userData.baseE.clone();
+      m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(0.32).add(m.userData.baseEday) : m.userData.baseEday);
+    }
+  }
+
+  return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
 }

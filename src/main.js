@@ -30,7 +30,9 @@ import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
 import { leaderboard } from './leaderboard.js';
 import { createLeaderboardUI } from './lbui.js';
+import { NEW_YEAR } from './newyear.js';
 applyStatic();                                   // надписи страницы — на выбранном языке
+if (NEW_YEAR) document.getElementById('nyBadge').hidden = false;
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -221,13 +223,15 @@ const courierLight = new THREE.PointLight(0xffe6c0, 0, 9, 1.4);
 scene.add(courierLight);
 function rollWeather() {
   const q = new URLSearchParams(location.search).get('w');   // ?w=snow / ?w=summer — для проверки
-  const on = q ? q === 'snow' : Math.random() < WINTER_CHANCE;
+  const on = q ? q === 'snow' : NEW_YEAR || Math.random() < WINTER_CHANCE;   // на Жаңа жыл — всегда зима
   const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
-  const night = qn ? qn === '1' : Math.random() < NIGHT_CHANCE;
+  const night = qn ? qn === '1' : Math.random() < (NEW_YEAR ? 0.45 : NIGHT_CHANCE);   // гирлянды ночью красивее
   weather.set(on, night);
   if (night && !on) setTimeout(() => showBonus(t('Түнгі Астана 🌙')), 900);
-  if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
+  if (NEW_YEAR) setTimeout(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
+  else if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
+if (NEW_YEAR) weather.set(true, false);         // меню на Жаңа жыл — тоже зимнее
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
@@ -791,6 +795,22 @@ function step(dt) {
         player.setOutfit(o);
         hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);
         showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
+      }
+      if (pw === 'gift') {
+        // новогодний подарок: деньги, время или бонус
+        const r = Math.random();
+        audio.coin(12); audio.delivery();
+        if (r < 0.55) {
+          const sum = [2000, 3000, 5000, 7500, 10000][(Math.random() * 5) | 0];
+          dv.earned += sum; updateEarn(true);
+          showBonus(t('🎁 Сыйлық! +{0}', money(sum)));
+        } else if (r < 0.8) {
+          timeLeft += 8; showBonus(t('🎁 Сыйлық! +{0} с', 8));
+        } else {
+          player.st.energy = ENERGY_TIME; energyFx.pickup(); powerHud();
+          showBonus(t('🎁 Сыйлық! NOMAD ENERGY {0} с', ENERGY_TIME));
+        }
+        missionDone(progress.report('gift', 1));
       }
       if (pw === 'cashback') {
         cashT = CASH_TIME; cashSum = 0; track.magnet(CASH_TIME);

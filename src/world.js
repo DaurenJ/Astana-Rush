@@ -9,6 +9,7 @@ import { CFG } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeTreeSlot } from './trees.js';
 import { makeAnyCar } from './props.js';
+import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 
 const NEAR = 18;                         // объекты живут от z = +NEAR (за камерой)
 const FAR = () => -CFG.viewDistance;     // до z = -viewDistance
@@ -238,6 +239,8 @@ export function createWorld(scene) {
     let i = 0;
     for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(1, (i++ % 2) === 0), z - 12, 24, 1, 'lamp');
   }
+  // Жаңа жыл: гирлянды над дорогой — от каждого второго фонаря к разделителю
+  if (NEW_YEAR) for (let z = NEAR; z > NEAR - span(48); z -= 48) addProp(makeGarland(), z - 12, 48, 1, 'lamp');
   // на разделителе — высокие двухрожковые фонари над обеими проезжими частями
   function doubleLamp() {
     const g = new THREE.Group();
@@ -374,7 +377,9 @@ export function createWorld(scene) {
   traffic.forEach((c, i) => respawnCar(c, -10 - i * 16 - Math.random() * 8));
 
   // ---------- движение ----------
+  let nyTime = 0;
   function update(dt, speed, d = dNow) {
+    if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
     const dz = speed * dt;
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;

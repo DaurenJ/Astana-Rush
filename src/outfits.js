@@ -11,6 +11,7 @@ export const OUTFITS = [
   { id: 'winter', name: 'Зимний', price: 35000, sweater: 0xb3262e, collar: 0xf2f2f2, pants: 0x2b3442, shoes: 0x5a3a22, hat: 'ushanka', hatColor: 0x6b4a32 },
   { id: 'national', name: 'Ұлттық', price: 50000, sweater: 0x1d4f9c, collar: 0xf2c230, pants: 0xf4f1e8, shoes: 0x6b3e1e, hat: 'takiya', hatColor: 0x8a1c2b },
   { id: 'kosmos', name: 'Байқоңыр', price: 80000, sweater: 0xeef2f6, collar: 0xff7a1a, pants: 0xe4e9ee, shoes: 0x8c96a3, hat: 'cap', hatColor: 0xff7a1a },
+  { id: 'ayaz', name: 'Аяз Ата', price: 40000, sweater: 0x1f5fbf, collar: 0xffffff, pants: 0xf2f4f7, shoes: 0x8a1c2b, hat: 'ushanka', hatColor: 0x1f5fbf, fur: 0xffffff },
   { id: 'gold', name: 'Золотой', price: 150000, sweater: 0xe0ac22, collar: 0xfff1a8, pants: 0xb88a16, shoes: 0xfff1a8, hat: 'cap', hatColor: 0xe0ac22, metal: true, glasses: true },
 ];
 export const outfitById = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0];
@@ -18,7 +19,7 @@ export const outfitById = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0]
 export const swatch = (o) => [o.sweater ?? 0x1b9fd6, o.pants ?? 0x2d3a4f, o.shoes ?? 0xe8e8e8].map((c) => '#' + c.toString(16).padStart(6, '0'));
 
 // ---------- головные уборы (размеры в метрах; кость головы в сантиметрах — масштаб снаружи) ----------
-function makeHat(kind, color, metal) {
+function makeHat(kind, color, metal, furColor = 0x8c6a4c) {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ color, roughness: metal ? 0.3 : 0.75, metalness: metal ? 0.8 : 0 });
   if (kind === 'cap') {
@@ -28,7 +29,7 @@ function makeHat(kind, color, metal) {
     visor.scale.set(1, 1, 1.25); visor.position.set(0, 0.004, 0.07);
     g.add(crown, visor);
   } else if (kind === 'ushanka') {
-    const fur = new THREE.MeshStandardMaterial({ color: 0x8c6a4c, roughness: 1 });
+    const fur = new THREE.MeshStandardMaterial({ color: furColor, roughness: 1 });
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.115, 0.1, 16), m); top.position.y = 0.04;
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.03, 8, 20), fur); band.rotation.x = Math.PI / 2;
     const flapL = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.1, 0.08), fur); flapL.position.set(-0.12, -0.05, 0);
@@ -90,7 +91,7 @@ export function applyOutfit(rig, o) {
   rig.extras = [];
   if (!rig.head) return;
   if (o.hat) {
-    const hat = makeHat(o.hat, o.hatColor ?? 0x222222, o.metal);
+    const hat = makeHat(o.hat, o.hatColor ?? 0x222222, o.metal, o.fur);
     hat.scale.setScalar(rig.k);
     hat.position.set(0, (o.hat === 'ushanka' ? 0.15 : 0.158) * rig.k, 0.012 * rig.k);
     rig.head.add(hat); rig.extras.push(hat);

@@ -91,7 +91,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
   // рисованные деревья (картонки) — если загрузились, заменяют объёмные
   try { setTreeBillboards(await new THREE.TextureLoader().loadAsync('assets/trees2d.webp')); } catch (e) { console.warn('trees2d', e); }
-  try { setCarArt(await new THREE.TextureLoader().loadAsync('assets/cars2d.webp')); } catch (e) { console.warn('cars2d', e); }
+  // рисованные виды машин (assets/cars2d.webp) выключены: на объёмном кузове смотрятся как наклейка
+  if (new URLSearchParams(location.search).get('carart') === '1') try { setCarArt(await new THREE.TextureLoader().loadAsync('assets/cars2d.webp')); } catch (e) { console.warn('cars2d', e); }
 }
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);

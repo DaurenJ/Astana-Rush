@@ -151,6 +151,8 @@ python3 -m http.server 8000
 - `assets/hero.glb` — персонаж из Mixamo с анимациями (собирается из `art-src/*.fbx` скриптом `tools/convert.py`;
   сами FBX в репозиторий не кладутся — они тяжёлые). `tools/preview.html?anim=run&yaw=180` — просмотр.
   Модель сжата `tools/optimize.sh` (WebP-текстуры 512 px, упрощённая сетка, квантование, meshopt): ~0,8 МБ вместо 4,7 МБ.
+- `assets/cars.glb` — кузова машин (Camry, Cobalt/такси, Land Cruiser, Tucson), смоделированы в Blender скриптом
+  `tools/blender/cars.py` (`pip install bpy`). Цвет кузова, номера и шашечки такси ставятся в игре.
 - `lib/three.module.min.js` — Three.js r170 (MIT, см. `lib/three-LICENSE.txt`).
 
 Персонаж стоит на месте, мир едет навстречу — так нет проблем с точностью на больших дистанциях.

@@ -3,6 +3,7 @@
 // габариты из PROPS (по ним считаются столкновения).
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
 import * as THREE from 'three';
+import { toFloat } from './bake.js';
 
 // Габариты для столкновений: w — ширина, len — длина вдоль дороги,
 // y0..y1 — по высоте. Персонаж задевает препятствие, если пересекается по всем трём.
@@ -360,14 +361,44 @@ const plateMat = () => {
   return plateMats[(Math.random() * plateMats.length) | 0];
 };
 
-const paintM = c => mat('paint' + c, { color: c, roughness: 0.32, metalness: 0.4 });
+const paintM = (c) => { const m = mat('paint' + c, { color: c, roughness: 0.32, metalness: 0.4 }); m.userData.paint = true; return m; };
+// перекрасить кузов (все части с краской), для любого варианта модели
+const repaint = (g, m) => g.traverse((o) => { if (o.material?.userData?.paint) o.material = m; });
+// модели кузовов из Blender (assets/cars.glb, tools/blender/cars.py): части по ролям материалов
+const CAR_GLB = {};
+export function setCarModels(gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    let p = o; while (p.parent && !CAR_MODELS[p.name]) p = p.parent;   // узел машины называется по модели
+    if (!CAR_MODELS[p.name]) return;
+    const g = toFloat(o.geometry.clone());
+    g.applyMatrix4(o.matrixWorld);   // в узле — масштаб квантования; сами машины стоят в начале координат
+    (CAR_GLB[p.name] ||= []).push({ geo: g, role: o.material.name });
+  });
+}
+function carFromGlb(parts, paint) {
+  const g = new THREE.Group();
+  const role = {
+    paint: () => paint, glass: glass, dark: () => mat('carDark', { color: 0x1d1f22, roughness: 0.7 }),
+    chrome: () => mat('chrome', { color: 0xd7dbe0, roughness: 0.2, metalness: 0.9 }), headl, taill, tyre, rim,
+    grey: () => mat('rimDark', { color: 0x2a2c30, roughness: 0.6, metalness: 0.4 }),
+  };
+  for (const { geo, role: r } of parts) {
+    const m = new THREE.Mesh(geo, (role[r] || role.dark)());
+    m.castShadow = r !== 'chrome' && r !== 'headl' && r !== 'taill';
+    g.add(m);
+  }
+  return g;
+}
 let taxiTex;
 function makeCar(kind = pickCar()) {
   const spec = CAR_MODELS[kind];
   const key = spec.base || kind, m = { ...CAR_MODELS[key], ...spec };
+  const paint = paintM(m.colors[(Math.random() * m.colors.length) | 0]);
+  if (CAR_GLB[key]) return finishCar(carFromGlb(CAR_GLB[key], paint), m, kind, true);
   const g = new THREE.Group();
   const geo = carGeo(key);
-  const paint = paintM(m.colors[(Math.random() * m.colors.length) | 0]);
   const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
   const chrome = mat('chrome', { color: 0xd7dbe0, roughness: 0.2, metalness: 0.9 });
   const add = (geom, material) => { const o = new THREE.Mesh(geom, material); o.castShadow = true; g.add(o); return o; };
@@ -398,12 +429,17 @@ function makeCar(kind = pickCar()) {
     }
   }
   g.add(box(m.W - 0.04, 0.12, 0.08, dark, 0, m.bot + 0.06, -h + 0.02));
-  // номера
-  const pm = plateMat();   // один номер спереди и сзади
-  g.add(box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + 0.07));
-  const rear = box(0.52, 0.11, 0.02, pm, 0, m.tail - 0.34, -h - 0.07);
-  rear.rotation.y = Math.PI; g.add(rear);
   if (m.rails) for (const s of [-1, 1]) g.add(box(0.05, 0.05, m.wsTop - m.rwTop - 0.3, dark, s * (m.W / 2 - 0.2), m.H + 0.03, (m.wsTop + m.rwTop) / 2));
+  wheels(g, [-(m.W / 2 - 0.06), m.W / 2 - 0.06], [-(h - 0.92), h - 0.98], m.r);
+  return finishCar(g, m, kind, false);
+}
+// номера, такси — общие для обоих вариантов кузова
+function finishCar(g, m, kind, glb) {
+  const h = m.L / 2;
+  const pm = plateMat();   // один номер спереди и сзади
+  g.add(box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + (glb ? 0.0 : 0.07)));
+  const rear = box(0.52, 0.11, 0.02, pm, 0, m.tail - 0.34, -h - (glb ? 0.0 : 0.07));
+  rear.rotation.y = Math.PI; g.add(rear);
   if (m.taxi) {
     taxiTex ||= canvasTex(128, 32, (c, w, hh) => {
       for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#f6c21c'; c.fillRect(i * 8, j * 8, 8, 8); }
@@ -415,7 +451,6 @@ function makeCar(kind = pickCar()) {
     // шашечки по борту
     for (const s of [-1, 1]) g.add(box(0.02, 0.07, 1.8, mat('checker', { map: taxiTex, roughness: 0.5 }), s * (m.W / 2 + 0.005), m.belt - 0.12, -0.3));
   }
-  wheels(g, [-(m.W / 2 - 0.06), m.W / 2 - 0.06], [-(h - 0.92), h - 0.98], m.r);
   g.userData.model = kind;
   return g;
 }
@@ -905,8 +940,7 @@ function makeLimo() {
 function makeWeddingCar() {
   const inner = makeCar('camry');
   const m = CAR_MODELS.camry;
-  inner.children[0].material = paintM(Math.random() < 0.7 ? 0xf4f4f2 : 0x16181b);
-  inner.children[2].material = inner.children[0].material;
+  repaint(inner, paintM(Math.random() < 0.7 ? 0xf4f4f2 : 0x16181b));
   weddingDecor(inner, m.L, m.H, m.belt, m.L / 2);
   inner.rotation.y = Math.PI;
   const g = new THREE.Group(); g.add(inner);
@@ -1110,8 +1144,7 @@ function makeSnowplow() {
 let policeTex;
 function makePolice() {
   const g = makeCar('camry');
-  g.children[0].material = paintM(0xf6f7f8);
-  g.children[2].material = g.children[0].material;
+  repaint(g, paintM(0xf6f7f8));
   const m = CAR_MODELS.camry;
   policeTex ||= canvasTex(256, 40, (c, w, h) => {
     c.fillStyle = '#1f4fa8'; c.fillRect(0, 0, w, h);
@@ -1134,7 +1167,7 @@ function makePolice() {
 // чёрный внедорожник кортежа с флажками на крыльях и мигалкой за решёткой
 function makeGovCar() {
   const g = makeCar('cruiser');
-  g.children[0].material = paintM(0x0b0c0e);
+  repaint(g, paintM(0x0b0c0e));
   g.children[2].material = g.children[0].material;
   const m = CAR_MODELS.cruiser;
   const flagT = canvasTex(64, 40, (c, w, h) => {

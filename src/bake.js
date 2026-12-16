@@ -29,6 +29,19 @@ function sharedMat(m) {
   return s;
 }
 
+// квантованные атрибуты (int8/int16 из сжатых .glb) → обычные float
+export function toFloat(g) {
+  for (const k of Object.keys(g.attributes)) {
+    const at = g.attributes[k];
+    if (!(at.array instanceof Float32Array) || at.normalized) {
+      const f = new Float32Array(at.count * at.itemSize);
+      for (let i = 0; i < at.count; i++) for (let c = 0; c < at.itemSize; c++) f[i * at.itemSize + c] = at.getComponent(i, c);
+      g.setAttribute(k, new THREE.BufferAttribute(f, at.itemSize));
+    }
+  }
+  return g;
+}
+
 export function bake(root, opt = {}) {
   root.updateMatrixWorld(true);
   _inv.copy(root.matrixWorld).invert();
@@ -43,6 +56,8 @@ export function bake(root, opt = {}) {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     g.morphAttributes = {};
     // одинаковый набор атрибутов, чтобы куски с одним материалом точно слились
+    // квантованные (из сжатых .glb) атрибуты — в обычные float, иначе слияние не сработает
+    toFloat(g);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.clearGroups();

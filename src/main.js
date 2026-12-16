@@ -14,7 +14,7 @@ import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter } from './trees.js';
 import { setCityNight } from './city.js';
-import { setVehiclesNight } from './props.js';
+import { setVehiclesNight, setCarModels } from './props.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -78,6 +78,9 @@ scene.add(sun, sun.target);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 
 // ---------- игра ----------
+// кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
+try { setCarModels(await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('assets/cars.glb')); }
+catch (e) { console.warn('cars.glb', e); }
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)

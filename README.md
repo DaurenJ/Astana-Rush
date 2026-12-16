@@ -156,7 +156,8 @@ python3 -m http.server 8000
   (Старый вариант из Blender — `tools/blender/cars.py`.)
 - `assets/lrt.glb` — поезд LRT из **Kenney Train Kit** (CC0), полоса перекрашена в синий: `tools/kenney/lrt.mjs`.
   Лицензия Kenney — `assets/kenney-LICENSE.txt`. Спасибо Kenney!
-- `assets/trees.glb` — деревья (берёза, вяз, голубая ель, сосна, тополь, липа — по 3 варианта) из Blender,
+- `assets/trees.glb` — деревья Астаны (голубая ель, сосна, тополь, ива, вяз, берёза, лох, липа, молодые деревья на опорах;
+  у лиственных побелённые стволы) — по 3 варианта, из Blender,
   `tools/blender/trees.py`; тень внутри кроны записана в цвет вершин, зимой крона перекрашивается.
 - `assets/people/*.glb` — горожане и повара из **Quaternius Ultimate Animated Character Pack** (CC0, quaternius.com):
   перегнаны из .blend скриптом `tools/quaternius/people.py` (анимации Idle, Walk, Walk_Carry, SitDown, сетка упрощена вдвое).

@@ -25,8 +25,8 @@ function glbTree(species, trunkOpts, leafOpts) {
   const parts = Object.values(vars)[(Math.random() * Object.keys(vars).length) | 0];
   const g = new THREE.Group();
   for (const { geo, mat: key } of parts) {
-    const leaf = !/Trunk$|^birch$/.test(key);
-    const m = mat(key, leaf ? { ...LEAF_OPTS, ...leafOpts } : trunkOpts);
+    const leaf = !/Trunk$|^birch$|^whitewash$|^stake$/.test(key);
+    const m = mat(key, leaf ? { ...LEAF_OPTS, ...leafOpts } : key === 'whitewash' ? { color: 0xeeeee8, roughness: 0.95 } : key === 'stake' ? { color: 0x9e7a4c } : trunkOpts);
     if (leaf && !m.vertexColors) { m.vertexColors = true; m.flatShading = false; m.needsUpdate = true; }
     g.add(mesh(geo, m, 0, 0, 0, leaf));
   }
@@ -160,7 +160,11 @@ function linden() { // липа / ясень: правильная округл�
   return g;
 }
 
-const SPECIES = [[birch, 26], [elm, 24], [blueSpruce, 16], [linden, 12], [poplar, 12], [pine, 10]];
+// породы Астаны: голубые ели и сосны, тополя, ивы, вязы, берёзы, лох; много молодых деревьев на опорах
+function willow() { return glbTree('willow', { color: 0x66543f }, { color: 0x8cb84c }) || elm(); }
+function oleaster() { return glbTree('oleaster', { color: 0x5c4c40 }, { color: 0x9eae93 }) || elm(); }
+function young() { return glbTree('young', { color: 0x735c47 }, { color: 0x78b347 }) || linden(); }
+const SPECIES = [[blueSpruce, 17], [young, 15], [elm, 13], [birch, 12], [pine, 11], [poplar, 10], [willow, 8], [oleaster, 7], [linden, 7]];
 
 // Ячейка для одного дерева: внутри по экземпляру каждой породы,
 // при каждом повторе показывается случайная — без создания новых мешей.
@@ -186,7 +190,7 @@ export function makeTreeSlot() {
 }
 
 // зима: кроны и хвоя под снегом (цвет листвы смешивается с белым)
-const LEAVES = ['birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce'];
+const LEAVES = ['birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce', 'willow', 'oleaster', 'young'];
 export function setTreesWinter(on) {
   for (const k of Object.keys(M)) {
     if (!LEAVES.includes(k)) continue;

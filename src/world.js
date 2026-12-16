@@ -256,14 +256,17 @@ export function createWorld(scene) {
   for (let z = NEAR; z > NEAR - span(30); z -= 30) addProp(doubleLamp(), z, 30, -1, 'mlamp');   // под эстакадой LRT не ставим
 
   // деревья по краю тротуара — породы, которые сажают в Астане (см. trees.js)
-  function tree(s) {
+  function tree(s, far = false) {
     const g = makeTreeSlot();
+    if (far) { g.position.x = -(medR + CFG.farRoad + 1.4); g.scale.setScalar(0.9); return g; }   // за встречной проезжей частью
     if (s > 0) g.position.x = CFG.roadHalf + CFG.sidewalk - 0.7;
     else { g.position.x = -(medL + medR) / 2 + (Math.random() < 0.5 ? -1.3 : 1.3); g.scale.setScalar(0.72); } // молодые деревья на разделителе
     return g;
   }
+  // в Астане деревья сажают плотными рядами — шаг 9 м; и ещё ряд за встречной проезжей частью
+  for (let z = NEAR; z > NEAR - span(11); z -= 11) addProp(tree(-1, true), z - 3 - Math.random() * 3, 11, -1, 'tree', (p) => p.obj.userData.shuffle());
   for (const s of [-1, 1]) {
-    for (let z = NEAR; z > NEAR - span(12); z -= 12) addProp(tree(s), z - 6 - Math.random() * 2, 12, s, 'tree', (p) => p.obj.userData.shuffle());
+    for (let z = NEAR; z > NEAR - span(9); z -= 9) addProp(tree(s), z - 4.5 - Math.random() * 2, 9, s, 'tree', (p) => p.obj.userData.shuffle());
   }
 
   // остановки «АЯЛДАМА» — изредка, по очереди с разных сторон

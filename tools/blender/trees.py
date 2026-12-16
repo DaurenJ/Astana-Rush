@@ -37,7 +37,10 @@ class Tree:
 
     def branch(self, a, b, r1, r2, segs=7, bark=None):
         """Сужающаяся ветка от a до b, с UV для текстуры коры."""
-        bm = self.bm[bark or self.bark]
+        key = bark or self.bark
+        if key not in self.bm:
+            self.bm[key] = bmesh.new()
+        bm = self.bm[key]
         a, b = Vector(a), Vector(b)
         d = b - a
         z = d.normalized()
@@ -135,6 +138,27 @@ class Tree:
 rnd = random.uniform
 
 
+def trunk(t, a, b, r1, r2, white=1.1):
+    """Ствол с побелкой снизу (как на улицах Астаны): до высоты white — белый."""
+    a, b = Vector(a), Vector(b)
+    if white and (b - a).z > white:
+        k = white / (b - a).z
+        m = a + (b - a) * k
+        t.branch(a, m, r1, r1 + (r2 - r1) * k, bark='whitewash')
+        return t.branch(m, b, r1 + (r2 - r1) * k, r2)
+    return t.branch(a, b, r1, r2)
+
+
+def stakes(t, h=1.5):
+    """Молодое дерево: три деревянные опоры и обвязка."""
+    for k in range(3):
+        a = 2 * math.pi * k / 3 + 0.4
+        p = Vector((math.cos(a) * 0.32, math.sin(a) * 0.32, 0))
+        t.branch(p, p + Vector((0, 0, h)), 0.025, 0.025, 5, bark='stake')
+        q = Vector((math.cos(a + 2 * math.pi / 3) * 0.32, math.sin(a + 2 * math.pi / 3) * 0.32, 0))
+        t.branch(p + Vector((0, 0, h - 0.15)), q + Vector((0, 0, h - 0.15)), 0.015, 0.015, 4, bark='stake')
+
+
 def birch(i):
     t = Tree(f'birch_{i}', 'birch', 'birchLeaf')
     h = rnd(5.0, 6.2)
@@ -156,7 +180,7 @@ def birch(i):
 def elm(i):
     t = Tree(f'elm_{i}', 'elmTrunk', 'elmLeaf')
     fork = Vector((rnd(-0.1, 0.1), rnd(-0.1, 0.1), 2.0))
-    t.branch((0, 0, 0), fork, 0.2, 0.15)
+    trunk(t, (0, 0, 0), fork, 0.2, 0.15)
     for k in range(4):
         a = 2 * math.pi * k / 4 + rnd(-0.4, 0.4)
         tip = fork + Vector((math.cos(a) * 1.0, math.sin(a) * 1.0, rnd(1.0, 1.5)))
@@ -207,7 +231,7 @@ def pine(i):
 def poplar(i):
     t = Tree(f'poplar_{i}', 'poplarTrunk', 'poplar')
     h = rnd(7.5, 9.0)
-    t.branch((0, 0, 0), (0, 0, h * 0.8), 0.17, 0.05)
+    trunk(t, (0, 0, 0), (0, 0, h * 0.8), 0.17, 0.05)
     # узкая колонна: облачки вдоль ствола, уже к верху
     n = 12
     for k in range(n):
@@ -222,7 +246,7 @@ def poplar(i):
 def linden(i):
     t = Tree(f'linden_{i}', 'lindenTrunk', 'linden')
     fork = Vector((0, 0, 2.1))
-    t.branch((0, 0, 0), fork, 0.18, 0.14)
+    trunk(t, (0, 0, 0), fork, 0.18, 0.14)
     for k in range(3):
         a = 2 * math.pi * k / 3 + rnd(-0.3, 0.3)
         t.branch(fork, fork + Vector((math.cos(a) * 0.7, math.sin(a) * 0.7, 1.2)), 0.1, 0.05, 6)
@@ -239,10 +263,57 @@ def linden(i):
     return t
 
 
-SPECIES = {'birch': birch, 'elm': elm, 'spruce': spruce, 'pine': pine, 'poplar': poplar, 'linden': linden}
+def willow(i):
+    """Ива: наклонный ствол, длинные плакучие пряди до земли."""
+    t = Tree(f'willow_{i}', 'willowTrunk', 'willow')
+    lean = Vector((rnd(-0.4, 0.4), rnd(-0.4, 0.4), 0))
+    top = trunk(t, (0, 0, 0), Vector((0, 0, 2.6)) + lean, 0.22, 0.14)
+    for k in range(7):
+        a = 2 * math.pi * k / 7 + rnd(-0.3, 0.3)
+        tip = top + Vector((math.cos(a) * rnd(1.0, 1.6), math.sin(a) * rnd(1.0, 1.6), rnd(0.6, 1.3)))
+        t.branch(top, tip, 0.08, 0.03, 5)
+        # пряди: вытянутые вниз облачка от конца ветки
+        for j in range(3):
+            t.blob(tip + Vector((rnd(-0.15, 0.15), rnd(-0.15, 0.15), -0.45 - j * 0.75)), rnd(0.38, 0.5), (0.8, 0.8, 1.9), 2, 0.3)
+    t.blob(top + Vector((0, 0, 1.2)), 1.0, (1.2, 1.2, 0.7), 2)
+    return t
+
+
+def oleaster(i):
+    """Лох узколистный: корявый ствол, рыхлая серебристая крона."""
+    t = Tree(f'oleaster_{i}', 'oleasterTrunk', 'oleaster')
+    a0 = Vector((rnd(-0.5, 0.5), rnd(-0.5, 0.5), 1.4))
+    fork = trunk(t, (0, 0, 0), a0, 0.16, 0.12, 0.9)
+    for k in range(4):
+        a = 2 * math.pi * k / 4 + rnd(-0.5, 0.5)
+        tip = fork + Vector((math.cos(a) * rnd(0.8, 1.3), math.sin(a) * rnd(0.8, 1.3), rnd(0.6, 1.4)))
+        t.branch(fork, tip, 0.08, 0.03, 5)
+        t.blob(tip, rnd(0.6, 0.8), (1.2, 1.2, 0.8), 2, 0.35)
+    t.blob(fork + Vector((0, 0, 1.3)), 0.8, (1.3, 1.3, 0.8), 2, 0.35)
+    return t
+
+
+def young(i):
+    """Молодой клён/липа на опорах — таких на новых улицах Астаны большинство."""
+    t = Tree(f'young_{i}', 'youngTrunk', 'young')
+    h = rnd(2.6, 3.2)
+    top = trunk(t, (0, 0, 0), (rnd(-0.08, 0.08), rnd(-0.08, 0.08), h), 0.07, 0.04, 0.9)
+    stakes(t)
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        c = top + Vector((math.cos(a) * 0.45, math.sin(a) * 0.45, rnd(-0.3, 0.2)))
+        t.blob(c, rnd(0.38, 0.5), (1, 1, 1), 2, 0.3)
+    t.blob(top + Vector((0, 0, 0.35)), 0.55, (1, 1, 1.1), 2, 0.3)
+    return t
+
+
+SPECIES = {'birch': birch, 'elm': elm, 'spruce': spruce, 'pine': pine, 'poplar': poplar, 'linden': linden,
+           'willow': willow, 'oleaster': oleaster, 'young': young}
 COLS = {'birch': (0.9, 0.9, 0.88, 1), 'birchLeaf': (0.55, 0.76, 0.32, 1), 'elmTrunk': (0.37, 0.29, 0.23, 1), 'elmLeaf': (0.25, 0.5, 0.21, 1),
         'spruceTrunk': (0.29, 0.2, 0.15, 1), 'spruce': (0.37, 0.56, 0.53, 1), 'pineTrunk': (0.63, 0.38, 0.23, 1), 'pine': (0.18, 0.37, 0.23, 1),
-        'poplarTrunk': (0.54, 0.5, 0.44, 1), 'poplar': (0.36, 0.6, 0.24, 1), 'lindenTrunk': (0.42, 0.34, 0.27, 1), 'linden': (0.42, 0.67, 0.25, 1)}
+        'poplarTrunk': (0.54, 0.5, 0.44, 1), 'poplar': (0.36, 0.6, 0.24, 1), 'lindenTrunk': (0.42, 0.34, 0.27, 1), 'linden': (0.42, 0.67, 0.25, 1),
+        'willowTrunk': (0.4, 0.33, 0.25, 1), 'willow': (0.55, 0.72, 0.3, 1), 'oleasterTrunk': (0.36, 0.3, 0.26, 1), 'oleaster': (0.62, 0.68, 0.58, 1),
+        'youngTrunk': (0.45, 0.36, 0.28, 1), 'young': (0.47, 0.7, 0.28, 1), 'whitewash': (0.93, 0.93, 0.9, 1), 'stake': (0.62, 0.48, 0.3, 1)}
 
 
 def main():
@@ -263,8 +334,8 @@ def main():
                               export_vertex_color='ACTIVE', export_animations=False)
     # превью: все в ряд
     for k, ob in enumerate(objs):
-        ob.location.x = (k % 6) * 4.0 - 10
-        ob.location.y = (k // 6) * 4.0
+        ob.location.x = (k % 9) * 3.6 - 14
+        ob.location.y = (k // 9) * 5.0
     bpy.ops.wm.save_as_mainfile(filepath='/tmp/trees_preview.blend')
     import subprocess
     subprocess.run(['npx', '-y', '@gltf-transform/cli@4', 'quantize', str(out), '/tmp/trees_q.glb'], check=True)

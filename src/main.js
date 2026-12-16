@@ -631,10 +631,13 @@ let lastTick = -1, coinStreak = 0, lastCoin = 0, stepAcc = 0;
 // шаги в такт бегу/шагу, приземления, сигналы встречных машин, темп музыки
 function sounds(dt, wasAir) {
   const st = player.st;
-  if (state !== 'run') return;
+  if (state !== 'run') { audio.ride(false); return; }
   audio.setTempo(speed);
   if (wasAir && !st.air) audio.land();
-  if (!st.air && st.slideT <= 0 && speed > 0.5) {
+  // на самокате — гул мотора вместо шагов
+  const onScooter = st.scooter > 0;
+  audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)));
+  if (!onScooter && !st.air && st.slideT <= 0 && speed > 0.5) {
     const rate = speed < 6.5 ? speed * 1.1 : speed * 0.334; // шагов в секунду (шаг / бег)
     stepAcc += dt * rate;
     if (stepAcc >= 1) { stepAcc -= 1; audio.step(speed < 6.5 ? 0.7 : 1); }

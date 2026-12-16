@@ -42,6 +42,7 @@ SFX = {
     'timeUp': ('time is up, descending game over buzzer, cartoon, short', 1.5, 0.6),
     'record': ('short joyful victory fanfare jingle, new high score, plucked strings, mobile game', 2.5, 0.5),
     'click': ('soft user interface button click, short', 0.5, 0.7),
+    'scooterLoop': ('electric kick scooter riding on smooth asphalt, steady electric motor hum and soft wheel rolling, constant, seamless loop, no beginning no end', 4.0, 0.6),
 }
 
 
@@ -55,6 +56,9 @@ def generate(name, text, dur, infl, key):
         raw.write_bytes(r.read())
     # тишину по краям — прочь, моно, 64 кбит/с, мягкое затухание в конце
     out = OUT / f'{name}.mp3'
+    if name.endswith('Loop'):   # петля: бесшовный шов (tools/loopify.py)
+        subprocess.run(['python3', str(ROOT / 'tools' / 'loopify.py'), str(raw), str(out)], check=True)
+        raw.unlink(); return out.stat().st_size
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(raw), '-af',
                     'silenceremove=start_periods=1:start_threshold=-50dB,areverse,'
                     'silenceremove=start_periods=1:start_threshold=-55dB,afade=t=in:d=0.02,areverse,loudnorm=I=-16:TP=-1.5',

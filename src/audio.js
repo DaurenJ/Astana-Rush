@@ -140,10 +140,10 @@ function tick() {
 }
 
 // ---------- записи (ElevenLabs) ----------
-const SFX = ['step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
+const SFX = ['scooterLoop', 'step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
   'flutter', 'weddingHorn', 'siren', 'whistle', 'scooterOn', 'scooterOff', 'bonk', 'crash', 'delivery', 'tick', 'timeUp', 'record', 'click'];
 // громкость каждого звука в общем миксе (шаги — фоном, сигналы — заметно)
-const GAIN = { step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.6, hornBus: 0.65,
+const GAIN = { scooterLoop: 0.5, step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.6, hornBus: 0.65,
   sms: 0.55, wind: 0.55, shutter: 0.5, flutter: 0.55, weddingHorn: 0.55, siren: 0.4, whistle: 0.5, scooterOn: 0.55, scooterOff: 0.5,
   bonk: 0.6, crash: 0.7, delivery: 0.7, tick: 0.35, timeUp: 0.6, record: 0.7, click: 0.4 };
 const bufs = {};
@@ -166,6 +166,24 @@ function sample(name, vol = 1, rate = 1, when = 0) {
   return true;
 }
 const vary = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
+// езда на самокате: петля гула мотора и колёс, высота тона — от скорости
+let ride = null;
+function rideSet(on, k) {
+  if (!ctx) return;
+  if (on && !ride && bufs.scooterLoop) {
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = bufs.scooterLoop; src.loop = true;
+    src.loopStart = 0.03; src.loopEnd = bufs.scooterLoop.duration - 0.03;   // без пауз кодировщика на шве
+    g.gain.value = 0; g.gain.setTargetAtTime(GAIN.scooterLoop, ctx.currentTime, 0.08);
+    src.connect(g); g.connect(sfxBus); src.start();
+    ride = { src, g };
+  } else if (!on && ride) {
+    const r = ride; ride = null;
+    r.g.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+    r.src.stop(ctx.currentTime + 0.6);
+  }
+  if (ride && k !== undefined) ride.src.playbackRate.setTargetAtTime(0.85 + 0.35 * k, ctx.currentTime, 0.2);
+}
 
 // ---------- публичное ----------
 export const audio = {
@@ -208,6 +226,10 @@ export const audio = {
   setTempo(speed) { tempo = 104 + Math.max(0, speed - 11) * 1.8; },
 
   suspend(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); },
+
+  // самокат: on — едет (k 0..1 — насколько быстро), off — слез
+  ride(on, k) { rideSet(on, k); },
+  get riding() { return !!ride; },
 
   // ---------- эффекты ----------
   step(vol = 1) {

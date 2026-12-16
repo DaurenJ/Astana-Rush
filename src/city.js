@@ -76,7 +76,7 @@ function applyNight(m, on) {
   if (on) {
     m.userData.dayE ||= { c: m.emissive.clone(), i: m.emissiveIntensity, map: m.emissiveMap };
     m.emissiveMap = m.userData.litMap ||= litTexture(m.userData.lit.rx, m.userData.lit.ry);
-    m.emissive.set(0xffffff); m.emissiveIntensity = 1.1;
+    m.emissive.set(0xffffff); m.emissiveIntensity = 1.35;
   } else if (m.userData.dayE) {
     m.emissiveMap = m.userData.dayE.map; m.emissive.copy(m.userData.dayE.c); m.emissiveIntensity = m.userData.dayE.i;
   }
@@ -85,6 +85,7 @@ function applyNight(m, on) {
 export function setCityNight(on) {
   nightOn = on;
   for (const m of FACADES) applyNight(m, on);
+  for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : 0xd9dde2); }
 }
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -415,8 +416,26 @@ const ARCHETYPES = {
 export function makeBuilding(district = 'left') {
   const A = ARCHETYPES[district];
   let t = Math.random() * A.reduce((a, [, w]) => a + w, 0);
-  for (const [f, w] of A) if ((t -= w) <= 0) return f();
-  return midRise();
+  let g = null;
+  for (const [f, w] of A) if ((t -= w) <= 0) { g = f(); break; }
+  g ||= midRise();
+  if (Math.random() < 0.7) addLed(g);
+  return g;
+}
+// ночная подсветка Астаны: светодиодный контур по краю крыши и по углам здания.
+// Днём — светлый кант, ночью светится (бирюзовый, золотой, белый, сиреневый).
+const LED_COLORS = [0x3fd8ff, 0xffc845, 0x9a7dff, 0x3fd8ff, 0xffc845, 0xff5ac8, 0xffffff];
+const LEDS = LED_COLORS.map((c) => { const m = new THREE.MeshStandardMaterial({ color: 0xd9dde2, emissive: c, emissiveIntensity: 0, roughness: 0.5 }); m.userData.led = c; return m; });
+function addLed(g) {
+  const b = new THREE.Box3().setFromObject(g);
+  const w = b.max.x - b.min.x, d = b.max.z - b.min.z, h = b.max.y - b.min.y;
+  if (h < 8) return;
+  const m = LEDS[(Math.random() * LEDS.length) | 0], k = 0.32, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y = b.max.y - 0.25;
+  const add = (sx, sy, sz, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, yy, z); g.add(o); };
+  add(w + 0.1, k, k, cx, y, b.min.z - 0.03); add(w + 0.1, k, k, cx, y, b.max.z + 0.03);       // венец по крыше
+  add(k, k, d + 0.1, b.min.x - 0.03, y, cz); add(k, k, d + 0.1, b.max.x + 0.03, y, cz);
+  if (Math.random() < 0.6) for (const x of [b.min.x - 0.03, b.max.x + 0.03]) for (const z of [b.min.z - 0.03, b.max.z + 0.03]) add(k, h - 0.6, k, x, b.min.y + h / 2, z);   // рёбра
+  if (Math.random() < 0.4) for (let yy = b.min.y + 12; yy < y - 4; yy += 12) { add(w + 0.1, k * 0.7, k * 0.7, cx, yy, b.min.z - 0.03); add(w + 0.1, k * 0.7, k * 0.7, cx, yy, b.max.z + 0.03); }   // пояса
 }
 
 // ---------- флаг Казахстана: небесно-голубой, солнце, орнамент у древка ----------

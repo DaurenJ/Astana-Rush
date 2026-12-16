@@ -692,8 +692,9 @@ export function createLandmarks(scene) {
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0;
   function reset() {
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = (Math.random() * 6) | 0;
-    // старт всегда на Мәңгілік Ел у арки, дальше — как повезёт
-    planZone('left', 0, POOLS.left[0]);
+    // старт каждый раз новый: случайный берег и случайное первое здание
+    const d0 = Math.random() < 0.6 ? 'left' : 'right';
+    planZone(d0, 0, POOLS[d0][(Math.random() * POOLS[d0].length) | 0]);
   }
   function planZone(district, from, first = null) {
     const pool = POOLS[district].filter((r) => r !== first && !lastUsed[district].includes(r.make));

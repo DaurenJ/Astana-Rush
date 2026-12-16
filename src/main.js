@@ -166,17 +166,17 @@ const gradTex = (stops) => {
   stops.forEach(([p, col]) => gr.addColorStop(p, col)); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
-const skyNight = gradTex([[0, '#050b1c'], [0.55, '#0e1d3d'], [1, '#26365a']]);
+const skyNight = gradTex([[0, '#08112a'], [0.5, '#1a2a55'], [0.85, '#4a4570'], [1, '#7a5a6a']]);   // засветка от города у горизонта
 const skyNightWinter = gradTex([[0, '#141a26'], [0.6, '#2a3446'], [1, '#3d4a5e']]);
 // атмосфера: лето/зима × день/ночь
 weather.onChange((on, night) => {
   scene.background = night ? (on ? skyNightWinter : skyNight) : on ? skyWinter : skySummer;
-  const fogC = night ? (on ? 0x3a4658 : 0x1c2a48) : on ? 0xe3e8ec : SKY_LOW;
+  const fogC = night ? (on ? 0x4a5468 : 0x3a3a5c) : on ? 0xe3e8ec : SKY_LOW;
   scene.fog.color.set(fogC);
   hemi.color.set(night ? 0x6f82b0 : on ? 0xe8eef4 : 0xdaf0ff);
-  hemi.groundColor.set(night ? 0x2b3040 : on ? 0xc9d2da : 0x858c7c);
-  hemi.intensity = night ? 0.75 : 1.15;
-  sun.intensity = night ? 0.45 : on ? 1.3 : 2.2;
+  hemi.groundColor.set(night ? 0x6a5444 : on ? 0xc9d2da : 0x858c7c);   // ночью снизу — тёплый свет фонарей
+  hemi.intensity = night ? 1.15 : 1.15;
+  sun.intensity = night ? 0.6 : on ? 1.3 : 2.2;
   sun.color.set(night ? 0xa9c0ff : 0xfff1dc);          // ночью — лунный свет
   world.setWinter(on);
   setTreesWinter(on);

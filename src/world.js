@@ -195,7 +195,11 @@ export function createWorld(scene) {
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   })();
-  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 });
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 });
+  // ореол вокруг светильника — ночью фонари Астаны светят ярко
+  const haloMat = new THREE.SpriteMaterial({ map: poolTex, color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 });
+  const halos = [];
+  const halo = (x, y, s = 2.2) => { const h = new THREE.Sprite(haloMat); h.position.set(x, y, 0); h.scale.setScalar(s); h.visible = false; halos.push(h); return h; };
   const lightPools = [];
   const lightPool = (r, x, y = 0.2) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), poolMat);
@@ -219,7 +223,8 @@ export function createWorld(scene) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.25), lampMat);
     head.position.set(-s * (reach - 0.1), 6.32, 0);
     g.add(head);
-    g.add(lightPool(4.5, -s * (reach - 0.1)));
+    g.add(lightPool(6, -s * (reach - 0.1)));
+    g.add(halo(-s * (reach - 0.1), 6.15));
     if (withFlag) {
       const f = makeFlag();
       f.position.set(0, 4.6, 0);
@@ -248,7 +253,8 @@ export function createWorld(scene) {
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.3), lampMat);
       head.position.set(s * 2.1, 9.35, 0);
       g.add(head);
-      g.add(lightPool(5, s * 2.1, 0.04));
+      g.add(lightPool(7, s * 2.1, 0.04));
+      g.add(halo(s * 2.1, 9.2, 2.6));
     }
     g.position.x = -(medL + medR) / 2;
     return g;
@@ -405,7 +411,8 @@ export function createWorld(scene) {
   }
   function setNight(on) {
     for (const p of lightPools) p.visible = on;
-    lampMat.emissiveIntensity = on ? 2.5 : 0.4;
+    for (const h of halos) h.visible = on;
+    lampMat.emissiveIntensity = on ? 3.2 : 0.4;
   }
   function setWinter(on) {
     lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);

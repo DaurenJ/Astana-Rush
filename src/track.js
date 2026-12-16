@@ -3,7 +3,7 @@
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
-import { PROPS, MAKERS, makeCoin, makeScooterPickup, makeBaursakPickup } from './props.js';
+import { PROPS, MAKERS, makeCoin, makeScooterPickup, makeBaursakPickup, makeWorkZone } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (weights) => {
@@ -30,7 +30,7 @@ export function createTrack(scene) {
     scene.add(o);
     return o;
   };
-  const give = (type, o) => { scene.remove(o); (pools[type] ||= []).push(o); };
+  const give = (type, o) => { scene.remove(o); if (type !== 'workzone') (pools[type] ||= []).push(o); };   // зона ремонта — одноразовая
 
   const coinPool = [];
   let obstacles = [], coins = [], reserved = [];
@@ -45,7 +45,8 @@ export function createTrack(scene) {
     for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
-    jam = null; nextJam = rnd(900, 1400); nextRoofRun = rnd(350, 550);
+    jam = null; nextJam = rnd(900, 1400);
+    works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
     nextRow = 45; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
   }
 
@@ -56,6 +57,7 @@ export function createTrack(scene) {
   let stopsBetween = () => [];                   // задаёт main: где остановки справа
   let lastStopBus = -1e9, stopWin = null;
   let jam = null, nextJam = 0;                      // час пик: пробка во всех полосах
+  let works = null, nextWorks = 0, isWinter = () => false;   // летний ремонт дорог
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
   function addObstacle(type, lane, s, oncoming = 0) {
@@ -100,7 +102,8 @@ export function createTrack(scene) {
     // автобус на остановке: если в этом ряду остановка справа — автобус в правой полосе подъезжает и стоит
     const stopS = (!convoy && !inRoof && !inDelivery(s, 40)) ? stopsBetween(s - 2, s + 14)[0] : undefined;
     const stopBus = stopS !== undefined && stopS !== lastStopBus && Math.random() < 0.7 && !isReserved(1, stopS - 8) && !isReserved(1, stopS + 3);
-    let open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open : (Math.random() * 3) | 0;
+    let open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open
+      : works && s > works.from && s < works.to ? works.open : (Math.random() * 3) | 0;
     if ((stopBus || (stopWin && s > stopWin.from && s < stopWin.to)) && open === 2) open = 1;   // правая полоса занята автобусом у остановки
     const emptyChance = 0.55 - 0.4 * k;
     for (let i = 0; i < 3; i++) {
@@ -261,6 +264,7 @@ export function createTrack(scene) {
     // дорисовываем ряды до горизонта
     while (nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
+      if (nextRow >= nextWorks) tryWorks(nextRow);
       if (nextRow >= nextJam) {
         const L = tryJam(nextRow);
         if (L) { nextRow += L + 16; continue; }
@@ -425,6 +429,32 @@ export function createTrack(scene) {
     return L;
   }
 
+  // ---------- летний ремонт дорог: огороженная полоса, стрела над соседней (подкат), траншея в третьей (прыжок) ----------
+  function tryWorks(s) {
+    const len = rnd(45, 70);
+    nextWorks = s + 60;
+    if (isWinter() || convoy || (roofRun && s < roofRun.to + 20) || (jam && s < jam.to + 30) || inDelivery(s, 10) || inDelivery(s + len, len + 20)) return;
+    const lane = ((Math.random() * 3) | 0) - 1;
+    const armLane = lane === 0 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+    const third = [-1, 0, 1].find((l) => l !== lane && l !== armLane);
+    const mid = s + len / 2;
+    if ([lane, armLane, third].some((l) => reserved.some((r) => r.lane === l && r.to > s - 5 && r.from < s + len + 5))) return;
+    // в своих полосах — ничего лишнего
+    obstacles = obstacles.filter((o) => {
+      if ((o.lane === lane || o.lane === armLane || o.lane === third) && o.s + o.p.len > s - 4 && o.s < s + len + 4 && !(o.v || o.k)) { give(o.type, o.obj); return false; }
+      return true;
+    });
+    const obj = makeWorkZone(len, armLane > lane ? 1 : -1);
+    scene.add(obj);
+    obstacles.push({ type: 'workzone', lane, x: laneX(lane), s, v: 0, obj, p: { ...PROPS.workzone, len } });
+    addObstacle('exarm', armLane, mid - 1.6);         // центр хитбокса — под ковшом
+    const tS = s + rnd(8, len - 10);
+    addObstacle('trench', third, tS);
+    reserved.push({ lane, from: s - 3, to: s + len + 3 }, { lane: armLane, from: mid - 7, to: mid + 7 }, { lane: third, from: tS - 4, to: tS + 6 });
+    works = { from: s - 5, to: s + len + 5, open: third + 1 };
+    nextWorks = s + len + rnd(1100, 1700);
+  }
+
   // ---------- правительственный кортеж: на скорости навстречу по двум полосам ----------
   // lanes — занятые полосы, open — индекс свободной (0..2). Встреча через ~110 м.
   function spawnMotorcade(d, speed, lanes, open) {
@@ -465,5 +495,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

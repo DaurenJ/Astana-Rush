@@ -16,6 +16,10 @@ export const PROPS = {
   tow:     { w: 2.3, len: TOW_LEN, y0: 0, y1: TOW_TOP, block: true, top: towTop },
   plow:    { w: 2.5, len: 8.5, y0: 0, y1: 3.0, block: true, top: [[0, 8.5, 3.0]] },   // снегоуборочная машина (зимой)
   // правительственный кортеж: полиция и чёрные внедорожники (хитбокс как у легковушки)
+  // летний ремонт дорог: огороженная полоса (длина задаётся), стрела экскаватора над соседней, траншея
+  workzone:{ w: 2.0, len: 50, y0: 0, y1: 1.4, block: true },
+  exarm:   { w: 1.8, len: 1.6, y0: 1.2, y1: 3.2, act: 'slide' },
+  trench:  { w: 1.9, len: 2.4, y0: -1, y1: 0.25, act: 'jump' },
   police:  { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true, top: [[0, 1.1, 0.98], [1.1, 3.4, 1.6], [3.4, 4.5, 0.98]] },
   govcar:  { w: 1.85, len: 4.5, y0: 0, y1: 1.62, block: true, top: [[0, 0.9, 1.0], [0.9, 4.0, 1.62], [4.0, 4.5, 1.0]] },
   bus:     { w: 2.5, len: 11.0, y0: 0, y1: 3.2, block: true, top: [[0, 11.0, 3.2]] },   // по крыше можно бежать
@@ -1142,4 +1146,94 @@ function makeGovCar() {
   return g;
 }
 
-export const MAKERS = { police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+// ---------- летний ремонт дорог ----------
+let worksSign, fenceTex;
+function worker(vest = 0xff7a12) {
+  const p = new THREE.Group();
+  const v = mat('vest' + vest, { color: vest, roughness: 0.6, emissive: 0x331800 });
+  const legs = mat('workLegs', { color: 0x2b3442, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.5, 4, 8), v); body.position.y = 1.15; body.scale.z = 0.75; p.add(body);
+  const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 4, 8), legs); leg.position.y = 0.45; p.add(leg);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), mat('paxSkin', { color: 0xd9a77e, roughness: 0.7 })); head.position.y = 1.62; p.add(head);
+  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat('hardhat', { color: 0xffffff, roughness: 0.4 }));
+  hat.position.y = 1.66; p.add(hat);
+  for (const y of [1.0, 1.3]) p.add(box(0.44, 0.05, 0.33, mat('reflect', { color: 0xe8e8e8, emissive: 0x666666 }), 0, y, 0));   // светоотражающие полосы
+  p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return p;
+}
+export function makeWorkZone(len, armDir) {
+  const g = new THREE.Group();
+  const h = len / 2;
+  worksSign ||= canvasTex(256, 128, (c, w, hh) => {
+    for (let x = -hh; x < w; x += 40) { c.fillStyle = '#d8282f'; c.beginPath(); c.moveTo(x, hh); c.lineTo(x + 20, hh); c.lineTo(x + 20 + hh, 0); c.lineTo(x + hh, 0); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,0.92)'; c.fillRect(14, 30, w - 28, 68);
+    c.fillStyle = '#111'; c.font = '900 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('ЖӨНДЕУ', w / 2, 50); c.font = '700 20px sans-serif'; c.fillText('ЖҰМЫСТАРЫ', w / 2, 80);
+  });
+  fenceTex ||= canvasTex(128, 64, (c, w, hh) => {
+    c.fillStyle = '#ff7a12'; c.fillRect(0, 0, w, hh);
+    c.fillStyle = 'rgba(0,0,0,0.0)';
+    c.clearRect(0, 0, 0, 0);
+    c.fillStyle = '#ffffff'; c.fillRect(0, 26, w, 12);
+  });
+  // щит поперёк полосы спереди и мигающие фонари
+  const front = box(2.1, 1.1, 0.12, new THREE.MeshStandardMaterial({ map: worksSign, roughness: 0.6 }), 0, 0.75, h);
+  g.add(front);
+  const lampM = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffa000, emissiveIntensity: 1 });
+  const lamps = [-0.9, 0.9].map((x) => { const l = box(0.16, 0.16, 0.16, lampM, x, 1.4, h); g.add(l); return l; });
+  // заборчики вдоль полосы
+  const fenceM = new THREE.MeshStandardMaterial({ map: fenceTex, roughness: 0.6 });
+  for (let z = -h + 1.2; z < h; z += 2.4) for (const sx of [-1, 1]) g.add(box(0.06, 1.0, 2.3, fenceM, sx * 1.02, 0.6, z));
+  // траншея внутри и кучи песка
+  const pit = new THREE.Mesh(new THREE.PlaneGeometry(1.4, len * 0.5), mat('pitDark', { color: 0x2a2018, roughness: 1 }));
+  pit.rotation.x = -Math.PI / 2; pit.position.set(0, 0.02, -h * 0.3); g.add(pit);
+  const sand = mat('sandPile', { color: 0xc9a46a, roughness: 1 });
+  for (const z of [h - 6, -h + 5]) { const pile = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.9, 10), sand); pile.position.set(0.1, 0.45, z); g.add(pile); }
+  // экскаватор: гусеницы, поворотная платформа, кабина, стрела над соседней полосой с ковшом
+  const yellow = mat('excav', { color: 0xf2b51c, roughness: 0.5 });
+  const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
+  const ex = new THREE.Group();
+  for (const sx of [-0.55, 0.55]) ex.add(box(0.4, 0.5, 2.6, dark, sx, 0.25, 0));
+  ex.add(box(1.7, 0.7, 2.0, yellow, 0, 0.85, 0));
+  ex.add(box(0.9, 0.9, 0.9, yellow, 0.3, 1.65, 0.4));
+  ex.add(box(0.85, 0.55, 0.05, glass(), 0.3, 1.75, 0.86));
+  const boomLen = 3.2;
+  const boom = box(boomLen, 0.25, 0.3, yellow, armDir * (boomLen / 2), 2.45, -0.2);
+  boom.rotation.z = armDir * 0.08;
+  ex.add(boom);
+  const stick = box(0.22, 1.0, 0.25, yellow, armDir * boomLen, 2.0, -0.2);
+  ex.add(stick);
+  const bucket = box(0.7, 0.45, 0.6, dark, armDir * boomLen, 1.45, -0.2);
+  ex.add(bucket);
+  ex.position.z = 0.8;
+  g.add(ex);
+  // рабочие
+  const w1 = worker(); w1.position.set(-0.3, 0, h - 3); w1.rotation.y = 0.6; g.add(w1);
+  const w2 = worker(0x9bdc28); w2.position.set(0.35, 0, -h + 8); w2.rotation.y = -2.4; g.add(w2);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData.tick = (t) => {
+    lampM.emissiveIntensity = Math.sin(t * 6) > 0 ? 1.8 : 0.1;
+    bucket.position.y = 1.45 + Math.sin(t * 1.3) * 0.12;
+  };
+  return g;
+}
+// траншея поперёк полосы: яма, отвалы земли, столбики с лентой
+function makeTrench() {
+  const g = new THREE.Group();
+  const pit = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.6), mat('pitDark', { color: 0x2a2018, roughness: 1 }));
+  pit.rotation.x = -Math.PI / 2; pit.position.y = 0.02; g.add(pit);
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.0, 1, 4, 1), mat('dirtRim', { color: 0x7a5a3a, roughness: 1 }));
+  const dirt = mat('dirt', { color: 0x8a6a45, roughness: 1 });
+  for (const z of [-1.05, 1.05]) { const m = box(2.0, 0.28, 0.45, dirt, 0, 0.14, z); m.scale.y = 1; g.add(m); }
+  const tapeT = canvasTex(64, 8, (c, w, h) => { for (let x = 0; x < w; x += 16) { c.fillStyle = '#d8282f'; c.fillRect(x, 0, 8, h); c.fillStyle = '#fff'; c.fillRect(x + 8, 0, 8, h); } });
+  const tape = new THREE.MeshBasicMaterial({ map: tapeT });
+  for (const sx of [-1, 1]) {
+    g.add(box(0.05, 0.6, 0.05, mat('sgPole', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.6 }), sx * 1.0, 0.3, 1.3));
+    g.add(box(0.05, 0.6, 0.05, mat('sgPole', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.6 }), sx * 1.0, 0.3, -1.3));
+    g.add(box(0.02, 0.06, 2.6, tape, sx * 1.0, 0.52, 0));
+  }
+  void rim;
+  return g;
+}
+
+export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

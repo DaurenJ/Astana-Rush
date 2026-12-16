@@ -1394,3 +1394,27 @@ export function makeAzhe() {
 }
 
 export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+
+// ---------- магнит (притягивает монеты) ----------
+export function makeMagnetPickup() {
+  const g = new THREE.Group();
+  const spin = new THREE.Group();
+  const red = mat('magnetRed', { color: 0xe0352b, roughness: 0.35, metalness: 0.2 });
+  const steel = mat('magnetSteel', { color: 0xdfe6ee, roughness: 0.25, metalness: 0.8 });
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.1, 10, 24, Math.PI), red);
+  arc.rotation.z = Math.PI;                    // подкова дугой вниз
+  spin.add(arc);
+  for (const sx of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 12), red);
+    leg.position.set(sx * 0.28, 0.1, 0); spin.add(leg);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 12), steel);
+    tip.position.set(sx * 0.28, 0.26, 0); spin.add(tip);
+  }
+  spin.scale.setScalar(1.35);
+  g.add(spin);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff6b5e }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
+  g.add(ring);
+  g.userData.spin = spin;
+  return g;
+}

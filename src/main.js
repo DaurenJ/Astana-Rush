@@ -19,6 +19,8 @@ import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
 import { BAGS } from './courier.js';
+import { progress } from './progress.js';
+import { createShop } from './shop.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -244,10 +246,28 @@ const toggleSound = () => { audio.unlock(); audio.setEnabled(!audio.enabled); up
 for (const b of document.querySelectorAll('.soundBtn')) b.addEventListener('click', toggleSound);
 updateSoundUI();
 
+// перед каждым забегом: прокачка из магазина и счётчики заданий
+function newRunProgress() {
+  applyUpgrades(); progress.runStart();
+  runMissions.length = 0; missionQueue.length = 0; wasOnTop = false;
+  guard = 1; updateGuard();
+}
+// кошелёк, магазин и задания в меню и на итоговой карточке
+const shop = createShop(root, { onUpgrade: () => audio.coin(10) });
+function updateMenuWallet() {
+  $('menuWallet').textContent = '👛 ' + money(progress.wallet);
+  const left = progress.missions.filter((m) => !m.done).length;
+  for (const id of ['menuMis', 'oMis']) { const d = $(id).querySelector('.dot'); d.textContent = left; d.hidden = !left; }
+}
+for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openShop(); });
+for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
+progress.onChange(updateMenuWallet);
 function startGame() {
+  if (shop.open) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   state = 'run'; runT = 0;
+  newRunProgress();
   rollWeather();
   dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
   player.st.menu = false;                     // разворачивается спиной и бежит
@@ -267,11 +287,27 @@ function setPause(on) {
 }
 $('pauseBtn').addEventListener('click', () => setPause(true));
 $('resume').addEventListener('click', () => setPause(false));
-let timeLeft = CFG.timeStart, endReason = 'crash';
+let timeLeft = CFG.timeStart, endReason = 'crash', wasOnTop = false;
 
 // доставки: k — номер следующей точки; phase: idle → approach → hand → leave
 const dv = { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, passed: false, earned: 0, price: 0, surge: false }; // mark — цвет метки текущей точки
 
+// выполненные задания: по очереди всплывают поверх игры
+const missionQueue = [];
+function missionDone(list) {
+  for (const m of list) missionQueue.push(m);
+  if (list.length) { runMissions.push(...list); audio.coin(8); }
+}
+const runMissions = [];
+let missionT = 0;
+function updateMissionToast(dt) {
+  missionT -= dt;
+  if (missionT <= 0 && missionQueue.length && state === 'run') {
+    const m = missionQueue.shift();
+    showBonus('✅ Задание: +' + money(m.reward));
+    missionT = 2.2;
+  }
+}
 function showBonus(text, bad = false) {
   hud.bonus.textContent = text;
   hud.bonus.classList.toggle('bad', bad);
@@ -325,6 +361,7 @@ function updateDelivery(dt) {
       if (tip) setTimeout(() => showBonus('Чаевые +' + money(tip) + ' 🙏'), 1100);
       hud.deliv.textContent = dv.count;
       updateEarn(true);
+      setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
       dv.price = orderPrice(dv.k);               // новый заказ с прилавка — своя цена
     }
     if (dv.t > GIVE_TIME * 0.85) dv.phase = 'leave';
@@ -341,19 +378,28 @@ function updateDelivery(dt) {
 }
 
 // ---------- инспектор ----------
-const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8, BAURSAK_TIME = 8, ENERGY_TIME = 6;
+const SCOOTER_BOOST = 1.35, FINE = 8;
+// длительности бонусов зависят от прокачки в магазине
+let SCOOTER_TIME = 7, BAURSAK_TIME = 8, ENERGY_TIME = 6, MAGNET_TIME = 7;
+function applyUpgrades() {
+  SCOOTER_TIME = progress.value('scooter'); BAURSAK_TIME = progress.value('baursak');
+  ENERGY_TIME = progress.value('energy'); MAGNET_TIME = progress.value('magnet');
+  GUARD_TIME = progress.value('guard');
+}
 // значок действующих усилений (самокат, энергетик) — один на все
 function powerHud() {
   const parts = [];
   if (player.st.scooter > 0) parts.push('🛴 ' + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
+  if (track.magnetT > 0) parts.push('🧲 ' + Math.ceil(track.magnetT));
   hud.power.textContent = parts.join('   ');
   hud.power.classList.toggle('show', parts.length > 0);
 }
 let scooterK = 0, ghostT = 0, nextInspector = 750;
 // право на ошибку: первый удар — курьер встаёт и бежит дальше, но платит из заработка;
 // второй удар, пока право не восстановилось, — конец забега. Восстанавливается за GUARD_TIME секунд бега.
-const GUARD_TIME = 15, GUARD_COST = 0.15, GUARD_MIN = 2500;
+let GUARD_TIME = 15;
+const GUARD_COST = 0.15, GUARD_MIN = 2500;
 let guard = 1;                                  // 1 — готово, меньше — восстанавливается
 function updateGuard() {
   const ready = guard >= 1;
@@ -388,6 +434,7 @@ let bestEarn = 0;
 try { bestEarn = Number(localStorage.getItem(EARN_KEY)) || 0; } catch { /* */ }
 const round50 = (x) => Math.round(x / 50) * 50;
 const money = (x) => x.toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f') + ' ₸';
+updateMenuWallet();
 // заказ, взятый у прилавка k (k = −1 — тот, с которым стартуем), везём до прилавка k + 1
 const MONEY_K = 5;                             // все суммы в тенге — в 5 раз крупнее
 const COIN_VALUE = 5;                          // монета на дороге — 5 ₸
@@ -420,12 +467,25 @@ function gameOver() {
   $('oBestEarn').textContent = money(bestEarn);
   $('oBest').textContent = best + ' м';
   $('oNew').hidden = !record;
+  // итоги для заданий и кошелька
+  missionDone(progress.report('dist', dist, true));
+  missionDone(progress.report('earn', dv.earned, true));
+  missionDone(progress.report('deliv', dv.count, true));
+  missionDone(progress.report('coins', track.coins));
+  const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
+  progress.addWallet(gain);
+  const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
+  $('oWallet').textContent = '+' + money(gain + bonus) + ' в кошелёк · всего ' + money(progress.wallet);
+  $('oMissions').textContent = runMissions.length ? '✅ Заданий выполнено: ' + runMissions.length + ' (+' + money(bonus) + ')' : '';
+  missionQueue.length = 0;
+  updateMenuWallet();
   hud.over.hidden = false;
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = 'Рекорд ' + best + ' м';
 }
 
 function restart() {
+  if (shop.open) return;
   hud.over.hidden = true;
   player.reset();
   track.reset();
@@ -437,6 +497,7 @@ function restart() {
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
+  newRunProgress();
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
   inspector.hide(); nextInspector = rnd(650, 900);
@@ -537,6 +598,12 @@ function step(dt) {
     }
     if (player.st.energy > 0) player.st.energy = Math.max(0, player.st.energy - dt);
     powerHud();
+    updateMissionToast(dt);
+    // приземление на крышу машины или автобуса — для задания
+    const onTop = player.st.ground > 0.6;
+    if (onTop && !wasOnTop) missionDone(progress.report('roof', 1));
+    wasOnTop = onTop;
+    track.setMagnetY(player.st.y + 0.9);
     if (player.st.superJump) { player.st.superJump = false; energyFx.jump(player.st.ground); audio.energyJump(); }
     if (ghostT > 0) {
       ghostT -= dt;
@@ -633,6 +700,7 @@ function step(dt) {
         timeLeft += BAURSAK_TIME;
         audio.coin(8); audio.delivery();
         showBonus('Бауырсақ! +' + BAURSAK_TIME + ' с');
+        missionDone(progress.report('baursak', 1));
       }
       if (pw === 'scooter') {
         events.onScooter(player.st.distance);
@@ -640,6 +708,7 @@ function step(dt) {
         audio.scooterOn();
         showBonus('Самокат! Быстрее на ' + SCOOTER_TIME + ' с');
         powerHud();
+        missionDone(progress.report('scooter', 1));
       }
       if (pw === 'energy') {
         player.st.energy = ENERGY_TIME;
@@ -647,6 +716,14 @@ function step(dt) {
         audio.energyDrink();
         showBonus('NOMAD ENERGY! Высокий прыжок ' + ENERGY_TIME + ' с');
         powerHud();
+        missionDone(progress.report('energy', 1));
+      }
+      if (pw === 'magnet') {
+        track.magnet(MAGNET_TIME);
+        audio.coin(6);
+        showBonus('Магнит! Монеты летят к тебе ' + MAGNET_TIME + ' с');
+        powerHud();
+        missionDone(progress.report('magnet', 1));
       }
       const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
       if (n) {

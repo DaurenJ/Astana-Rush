@@ -146,11 +146,13 @@
         <h1>ASTANA<br><span>RUSH</span></h1>
         <p class="sub">Курьер Астаны · Астана курьері</p>
         <p id="menuBest"></p>
+        <p id="menuWallet"></p>
       </div>
       <div style="width:100%;display:grid;justify-items:center">
+        <div class="menuBtns"><button id="menuShop" type="button">🛒 Магазин</button><button id="menuMis" type="button">🎯 Задания<span class="dot"></span></button></div>
         <button id="start" class="big" type="button">БАСТАУ<small>начать забег</small></button>
         <p class="ctrl">Свайпы или стрелки · успей доставить заказ</p>
-        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px">версия 16.12 · деревья, люди и машины из Blender</p>
+        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px">версия 16.12 · магазин, задания и магнит</p>
       </div>
     </div>
     <div id="pause" hidden>
@@ -173,7 +175,10 @@
           <div><span>Рекорд</span><b id="oBest">0 м</b></div>
           <div><span>Лучший заработок</span><b id="oBestEarn">0 ₸</b></div>
         </div>
+        <p id="oWallet"></p>
+        <p id="oMissions"></p>
         <button id="again" type="button">ЕЩЁ РАЗ</button>
+        <div class="menuBtns" style="width:100%;margin:8px 0 0"><button id="oShop" type="button" style="background:#eef2f6">🛒 Магазин</button><button id="oMis" type="button" style="background:#eef2f6">🎯 Задания<span class="dot"></span></button></div>
       </div>
     </div>
     <div id="hint">Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>

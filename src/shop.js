@@ -1,0 +1,81 @@
+// Экраны меню: магазин прокачки и ежедневные задания. Простые HTML-панели поверх игры.
+import { progress, UPGRADES } from './progress.js';
+
+const css = `
+#shop, #missions { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
+#shop[hidden], #missions[hidden] { display: none; }
+.panel { width: min(92%, 380px); max-height: 88%; overflow: auto; padding: 18px 16px 14px; border-radius: 22px; background: #fff; color: #10233d;
+  box-shadow: 0 10px 30px rgba(0,0,0,.3); font-family: inherit; }
+.panel h2 { margin: 0 0 2px; font-size: 22px; font-weight: 900; text-align: center; }
+.panel .wal { margin: 0 0 12px; text-align: center; font-weight: 800; color: #0d7a4a; font-size: 17px; }
+.up { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 4px; border-top: 1px solid #e6ecf2; }
+.up .ic { font-size: 26px; text-align: center; grid-row: span 2; }
+.up b { font-size: 15px; }
+.up small { font-size: 12.5px; color: #4a5d75; }
+.up .lv { display: flex; gap: 3px; margin-top: 3px; }
+.up .lv i { width: 14px; height: 6px; border-radius: 3px; background: #d9e1ea; }
+.up .lv i.on { background: #f6c21c; }
+.up button, .mis button, .panel .close { border: 0; border-radius: 12px; font: inherit; font-weight: 800; cursor: pointer; }
+.up button { grid-row: span 2; min-width: 96px; padding: 9px 8px; background: #19a6dc; color: #fff; font-size: 13px; line-height: 1.15; }
+.up button:disabled { background: #c9d3dd; color: #6b7a8c; }
+.up button.max { background: #2fae68; }
+.panel .close { display: block; width: 100%; margin-top: 12px; min-height: 46px; background: #f6c21c; color: #0d3a63; font-size: 16px; }
+.mis { padding: 10px 4px; border-top: 1px solid #e6ecf2; }
+.mis p { margin: 0 0 6px; font-weight: 700; font-size: 14.5px; }
+.mis .bar { height: 9px; border-radius: 5px; background: #e3e9f0; overflow: hidden; }
+.mis .bar i { display: block; height: 100%; background: #19a6dc; border-radius: 5px; }
+.mis.done .bar i { background: #2fae68; }
+.mis .row { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12.5px; color: #4a5d75; }
+.mis.done p::after { content: ' ✓'; color: #2fae68; }
+#menuWallet { margin: 8px 0 0; font-weight: 800; font-size: 16px; color: #ffe27a; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.menuBtns { display: flex; gap: 10px; width: min(86%, 340px); margin-bottom: 12px; pointer-events: auto; }
+.menuBtns button { flex: 1; min-height: 48px; border: 0; border-radius: 16px; background: rgba(255,255,255,.92); color: #0d3a63; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
+.menuBtns button .dot { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e0453a; color: #fff; font-size: 12px; }
+#oWallet { margin: 10px 0 0; padding: 8px; border-radius: 12px; background: #eaf8f0; color: #0d7a4a; font-weight: 800; font-size: 15px; }
+#oMissions { margin: 6px 0 0; font-size: 13px; color: #0d7a4a; font-weight: 700; }
+#toMenu { width: 100%; min-height: 46px; margin-top: 8px; border: 0; border-radius: 14px; background: #eef2f6; color: #0d3a63; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
+`;
+
+export function createShop(root, { onUpgrade } = {}) {
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
+
+  const shop = el('<div id="shop" hidden><div class="panel"><h2>Магазин · Дүкен</h2><p class="wal"></p><div class="list"></div><button class="close" type="button">ГОТОВО</button></div></div>');
+  const mis = el('<div id="missions" hidden><div class="panel"><h2>Задания дня</h2><p class="wal"></p><div class="list"></div><button class="close" type="button">ПОНЯТНО</button></div></div>');
+  root.append(shop, mis);
+
+  function renderShop() {
+    shop.querySelector('.wal').textContent = 'Кошелёк: ' + progress.fmt(progress.wallet);
+    const list = shop.querySelector('.list'); list.innerHTML = '';
+    for (const [id, u] of Object.entries(UPGRADES)) {
+      const lv = progress.level(id), p = progress.nextPrice(id);
+      const row = el(`<div class="up"><div class="ic">${u.icon}</div><b>${u.name}</b><button type="button"></button><div><small>${u.text(u.value(lv))}${p !== null ? ' → ' + u.value(lv + 1) + ' ' + u.unit : ''}</small><div class="lv">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div></div>`);
+      const b = row.querySelector('button');
+      if (p === null) { b.textContent = 'МАКС.'; b.className = 'max'; b.disabled = true; }
+      else {
+        b.innerHTML = 'Улучшить<br>' + progress.fmt(p);
+        b.disabled = progress.wallet < p;
+        b.onclick = () => { if (progress.buy(id)) { onUpgrade?.(id); renderShop(); } };
+      }
+      list.appendChild(row);
+    }
+  }
+  function renderMissions() {
+    mis.querySelector('.wal').textContent = 'Кошелёк: ' + progress.fmt(progress.wallet);
+    const list = mis.querySelector('.list'); list.innerHTML = '';
+    for (const m of progress.missions) {
+      const k = Math.min(1, m.have / m.goal);
+      list.appendChild(el(`<div class="mis${m.done ? ' done' : ''}"><p>${m.text}</p><div class="bar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><div class="row"><span>${m.done ? 'выполнено' : Math.floor(m.have).toLocaleString('ru-RU') + ' / ' + m.goal.toLocaleString('ru-RU')}</span><span>награда ${progress.fmt(m.reward)}</span></div></div>`));
+    }
+    list.appendChild(el('<p style="margin:10px 4px 0;font-size:12px;color:#6b7a8c">Новые задания — каждый день. Награда сразу идёт в кошелёк.</p>'));
+  }
+  shop.querySelector('.close').onclick = () => { shop.hidden = true; };
+  mis.querySelector('.close').onclick = () => { mis.hidden = true; };
+  progress.onChange(() => { if (!shop.hidden) renderShop(); if (!mis.hidden) renderMissions(); });
+
+  return {
+    openShop() { renderShop(); shop.hidden = false; },
+    openMissions() { renderMissions(); mis.hidden = false; },
+    get open() { return !shop.hidden || !mis.hidden; },
+  };
+}

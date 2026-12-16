@@ -156,6 +156,8 @@ python3 -m http.server 8000
   (Старый вариант из Blender — `tools/blender/cars.py`.)
 - `assets/lrt.glb` — поезд LRT из **Kenney Train Kit** (CC0), полоса перекрашена в синий: `tools/kenney/lrt.mjs`.
   Лицензия Kenney — `assets/kenney-LICENSE.txt`. Спасибо Kenney!
+- `assets/trees2d.webp` — рисованные деревья и кусты (тополь, вяз, берёза, липа, ели, сосна, сирень) — «картонки»,
+  всегда повёрнутые к камере (`src/trees.js`, setTreeBillboards). Если картинка не загрузилась — объёмные деревья:
 - `assets/trees.glb` — деревья Астаны (голубая ель, сосна, тополь, ива, вяз, берёза, лох, липа, молодые деревья на опорах;
   у лиственных побелённые стволы) — по 3 варианта, из Blender,
   `tools/blender/trees.py`; тень внутри кроны записана в цвет вершин, зимой крона перекрашивается.

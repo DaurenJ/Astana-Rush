@@ -168,7 +168,76 @@ const SPECIES = [[blueSpruce, 17], [young, 15], [elm, 13], [birch, 12], [pine, 1
 
 // Ячейка для одного дерева: внутри по экземпляру каждой породы,
 // при каждом повторе показывается случайная — без создания новых мешей.
+// ---------- рисованные деревья: «картонки» из assets/trees2d.webp, всегда повёрнуты к камере ----------
+// прямоугольники на исходной картинке 1536×1024: [x0, y0, x1, y1, высота в метрах, вес]
+const BB_TREES = [
+  [51, 12, 264, 558, 8.2, 12],    // тополь
+  [286, 76, 622, 557, 6.0, 13],   // вяз
+  [635, 30, 909, 558, 6.6, 14],   // берёза
+  [905, 70, 1242, 560, 6.4, 11],  // липа
+  [1246, 76, 1518, 564, 6.2, 15], // голубая ель
+  [15, 573, 298, 995, 5.2, 12],   // ель
+  [322, 596, 626, 979, 6.8, 10],  // сосна
+];
+const BB_BUSH = [[648, 741, 931, 989, 1.3], [959, 743, 1227, 990, 1.5], [1253, 791, 1522, 982, 1.1]];   // кусты, сирень
+let bbMat = null, bbGeo = null, bbShadow = null;
+const BB_LIVE = new Set();   // ячейки с картонками — их поворачиваем к камере
+export function setTreeBillboards(tex) {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  bbMat = M.bbTree = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+  const geo = ([x0, y0, x1, y1, h]) => {
+    const w = h * (x1 - x0) / (y1 - y0);
+    const g = new THREE.PlaneGeometry(w, h);
+    g.translate(0, h / 2 - h * 0.012, 0);     // низ ствола — на земле
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) ? x1 : x0) / 1536, 1 - (uv.getY(i) ? y0 : y1) / 1024);
+    return g;
+  };
+  bbGeo = { trees: BB_TREES.map(geo), bush: BB_BUSH.map(geo) };
+  // мягкая тень под деревом — плоское пятно (картонка сама тень не отбрасывает)
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  bbShadow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+}
+function bbSlot() {
+  const g = new THREE.Group();
+  const tree = new THREE.Mesh(bbGeo.trees[0], bbMat), bush = new THREE.Mesh(bbGeo.bush[0], bbMat);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), bbShadow);
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03;
+  for (const o of [tree, bush, shadow]) { o.userData.keep = true; g.add(o); }
+  bush.position.set(rnd(-0.6, 0.6), 0, rnd(2.2, 3.6));
+  g.userData.shuffle = () => {
+    let t = Math.random() * BB_TREES.reduce((a, b) => a + b[5], 0), i = 0;
+    for (; i < BB_TREES.length - 1; i++) if ((t -= BB_TREES[i][5]) <= 0) break;
+    tree.geometry = bbGeo.trees[i];
+    const k = rnd(0.85, 1.12);
+    tree.scale.set(Math.random() < 0.5 ? -k : k, k, k);    // зеркалим половину — меньше повторов
+    shadow.scale.setScalar(k * (BB_TREES[i][4] > 7 ? 0.7 : 1));
+    bush.visible = Math.random() < 0.45;
+    bush.geometry = bbGeo.bush[(Math.random() * BB_BUSH.length) | 0];
+  };
+  g.userData.bb = [tree, bush];
+  g.userData.shuffle();
+  BB_LIVE.add(g);
+  return g;
+}
+// поворот картонок к камере (только вокруг вертикали)
+const _p = new THREE.Vector3();
+export function updateTreeBillboards(camera) {
+  if (!bbMat) return;
+  for (const g of BB_LIVE) {
+    if (!g.visible || !g.parent) continue;
+    g.getWorldPosition(_p);
+    const a = Math.atan2(camera.position.x - _p.x, camera.position.z - _p.z);
+    for (const o of g.userData.bb) o.rotation.y = a;
+  }
+}
+
 export function makeTreeSlot() {
+  if (bbMat) return bbSlot();
   const g = new THREE.Group();
   const variants = SPECIES.map(([f, w]) => { const t = bake(f()); t.visible = false; t.userData.w = w; g.add(t); return t; });
   // подстриженный куст у основания (не у всех)
@@ -190,7 +259,7 @@ export function makeTreeSlot() {
 }
 
 // зима: кроны и хвоя под снегом (цвет листвы смешивается с белым)
-const LEAVES = ['birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce', 'willow', 'oleaster', 'young'];
+const LEAVES = ['bbTree', 'birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce', 'willow', 'oleaster', 'young'];
 export function setTreesWinter(on) {
   for (const k of Object.keys(M)) {
     if (!LEAVES.includes(k)) continue;

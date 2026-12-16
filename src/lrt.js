@@ -2,6 +2,7 @@
 // синий беспилотный поезд с орнаментом и застеклённые станции.
 // Участки эстакады задаёт маршрут (landmarks.lrtSegments): начало и конец в метрах.
 import * as THREE from 'three';
+import { bake } from './bake.js';
 import { CFG } from './config.js';
 
 const SPAN = 30;           // пролёт между опорами, м
@@ -69,6 +70,7 @@ export function createLRT(scene) {
     const sign = box(9, 1.3, 0.2, signMat, 0, DECK_Y + 7.0, L / 2 + 0.2);
     station.add(sign);
   }
+  bake(station);
   station.visible = false;
   scene.add(station);
 
@@ -107,6 +109,7 @@ export function createLRT(scene) {
     for (const x of [-0.9, 0.9]) train.add(box(0.4, 0.14, 0.06, lightM, x, DECK_Y + 0.9 + 1.0, z + dir * 1.22));
   }
   const TRAIN_LEN = 3 * CAR + 2 * GAP;
+  bake(train);
   train.visible = false;
   scene.add(train);
 
@@ -126,7 +129,7 @@ export function createLRT(scene) {
     for (const [s, o] of used) if (!want.has(s)) { o.visible = false; pool.push(o); used.delete(s); }
     for (const s of want) {
       let o = used.get(s);
-      if (!o) { o = pool.pop() || makeSpan(); if (!o.parent) scene.add(o); o.visible = true; used.set(s, o); }
+      if (!o) { o = pool.pop() || bake(makeSpan()); if (!o.parent) scene.add(o); o.visible = true; used.set(s, o); }
       o.position.set(X, 0, -(s - d));
     }
 

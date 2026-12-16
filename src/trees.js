@@ -2,6 +2,7 @@
 // вяз мелколистный, голубая ель, сосна обыкновенная, тополь, липа;
 // у бордюра — подстриженные кусты (спирея, кизильник).
 import * as THREE from 'three';
+import { bake } from './bake.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const M = {};
@@ -130,7 +131,7 @@ const SPECIES = [[birch, 26], [elm, 24], [blueSpruce, 16], [linden, 12], [poplar
 // при каждом повторе показывается случайная — без создания новых мешей.
 export function makeTreeSlot() {
   const g = new THREE.Group();
-  const variants = SPECIES.map(([f, w]) => { const t = f(); t.visible = false; t.userData.w = w; g.add(t); return t; });
+  const variants = SPECIES.map(([f, w]) => { const t = bake(f()); t.visible = false; t.userData.w = w; g.add(t); return t; });
   // подстриженный куст у основания (не у всех)
   const shrub = blob(0.55, mat('shrub', { color: 0x4d8f3c, flatShading: true }), 1);
   shrub.scale.set(1.4, 0.6, 1);

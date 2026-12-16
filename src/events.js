@@ -4,6 +4,7 @@
 //  • той — свадебный кортеж (лимузин и машины с лентами) едет медленно, при обгоне из окон «шашу» — дождь монет;
 //  • голуби — стая на площади (у Байтерека и не только) взлетает, когда пробегаешь рядом.
 import * as THREE from 'three';
+import { bake, disposeGeometries } from './bake.js';
 import { CFG, laneX } from './config.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
@@ -190,7 +191,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, depthWrite: false, transparent: true }));
   bubble.scale.set(3.6, 1.13, 1); bubble.visible = false; scene.add(bubble);
   function placeAzhe(s) {
-    if (azhe.obj) scene.remove(azhe.obj);
+    if (azhe.obj) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); }
     azhe.obj = makeAzhe();
     azhe.obj.rotation.y = -Math.PI / 2;                 // лицом к дороге
     scene.add(azhe.obj);
@@ -221,7 +222,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       audio.coin(6); audio.delivery();
       ui.bonus('Әже: «Жеп кет, балам!» Бауырсақ +' + AZHE_TIME + ' с');
     }
-    if (ahead < -25) { scene.remove(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = c.d + rnd(900, 1500); }
+    if (ahead < -25) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = c.d + rnd(900, 1500); }
   }
   // не ставим дерево/остановку прямо на скамейку
   function clearAt(side, s, kind) { return side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
@@ -250,7 +251,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
 
   // ---------- голуби ----------
   const flock = { birds: [], s: 0, x: 0, phase: 'off', t: 0, next: rnd(500, 800), usedBaiterek: new Set() };
-  for (let i = 0; i < 16; i++) { const p = makePigeon(); p.scale.setScalar(1.7); p.visible = false; scene.add(p); flock.birds.push({ m: p, ox: 0, oz: 0, y: 0, v: new THREE.Vector3(), ph: Math.random() * 6 }); }
+  for (let i = 0; i < 12; i++) { const p = bake(makePigeon()); p.scale.setScalar(1.7); p.visible = false; scene.add(p); flock.birds.push({ m: p, ox: 0, oz: 0, y: 0, v: new THREE.Vector3(), ph: Math.random() * 6 }); }
   function placeFlock(s, x) {
     flock.s = s; flock.x = x; flock.phase = 'idle'; flock.t = 0;
     for (const b of flock.birds) {
@@ -313,7 +314,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
     plow.cars = null; plow.next = rnd(500, 800);
     gov.cars = null; gov.next = rnd(1600, 2400);
-    if (azhe.obj) scene.remove(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = rnd(700, 1000);
+    if (azhe.obj) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); } azhe.obj = null; bubble.visible = false; azhe.next = rnd(700, 1000);
     for (const b of flock.birds) b.m.visible = false;
   }
   return { update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe } };

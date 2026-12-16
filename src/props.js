@@ -267,7 +267,7 @@ function makeBus() {
   for (const [m0, m1] of [[0.25, 1.45], [5.0, 6.3]]) {
     const dz = BUS_L / 2 - (m0 + m1) / 2;
     const d = box(0.06, 2.4, m1 - m0 - 0.1, doorM, -BUS_W / 2 - 0.02, BUS_Y0 + 1.25, dz);
-    d.visible = false; g.add(d); doors.push(d);
+    d.visible = false; d.userData.keep = true; g.add(d); doors.push(d);
   }
   const blinkM = new THREE.MeshStandardMaterial({ color: 0xff9a1a, emissive: 0xff8a00, emissiveIntensity: 0 });
   const blinkers = [box(0.12, 0.2, 0.08, blinkM, -BUS_W / 2 + 0.1, 1.45, -BUS_L / 2 - 0.03), box(0.08, 0.2, 0.12, blinkM, -BUS_W / 2 - 0.02, 1.6, BUS_L / 2 - 0.6)];
@@ -399,8 +399,9 @@ function makeCar(kind = pickCar()) {
   }
   g.add(box(m.W - 0.04, 0.12, 0.08, dark, 0, m.bot + 0.06, -h + 0.02));
   // номера
-  g.add(box(0.52, 0.11, 0.02, plateMat(), 0, m.bot + 0.24, h + 0.07));
-  const rear = box(0.52, 0.11, 0.02, plateMat(), 0, m.tail - 0.34, -h - 0.07);
+  const pm = plateMat();   // один номер спереди и сзади
+  g.add(box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + 0.07));
+  const rear = box(0.52, 0.11, 0.02, pm, 0, m.tail - 0.34, -h - 0.07);
   rear.rotation.y = Math.PI; g.add(rear);
   if (m.rails) for (const s of [-1, 1]) g.add(box(0.05, 0.05, m.wsTop - m.rwTop - 0.3, dark, s * (m.W / 2 - 0.2), m.H + 0.03, (m.wsTop + m.rwTop) / 2));
   if (m.taxi) {
@@ -562,6 +563,13 @@ let holeSign;
 
 // ---------- монета ₸ ----------
 let coinGeo = null, coinMats = null;
+// все монеты — один инстанс-меш (3 вызова отрисовки на все монеты вместо 3 на каждую)
+export function makeCoinMesh(max) {
+  makeCoin();
+  const m = new THREE.InstancedMesh(coinGeo, coinMats, max);
+  m.count = 0; m.castShadow = true; m.frustumCulled = false;
+  return m;
+}
 export function makeCoin() {
   if (!coinGeo) {
     coinGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.07, 24);
@@ -965,13 +973,14 @@ export function makePigeon() {
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), greyM); body.scale.set(0.85, 0.8, 1.3); body.position.y = 0.14; g.add(body);
   const neck = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), neckM); neck.position.set(0, 0.22, 0.1); g.add(neck);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), darkM); head.position.set(0, 0.28, 0.14); g.add(head);
-  g.add(box(0.02, 0.02, 0.05, mat('beak', { color: 0x2b2b2b }), 0, 0.27, 0.2));
+  g.add(box(0.02, 0.02, 0.05, darkM, 0, 0.27, 0.2));
   g.add(box(0.1, 0.02, 0.14, darkM, 0, 0.14, -0.18));
   const wings = [];
   for (const sx of [-1, 1]) {
     const pivot = new THREE.Group(); pivot.position.set(sx * 0.07, 0.19, 0);
     const w = box(0.26, 0.015, 0.16, greyM, sx * 0.13, 0, -0.02); pivot.add(w);
     pivot.rotation.z = sx * 1.2;                     // сложены
+    pivot.userData.keep = true;
     g.add(pivot); wings.push(pivot);
   }
   g.userData.wings = wings;
@@ -1055,10 +1064,11 @@ function makeSnowplow() {
   // пескоразбрасыватель сзади: диск и летящий песок
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 12), grey);
   disc.position.set(0, 0.45, -h - 0.3);
+  disc.userData.keep = true;
   inner.add(disc);
   const sandM = mat('sand', { color: 0x6b5a45, roughness: 1 });
   const grains = [];
-  for (let i = 0; i < 18; i++) { const gr = box(0.07, 0.07, 0.07, sandM, 0, 0.45, -h - 0.3); inner.add(gr); grains.push({ m: gr, a: (i / 18) * Math.PI * 2, t: i / 18 }); }
+  for (let i = 0; i < 18; i++) { const gr = box(0.07, 0.07, 0.07, sandM, 0, 0.45, -h - 0.3); gr.userData.keep = true; inner.add(gr); grains.push({ m: gr, a: (i / 18) * Math.PI * 2, t: i / 18 }); }
   // табло со стрелкой объезда на задней стенке
   const arrowM = new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.6 });
   const board = box(1.7, 1.0, 0.06, arrowM, 0, 2.05, -h + 0.02);
@@ -1204,6 +1214,7 @@ export function makeWorkZone(len, armDir) {
   const stick = box(0.22, 1.0, 0.25, yellow, armDir * boomLen, 2.0, -0.2);
   ex.add(stick);
   const bucket = box(0.7, 0.45, 0.6, dark, armDir * boomLen, 1.45, -0.2);
+  bucket.userData.keep = true;
   ex.add(bucket);
   ex.position.z = 0.8;
   g.add(ex);
@@ -1264,7 +1275,7 @@ export function makeAzhe() {
   const knot = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.25, 4), scarfM); knot.position.set(0.2, 1.5, -0.17); knot.rotation.x = 2.6; g.add(knot);
   g.add(box(0.2, 0.03, 0.02, mat('azGlasses', { color: 0x222222 }), 0.2, 1.64, 0.145));
   // рука с тарелкой: поднимается, когда курьер рядом
-  const armPivot = new THREE.Group(); armPivot.position.set(-0.05, 1.32, 0.0); g.add(armPivot);
+  const armPivot = new THREE.Group(); armPivot.position.set(-0.05, 1.32, 0.0); armPivot.userData.keep = true; g.add(armPivot);
   const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 4, 8), cardi); arm.position.y = -0.25; armPivot.add(arm);
   const plate = new THREE.Group(); plate.position.set(0, -0.5, 0.05); armPivot.add(plate);
   plate.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.03, 16), mat('plateSide', { color: 0xffffff, roughness: 0.3 })));

@@ -3,7 +3,8 @@
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
-import { PROPS, MAKERS, makeCoin, makeScooterPickup, makeBaursakPickup, makeWorkZone } from './props.js';
+import { bake, disposeGeometries } from './bake.js';
+import { PROPS, MAKERS, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeWorkZone } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (weights) => {
@@ -23,16 +24,23 @@ const WALK_OBST = { stand: 0.8, planter: 0.6, bench: 0.8, hatch: 0.7, scaffold: 
 
 export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
+  const made = {};
+  const COLLAPSE = new Set(['car', 'bus', 'tow', 'plow', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
+  const NO_BAKE = new Set(['walker', 'exarm']);   // у прохожего качаются руки и ноги
   const take = (type) => {
     const list = (pools[type] ||= []);
-    const o = list.pop() || MAKERS[type]();
+    if (!list.length) made[type] = (made[type] || 0) + 1;
+    const o = list.pop() || (NO_BAKE.has(type) ? MAKERS[type]() : bake(MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
     o.visible = true;
     scene.add(o);
     return o;
   };
-  const give = (type, o) => { scene.remove(o); if (type !== 'workzone') (pools[type] ||= []).push(o); };   // зона ремонта — одноразовая
+  const give = (type, o) => { scene.remove(o); if (type !== 'workzone') (pools[type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
 
   const coinPool = [];
+  const COIN_MAX = 400;
+  const coinMesh = makeCoinMesh(COIN_MAX);
+  scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0;
   let powers = [], nextPower = 0, nextBaursak = 0;  // самокаты и бауырсаки на трассе
@@ -42,7 +50,7 @@ export function createTrack(scene) {
 
   function reset() {
     for (const o of obstacles) give(o.type, o.obj);
-    for (const c of coins) { scene.remove(c.obj); coinPool.push(c.obj); }
+    for (const c of coins) { coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
     jam = null; nextJam = rnd(900, 1400);
@@ -76,7 +84,7 @@ export function createTrack(scene) {
   // монеты в полосе, по которой проедет машина, убираем
   function dropCoins(lane, from, to) {
     coins = coins.filter((c) => {
-      if (c.lane === lane && c.s > from && c.s < to && !c.taken) { scene.remove(c.obj); coinPool.push(c.obj); return false; }
+      if (c.lane === lane && c.s > from && c.s < to && !c.taken) { coinPool.push(c.obj); return false; }
       return true;
     });
   }
@@ -86,9 +94,8 @@ export function createTrack(scene) {
     addCoinRaw(lane, s, y);
   }
   function addCoinRaw(lane, s, y) {
-    const obj = coinPool.pop() || makeCoin();
+    const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
-    scene.add(obj);
     coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 ? 0.15 : 0), obj, taken: 0 });
   }
 
@@ -293,12 +300,13 @@ export function createTrack(scene) {
       const z = -(o.s - d) - o.p.len / 2;
       if (z > 14) { give(o.type, o.obj); return false; }
       o.obj.position.set(o.x, 0, z);
+      o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
     coins = coins.filter((c) => {
       const z = -(c.s - d);
-      if (z > 8 || c.taken > 0.25) { scene.remove(c.obj); coinPool.push(c.obj); return false; }
+      if (z > 8 || c.taken > 0.25) { coinPool.push(c.obj); return false; }
       if (c.taken) { // монета взлетает и тает
         c.taken += dt;
         c.obj.position.y += dt * 6;
@@ -309,6 +317,10 @@ export function createTrack(scene) {
       c.obj.rotation.y = time * 4 + c.s * 0.3;
       return true;
     });
+    let ci = 0;
+    for (const c of coins) { if (ci >= COIN_MAX) break; c.obj.updateMatrix(); coinMesh.setMatrixAt(ci++, c.obj.matrix); }
+    coinMesh.count = ci;
+    coinMesh.instanceMatrix.needsUpdate = true;
     reserved = reserved.filter((r) => r.to > d - 20);
     powers = powers.filter((p) => {
       const z = -(p.s - d);
@@ -444,7 +456,7 @@ export function createTrack(scene) {
       if ((o.lane === lane || o.lane === armLane || o.lane === third) && o.s + o.p.len > s - 4 && o.s < s + len + 4 && !(o.v || o.k)) { give(o.type, o.obj); return false; }
       return true;
     });
-    const obj = makeWorkZone(len, armLane > lane ? 1 : -1);
+    const obj = bake(makeWorkZone(len, armLane > lane ? 1 : -1), { collapse: true });
     scene.add(obj);
     obstacles.push({ type: 'workzone', lane, x: laneX(lane), s, v: 0, obj, p: { ...PROPS.workzone, len } });
     addObstacle('exarm', armLane, mid - 1.6);         // центр хитбокса — под ковшом
@@ -495,5 +507,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
+  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; } };
 }

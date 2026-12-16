@@ -3,6 +3,7 @@
 // (полоса 2): у прилавка он отдаёт сумку и забирает новую. Пробежал мимо — −10 с.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { disposeGeometries } from './bake.js';
 
 const SKINS = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
 const CLOTHES = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
@@ -204,6 +205,8 @@ export function createDelivery(scene) {
   function renew(district = 'left') {
     if (held) { held.removeFromParent(); held = null; }
     root.remove(person);
+    disposeGeometries(person);
+    person.traverse((o) => { if (o.material) o.material.dispose(); });   // у продавца свои материалы
     person = makePerson();
     personPos();
     root.add(person);

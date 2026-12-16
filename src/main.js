@@ -631,6 +631,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // для проверки в браузере
+window.__THREE = THREE;
 window.__game = {
   landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },

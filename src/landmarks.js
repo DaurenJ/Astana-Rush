@@ -3,6 +3,7 @@
 // остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
 // Пропорции — по реальным размерам, уменьшены примерно в 1,5–2 раза.
 import * as THREE from 'three';
+import { bake } from './bake.js';
 import { CFG } from './config.js';
 
 const SKY = new THREE.Color(0xcfe8f7);
@@ -679,7 +680,7 @@ export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
   for (const r of [...POOLS.left, ...POOLS.right, BRIDGE]) {
-    const obj = r.make();
+    const obj = bake(r.make());
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
     scene.add(obj);

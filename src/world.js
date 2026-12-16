@@ -4,6 +4,7 @@
 // переиспользуются: уехал за камеру — переставляем далеко вперёд.
 // Временные «дома»-коробки дают глубину; на этапе 3 их заменит Астана.
 import * as THREE from 'three';
+import { bake } from './bake.js';
 import { CFG } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeTreeSlot } from './trees.js';
@@ -169,6 +170,7 @@ export function createWorld(scene) {
   let dNow = 0;
   const span = (spacing) => Math.ceil(len / spacing) * spacing;
   function addProp(obj, z, spacing, side, kind, onRecycle) {
+    if (kind !== 'building' && kind !== 'tree' && !obj.userData.noBake) bake(obj);   // фонари, остановки, переходы — одним мешем на материал
     obj.position.z = z;
     scene.add(obj);
     const p = { obj, spacing, side, kind, onRecycle };
@@ -197,7 +199,7 @@ export function createWorld(scene) {
   const lightPools = [];
   const lightPool = (r, x, y = 0.2) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), poolMat);
-    m.rotation.x = -Math.PI / 2; m.position.set(x, y, 0); m.visible = false; lightPools.push(m); return m;
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, 0); m.visible = false; m.userData.keep = true; lightPools.push(m); return m;
   };
   function lamp(s, withFlag) {
     const g = new THREE.Group();
@@ -276,10 +278,10 @@ export function createWorld(scene) {
   // при каждом повторе берётся новый дом того района, где он окажется
   let districtAt = () => 'left';
   const pools = { left: [], right: [] };
-  for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(makeBuilding(k));
+  for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(bake(makeBuilding(k)));
   const takeBuilding = (dist) => {
     const pool = pools[dist];
-    if (!pool.length) { const b = makeBuilding(dist); b.userData.district = dist; return b; }
+    if (!pool.length) { const b = bake(makeBuilding(dist)); b.userData.district = dist; return b; }
     return pool.splice((Math.random() * pool.length) | 0, 1)[0];
   };
   for (const k in pools) for (const b of pools[k]) b.userData.district = k;
@@ -351,7 +353,7 @@ export function createWorld(scene) {
   const farLanes = [-1, 0, 1].map((k) => farX + k * CFG.laneWidth * 1.05);
   const traffic = [];
   for (let i = 0; i < 9; i++) {
-    const car = makeAnyCar();
+    const car = bake(makeAnyCar(), { collapse: true });
     car.rotation.y = Math.PI;                        // к нам задом
     scene.add(car);
     traffic.push({ obj: car, v: 0 });

@@ -164,7 +164,8 @@ function linden() { // липа / ясень: правильная округл�
 function willow() { return glbTree('willow', { color: 0x66543f }, { color: 0x8cb84c }) || elm(); }
 function oleaster() { return glbTree('oleaster', { color: 0x5c4c40 }, { color: 0x9eae93 }) || elm(); }
 function young() { return glbTree('young', { color: 0x735c47 }, { color: 0x78b347 }) || linden(); }
-const SPECIES = [[blueSpruce, 17], [young, 15], [elm, 13], [birch, 12], [pine, 11], [poplar, 10], [willow, 8], [oleaster, 7], [linden, 7]];
+// больше всего — ели и сосны (смотрятся лучше всего), деревьев с круглыми кронами — немного
+const SPECIES = [[blueSpruce, 42], [pine, 20], [poplar, 10], [birch, 9], [willow, 6], [young, 5], [elm, 4], [linden, 2], [oleaster, 2]];
 
 // Ячейка для одного дерева: внутри по экземпляру каждой породы,
 // при каждом повторе показывается случайная — без создания новых мешей.

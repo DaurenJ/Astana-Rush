@@ -367,6 +367,7 @@ const paintM = (c) => { const m = mat('paint' + c, { color: c, roughness: 0.32, 
 const repaint = (g, m) => g.traverse((o) => { if (o.material?.userData?.paint) o.material = m; });
 // модели кузовов из Blender (assets/cars.glb, tools/blender/cars.py): части по ролям материалов
 const CAR_GLB = {};
+let carTexMat = null;   // материал с палитрой Kenney (одна текстура на все машины)
 export function setCarModels(gltf) {
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
@@ -375,6 +376,7 @@ export function setCarModels(gltf) {
     if (!CAR_MODELS[p.name]) return;
     const g = toFloat(o.geometry.clone());
     g.applyMatrix4(o.matrixWorld);   // в узле — масштаб квантования; сами машины стоят в начале координат
+    if (o.material.name === 'colormap') carTexMat ||= o.material;
     (CAR_GLB[p.name] ||= []).push({ geo: g, role: o.material.name });
   });
 }
@@ -384,6 +386,7 @@ function carFromGlb(parts, paint) {
     paint: () => paint, glass: glass, dark: () => mat('carDark', { color: 0x1d1f22, roughness: 0.7 }),
     chrome: () => mat('chrome', { color: 0xd7dbe0, roughness: 0.2, metalness: 0.9 }), headl, taill, tyre, rim,
     grey: () => mat('rimDark', { color: 0x2a2c30, roughness: 0.6, metalness: 0.4 }),
+    colormap: () => carTexMat,
   };
   for (const { geo, role: r } of parts) {
     const m = new THREE.Mesh(geo, (role[r] || role.dark)());
@@ -397,7 +400,8 @@ function makeCar(kind = pickCar()) {
   const spec = CAR_MODELS[kind];
   const key = spec.base || kind, m = { ...CAR_MODELS[key], ...spec };
   const paint = paintM(m.colors[(Math.random() * m.colors.length) | 0]);
-  if (CAR_GLB[key]) return finishCar(carFromGlb(CAR_GLB[key], paint), m, kind, true);
+  const glbParts = CAR_GLB[kind] || CAR_GLB[key];
+  if (glbParts) return finishCar(carFromGlb(glbParts, paint), m, kind, true, !!CAR_GLB[kind] && kind === 'taxi');
   const g = new THREE.Group();
   const geo = carGeo(key);
   const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
@@ -435,13 +439,13 @@ function makeCar(kind = pickCar()) {
   return finishCar(g, m, kind, false);
 }
 // номера, такси — общие для обоих вариантов кузова
-function finishCar(g, m, kind, glb) {
+function finishCar(g, m, kind, glb, ownTaxi = false) {
   const h = m.L / 2;
   const pm = plateMat();   // один номер спереди и сзади
   g.add(box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + (glb ? 0.0 : 0.07)));
   const rear = box(0.52, 0.11, 0.02, pm, 0, m.tail - 0.34, -h - (glb ? 0.0 : 0.07));
   rear.rotation.y = Math.PI; g.add(rear);
-  if (m.taxi) {
+  if (m.taxi && !ownTaxi) {
     taxiTex ||= canvasTex(128, 32, (c, w, hh) => {
       for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#f6c21c'; c.fillRect(i * 8, j * 8, 8, 8); }
       c.fillStyle = '#f6c21c'; c.fillRect(0, 16, w, 16);
@@ -1177,7 +1181,6 @@ function makePolice() {
 function makeGovCar() {
   const g = makeCar('cruiser');
   repaint(g, paintM(0x0b0c0e));
-  g.children[2].material = g.children[0].material;
   const m = CAR_MODELS.cruiser;
   const flagT = canvasTex(64, 40, (c, w, h) => {
     c.fillStyle = '#00afca'; c.fillRect(0, 0, w, h);

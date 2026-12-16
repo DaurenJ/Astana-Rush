@@ -2,7 +2,7 @@
 // синий беспилотный поезд с орнаментом и застеклённые станции.
 // Участки эстакады задаёт маршрут (landmarks.lrtSegments): начало и конец в метрах.
 import * as THREE from 'three';
-import { bake } from './bake.js';
+import { bake, toFloat } from './bake.js';
 import { CFG } from './config.js';
 
 const SPAN = 30;           // пролёт между опорами, м
@@ -110,7 +110,7 @@ export function createLRT(scene) {
   }
   // сдвигаем вагоны так, чтобы поезд занимал ровно [0, -TRAIN_LEN] от точки привязки (кончик носа)
   const NOSE = CAR / 2 + 1.2;
-  const TRAIN_LEN = 3 * CAR + 2 * GAP + 2 * 1.2;
+  let TRAIN_LEN = 3 * CAR + 2 * GAP + 2 * 1.2;
   for (const o of train.children) o.position.z -= NOSE;
   bake(train);
   train.visible = false;
@@ -188,5 +188,27 @@ export function createLRT(scene) {
     return label;
   }
 
-  return { update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
+  // поезд из Kenney Train Kit (assets/lrt.glb): голова, три средних вагона, хвост (та же голова задом)
+  function setTrainModel(gltf) {
+    const part = {};
+    gltf.scene.traverse((o) => { if (o.isMesh) { let p = o; while (p.parent && !['head', 'mid'].includes(p.name)) p = p.parent; part[p.name] = o; } });
+    if (!part.head || !part.mid) return;
+    gltf.scene.updateMatrixWorld(true);
+    const geo = (o) => { const g = toFloat(o.geometry.clone()); g.applyMatrix4(o.matrixWorld); return g; };
+    const head = geo(part.head), mid = geo(part.mid), m = part.head.material;
+    head.computeBoundingBox();
+    const L = head.boundingBox.max.z - head.boundingBox.min.z, G = 0.35;
+    while (train.children.length) train.remove(train.children[0]);
+    const seq = ['head', 'mid', 'mid', 'mid', 'tail'];
+    seq.forEach((k, i) => {
+      const o = new THREE.Mesh(k === 'mid' ? mid : head, m);
+      o.position.set(0, DECK_Y + 0.92, -L / 2 - i * (L + G));
+      if (k === 'tail') o.rotation.y = Math.PI;
+      train.add(o);
+    });
+    TRAIN_LEN = seq.length * L + (seq.length - 1) * G;
+    bake(train);
+  }
+
+  return { update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
 }

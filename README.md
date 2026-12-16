@@ -151,8 +151,11 @@ python3 -m http.server 8000
 - `assets/hero.glb` — персонаж из Mixamo с анимациями (собирается из `art-src/*.fbx` скриптом `tools/convert.py`;
   сами FBX в репозиторий не кладутся — они тяжёлые). `tools/preview.html?anim=run&yaw=180` — просмотр.
   Модель сжата `tools/optimize.sh` (WebP-текстуры 512 px, упрощённая сетка, квантование, meshopt): ~0,8 МБ вместо 4,7 МБ.
-- `assets/cars.glb` — кузова машин (Camry, Cobalt/такси, Land Cruiser, Tucson), смоделированы в Blender скриптом
-  `tools/blender/cars.py` (`pip install bpy`). Цвет кузова, номера и шашечки такси ставятся в игре.
+- `assets/cars.glb` — машины из **Kenney Car Kit** (CC0, kenney.nl): седан, спорт-седан, SUV, люкс-SUV, такси.
+  Подогнаны под габариты игры скриптом `tools/kenney/cars.mjs`; кузов красится в игре в цвета астанинских машин.
+  (Старый вариант из Blender — `tools/blender/cars.py`.)
+- `assets/lrt.glb` — поезд LRT из **Kenney Train Kit** (CC0), полоса перекрашена в синий: `tools/kenney/lrt.mjs`.
+  Лицензия Kenney — `assets/kenney-LICENSE.txt`. Спасибо Kenney!
 - `assets/trees.glb` — деревья (берёза, вяз, голубая ель, сосна, тополь, липа — по 3 варианта) из Blender,
   `tools/blender/trees.py`; тень внутри кроны записана в цвет вершин, зимой крона перекрашивается.
 - `assets/people.glb` — прохожие, продавцы у прилавков и люди на остановках: один скелет, четыре варианта одежды

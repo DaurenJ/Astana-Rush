@@ -82,7 +82,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 // кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [cars, people, trees] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb')]);
+  const [cars, people, trees, lrtM] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb')]);
+  var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
@@ -124,6 +125,7 @@ const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const lrt = createLRT(scene);
+if (lrtModel) lrt.setTrainModel(lrtModel);
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
 let smsTimer = 0;
 const events = createEvents({

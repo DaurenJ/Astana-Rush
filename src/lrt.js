@@ -108,7 +108,10 @@ export function createLRT(scene) {
     train.add(ws);
     for (const x of [-0.9, 0.9]) train.add(box(0.4, 0.14, 0.06, lightM, x, DECK_Y + 0.9 + 1.0, z + dir * 1.22));
   }
-  const TRAIN_LEN = 3 * CAR + 2 * GAP;
+  // сдвигаем вагоны так, чтобы поезд занимал ровно [0, -TRAIN_LEN] от точки привязки (кончик носа)
+  const NOSE = CAR / 2 + 1.2;
+  const TRAIN_LEN = 3 * CAR + 2 * GAP + 2 * 1.2;
+  for (const o of train.children) o.position.z -= NOSE;
   bake(train);
   train.visible = false;
   scene.add(train);
@@ -158,17 +161,26 @@ export function createLRT(scene) {
     } else station.visible = false;
 
     // поезд: идёт навстречу или в ту же сторону; ушёл из вида — новый рейс
+    // поезд всегда целиком на эстакаде: полотно идёт от g.from до g.to + SPAN
+    const deckLo = g ? g.from : 0, deckHi = g ? g.to + SPAN : 0;
+    const clampHead = () => {
+      // s — голова поезда; навстречу хвост дальше головы, попутно — ближе
+      if (tr.v < 0) tr.s = Math.min(Math.max(tr.s, deckLo), deckHi - TRAIN_LEN);
+      else tr.s = Math.min(Math.max(tr.s, deckLo + TRAIN_LEN), deckHi);
+    };
     const respawn = () => {
       tr.v = Math.random() < 0.6 ? -15 : 15;
-      tr.s = tr.v < 0 ? d + 125 : d + 60;              // s — голова поезда
+      tr.s = tr.v < 0 ? d + 125 : d + 60;
+      clampHead();
     };
     if (g && tr.seg !== g) { tr.seg = g; respawn(); }
     if (tr.seg && g) {
       tr.s += tr.v * dt;
+      clampHead();                                     // доехал до конца эстакады — стоит в тупике
       const lo = tr.v < 0 ? tr.s : tr.s - TRAIN_LEN, hi = lo + TRAIN_LEN;
-      if (hi < d - 60 || lo > d + 240) respawn();
-      const inside = hi >= g.from && lo <= g.to;
-      train.visible = inside;
+      if (hi < d - 60 || (tr.v > 0 && lo > d + 240)) respawn();
+      // полотно рисуется только рядом (d-40 … d+200): за этими пределами поезд не показываем
+      train.visible = lo > d - 40 && hi < d + CFG.viewDistance + 60;
       // навстречу — по дальней колее, попутно — по ближней
       train.position.set(X + (tr.v < 0 ? -1.7 : 1.7), 0, -(tr.s - d));
       train.rotation.y = tr.v < 0 ? 0 : Math.PI;

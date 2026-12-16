@@ -15,6 +15,7 @@ import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards } from './trees.js';
 import { setCityNight } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
+import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
@@ -91,6 +92,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
   // рисованные деревья (картонки) — если загрузились, заменяют объёмные
   try { setTreeBillboards(await new THREE.TextureLoader().loadAsync('assets/trees2d.webp')); } catch (e) { console.warn('trees2d', e); }
+  // рисованные машины из 8 ракурсов (седан, перекрашенный в разные цвета)
+  try { await loadCarSprites('assets/car_sedan8.webp'); } catch (e) { console.warn('car_sedan8', e); }
   // рисованные виды машин (assets/cars2d.webp) выключены: на объёмном кузове смотрятся как наклейка
   if (new URLSearchParams(location.search).get('carart') === '1') try { setCarArt(await new THREE.TextureLoader().loadAsync('assets/cars2d.webp')); } catch (e) { console.warn('cars2d', e); }
 }
@@ -629,6 +632,7 @@ function step(dt) {
   }
   updateCamera(dt);
   updateTreeBillboards(camera);
+  updateCarSprites(camera);
 }
 let lastHit = null, placeLabel = null, shownLabel = null;
 let lastTick = -1, coinStreak = 0, lastCoin = 0, stepAcc = 0;
@@ -684,7 +688,7 @@ window.__THREE = THREE;
 window.__game = {
   landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
-  CFG, player, track, restart, act: (a) => player.act(a), get guard() { return guard; },
+  CFG, player, track, restart, act: (a) => player.act(a), get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)
   teleport(d) { player.st.distance = d; world.refresh(d); },

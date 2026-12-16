@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { toFloat } from './bake.js';
 import { makePed } from './people.js';
+import { makeSpriteCar } from './carsprites.js';
 
 // Габариты для столкновений: w — ширина, len — длина вдоль дороги,
 // y0..y1 — по высоте. Персонаж задевает препятствие, если пересекается по всем трём.
@@ -517,7 +518,7 @@ function finishCar(g, m, kind, glb, ownTaxi = false) {
   g.userData.model = kind;
   return g;
 }
-const makeAnyCar = () => makeCar();
+const makeAnyCar = () => makeSpriteCar() || makeCar();   // рисованная машина, если картинка загрузилась
 
 // ---------- водоналивное ограждение ----------
 function makeBarrier() {

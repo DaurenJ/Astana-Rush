@@ -45,6 +45,10 @@ SFX = {
     'energyDrink': ('energy drink aluminum can cracked open with fizz, then two quick gulps, then short electric power-up zap, video game', 1.6, 0.6),
     'energyJump': ('powerful electric zap whoosh, super jump launch, crackling electricity, short, video game', 0.8, 0.6),
     'scooterLoop': ('electric kick scooter riding on smooth asphalt, steady electric motor hum and soft wheel rolling, constant, seamless loop, no beginning no end', 4.0, 0.6),
+    # мягкие варианты (17.12): без резкого гула мотора
+    'scooterLoopA': ('smooth gentle gliding of small rubber wheels on clean asphalt, soft airy whoosh of wind, calm and pleasant, no motor, no whine, constant, seamless loop', 4.0, 0.7),
+    'scooterLoopB': ('quiet modern electric scooter cruising, very soft low smooth hum with gentle rolling wheels and light breeze, warm and pleasant, no high pitch whine, constant, seamless loop', 4.0, 0.7),
+    'scooterLoopC': ('soft rolling whirr of polyurethane scooter wheels on smooth pavement with a light rhythmic tick, relaxed and pleasant, no engine, constant, seamless loop', 4.0, 0.7),
 }
 
 

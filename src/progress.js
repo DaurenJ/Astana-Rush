@@ -1,31 +1,32 @@
 // Прогресс между забегами: кошелёк (тенге), прокачка бонусов и ежедневные задания.
 // Всё хранится в localStorage телефона ('astanaRush.progress').
 const KEY = 'astanaRush.progress';
+import { t } from './i18n.js';
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
 
 // ---------- прокачка ----------
 // value(lv) — сила бонуса на уровне lv; price(lv) — цена перехода с lv на lv+1
 export const UPGRADES = {
-  scooter: { icon: '🛴', name: 'Самокат', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => `едет ${v} с` },
-  energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 18000, text: (v) => `высокий прыжок ${v} с` },
-  cashback: { icon: '💳', name: 'Карточка «Кэшбэк»', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 15000, text: (v) => `возвращает деньги ${v} с` },
-  baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 12000, text: (v) => `+${v} с ко времени` },
-  guard: { icon: '🛡', name: 'Право на ошибку', unit: 'с', max: 4, value: (lv) => 15 - 2 * lv, base: 25000, text: (v) => `восстанавливается за ${v} с` },
+  scooter: { icon: '🛴', name: 'Самокат', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => t('едет {0} с', v) },
+  energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 18000, text: (v) => t('высокий прыжок {0} с', v) },
+  cashback: { icon: '💳', name: 'Карточка «Кэшбэк»', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 15000, text: (v) => t('возвращает деньги {0} с', v) },
+  baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 12000, text: (v) => t('+{0} с ко времени', v) },
+  guard: { icon: '🛡', name: 'Право на ошибку', unit: 'с', max: 4, value: (lv) => 15 - 2 * lv, base: 25000, text: (v) => t('восстанавливается за {0} с', v) },
 };
 const price = (u, lv) => Math.round(u.base * Math.pow(1.85, lv) / 500) * 500;
 
 // ---------- задания ----------
 // kind — что считаем; run: true — за один забег, иначе — за день
 const POOL = [
-  { id: 'deliv', run: true, goal: [3, 4, 5, 6], text: (n) => `Доставь ${n} ${n < 5 ? 'заказа' : 'заказов'} за забег`, reward: 8000 },
-  { id: 'dist', run: true, goal: [1500, 2000, 2500, 3200], text: (n) => `Пробеги ${n} м за забег`, reward: 7000 },
-  { id: 'earn', run: true, goal: [25000, 40000, 60000], text: (n) => `Заработай ${fmt(n)} за забег`, reward: 9000 },
-  { id: 'coins', run: false, goal: [150, 250, 400], text: (n) => `Собери ${n} монет за день`, reward: 6000 },
-  { id: 'scooter', run: false, goal: [2, 3], text: (n) => `Прокатись на самокате ${n} раза`, reward: 6000 },
-  { id: 'energy', run: false, goal: [2, 3], text: (n) => `Выпей NOMAD ENERGY ${n} раза`, reward: 7000 },
-  { id: 'cashback', run: false, goal: [2, 3], text: (n) => `Подбери карточку «Кэшбэк» ${n} раза`, reward: 6000 },
-  { id: 'roof', run: false, goal: [8, 15, 25], text: (n) => `Запрыгни на крышу машины или автобуса ${n} раз`, reward: 8000 },
-  { id: 'baursak', run: false, goal: [2, 4], text: (n) => `Съешь ${n} тарелки бауырсаков`, reward: 5000 },
+  { id: 'deliv', run: true, goal: [3, 4, 5, 6], text: (n) => t(n < 5 ? 'Доставь {0} заказа за забег' : 'Доставь {0} заказов за забег', n), reward: 8000 },
+  { id: 'dist', run: true, goal: [1500, 2000, 2500, 3200], text: (n) => t('Пробеги {0} м за забег', n), reward: 7000 },
+  { id: 'earn', run: true, goal: [25000, 40000, 60000], text: (n) => t('Заработай {0} за забег', fmt(n)), reward: 9000 },
+  { id: 'coins', run: false, goal: [150, 250, 400], text: (n) => t('Собери {0} монет за день', n), reward: 6000 },
+  { id: 'scooter', run: false, goal: [2, 3], text: (n) => t('Прокатись на самокате {0} раза', n), reward: 6000 },
+  { id: 'energy', run: false, goal: [2, 3], text: (n) => t('Выпей NOMAD ENERGY {0} раза', n), reward: 7000 },
+  { id: 'cashback', run: false, goal: [2, 3], text: (n) => t('Подбери карточку «Кэшбэк» {0} раза', n), reward: 6000 },
+  { id: 'roof', run: false, goal: [8, 15, 25], text: (n) => t('Запрыгни на крышу машины или автобуса {0} раз', n), reward: 8000 },
+  { id: 'baursak', run: false, goal: [2, 4], text: (n) => t('Съешь {0} тарелки бауырсаков', n), reward: 5000 },
 ];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 // задания дня одинаковы весь день: случайность от даты
@@ -40,7 +41,7 @@ function dayMissions(day) {
 }
 
 // ---------- хранение ----------
-let S = { wallet: 0, up: {}, day: '', missions: [], totalEarned: 0 };
+let S = { wallet: 0, up: {}, day: '', missions: [], totalEarned: 0, outfits: ['courier'], outfit: 'courier' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* */ }
 // старый магнит превратился в карточку «Кэшбэк»: уровни и задания переносим
 if (S.up.magnet) { S.up.cashback = (S.up.cashback || 0) + S.up.magnet; delete S.up.magnet; }
@@ -64,6 +65,15 @@ export const progress = {
   },
   addWallet(n) { S.wallet += Math.max(0, Math.round(n)); S.totalEarned += Math.max(0, n); save(); listeners.forEach((f) => f()); },
   onChange(f) { listeners.push(f); },
+  // ---- гардероб ----
+  get outfit() { return S.outfit || 'courier'; },
+  owns: (id) => id === 'courier' || (S.outfits || []).includes(id),
+  buyOutfit(id, price) {
+    if (this.owns(id) || S.wallet < price) return false;
+    S.wallet -= price; (S.outfits ||= ['courier']).push(id); S.outfit = id; save(); listeners.forEach((f) => f());
+    return true;
+  },
+  wear(id) { if (!this.owns(id)) return false; S.outfit = id; save(); listeners.forEach((f) => f()); return true; },
   // ---- задания ----
   get missions() { checkDay(); return S.missions.map((m) => { const p = POOL.find((q) => q.id === m.id); return { ...m, reward: p.reward, run: p.run, text: p.text(m.goal) }; }); },
   // начало забега: счётчики «за забег» с нуля

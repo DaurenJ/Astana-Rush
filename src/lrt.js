@@ -1,6 +1,7 @@
 // LRT «Tarlan Astana»: эстакада над разделителем проспекта на левом берегу,
 // синий беспилотный поезд с орнаментом и застеклённые станции.
 // Участки эстакады задаёт маршрут (landmarks.lrtSegments): начало и конец в метрах.
+import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake, toFloat } from './bake.js';
 import { CFG } from './config.js';
@@ -157,7 +158,7 @@ export function createLRT(scene) {
         });
         signMat.needsUpdate = true;
       }
-      if (ahead < 230 && ahead > 40) label = { name: 'LRT · TARLAN ASTANA', ru: 'станция «' + g.name[1] + '»' };
+      if (ahead < 230 && ahead > 40) label = { name: 'LRT · TARLAN ASTANA', ru: t('станция «{0}»', t(g.name[1])) };
     } else station.visible = false;
 
     // поезд: идёт навстречу или в ту же сторону; ушёл из вида — новый рейс

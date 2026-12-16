@@ -6,6 +6,7 @@ import { CFG, laneX } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { PROPS, MAKERS, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
+import { makeOutfitPickup } from './outfits.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (weights) => {
@@ -65,8 +66,8 @@ export function createTrack(scene) {
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
-  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
-  const powerPool = { scooter: [], baursak: [], energy: [], cashback: [] };
+  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  const powerPool = { scooter: [], baursak: [], energy: [], cashback: [], outfit: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -77,7 +78,7 @@ export function createTrack(scene) {
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
     jam = null; nextJam = rnd(900, 1400);
     works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
-    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0;
+    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380);
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -297,6 +298,16 @@ export function createTrack(scene) {
         powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
       }
       nextCash = s + rnd(600, 1000);
+    } else if (s >= nextOutfit && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // футболка (как в GTA Vice City) — смена одежды на бегу
+      const free = [open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
+      if (free.length) {
+        const obj = powerPool.outfit.pop() || makeOutfitPickup();
+        obj.userData.tint.color.setHSL(Math.random(), 0.75, 0.55);
+        scene.add(obj);
+        powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
+      }
+      nextOutfit = s + rnd(800, 1300);
     }
 
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
@@ -416,8 +427,8 @@ export function createTrack(scene) {
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); return false; }
       p.obj.position.set(p.x, p.lane === 2 ? 0.15 : 0, z);
       // карточку видно лицом: покачивается, а не крутится ребром
-      p.obj.userData.spin.rotation.y = p.type === 'cashback' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
-      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : 0.35) + Math.sin(time * 4) * 0.08;
+      p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
+      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : 0.35) + Math.sin(time * 4) * 0.08;
       return true;
     });
   }

@@ -2,6 +2,7 @@
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
 // остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
 // Пропорции — по реальным размерам, уменьшены примерно в 1,5–2 раза.
+import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CFG } from './config.js';
@@ -717,7 +718,7 @@ export function createLandmarks(scene) {
       }
     }
     const next = district === 'left' ? 'right' : 'left';
-    plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: 'мост через Есиль · дальше ' + DISTRICT_NAME[next] } });
+    plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: t('мост через Есиль · дальше') + ' ' + t(DISTRICT_NAME[next]) } });
     planEnd = bridgeS;
   }
   function ensure(d) {

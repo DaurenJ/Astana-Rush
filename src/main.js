@@ -24,6 +24,10 @@ import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { createPerf } from './perf.js';
 import { setupInstall } from './install.js';
+import { t, applyStatic } from './i18n.js';
+import { OUTFITS, outfitById } from './outfits.js';
+import { createSettings } from './settings.js';
+applyStatic();                                   // надписи страницы — на выбранном языке
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -143,6 +147,7 @@ track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
 const player = createPlayer(scene);
+player.setOutfit(outfitById(progress.outfit));   // образ из гардероба
 const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -217,8 +222,8 @@ function rollWeather() {
   const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
   const night = qn ? qn === '1' : Math.random() < NIGHT_CHANCE;
   weather.set(on, night);
-  if (night && !on) setTimeout(() => showBonus('Түнгі Астана 🌙'), 900);
-  if (on) setTimeout(() => showBonus('Қыс! Астанада −25°'), 900);
+  if (night && !on) setTimeout(() => showBonus(t('Түнгі Астана 🌙')), 900);
+  if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
@@ -234,12 +239,12 @@ const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint
 const BEST_KEY = 'astanaRush.best';
 let best = 0;
 try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
-hud.best.textContent = best ? 'Рекорд ' + best + ' м' : '';
+hud.best.textContent = best ? t('Рекорд {0} м', best) : '';
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
 player.st.menu = true;
-$('menuBest').textContent = best ? 'Рекорд: ' + best + ' м' : '';
+$('menuBest').textContent = best ? t('Рекорд: {0} м', best) : '';
 
 // звук включается только после первого касания — так требуют браузеры
 const unlockAudio = () => { audio.unlock(); if (state === 'menu') audio.music('menu'); };
@@ -248,17 +253,20 @@ addEventListener('keydown', unlockAudio);
 
 function updateSoundUI() {
   for (const b of document.querySelectorAll('.soundBtn')) {
-    b.textContent = audio.enabled ? '♪ Звук: вкл' : '♪ Звук: выкл';
+    b.textContent = audio.enabled ? t('♪ Звук: вкл') : t('♪ Звук: выкл');
     b.setAttribute('aria-pressed', String(audio.enabled));
   }
 }
 const toggleSound = () => { audio.unlock(); audio.setEnabled(!audio.enabled); updateSoundUI(); };
 for (const b of document.querySelectorAll('.soundBtn')) b.addEventListener('click', toggleSound);
 updateSoundUI();
+const settings = createSettings(root, { audio, perf, onSound: toggleSound });
+for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); settings.open(); });
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
   applyUpgrades(); progress.runStart();
+  if (player.outfit.id !== progress.outfit) player.setOutfit(outfitById(progress.outfit));
   runMissions.length = 0; missionQueue.length = 0; wasOnTop = false; cashT = 0; cashSum = 0;
   guard = 1; updateGuard();
 }
@@ -275,7 +283,7 @@ function startTutorial() {
 }
 setupInstall();
 $('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
-const shop = createShop(root, { onUpgrade: () => audio.coin(10) });
+const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id), true); audio.coin(12); } });
 function updateMenuWallet() {
   $('menuWallet').textContent = '👛 ' + money(progress.wallet);
   const left = progress.missions.filter((m) => !m.done).length;
@@ -285,7 +293,7 @@ for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => {
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
 function startGame() {
-  if (shop.open) return;
+  if (shop.open || settings.open_) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   state = 'run'; runT = 0;
@@ -327,7 +335,7 @@ function updateMissionToast(dt) {
   missionT -= dt;
   if (missionT <= 0 && missionQueue.length && state === 'run') {
     const m = missionQueue.shift();
-    showBonus('✅ Задание: +' + money(m.reward));
+    showBonus(t('✅ Задание: +{0}', money(m.reward)));
     missionT = 2.2;
   }
 }
@@ -350,7 +358,7 @@ function updateDelivery(dt) {
   const onWalk = player.st.lane === WALK;
   if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
   if (dv.phase === 'approach') {
-    dvHint(onWalk ? '' : 'Заказ ' + money(dv.price) + ' · к прилавку → на тротуар');
+    dvHint(onWalk ? '' : t('Заказ {0} · к прилавку → на тротуар', money(dv.price)));
     if (ahead <= 1.2) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
@@ -360,7 +368,7 @@ function updateDelivery(dt) {
         dv.phase = 'leave';
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
         dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
-        showBonus('−' + CFG.missPenalty + ' с · Мимо прилавка! Заказ опаздывает', true);
+        showBonus(t('−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
         audio.bonk();
         delivery.miss();
       }
@@ -380,9 +388,9 @@ function updateDelivery(dt) {
       const pay = dv.price;
       const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
-      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; setTimeout(() => showBonus('💳 Кэшбэк +' + money(back)), 2200); }
-      showBonus('+' + money(pay) + ' · Жеткізілді! +' + CFG.deliveryTime + ' с');
-      if (tip) setTimeout(() => showBonus('Чаевые +' + money(tip) + ' 🙏'), 1100);
+      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; setTimeout(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
+      showBonus(t('+{0} · Жеткізілді! +{1} с', money(pay), CFG.deliveryTime));
+      if (tip) setTimeout(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
       hud.deliv.textContent = dv.count;
       updateEarn(true);
       setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
@@ -433,7 +441,7 @@ let guard = 1;                                  // 1 — готово, мень�
 function updateGuard() {
   const ready = guard >= 1;
   hud.guard.classList.toggle('ready', ready);
-  hud.guard.textContent = ready ? '🛡 право на ошибку' : '🛡 ' + Math.ceil((1 - guard) * GUARD_TIME) + ' с';
+  hud.guard.textContent = ready ? t('🛡 право на ошибку') : t('🛡 {0} с', Math.ceil((1 - guard) * GUARD_TIME));
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
@@ -445,12 +453,12 @@ function updateInspector(dt) {
     else nextInspector = d + 60;
   }
   const ev = inspector.update(dt, { d, x: st.x, y: st.y, lane: st.lane, alive: state === 'run' });
-  if (ev === 'whistle') { audio.whistle(); showBonus('Инспектор! Уходи с дороги'); }
+  if (ev === 'whistle') { audio.whistle(); showBonus(t('Инспектор! Уходи с дороги')); }
   if (ev === 'caught' && state === 'run') {
     timeLeft = Math.max(0.5, timeLeft - FINE);
     player.stumble();
     audio.whistle(); audio.bonk();
-    showBonus('−' + FINE + ' с · Инспектор задержал!', true);
+    showBonus(t('−{0} с · Инспектор задержал!', FINE), true);
     shake = 0.5;
     ghostT = 0.6;
   }
@@ -477,24 +485,24 @@ function orderPrice(k) {
 }
 function updateEarn(pop = false) {
   hud.earn.textContent = money(dv.earned);
-  hud.order.textContent = 'заказ ' + money(dv.price) + (dv.surge ? ' ⚡' : '');
+  hud.order.textContent = t('заказ {0}', money(dv.price)) + (dv.surge ? ' ⚡' : '');
   if (pop) { hud.earnBox.classList.remove('pop'); void hud.earnBox.offsetWidth; hud.earnBox.classList.add('pop'); }
 }
 
 function gameOver() {
   state = 'over';
-  $('oTitle').textContent = endReason === 'time' ? 'Уақыт бітті!' : 'Забег окончен';
+  $('oTitle').textContent = endReason === 'time' ? t('Уақыт бітті!') : t('Забег окончен');
   $('oDeliv').textContent = dv.count;
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
-  $('oDist').textContent = dist + ' м';
+  $('oDist').textContent = dist + ' ' + t('м');
   $('oCoins').textContent = track.coins * COIN_VALUE;
   const earnRecord = dv.earned > bestEarn;
   if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
   $('oEarn').textContent = money(dv.earned) + (earnRecord && dv.earned > 0 ? ' 🏆' : '');
   $('oBestEarn').textContent = money(bestEarn);
-  $('oBest').textContent = best + ' м';
+  $('oBest').textContent = best + ' ' + t('м');
   $('oNew').hidden = !record;
   // итоги для заданий и кошелька
   missionDone(progress.report('dist', dist, true));
@@ -504,17 +512,17 @@ function gameOver() {
   const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
   progress.addWallet(gain);
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
-  $('oWallet').textContent = '+' + money(gain + bonus) + ' в кошелёк · всего ' + money(progress.wallet);
-  $('oMissions').textContent = runMissions.length ? '✅ Заданий выполнено: ' + runMissions.length + ' (+' + money(bonus) + ')' : '';
+  $('oWallet').textContent = t('+{0} в кошелёк · всего {1}', money(gain + bonus), money(progress.wallet));
+  $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();
   hud.over.hidden = false;
   hintShown = false; hud.hint.classList.add('hide');
-  hud.best.textContent = 'Рекорд ' + best + ' м';
+  hud.best.textContent = t('Рекорд {0} м', best);
 }
 
 function restart() {
-  if (shop.open) return;
+  if (shop.open || settings.open_) return;
   hud.over.hidden = true;
   player.reset();
   track.reset();
@@ -627,7 +635,7 @@ function step(dt) {
     }
     if (player.st.energy > 0) {
       player.st.energy = Math.max(0, player.st.energy - dt);
-      if (player.st.energy === 0) { showBonus('⚡ Энергия закончилась — прыжок обычный', true); audio.scooterOff(); }
+      if (player.st.energy === 0) { showBonus(t('⚡ Энергия закончилась — прыжок обычный'), true); audio.scooterOff(); }
     }
     powerHud();
     updateMissionToast(dt);
@@ -638,7 +646,7 @@ function step(dt) {
     track.setMagnetY(player.st.y + 0.9);
     if (cashT > 0) {
       cashT = Math.max(0, cashT - dt);
-      if (cashT === 0 && cashSum > 0) { showBonus('💳 Кэшбэк вернул ' + money(cashSum)); cashSum = 0; }
+      if (cashT === 0 && cashSum > 0) { showBonus(t('💳 Кэшбэк вернул {0}', money(cashSum))); cashSum = 0; }
     }
     if (player.st.superJump) { player.st.superJump = false; energyFx.jump(player.st.ground); audio.energyJump(); }
     if (ghostT > 0) {
@@ -689,7 +697,7 @@ function step(dt) {
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
       jamWarned = jam.from;
-      showBonus('Кептеліс! Час пик — беги по крышам 🚗🚗🚗');
+      showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗'));
       audio.horn(true);
     }
   }
@@ -711,7 +719,7 @@ function step(dt) {
       player.st.scooter = 0; ghostT = 1.2; lastHit = null;
       player.stumble(); audio.bonk(); audio.scooterOff();
       hud.power.classList.remove('show');
-      showBonus('Самокат разбит!', true);
+      showBonus(t('Самокат разбит!'), true);
       shake = 0.7;
       if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
     } else if (lastHit && guard >= 1) {
@@ -722,7 +730,7 @@ function step(dt) {
       guard = 0; updateGuard();
       ghostT = 1.6; lastHit = null;
       player.stumble(); audio.bonk();
-      showBonus('Врезался!' + (fine ? ' −' + money(fine) : '') + ' · ещё раз — и всё', true);
+      showBonus(t('Врезался!') + (fine ? ' −' + money(fine) : '') + t(' · ещё раз — и всё'), true);
       shake = 0.8;
       if (navigator.vibrate) try { navigator.vibrate(80); } catch { /* */ }
     } else if (lastHit) {
@@ -736,14 +744,14 @@ function step(dt) {
       if (pw === 'baursak') {
         timeLeft += BAURSAK_TIME;
         audio.coin(8); audio.delivery();
-        showBonus('Бауырсақ! +' + BAURSAK_TIME + ' с');
+        showBonus(t('Бауырсақ! +{0} с', BAURSAK_TIME));
         missionDone(progress.report('baursak', 1));
       }
       if (pw === 'scooter') {
         events.onScooter(player.st.distance);
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
-        showBonus('Самокат! Быстрее на ' + SCOOTER_TIME + ' с');
+        showBonus(t('Самокат! Быстрее на {0} с', SCOOTER_TIME));
         powerHud();
         missionDone(progress.report('scooter', 1));
       }
@@ -751,14 +759,22 @@ function step(dt) {
         player.st.energy = ENERGY_TIME;
         energyFx.pickup();
         audio.energyDrink();
-        showBonus('NOMAD ENERGY! Высокий прыжок ' + ENERGY_TIME + ' с');
+        showBonus(t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
         powerHud();
         missionDone(progress.report('energy', 1));
+      }
+      if (pw === 'outfit') {
+        // смена одежды на бегу: случайный другой образ до конца забега
+        const pool = OUTFITS.filter((o) => o.id !== player.outfit.id);
+        const o = pool[(Math.random() * pool.length) | 0];
+        player.setOutfit(o, true);
+        hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);
+        showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
       }
       if (pw === 'cashback') {
         cashT = CASH_TIME; cashSum = 0; track.magnet(CASH_TIME);
         audio.coin(6);
-        showBonus('💳 Кэшбэк! Монеты летят к тебе ×10 и 20% с заказа · ' + CASH_TIME + ' с');
+        showBonus(t('💳 Кэшбэк! Монеты летят к тебе ×10 и 20% с заказа · {0} с', CASH_TIME));
         powerHud();
         missionDone(progress.report('cashback', 1));
       }
@@ -814,7 +830,7 @@ function frame(now) {
   perf.tick(raw);
   if (!gamePaused) step(dt);
   renderer.render(scene, camera);
-  hud.dist.textContent = Math.floor(player.st.distance) + ' м';
+  hud.dist.textContent = Math.floor(player.st.distance) + ' ' + t('м');
   hud.coins.textContent = track.coins * COIN_VALUE;
   const sec = Math.ceil(timeLeft);
   hud.timer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
@@ -822,7 +838,7 @@ function frame(now) {
   // название места, мимо которого бежим
   if (placeLabel !== shownLabel) {
     shownLabel = placeLabel;
-    if (placeLabel) { hud.place.querySelector('b').textContent = placeLabel.name; hud.place.querySelector('span').textContent = placeLabel.ru; }
+    if (placeLabel) { hud.place.querySelector('b').textContent = placeLabel.name; hud.place.querySelector('span').textContent = t(placeLabel.ru); }
     hud.place.classList.toggle('show', !!placeLabel);
   }
 }

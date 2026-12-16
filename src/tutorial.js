@@ -1,5 +1,6 @@
 // Обучение для первого забега: пустая дорога, игра по шагам просит сделать движение
 // и ждёт, пока игрок его выполнит. Таймер на это время стоит.
+import { t } from './i18n.js';
 const KEY = 'astanaRush.tutorialDone';
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -36,10 +37,10 @@ export function createTutorial(root, { onFinish, onCoins } = {}) {
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
   const box = document.createElement('div'); box.id = 'tut'; box.hidden = true;
   box.innerHTML = '<div class="ic"></div><b></b><small></small><div class="dots"></div>';
-  const skip = document.createElement('button'); skip.id = 'tutSkip'; skip.type = 'button'; skip.hidden = true; skip.textContent = 'Пропустить ›';
+  const skip = document.createElement('button'); skip.id = 'tutSkip'; skip.type = 'button'; skip.hidden = true; skip.textContent = t('Пропустить ›');
   root.append(box, skip);
 
-  let active = false, i = 0, t = 0, okT = 0, s0 = null;
+  let active = false, i = 0, stepT = 0, okT = 0, s0 = null;
   const forced = new URLSearchParams(location.search).has('tutorial');
   const seen = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 
@@ -47,8 +48,8 @@ export function createTutorial(root, { onFinish, onCoins } = {}) {
     const s = STEPS[i];
     box.classList.remove('ok');
     box.querySelector('.ic').textContent = s.icon;
-    box.querySelector('b').textContent = s.text;
-    box.querySelector('small').textContent = s.sub;
+    box.querySelector('b').textContent = t(s.text);
+    box.querySelector('small').textContent = s.sub ? t(s.sub) : '';
     box.querySelector('.dots').innerHTML = STEPS.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
   }
   function finish() {
@@ -63,7 +64,7 @@ export function createTutorial(root, { onFinish, onCoins } = {}) {
     // в начале забега: только если обучение ещё не проходили
     start(st) {
       if (seen() && !forced) return false;
-      active = true; i = 0; t = 0; okT = 0; s0 = { lane: st.lane };
+      active = true; i = 0; stepT = 0; okT = 0; s0 = { lane: st.lane };
       box.hidden = false; skip.hidden = false; show();
       return true;
     },
@@ -73,17 +74,17 @@ export function createTutorial(root, { onFinish, onCoins } = {}) {
     update(dt, st) {
       if (!active) return false;
       const s = STEPS[i];
-      t += dt;
+      stepT += dt;
       if (okT > 0) {                          // короткая пауза «✓» перед следующим шагом
         okT -= dt;
-        if (okT <= 0) { i++; t = 0; s0 = { lane: st.lane }; if (i >= STEPS.length) finish(); else { show(); if (STEPS[i].coins) onCoins?.(st); } }
+        if (okT <= 0) { i++; stepT = 0; s0 = { lane: st.lane }; if (i >= STEPS.length) finish(); else { show(); if (STEPS[i].coins) onCoins?.(st); } }
         return false;
       }
-      const done = s.wait ? t >= s.wait : t > 0.3 && s.done(st, s0);
+      const done = s.wait ? stepT >= s.wait : stepT > 0.3 && s.done(st, s0);
       if (!done) return false;
       if (s.wait) { okT = 0.01; return false; }
       box.classList.add('ok');
-      box.querySelector('b').textContent = 'Отлично! ✓';
+      box.querySelector('b').textContent = t('Отлично! ✓');
       okT = 0.7;
       return true;
     },

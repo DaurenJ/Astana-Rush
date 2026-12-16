@@ -16,8 +16,12 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
   let level = 0;
   // со свежим запуском пробуем на ступень выше сохранённой: телефон мог просто подтормозить
   try { level = Math.min(3, Math.max(0, (+localStorage.getItem(KEY) || 0) - 1)); } catch { /* */ }
-  const manual = params.has('q');
-  if (manual) level = Math.min(3, Math.max(0, +params.get('q') || 0));
+  // ручной выбор: ?q=0..3 или из настроек игры
+  let saved = null;
+  try { saved = localStorage.getItem(KEY + 'Manual'); } catch { /* */ }
+  let manual = params.has('q') || (saved !== null && saved !== '');
+  if (params.has('q')) level = Math.min(3, Math.max(0, +params.get('q') || 0));
+  else if (manual) level = Math.min(3, Math.max(0, +saved || 0));
   const showFps = params.has('fps');
 
   function apply() {
@@ -45,6 +49,13 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
   let frames = 0, acc = 0, slow = 0, worst = 0, shown = 0, fps = 60;
   return {
     get level() { return level; },
+    get manual() { return manual; },
+    // настройки: число 0..3 — вручную, null — авто
+    setQuality(l) {
+      manual = l !== null;
+      try { localStorage.setItem(KEY + 'Manual', manual ? String(l) : ''); } catch { /* */ }
+      if (manual) { level = l; apply(); }
+    },
     get fps() { return fps; },
     // вызывать каждый кадр с настоящим (не обрезанным) временем кадра в секундах
     tick(rawDt) {

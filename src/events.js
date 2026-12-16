@@ -3,6 +3,7 @@
 //  • «Сергек» — камера над дорогой: проехал под ней на самокате — вспышка и −5 с;
 //  • той — свадебный кортеж (лимузин и машины с лентами) едет медленно, при обгоне из окон «шашу» — дождь монет;
 //  • голуби — стая на площади (у Байтерека и не только) взлетает, когда пробегаешь рядом.
+import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake, disposeGeometries } from './bake.js';
 import { CFG, laneX } from './config.js';
@@ -58,7 +59,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       if (c.state === 'run' && c.d > wind.next && c.calm) {
         wind.phase = 'sms'; wind.t = 0;
         audio.sms();
-        ui.sms('ДЧС г. Астаны', 'Внимание! Штормовое предупреждение. Порывы ветра 23–28 м/с. Будьте осторожны!');
+        ui.sms(t('ДЧС г. Астаны'), t('Внимание! Штормовое предупреждение. Порывы ветра 23–28 м/с. Будьте осторожны!'));
       }
       return 0;
     }
@@ -86,7 +87,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       const lane = player.st.lane, to = lane + wind.dir;
       // не сносит под машину: в соседней полосе впереди должно быть свободно
       const busyTo = track.obstacles.some((o) => o.lane === to && o.p.block && o.s + o.p.len > c.d - 2 && o.s < c.d + 22);
-      if (to >= -1 && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus('Ветер сносит!'); }
+      if (to >= -1 && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus(t('Ветер сносит!')); }
     }
     if (wind.t > 5.2) {
       wind.phase = 'off'; wind.next = c.d + rnd(1800, 2700);
@@ -118,7 +119,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
         audio.shutter();
         ui.flash();
         ui.addTime(-5);
-        ui.bonus('📷 Сергек: превышение! −5 с', true);
+        ui.bonus(t('📷 Сергек: превышение! −5 с'), true);
         for (const l of camLights) l.material = flashM;
         cam.flashT = 0.25;
       }
@@ -148,7 +149,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     // обгоняешь рядом по свободной полосе — из окон бросают «шашу»
     const lane = player.st.lane;
     if (near < 10 && (lane === -1 || lane === 2) && c.state === 'run') {
-      if (!wed.cheered) { wed.cheered = true; ui.bonus('Той! Шашу! 🎉'); }
+      if (!wed.cheered) { wed.cheered = true; ui.bonus(t('Той! Шашу! 🎉')); }
       wed.rainT -= dt;
       if (wed.rainT <= 0) { wed.rainT = 0.12; track.addCoinAt(lane, c.d + rnd(5, 9), rnd(0.6, 1.6)); }
     }
@@ -172,7 +173,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       return;
     }
     const near = plow.cars.reduce((m, o) => Math.min(m, o.s - c.d), 1e9);
-    if (!plow.warned && near < 70) { plow.warned = true; ui.bonus('Снегоуборка! Объезжай по стрелке'); audio.horn(true); }
+    if (!plow.warned && near < 70) { plow.warned = true; ui.bonus(t('Снегоуборка! Объезжай по стрелке')); audio.horn(true); }
     const lead = plow.cars.reduce((m, o) => Math.max(m, o.s), -1e9);
     if (lead < c.d - 15 || lead > c.d + 400) { plow.cars = null; plow.next = c.d + rnd(900, 1500); }
   }
@@ -222,7 +223,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       azhe.obj.userData.plate.visible = false;
       ui.addTime(AZHE_TIME);
       audio.coin(6); audio.delivery();
-      ui.bonus('Әже: «Жеп кет, балам!» Бауырсақ +' + AZHE_TIME + ' с');
+      ui.bonus(t('Әже: «Жеп кет, балам!» Бауырсақ +{0} с', AZHE_TIME));
     }
     if (ahead < -25) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = c.d + rnd(900, 1500); }
   }
@@ -242,8 +243,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
         gov.cars = track.spawnMotorcade(c.d, c.speed, lanes, leftFree ? 0 : 2);
         gov.free = leftFree ? -1 : 1;
         audio.siren(5);
-        ui.sms('Полиция', 'Перекрытие движения: правительственный кортеж! Освободите полосы — ' + (leftFree ? 'левая свободна ←' : 'правая свободна →'));
-        ui.bonus('Кортеж! Уйди ' + (leftFree ? 'влево ←' : 'вправо →'));
+        ui.sms(t('Полиция'), t(leftFree ? 'Перекрытие движения: правительственный кортеж! Освободите полосы — левая свободна ←' : 'Перекрытие движения: правительственный кортеж! Освободите полосы — правая свободна →'));
+        ui.bonus(t(leftFree ? 'Кортеж! Уйди влево ←' : 'Кортеж! Уйди вправо →'));
       } else if (c.d > gov.next) gov.next = c.d + 80;
       return;
     }

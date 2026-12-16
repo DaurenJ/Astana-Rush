@@ -134,6 +134,8 @@
     #pause .soundBtn { margin-top: 12px; width: 100%; background: #eef5fb; color: #10233d; }
     #pause { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
     #pause[hidden] { display: none; }
+    #pause .gearBtn { position: static; display: block; width: 100%; min-height: 44px; margin-top: 8px; background: #eef5fb; color: #10233d; font-size: 15px; }
+    #menu .gearBtn { min-height: 44px; font-size: 15px; background: rgba(10, 25, 45, 0.55); }
     /* карточка итогов сверху — внизу виден курьер (при рекорде он радуется) */
     #over { position: absolute; inset: 0; display: grid; justify-items: center; align-items: start; padding-top: 64px;
       background: linear-gradient(180deg, rgba(8, 20, 38, 0.6) 55%, rgba(8, 20, 38, 0.05)); }
@@ -167,9 +169,21 @@
   <script>
   (function () {
     var fill = document.getElementById('lfill'), pct = document.getElementById('lpct'), tip = document.getElementById('ltip');
-    var tips = ['Монеты добавляют время — собирай их!', 'В пробке беги по крышам машин', 'Карточка «Кэшбэк» притягивает монеты со всех полос',
-      'NOMAD ENERGY — прыжок выше автобуса', 'Бауырсақ даёт дополнительное время', 'Инспектор отнимает время — уходи с дороги',
-      'Заказы отдавай у прилавков на тротуаре', 'В магазине прокачивай бонусы'];
+    var L = 'ru'; try { L = localStorage.getItem('astanaRush.lang') || ''; } catch (e) {}
+    if (!L) { var n = (navigator.language || 'ru').toLowerCase(); L = n.indexOf('kk') === 0 ? 'kk' : /^(ru|uk|be)/.test(n) ? 'ru' : 'en'; }
+    var TIPS = {
+      ru: ['Монеты добавляют время — собирай их!', 'В пробке беги по крышам машин', 'Карточка «Кэшбэк» притягивает монеты со всех полос',
+        'NOMAD ENERGY — прыжок выше автобуса', 'Бауырсақ даёт дополнительное время', 'Инспектор отнимает время — уходи с дороги',
+        'Заказы отдавай у прилавков на тротуаре', 'В магазине прокачивай бонусы', 'Подбирай 👕 — переоденешься на бегу'],
+      kk: ['Тиындар уақыт қосады — жина!', 'Кептелісте көлік төбелерімен жүгір', '«Кэшбэк» картасы барлық жолақтан тиын тартады',
+        'NOMAD ENERGY — автобустан биік секіру', 'Бауырсақ қосымша уақыт береді', 'Инспектор уақытты алады — жолдан кет',
+        'Тапсырысты тротуардағы дүңгіршекте бер', 'Дүкенде бонустарды жетілдір', '👕 ал — жүгіріп келе жатып киім ауыстырасың'],
+      en: ['Coins add time — collect them!', 'In a traffic jam, run over car roofs', 'The Cashback card pulls coins from every lane',
+        'NOMAD ENERGY — jump higher than a bus', 'Baursak gives you extra time', 'The traffic cop takes your time — get off the road',
+        'Hand over orders at the sidewalk stalls', 'Upgrade bonuses in the shop', 'Grab 👕 to change clothes on the run']
+    };
+    var tips = TIPS[L] || TIPS.ru;
+    var W = { ru: ['Загрузка… ', 'Поехали!'], kk: ['Жүктелуде… ', 'Кеттік!'], en: ['Loading… ', 'Let’s go!'] }[L] || ['Загрузка… ', 'Поехали!'];
     var ti = Math.floor(Math.random() * tips.length); tip.textContent = tips[ti];
     var tipT = setInterval(function () { ti = (ti + 1) % tips.length; tip.style.opacity = 0; setTimeout(function () { tip.textContent = tips[ti]; tip.style.opacity = 1; }, 250); }, 2600);
     var shown = 0, real = 0, start = performance.now(), done = false;
@@ -179,14 +193,14 @@
       var t = (performance.now() - start) / 1000, fake = 30 * (1 - Math.exp(-t / 4));
       var want = Math.max(fake, 30 + real * 66);
       shown += (want - shown) * 0.15;
-      fill.style.width = shown.toFixed(1) + '%'; pct.textContent = 'Загрузка… ' + Math.floor(shown) + '%';
+      fill.style.width = shown.toFixed(1) + '%'; pct.textContent = W[0] + Math.floor(shown) + '%';
       requestAnimationFrame(draw);
     }
     draw();
     window.__loadProgress = function (k) { real = Math.max(real, Math.min(1, k)); };
     window.__loadDone = function () {
       if (done) return; done = true; clearInterval(tipT);
-      fill.style.width = '100%'; pct.textContent = 'Поехали!';
+      fill.style.width = '100%'; pct.textContent = W[1];
       var el = document.getElementById('loader');
       setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); }, 500); }, 250);
     };
@@ -215,53 +229,54 @@
     <div id="place"><b></b><span></span></div>
     <div id="menu">
       <button class="soundBtn" type="button">♪ Звук: вкл</button>
+      <button class="gearBtn" type="button" data-t>⚙ Настройки</button>
       <div>
         <h1>ASTANA<br><span>RUSH</span></h1>
-        <p class="sub">Курьер Астаны · Астана курьері</p>
+        <p class="sub" data-t>Курьер Астаны · Астана курьері</p>
         <p id="menuBest"></p>
         <p id="menuWallet"></p>
       </div>
       <div style="width:100%;display:grid;justify-items:center">
-        <div class="menuBtns"><button id="menuShop" type="button">🛒 Магазин</button><button id="menuMis" type="button">🎯 Задания<span class="dot"></span></button></div>
-        <button id="start" class="big" type="button">БАСТАУ<small>начать забег</small></button>
-        <p class="ctrl">Свайпы или стрелки · успей доставить заказ · <button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px">📲 установить</button> <button id="menuTut" type="button" style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px">как играть</button></p>
-        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px">версия 16.12 · можно установить на телефон</p>
+        <div class="menuBtns"><button id="menuShop" type="button" data-t>🛒 Магазин</button><button id="menuMis" type="button"><span data-t>🎯 Задания</span><span class="dot"></span></button></div>
+        <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small data-t>начать забег</small></button>
+        <p class="ctrl"><span data-t>Свайпы или стрелки · успей доставить заказ</span> · <button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px"data-t>📲 установить</button> <button id="menuTut" type="button" style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px"data-t>как играть</button></p>
+        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 16.12 · гардероб и три языка</p>
       </div>
     </div>
     <div id="pause" hidden>
       <div class="card">
-        <h2>Пауза</h2>
+        <h2 data-t>Пауза</h2>
         <p style="margin:6px 0 18px;color:#4a5d75">Үзіліс</p>
-        <button id="resume" class="big" type="button" style="width:100%">ЖАЛҒАСТЫРУ<small>продолжить</small></button>
+        <button id="resume" class="big" type="button" style="width:100%"><span data-t>ЖАЛҒАСТЫРУ</span><small data-t>продолжить</small></button>
         <button class="soundBtn" type="button">♪ Звук: вкл</button>
+        <button class="gearBtn" type="button" data-t>⚙ Настройки</button>
       </div>
     </div>
     <div id="over" hidden>
       <div class="card">
         <h2 id="oTitle">Забег окончен</h2>
-        <p class="new" id="oNew" hidden>Новый рекорд!</p>
+        <p class="new" id="oNew" hidden data-t>Новый рекорд!</p>
         <div class="rows">
-          <div><span>Дистанция</span><b id="oDist">0 м</b></div>
-          <div><span>Доставки</span><b id="oDeliv">0</b></div>
-          <div><span>Заработано</span><b id="oEarn">0 ₸</b></div>
-          <div><span>Монеты</span><b id="oCoins">0</b></div>
-          <div><span>Рекорд</span><b id="oBest">0 м</b></div>
-          <div><span>Лучший заработок</span><b id="oBestEarn">0 ₸</b></div>
+          <div><span data-t>Дистанция</span><b id="oDist">0 м</b></div>
+          <div><span data-t>Доставки</span><b id="oDeliv">0</b></div>
+          <div><span data-t>Заработано</span><b id="oEarn">0 ₸</b></div>
+          <div><span data-t>Монеты</span><b id="oCoins">0</b></div>
+          <div><span data-t>Рекорд</span><b id="oBest">0 м</b></div>
+          <div><span data-t>Лучший заработок</span><b id="oBestEarn">0 ₸</b></div>
         </div>
         <p id="oWallet"></p>
         <p id="oMissions"></p>
-        <button id="again" type="button">ЕЩЁ РАЗ</button>
-        <div class="menuBtns" style="width:100%;margin:8px 0 0"><button id="oShop" type="button" style="background:#eef2f6">🛒 Магазин</button><button id="oMis" type="button" style="background:#eef2f6">🎯 Задания<span class="dot"></span></button></div>
+        <button id="again" type="button" data-t>ЕЩЁ РАЗ</button>
+        <div class="menuBtns" style="width:100%;margin:8px 0 0"><button id="oShop" type="button" style="background:#eef2f6" data-t>🛒 Магазин</button><button id="oMis" type="button" style="background:#eef2f6"><span data-t>🎯 Задания</span><span class="dot"></span></button></div>
       </div>
     </div>
-    <div id="hint">Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
+    <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
   <script type="module" src="src/main.js"></script>
   <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
     <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">
-      <b style="font-size:17px">Установить Astana Rush</b><br>
-      Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.
-      <button type="button" style="display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:12px;background:#f6c21c;color:#0d3a63;font:inherit;font-weight:800">Понятно</button>
+      <span data-th><b style="font-size:17px">Установить Astana Rush</b><br>Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.</span>
+      <button type="button" style="display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:12px;background:#f6c21c;color:#0d3a63;font:inherit;font-weight:800" data-t>Понятно</button>
     </div>
   </div>
 </body>

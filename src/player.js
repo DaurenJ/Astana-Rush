@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
 import { makeScooter } from './props.js';
 import { dressCourier, makeBag, BAGS } from './courier.js';
+import { prepareOutfits, applyOutfit, OUTFITS } from './outfits.js';
 
 const COLORS = {
   hoodie: 0x18a7d8,   // голубая худи (цвет флага)
@@ -300,6 +301,13 @@ export function createPlayer(scene) {
   // Анимации: run, jump, slide, fall; если какой-то нет — её место
   // временно занимает поза временной логики (подъём/наклон всей модели).
   let hero = null, heroDress = null;
+  // одежда: образ можно сменить и до загрузки модели — применится, когда она появится
+  let outfitRig = null, outfit = OUTFITS[0], spinT = 0;
+  function setOutfit(o, fx = false) {
+    outfit = o;
+    applyOutfit(outfitRig, o);
+    if (fx) spinT = 0.6;                       // пируэт при переодевании на бегу
+  }
   function placeBag(bag) {
     bag.position.set(0, 2, -20);   // в сантиметрах кости: позади спины, на уровне лопаток
     bag.rotation.y = Math.PI;      // надписью наружу
@@ -403,6 +411,8 @@ export function createPlayer(scene) {
       placeBag(dress.bag);
       heroDress = { ...dress, grow: 1 };
     }
+    outfitRig = prepareOutfits(model);
+    applyOutfit(outfitRig, outfit);
     const holder = new THREE.Group();
     holder.add(model);
     m.root.add(holder);
@@ -415,7 +425,7 @@ export function createPlayer(scene) {
       actions[c.name] = a;
     }
     if (actions.run) actions.run.play();
-    hero = { holder, mixer, actions, current: 'run', rig: findRig(model), ride: 0 };
+    hero = { holder, model, mixer, actions, current: 'run', rig: findRig(model), ride: 0 };
   }
 
   function playHero(name, fade = 0.12) {
@@ -452,6 +462,9 @@ export function createPlayer(scene) {
     const h = hero.holder;
     const faceY = st.menu || st.celebrate ? Math.PI : 0;
     h.rotation.y += (faceY - h.rotation.y) * Math.min(1, dt * 7);
+    if (spinT > 0) spinT = Math.max(0, spinT - dt);
+    const sp = 1 - spinT / 0.6;
+    hero.model.rotation.y = Math.PI + (spinT > 0 ? Math.PI * 2 * (1 - (1 - sp) ** 3) : 0);
     if (st.celebrate) { h.rotation.x = 0; h.position.set(0, 0, 0); return; }
     // если своей анимации прыжка/подката ещё нет — временная замена
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
@@ -522,5 +535,5 @@ export function createPlayer(scene) {
     if (hero) updateHero(dt, speed);
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }

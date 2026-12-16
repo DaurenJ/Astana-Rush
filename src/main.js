@@ -199,7 +199,7 @@ delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
-  timer: $('timer'), deliv: $('deliv'), earn: $('earn'), earnBox: $('earnBox'), order: $('order'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash'),
+  timer: $('timer'), deliv: $('deliv'), earn: $('earn'), earnBox: $('earnBox'), order: $('order'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), guard: $('guard'), sms: $('sms'), flash: $('flash'),
   turnSign: $('turnSign'), turnFade: $('turnFade') };
 
 // рекорд хранится в браузере игрока
@@ -284,7 +284,7 @@ function updateDelivery(dt) {
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave';
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
-        dv.price = Math.max(500, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
+        dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
         showBonus('−' + CFG.missPenalty + ' с · Мимо прилавка! Заказ опаздывает', true);
         audio.bonk();
         delivery.miss();
@@ -303,7 +303,7 @@ function updateDelivery(dt) {
       timeLeft += CFG.deliveryTime;
       // оплата за заказ в тенге + иногда чаевые
       const pay = dv.price;
-      const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] : 0;
+      const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
       showBonus('+' + money(pay) + ' · Жеткізілді! +' + CFG.deliveryTime + ' с');
       if (tip) setTimeout(() => showBonus('Чаевые +' + money(tip) + ' 🙏'), 1100);
@@ -327,6 +327,15 @@ function updateDelivery(dt) {
 // ---------- инспектор ----------
 const SCOOTER_TIME = 7, SCOOTER_BOOST = 1.35, FINE = 8, BAURSAK_TIME = 8;
 let scooterK = 0, ghostT = 0, nextInspector = 750;
+// право на ошибку: первый удар — курьер встаёт и бежит дальше, но платит из заработка;
+// второй удар, пока право не восстановилось, — конец забега. Восстанавливается за GUARD_TIME секунд бега.
+const GUARD_TIME = 15, GUARD_COST = 0.15, GUARD_MIN = 2500;
+let guard = 1;                                  // 1 — готово, меньше — восстанавливается
+function updateGuard() {
+  const ready = guard >= 1;
+  hud.guard.classList.toggle('ready', ready);
+  hud.guard.textContent = ready ? '🛡 право на ошибку' : '🛡 ' + Math.ceil((1 - guard) * GUARD_TIME) + ' с';
+}
 const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
   const st = player.st, d = st.distance;
@@ -356,13 +365,14 @@ try { bestEarn = Number(localStorage.getItem(EARN_KEY)) || 0; } catch { /* */ }
 const round50 = (x) => Math.round(x / 50) * 50;
 const money = (x) => x.toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f') + ' ₸';
 // заказ, взятый у прилавка k (k = −1 — тот, с которым стартуем), везём до прилавка k + 1
+const MONEY_K = 5;                             // все суммы в тенге — в 5 раз крупнее
 function orderPrice(k) {
   const from = k < 0 ? 0 : deliveryS(k), to = deliveryS(k + 1);
   let p = 600 + (to - from) * 0.55 + Math.random() * 250;
   dv.surge = Math.random() < 0.2;
   if (dv.surge) p *= 1.2;                      // высокий спрос
   if (weather.winter) p *= 1.25;               // зимний коэффициент
-  return Math.min(2400, Math.max(700, round50(p)));
+  return MONEY_K * Math.min(2400, Math.max(700, round50(p)));
 }
 function updateEarn(pop = false) {
   hud.earn.textContent = money(dv.earned);
@@ -411,6 +421,7 @@ function restart() {
   rollWeather();
   dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
+  guard = 1; updateGuard(); player.object.visible = true;
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -493,7 +504,11 @@ function step(dt) {
       hud.power.textContent = '🛴 ' + Math.ceil(player.st.scooter);
       if (player.st.scooter === 0) { audio.scooterOff(); hud.power.classList.remove('show'); }
     }
-    if (ghostT > 0) ghostT -= dt;
+    if (ghostT > 0) {
+      ghostT -= dt;
+      player.object.visible = ghostT <= 0 || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
+    }
+    if (guard < 1) { guard = Math.min(1, guard + dt / GUARD_TIME); updateGuard(); }
     timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
@@ -561,6 +576,17 @@ function step(dt) {
       showBonus('Самокат разбит!', true);
       shake = 0.7;
       if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
+    } else if (lastHit && guard >= 1) {
+      // право на ошибку: встал, отряхнулся — но заплатил
+      const fine = Math.min(dv.earned, Math.max(GUARD_MIN, round50(dv.earned * GUARD_COST)));
+      dv.earned -= fine;
+      updateEarn(true);
+      guard = 0; updateGuard();
+      ghostT = 1.6; lastHit = null;
+      player.stumble(); audio.bonk();
+      showBonus('Врезался!' + (fine ? ' −' + money(fine) : '') + ' · ещё раз — и всё', true);
+      shake = 0.8;
+      if (navigator.vibrate) try { navigator.vibrate(80); } catch { /* */ }
     } else if (lastHit) {
       state = 'dead'; endReason = 'crash';
       audio.crash();

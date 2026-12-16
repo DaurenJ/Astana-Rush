@@ -47,6 +47,9 @@
     #power { position: absolute; top: 96px; left: 14px; padding: 6px 12px; border-radius: 12px; background: #1fa64a; color: #fff;
       font-weight: 900; font-size: 18px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #power.show { opacity: 1; }
+    #guard { position: absolute; top: 140px; right: 14px; padding: 4px 10px; border-radius: 10px; background: rgba(13,58,99,.55); color: #ffb3a8;
+      font-weight: 800; font-size: 13px; pointer-events: none; }
+    #guard.ready { color: #9fe8ff; }
     /* SMS ДЧС — как уведомление на телефоне */
     #sms { position: absolute; left: 50%; top: 10px; width: min(92%, 380px); transform: translate(-50%, -140%); padding: 10px 14px;
       border-radius: 16px; background: rgba(250, 250, 252, .96); color: #1b1f24; box-shadow: 0 8px 24px rgba(0,0,0,.3);
@@ -73,7 +76,7 @@
     @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
       70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }
     /* стартовый экран */
-    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place, #game.menu #dvHint, #game.menu #power, #game.menu #sms, #game.menu #turnSign, #game.menu #earnBox { display: none; }
+    #game.menu .pill, #game.menu #timer, #game.menu #best, #game.menu #pauseBtn, #game.menu #hint, #game.menu #place, #game.menu #dvHint, #game.menu #power, #game.menu #guard, #game.menu #sms, #game.menu #turnSign, #game.menu #earnBox { display: none; }
     #menu { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: space-between; align-items: center;
       padding: 9vh 20px 7vh; color: #fff; text-align: center; pointer-events: none;
       background: linear-gradient(180deg, rgba(6,40,80,.55), rgba(6,40,80,0) 38%, rgba(6,40,80,0) 62%, rgba(6,40,80,.6)); }
@@ -131,6 +134,7 @@
     <div id="bonus"></div>
     <div id="dvHint" role="status"></div>
     <div id="power" aria-live="polite"></div>
+    <div id="guard"></div>
     <div id="sms" role="status" aria-live="polite"></div>
     <div id="flash"></div>
     <div id="turnSign" role="status" aria-live="polite"></div>

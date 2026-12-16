@@ -40,7 +40,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     debris.push({ m, x: 0, y: 0, z: 0, vx: 0, spin: new THREE.Vector3() });
   }
   function startGust() {
-    wind.phase = 'gust'; wind.t = 0; wind.pushT = 0.5;
+    wind.phase = 'gust'; wind.t = 0; wind.pushT = 1.1;   // первый толчок — не сразу, успеть приготовиться
     wind.dir = Math.random() < 0.5 ? -1 : 1;
     audio.wind(4.5);
     for (const s of streaks) { s.visible = true; s.position.set(rnd(-16, 16), rnd(0.4, 7), rnd(-60, 6)); }
@@ -82,12 +82,14 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     // порыв сдвигает курьера на полосу по ветру (если есть куда)
     wind.pushT -= dt;
     if (wind.pushT <= 0 && c.state === 'run' && c.canPush) {
-      wind.pushT = rnd(1.2, 1.7);
+      wind.pushT = rnd(2.2, 2.9);                         // реже: 1–2 толчка за порыв
       const lane = player.st.lane, to = lane + wind.dir;
-      if (to >= -1 && to <= 2 && !player.st.air) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus('Ветер сносит!'); }
+      // не сносит под машину: в соседней полосе впереди должно быть свободно
+      const busyTo = track.obstacles.some((o) => o.lane === to && o.p.block && o.s + o.p.len > c.d - 2 && o.s < c.d + 22);
+      if (to >= -1 && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus('Ветер сносит!'); }
     }
     if (wind.t > 5.2) {
-      wind.phase = 'off'; wind.next = c.d + rnd(1300, 2000);
+      wind.phase = 'off'; wind.next = c.d + rnd(1800, 2700);
       for (const s of streaks) s.visible = false;
       for (const d of debris) d.m.visible = false;
     }

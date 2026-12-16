@@ -21,6 +21,7 @@ import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
 import { BAGS } from './courier.js';
 import { progress } from './progress.js';
 import { createShop } from './shop.js';
+import { createTutorial } from './tutorial.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -253,6 +254,17 @@ function newRunProgress() {
   guard = 1; updateGuard();
 }
 // кошелёк, магазин и задания в меню и на итоговой карточке
+const tut = createTutorial(root, {
+  onFinish: () => { track.quiet = false; },
+  // дорожка монет прямо в полосе курьера
+  onCoins: (st) => { for (let k = 0; k < 8; k++) track.addCoinAt(st.lane, st.distance + 22 + k * 2.6, 0.9); },
+});
+function startTutorial() {
+  track.quiet = tut.start(player.st);
+  if (track.quiet) { track.reset(); }
+  if (track.quiet) { hud.hint.classList.add('hide'); hintShown = true; }
+}
+$('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10) });
 function updateMenuWallet() {
   $('menuWallet').textContent = '👛 ' + money(progress.wallet);
@@ -275,6 +287,7 @@ function startGame() {
   input.clear();
   hud.hint.classList.remove('hide');
   setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
+  startTutorial();
 }
 $('start').addEventListener('click', startGame);
 
@@ -414,7 +427,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
-  if (state === 'run' && !inspector.active && d > nextInspector) {
+  if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
     const ok = st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
     if (ok && inspector.spawn(d + 80)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
@@ -502,6 +515,7 @@ function restart() {
   audio.click(); audio.music('run');
   Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
   newRunProgress();
+  tut.stop(); track.quiet = false;
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
   inspector.hide(); nextInspector = rnd(650, 900);
@@ -617,7 +631,8 @@ function step(dt) {
       player.object.visible = ghostT <= 0 || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / GUARD_TIME); updateGuard(); }
-    timeLeft -= dt;
+    if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
+    else timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
     const sec = Math.ceil(timeLeft);

@@ -64,6 +64,7 @@ export function createTrack(scene) {
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
+  let quiet = false;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   const powerPool = { scooter: [], baursak: [], energy: [], cashback: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -329,7 +330,9 @@ export function createTrack(scene) {
   function update(dt, d, speed, alive, slow = 1, px = 0) {
     time += dt;
     // дорисовываем ряды до горизонта
-    while (nextRow < d + CFG.viewDistance) {
+    // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
+    if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
+    while (!quiet && nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       if (nextRow >= nextWorks) tryWorks(nextRow);
       if (nextRow >= nextJam) {
@@ -598,5 +601,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; } };
+  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, get quiet() { return quiet; } };
 }

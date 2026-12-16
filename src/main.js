@@ -28,6 +28,8 @@ import { t, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById } from './outfits.js';
 import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
+import { leaderboard } from './leaderboard.js';
+import { createLeaderboardUI } from './lbui.js';
 applyStatic();                                   // надписи страницы — на выбранном языке
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -284,6 +286,8 @@ function startTutorial() {
 }
 setupInstall();
 $('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
+const lbui = createLeaderboardUI(root);
+for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   $('menuWallet').textContent = '👛 ' + money(progress.wallet);
@@ -294,7 +298,7 @@ for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => {
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
 function startGame() {
-  if (shop.open || settings.open_) return;
+  if (shop.open || settings.open_ || lbui.open_) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   state = 'run'; runT = 0;
@@ -518,13 +522,21 @@ function gameOver() {
   missionQueue.length = 0;
   updateMenuWallet();
   lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
+  // общая таблица: запомнить, при первом хорошем забеге спросить имя, отправить
+  $('oRank').textContent = '';
+  leaderboard.record(dist, Math.max(0, dv.earned));
+  const sendScore = () => leaderboard.submit().then((rank) => {
+    if (rank && state === 'over') $('oRank').textContent = t('🏆 Ты {0}-й в таблице!', rank);
+  }).catch(() => {});
+  if (leaderboard.wantsName(dist)) setTimeout(() => lbui.askName().then((ok) => { if (ok) sendScore(); }), 900);
+  else sendScore();
   hud.over.hidden = false;
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = t('Рекорд {0} м', best);
 }
 
 function restart() {
-  if (shop.open || settings.open_) return;
+  if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
   player.reset();
   track.reset();

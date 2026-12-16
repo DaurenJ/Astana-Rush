@@ -37,8 +37,8 @@ const css = `
 .up button.wear { background: #2fae68; }
 .up button.worn { background: #e6f6ec; color: #1f8a50; }
 #menuWallet { margin: 8px 0 0; font-weight: 800; font-size: 16px; color: #ffe27a; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
-.menuBtns { display: flex; gap: 10px; width: min(86%, 340px); margin-bottom: 12px; pointer-events: auto; }
-.menuBtns button { flex: 1; min-height: 48px; border: 0; border-radius: 16px; background: rgba(255,255,255,.92); color: #0d3a63; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
+.menuBtns { display: flex; gap: 8px; width: min(92%, 380px); margin-bottom: 12px; pointer-events: auto; }
+.menuBtns button { flex: 1; min-width: 0; min-height: 48px; padding: 4px 6px; border: 0; border-radius: 16px; background: rgba(255,255,255,.92); color: #0d3a63; font: inherit; font-weight: 800; font-size: 14px; line-height: 1.15; cursor: pointer; }
 .menuBtns button .dot { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e0453a; color: #fff; font-size: 12px; }
 #oWallet { margin: 10px 0 0; padding: 8px; border-radius: 12px; background: #eaf8f0; color: #0d7a4a; font-weight: 800; font-size: 15px; }
 #oMissions { margin: 6px 0 0; font-size: 13px; color: #0d7a4a; font-weight: 700; }

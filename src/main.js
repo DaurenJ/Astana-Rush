@@ -19,6 +19,7 @@ import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const root = document.getElementById('game');
 
@@ -187,7 +188,7 @@ function rollWeather() {
 }
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
-new GLTFLoader().load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
   timer: $('timer'), deliv: $('deliv'), earn: $('earn'), earnBox: $('earnBox'), order: $('order'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), sms: $('sms'), flash: $('flash'),

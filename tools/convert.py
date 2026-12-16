@@ -15,7 +15,10 @@ art-src/anim-victory.fbx      — Victory — новый рекорд
 
 Запуск из корня проекта:  python3 tools/convert.py
 Нужны Playwright и Chrome: конвертация идёт в браузере (FBXLoader → GLTFExporter).
+После сборки модель сжимается (tools/optimize.sh, нужен Node: npx @gltf-transform/cli):
+текстуры 512 px WebP, упрощение сетки ×0.5, квантование и meshopt — ~0,8 МБ вместо ~4,7 МБ.
 """
+import subprocess
 import asyncio
 import base64
 import http.server
@@ -53,6 +56,7 @@ async def main():
     out = ROOT / "assets" / "hero.glb"
     out.write_bytes(base64.b64decode(res["b64"]))
     print(res["log"])
+    subprocess.run(["bash", str(ROOT / "tools" / "optimize.sh"), str(out)], check=True)
     print("сохранено:", out, out.stat().st_size // 1024, "КБ")
 
 

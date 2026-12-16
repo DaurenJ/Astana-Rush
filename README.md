@@ -150,6 +150,7 @@ python3 -m http.server 8000
 - `src/main.js` — рендер Three.js, свет, камера, игровой цикл, экран итогов. В консоли браузера: `__game.sim(10)` — промотать 10 с игры, `__game.teleport(900)` — перенестись к Байтереку, `__game.god = true` — без столкновений.
 - `assets/hero.glb` — персонаж из Mixamo с анимациями (собирается из `art-src/*.fbx` скриптом `tools/convert.py`;
   сами FBX в репозиторий не кладутся — они тяжёлые). `tools/preview.html?anim=run&yaw=180` — просмотр.
+  Модель сжата `tools/optimize.sh` (WebP-текстуры 512 px, упрощённая сетка, квантование, meshopt): ~0,8 МБ вместо 4,7 МБ.
 - `lib/three.module.min.js` — Three.js r170 (MIT, см. `lib/three-LICENSE.txt`).
 
 Персонаж стоит на месте, мир едет навстречу — так нет проблем с точностью на больших дистанциях.

@@ -5,13 +5,14 @@
 // Просмотр персонажа и его анимаций: preview.html?anim=run&yaw=180
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const q = new URLSearchParams(location.search);
 const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
 r.toneMapping = THREE.ACESFilmicToneMapping;
 const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x667755, 1.4));
 const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 3); sc.add(d);
 const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 50); cam.position.set(0, 1.0, 4.2); cam.lookAt(0, 0.9, 0);
-const g = await new GLTFLoader().loadAsync('../assets/hero.glb');
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('../assets/hero.glb');
 g.scene.rotation.y = THREE.MathUtils.degToRad(+(q.get('yaw') || 0)); sc.add(g.scene);
 const mixer = new THREE.AnimationMixer(g.scene);
 const clip = g.animations.find((c) => c.name === q.get('anim'));

@@ -1,2 +1,3 @@
 art-src/*.fbx
 art-src/unused/
+*.whl

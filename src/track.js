@@ -42,7 +42,7 @@ export function createTrack(scene) {
   const coinMesh = makeCoinMesh(COIN_MAX);
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
-  let nextRow = 0, coinsTaken = 0, time = 0;
+  let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let powers = [], nextPower = 0, nextBaursak = 0;  // самокаты и бауырсаки на трассе
   const powerPool = { scooter: [], baursak: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -55,7 +55,7 @@ export function createTrack(scene) {
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
     jam = null; nextJam = rnd(900, 1400);
     works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
-    nextRow = 45; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
+    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560);
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -112,6 +112,16 @@ export function createTrack(scene) {
     let open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open
       : works && s > works.from && s < works.to ? works.open : (Math.random() * 3) | 0;
     if ((stopBus || (stopWin && s > stopWin.from && s < stopWin.to)) && open === 2) open = 1;   // правая полоса занята автобусом у остановки
+    // всегда есть выход: свободная полоса нового ряда — та же или соседняя со свободной полосой прошлого ряда,
+    // чтобы между рядами хватало одного перестроения (через две полосы на скорости не успеть)
+    // учитываем все полосы, где игрок мог пройти прошлый ряд (не только «открытую»), — новая открытая
+    // полоса должна быть рядом с каждой из них. Если ряды далеко друг от друга — успеет, ограничения нет.
+    const forced = (convoy && s > convoy.from && s < convoy.to) || inRoof || (works && s > works.from && s < works.to);
+    if (!forced && lastPass && s - lastRowS < speed * 1.4 + 10) {
+      const busRight = stopBus || (stopWin && s > stopWin.from && s < stopWin.to);   // правая полоса — автобус у остановки
+      const ok = [0, 1, 2].filter((c) => lastPass.every((p) => Math.abs(c - p) <= 1) && !isReserved(c - 1, s) && !(busRight && c === 2));
+      if (ok.length && !ok.includes(open)) open = ok[(Math.random() * ok.length) | 0];
+    }
     const emptyChance = 0.55 - 0.4 * k;
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
@@ -127,12 +137,16 @@ export function createTrack(scene) {
     const alt = (open + 1) % 3;
     if (types.every((t) => !t) && !isReserved(alt - 1, s)) types[alt] = pick(BLOCKERS);
 
+    lastPass = [0, 1, 2].filter((i) => (!types[i] || types[i] in ACTIONS) && !isReserved(i - 1, s) && !(stopBus && i === 2));
+    lastRowS = s;
     // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
     if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k) {
       let t = pick(WALK_OBST);
       // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
       // прохожего и сетчатый бокс обойти можно только по дороге — ставим, если правая полоса дороги свободна
-      if ((t === 'walker' || t === 'meshbox') && (types[2] && PROPS[types[2]].block || isReserved(1, s))) t = 'bins';
+      // …и если правую полосу не займёт колонна, кортеж или машина рядом с этим местом
+      const lane1Busy = convoy || inRoof || obstacles.some((o) => o.lane === 1 && o.p.block && o.s + o.p.len > s - 25 && o.s < s + 25);
+      if ((t === 'walker' || t === 'meshbox') && (types[2] && PROPS[types[2]].block || isReserved(1, s) || isReserved(1, s + 15) || lane1Busy)) t = 'bins';
       if (t === 'walker') {
         const v = rnd(1.1, 1.6);
         const spawn = d + (s - d) * (speed + v) / speed;
@@ -184,7 +198,11 @@ export function createTrack(scene) {
         }
         for (let u = busStart + 0.8; u < to - 1; u += 1.6) addCoinRaw(lane, u, 4.1);
         // открытая полоса рядом — для тех, кто не полез наверх
-        roofRun = { from, to, lane, open: lane === 1 ? 1 : lane + 2 };
+        // свободная полоса — соседняя с колонной; у средней колонны — та, до которой игроку ближе
+        let ro = lane === 1 ? 1 : lane === -1 ? 1 : (lastPass && lastPass.every((p) => p <= 1) ? 0 : 2);
+        roofRun = { from, to, lane, open: ro };
+        // в этом же ряду открытая полоса уже могла получить машину — убираем, кроме того, что перепрыгнуть
+        if (types[ro] && !(types[ro] in ACTIONS)) types[ro] = null;
         nextRoofRun = to + rnd(450, 800);
       } else nextRoofRun = s + 60;
     }
@@ -393,6 +411,7 @@ export function createTrack(scene) {
     const span = Math.max(...items.map(([ty, , off]) => off + PROPS[ty].len));
     const from = d + A - 10, to = d + A + vc * t * 1.6 + span + 30;
     convoy = { from, to, open };
+    obstacles = obstacles.filter((o) => { if (o.type === 'walker' && o.s > d + 10 && o.s < to) { give(o.type, o.obj); return false; } return true; });
     const openLane = open - 1;
     obstacles = obstacles.filter((o) => {
       if (lanes.includes(o.lane) && o.s > from - 15 && o.s < to) { give(o.type, o.obj); return false; }
@@ -415,6 +434,8 @@ export function createTrack(scene) {
     const best = ((Math.random() * 3) | 0) - 1;      // в этой полосе — монеты по крышам
     for (const lane of [-1, 0, 1]) {
       let pos = s + rnd(0, 4), prevCar = false, lastCar = null;
+      // в каждой полосе дуга монет подсказывает: прыгай на крышу первой машины
+      for (let j = 0; j < 4; j++) addCoinRaw(lane, pos - 4.2 + j * 1.2, 0.9 + 1.3 * Math.sin((j / 3) * Math.PI * 0.6));
       while (pos < s + L) {
         const ty = prevCar && Math.random() < 0.16 ? 'bus' : 'car';
         if (ty === 'bus') {
@@ -478,6 +499,8 @@ export function createTrack(scene) {
       if (lanes.includes(o.lane) && o.s + o.p.len > d + 12 && o.s < far) { give(o.type, o.obj); return false; }
       // в свободной полосе убираем то, что не перепрыгнуть (машины, автобусы у остановок)
       if (o.lane === openLane && o.p.block && o.s + o.p.len > d + 12 && o.s < meet + n * gapS + 30) { give(o.type, o.obj); return false; }
+      // прохожие на тротуаре на это время уходят — с тротуара должно быть куда деться
+      if (o.type === 'walker' && o.s < far) { give(o.type, o.obj); return false; }
       return true;
     });
     for (const lane of lanes) reserved.push({ lane, from: d + 12, to: far });

@@ -672,7 +672,7 @@ window.__THREE = THREE;
 window.__game = {
   landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
-  CFG, player, track, restart, act: (a) => player.act(a),
+  CFG, player, track, restart, act: (a) => player.act(a), get guard() { return guard; },
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)
   teleport(d) { player.st.distance = d; world.refresh(d); },

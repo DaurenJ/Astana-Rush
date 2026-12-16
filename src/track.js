@@ -246,7 +246,7 @@ export function createTrack(scene) {
         reserved.push({ lane, from: s - 2, to: spawn + PROPS[t].len + 6 });
         const oo = addObstacle(t, lane, spawn, v);
         oo.k = kk;
-        if (Math.random() < 0.12) oo.flash = { t: -1, at: rnd(20, 32) };   // изредка моргнёт дальним светом
+        if (Math.random() < 0.3) oo.flash = { t: -1, at: rnd(20, 32) };   // изредка моргнёт дальним светом
       } else if (moving) {
         // попутная: едет в ту же сторону медленнее игрока — он её догоняет ровно на этом ряду
         const kk = (t === 'bus' ? rnd(0.14, 0.22) : rnd(0.18, 0.3)), s0 = d + (s - d) * (1 - kk);
@@ -306,7 +306,7 @@ export function createTrack(scene) {
   // d — дистанция игрока, speed — скорость, player — состояние для столкновений
   // slow — во сколько раз игрок сейчас медленнее обычного (у точки доставки):
   // встречные машины замедляются так же, чтобы встретиться там, где задумано
-  function update(dt, d, speed, alive, slow = 1) {
+  function update(dt, d, speed, alive, slow = 1, px = 0) {
     time += dt;
     // дорисовываем ряды до горизонта
     while (nextRow < d + CFG.viewDistance) {
@@ -339,7 +339,8 @@ export function createTrack(scene) {
       const f = o.flash;
       if (!f || f.done) continue;
       const ahead = o.s - d;
-      if (f.t < 0 && ahead < f.at && ahead > 8) { f.t = 0; f.glow = addGlow(o); }
+      // моргает, только если курьер прямо перед ней — в её полосе
+      if (f.t < 0 && ahead < f.at && ahead > 8 && Math.abs(px - o.x) < 1.2) { f.t = 0; f.glow = addGlow(o); }
       if (f.t < 0) continue;
       f.t += dt;
       const on = (f.t < 0.16) || (f.t > 0.3 && f.t < 0.5);
@@ -395,6 +396,7 @@ export function createTrack(scene) {
   const stepUp = (py) => (py > 0.5 ? 0.7 : 0.35);   // 0.35 — чтобы забежать на платформу эвакуатора
 
   // Опора под игроком: асфальт или крыша машины
+  const BRIDGE = 1.9;   // на сколько метров вперёд и назад крыша «тянется» над щелями и капотами
   function groundAt(px, py, d) {
     let gnd = 0;
     for (const o of obstacles) {
@@ -403,6 +405,17 @@ export function createTrack(scene) {
       if (o.s > d + 0.25 || o.s + p.len < d - 0.25) continue;
       const top = topOver(p, d - 0.25 - o.s, d + 0.25 - o.s);
       if (top > 0 && py + stepUp(py) >= top) gnd = Math.max(gnd, top);
+    }
+    // бег по крышам: багажник, капот и щели между машинами «перешагиваем» на той же высоте,
+    // иначе курьер (и камера) прыгает вверх-вниз на каждой машине — особенно заметно в пробке
+    if (py > 0.5 && gnd < py - 0.05) {
+      for (const o of obstacles) {
+        const p = o.p;
+        if (!p.top || Math.abs(o.x - px) > p.w / 2 + 0.05) continue;
+        if (o.s > d + BRIDGE || o.s + p.len < d - BRIDGE) continue;
+        const top = topOver(p, d - BRIDGE - o.s, d + BRIDGE - o.s);
+        if (top > gnd && top <= py + 0.05 && top >= py - 0.75) gnd = Math.max(gnd, top);
+      }
     }
     return gnd;
   }

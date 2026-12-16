@@ -465,14 +465,20 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-let camX = 0, camY = CFG.camHeight, camGround = 0;
+let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0;
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 10);
   shake = Math.max(0, shake - dt * 2.5);
   camX += (player.st.x * CFG.camFollowX - camX) * k;
   // как в Subway Surfers: камера поднимается вместе с поверхностью (крыша машины, автобуса),
   // а прыжок отрабатывает лишь слегка — путь впереди всегда виден сверху
-  camGround += (player.st.ground - camGround) * (1 - Math.exp(-dt * (player.st.ground > camGround ? 5 : 3.5)));
+  // вниз камера идёт, только когда курьер действительно спустился и стоит ниже хотя бы 0.35 с:
+  // короткие провалы (щель между машинами, капот, прыжок) её не дёргают
+  const gr = player.st.ground;
+  if (gr >= camTarget - 0.1) { camTarget = Math.max(camTarget, gr); lowT = 0; if (gr > camTarget) camTarget = gr; }
+  else if (!player.st.air) { lowT += dt; if (lowT > 0.35) { camTarget = gr; lowT = 0; } }
+  if (gr > camTarget) camTarget = gr;
+  camGround += (camTarget - camGround) * (1 - Math.exp(-dt * (camTarget > camGround ? 4 : 2.5)));
   const jumpY = Math.max(0, player.st.y - player.st.ground);
   const onRoof = Math.min(1, camGround / 3);
   camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
@@ -569,7 +575,7 @@ function step(dt) {
       audio.horn(true);
     }
   }
-  track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow);
+  track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow, player.st.x);
 
   if (state === 'run') {
     const hb = player.hitbox();

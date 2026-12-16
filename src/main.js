@@ -22,6 +22,7 @@ import { BAGS } from './courier.js';
 import { progress } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
+import { createPerf } from './perf.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -79,6 +80,9 @@ sun.shadow.mapSize.set(1024, 1024);
 const sc = sun.shadow.camera;
 sc.left = -8; sc.right = 8; sc.top = 10; sc.bottom = -10; sc.near = 1; sc.far = 40;
 sun.shadow.bias = -0.0005;
+let W = 0, H = 0;                               // размер холста
+// FPS (?fps=1) и автокачество для слабых телефонов
+const perf = createPerf({ THREE, renderer, sun, getSize: () => [W, H], isRunning: () => state === 'run' && !gamePaused });
 scene.add(sun, sun.target);
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
@@ -538,7 +542,6 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleSound();
 });
 
-let W = 0, H = 0;
 function resize() {
   const vw = innerWidth, vh = innerHeight;
   // телефон — весь экран; компьютер — вертикальная колонка 9:16 по центру
@@ -793,8 +796,10 @@ function sounds(dt, wasAir) {
 function frame(now) {
   requestAnimationFrame(frame);
   if (paused) return;
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = now;
+  perf.tick(raw);
   if (!gamePaused) step(dt);
   renderer.render(scene, camera);
   hud.dist.textContent = Math.floor(player.st.distance) + ' м';
@@ -816,7 +821,7 @@ window.__THREE = THREE;
 window.__game = {
   landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
-  CFG, player, track, restart, act: (a) => player.act(a), get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
+  CFG, player, track, restart, perf, act: (a) => player.act(a), get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)
   teleport(d) { player.st.distance = d; world.refresh(d); },

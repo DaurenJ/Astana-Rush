@@ -283,7 +283,7 @@ function startTutorial() {
 }
 setupInstall();
 $('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
-const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id), true); audio.coin(12); } });
+const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   $('menuWallet').textContent = '👛 ' + money(progress.wallet);
   const left = progress.missions.filter((m) => !m.done).length;
@@ -767,7 +767,7 @@ function step(dt) {
         // смена одежды на бегу: случайный другой образ до конца забега
         const pool = OUTFITS.filter((o) => o.id !== player.outfit.id);
         const o = pool[(Math.random() * pool.length) | 0];
-        player.setOutfit(o, true);
+        player.setOutfit(o);
         hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);
         showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
       }

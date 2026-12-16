@@ -302,11 +302,10 @@ export function createPlayer(scene) {
   // временно занимает поза временной логики (подъём/наклон всей модели).
   let hero = null, heroDress = null;
   // одежда: образ можно сменить и до загрузки модели — применится, когда она появится
-  let outfitRig = null, outfit = OUTFITS[0], spinT = 0;
-  function setOutfit(o, fx = false) {
+  let outfitRig = null, outfit = OUTFITS[0];
+  function setOutfit(o) {
     outfit = o;
     applyOutfit(outfitRig, o);
-    if (fx) spinT = 0.6;                       // пируэт при переодевании на бегу
   }
   function placeBag(bag) {
     bag.position.set(0, 2, -20);   // в сантиметрах кости: позади спины, на уровне лопаток
@@ -445,7 +444,7 @@ export function createPlayer(scene) {
 
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
-    const want = st.celebrate ? 'victory' : st.menu ? 'wave' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
+    const want = st.celebrate ? 'victory' : st.menu ? 'idle' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
       : st.scooter > 0 ? 'idle' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
     if (hero.actions[want]) playHero(want, want === 'walk' || hero.current === 'walk' ? 0.3 : 0.12);
     else playHero(speed < WALK_BELOW || st.giveT > 0 ? 'walk' : 'run');
@@ -460,11 +459,8 @@ export function createPlayer(scene) {
     }
     // на старте и при рекорде — лицом к камере; в забеге — спиной (плавный разворот)
     const h = hero.holder;
-    const faceY = st.menu || st.celebrate ? Math.PI : 0;
-    h.rotation.y += (faceY - h.rotation.y) * Math.min(1, dt * 7);
-    if (spinT > 0) spinT = Math.max(0, spinT - dt);
-    const sp = 1 - spinT / 0.6;
-    hero.model.rotation.y = Math.PI + (spinT > 0 ? Math.PI * 2 * (1 - (1 - sp) ** 3) : 0);
+    // курьер всегда спиной к камере — как в забеге
+    h.rotation.y = 0;
     if (st.celebrate) { h.rotation.x = 0; h.position.set(0, 0, 0); return; }
     // если своей анимации прыжка/подката ещё нет — временная замена
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }

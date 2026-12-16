@@ -2,6 +2,7 @@
 // стеклянные башни, золотая «зажигалка», дома с бирюзовыми куполами,
 // первые этажи с вывесками на казахском; флаги на фонарях, остановки.
 import * as THREE from 'three';
+import { makePed } from './people.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -476,6 +477,13 @@ export function makeBusStop() {
   const legs = mat('paxLegs', { color: 0x2c3a57, roughness: 0.8 });
   const n = 2 + ((Math.random() * 2) | 0);
   for (let i = 0; i < n; i++) {
+    const ped = makePed({ anim: 'idle', t: Math.random() * 2 });
+    if (ped) {
+      ped.position.set(-1.6 + i * 1.3 + Math.random() * 0.3, 0.15, 0.4 + Math.random() * 0.2);
+      ped.rotation.y = (Math.random() - 0.5) * 0.8 + (Math.random() < 0.5 ? 0 : 0.6);   // лицом к дороге; кто-то посматривает в сторону
+      g.add(ped);
+      continue;
+    }
     const p = new THREE.Group();
     const c = tops[(Math.random() * tops.length) | 0];
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 8), mat('paxTop' + c, { color: c, roughness: 0.75 }));

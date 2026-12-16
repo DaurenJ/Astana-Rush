@@ -153,6 +153,9 @@ python3 -m http.server 8000
   Модель сжата `tools/optimize.sh` (WebP-текстуры 512 px, упрощённая сетка, квантование, meshopt): ~0,8 МБ вместо 4,7 МБ.
 - `assets/cars.glb` — кузова машин (Camry, Cobalt/такси, Land Cruiser, Tucson), смоделированы в Blender скриптом
   `tools/blender/cars.py` (`pip install bpy`). Цвет кузова, номера и шашечки такси ставятся в игре.
+- `assets/people.glb` — прохожие, продавцы у прилавков и люди на остановках: один скелет, четыре варианта одежды
+  (куртка, пальто, худи с рюкзаком и телефоном, жилетка с кепкой), анимации walk/phone/idle/offer.
+  Собираются в Blender скриптом `tools/blender/people.py`; цвета одежды подбираются в игре (`src/people.js`).
 - `assets/sfx/*.mp3` — звуки, сгенерированы ElevenLabs Sound Effects скриптом `tools/sfx.py`
   (`ELEVEN_KEY=… python3 tools/sfx.py coin horn` — перегенерировать выбранные). Послушать: `tools/sfx.html`.
   Если файла нет, звук синтезируется Web Audio, как раньше.

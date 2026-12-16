@@ -15,6 +15,7 @@ import { createTurns } from './turns.js';
 import { setTreesWinter } from './trees.js';
 import { setCityNight } from './city.js';
 import { setVehiclesNight, setCarModels } from './props.js';
+import { setPeopleModel } from './people.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -79,8 +80,12 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 
 // ---------- игра ----------
 // кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
-try { setCarModels(await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('assets/cars.glb')); }
-catch (e) { console.warn('cars.glb', e); }
+{
+  const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [cars, people] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb')]);
+  if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
+  if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
+}
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)

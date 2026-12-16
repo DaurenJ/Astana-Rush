@@ -4,6 +4,7 @@
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
 import * as THREE from 'three';
 import { toFloat } from './bake.js';
+import { makePed } from './people.js';
 
 // Габариты для столкновений: w — ширина, len — длина вдоль дороги,
 // y0..y1 — по высоте. Персонаж задевает препятствие, если пересекается по всем трём.
@@ -757,6 +758,14 @@ function makeScaffold() {
 const PED_TOP = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff, 0x8a1f24];
 const PED_SKIN = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
 function makeWalker() {
+  // модель из Blender: идёт (иногда уткнувшись в телефон)
+  const kind = ['man', 'man', 'woman', 'woman', 'youth', 'youth', 'elder'][(Math.random() * 7) | 0];
+  const ped = makePed({ kind, anim: kind === 'youth' && Math.random() < 0.7 ? 'phone' : 'walk', t: Math.random() * 2 });
+  if (ped) {
+    const sp = 0.9 + Math.random() * 0.25;        // у каждого свой темп
+    ped.userData.tick = (t) => ped.userData.ped.setTime(t * sp);
+    return ped;
+  }
   const g = new THREE.Group();
   const pick = (a) => a[(Math.random() * a.length) | 0];
   const top = mat('pedTop' + pick(PED_TOP), { color: pick(PED_TOP), roughness: 0.75 });

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { disposeGeometries } from './bake.js';
+import { makePed } from './people.js';
 
 const SKINS = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
 const CLOTHES = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
@@ -12,6 +13,17 @@ const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughnes
 
 // Получатель: простой человечек, протягивает руки к дороге (вдоль -X)
 function makePerson() {
+  // продавец из Blender: стоит лицом к дороге (−X) и протягивает руки с заказом
+  const ped = makePed({ anim: 'offer', t: 0.5 });
+  if (ped) {
+    ped.children[0].rotation.y = -Math.PI / 2;
+    ped.userData.ped.own = true;
+    const hands = new THREE.Object3D();
+    hands.position.set(-0.55, 1.36, 0);
+    ped.add(hands);
+    ped.userData.hands = hands;
+    return ped;
+  }
   const g = new THREE.Group();
   const skin = mat(pick(SKINS)), top = mat(pick(CLOTHES)), legs = mat(pick([0x2c3a57, 0x3a3a3a, 0x5b4636]));
   const cap = (r, l, m, x, y, z, rx = 0, rz = 0) => {
@@ -205,8 +217,10 @@ export function createDelivery(scene) {
   function renew(district = 'left') {
     if (held) { held.removeFromParent(); held = null; }
     root.remove(person);
-    disposeGeometries(person);
-    person.traverse((o) => { if (o.material) o.material.dispose(); });   // у продавца свои материалы
+    if (!person.userData.ped) {          // у старого человечка свои геометрии и материалы; у модели — общие
+      disposeGeometries(person);
+      person.traverse((o) => { if (o.material) o.material.dispose(); });
+    }
     person = makePerson();
     personPos();
     root.add(person);

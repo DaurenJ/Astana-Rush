@@ -1,4 +1,5 @@
-// Звук без файлов: всё синтезируется Web Audio.
+// Звуки: записи из ElevenLabs (assets/sfx, tools/sfx.py); пока файл не загрузился
+// или если его нет — тот же звук синтезируется Web Audio, как раньше.
 // Музыка — домбра (щипковые струны по алгоритму Карплуса–Стронга),
 // ритм галопа 6/8 как в кюе, бурдон на квинту и мягкий барабан.
 // Браузер разрешает звук только после касания/клика — вызываем unlock().
@@ -138,6 +139,34 @@ function tick() {
   }
 }
 
+// ---------- записи (ElevenLabs) ----------
+const SFX = ['step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
+  'flutter', 'weddingHorn', 'siren', 'whistle', 'scooterOn', 'scooterOff', 'bonk', 'crash', 'delivery', 'tick', 'timeUp', 'record', 'click'];
+// громкость каждого звука в общем миксе (шаги — фоном, сигналы — заметно)
+const GAIN = { step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.6, hornBus: 0.65,
+  sms: 0.55, wind: 0.55, shutter: 0.5, flutter: 0.55, weddingHorn: 0.55, siren: 0.4, whistle: 0.5, scooterOn: 0.55, scooterOff: 0.5,
+  bonk: 0.6, crash: 0.7, delivery: 0.7, tick: 0.35, timeUp: 0.6, record: 0.7, click: 0.4 };
+const bufs = {};
+function loadSfx() {
+  for (const n of SFX) {
+    fetch(`assets/sfx/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)))      // колбэк-форма — для старого Safari
+      .then((b) => { bufs[n] = b; }).catch(() => { /* останется синтез */ });
+  }
+}
+// проиграть запись; false — если её нет (тогда звучит синтез)
+function sample(name, vol = 1, rate = 1, when = 0) {
+  const b = bufs[name];
+  if (!b) return false;
+  const src = ctx.createBufferSource();
+  src.buffer = b; src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = vol * (GAIN[name] ?? 0.5);
+  src.connect(g); g.connect(sfxBus);
+  src.start(ctx.currentTime + when);
+  return true;
+}
+const vary = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
+
 // ---------- публичное ----------
 export const audio = {
   get enabled() { return enabled; },
@@ -156,6 +185,7 @@ export const audio = {
       musicBus.connect(master); sfxBus.connect(master);
       master.connect(comp); comp.connect(ctx.destination);
       timer = setInterval(tick, 25);
+      loadSfx();
     }
     if (ctx.state === 'suspended') ctx.resume();
   },
@@ -182,37 +212,44 @@ export const audio = {
   // ---------- эффекты ----------
   step(vol = 1) {
     if (!ctx) return;
+    if (sample('step' + (1 + ((Math.random() * 3) | 0)), vol, vary(0.08))) return;
     const t = ctx.currentTime;
     noise(t, 0.06, { vol: 0.09 * vol, freq: 420 + Math.random() * 120, q: 1.2, type: 'lowpass' });
   },
   coin(streak = 0) {
     if (!ctx) return;
+    if (sample('coin', 1, Math.pow(2, Math.min(streak, 8) / 24))) return;
     const t = ctx.currentTime, up = Math.min(streak, 8);
     tone(hz(14 + up), t, 0.09, { type: 'triangle', vol: 0.22 });
     tone(hz(19 + up), t + 0.06, 0.22, { type: 'triangle', vol: 0.2 });
   },
   jump() {
     if (!ctx) return;
+    if (sample('jump', 1, vary())) return;
     const t = ctx.currentTime;
     noise(t, 0.22, { vol: 0.12, freq: 600, to: 2400, q: 0.7 });
     tone(220, t, 0.16, { type: 'sine', vol: 0.08, to: 420 });
   },
   land() {
     if (!ctx) return;
+    if (sample('land', 1, vary())) return;
     const t = ctx.currentTime;
     tone(140, t, 0.12, { vol: 0.25, to: 70 });
     noise(t, 0.08, { vol: 0.12, freq: 500, type: 'lowpass' });
   },
   slide() {
     if (!ctx) return;
+    if (sample('slide', 1, vary())) return;
     noise(ctx.currentTime, 0.45, { vol: 0.16, freq: 1800, to: 600, q: 0.6 });
   },
   lane() {
     if (!ctx) return;
+    if (sample('lane', 1, vary(0.1))) return;
     noise(ctx.currentTime, 0.12, { vol: 0.06, freq: 900, to: 1800, q: 0.9 });
   },
   horn(big = false) {
     if (!ctx) return;
+    if (sample(big ? 'hornBus' : 'horn', 1, vary(0.04))) return;
     const t = ctx.currentTime, base = big ? 196 : 370, len = big ? 0.55 : 0.32;
     for (const [f, d] of [[base, 0], [base * 1.26, 0]]) tone(f, t + d, len, { type: 'square', vol: big ? 0.06 : 0.05, attack: 0.02 });
     if (!big) for (const [f] of [[base], [base * 1.26]]) tone(f, t + 0.4, 0.22, { type: 'square', vol: 0.045, attack: 0.02 });
@@ -220,6 +257,7 @@ export const audio = {
   // SMS на телефон: два коротких «дзынь»
   sms() {
     if (!ctx) return;
+    if (sample('sms') && sample('sms', 1, 1, 0.45)) return;
     const t = ctx.currentTime;
     tone(hz(19), t, 0.09, { type: 'sine', vol: 0.18 });
     tone(hz(24), t + 0.12, 0.14, { type: 'sine', vol: 0.18 });
@@ -229,6 +267,7 @@ export const audio = {
   // порыв ветра: шум, нарастает и уходит, фильтр «завывает»
   wind(dur = 1.2) {
     if (!ctx) return;
+    if (sample('wind', 1, vary(0.05))) return;
     const t = ctx.currentTime;
     noise(t, dur, { vol: 0.16, freq: 380, q: 1.6, type: 'bandpass', to: 900 });
     noise(t + dur * 0.3, dur * 0.7, { vol: 0.08, freq: 1400, q: 3, type: 'bandpass', to: 600 });
@@ -236,6 +275,7 @@ export const audio = {
   // затвор фотокамеры «Сергек»
   shutter() {
     if (!ctx) return;
+    if (sample('shutter')) return;
     const t = ctx.currentTime;
     noise(t, 0.04, { vol: 0.3, freq: 3500, q: 1, type: 'highpass' });
     noise(t + 0.07, 0.05, { vol: 0.25, freq: 2500, q: 1, type: 'highpass' });
@@ -244,18 +284,21 @@ export const audio = {
   // голуби взлетели: хлопанье крыльев
   flutter() {
     if (!ctx) return;
+    if (sample('flutter')) return;
     const t = ctx.currentTime;
     for (let i = 0; i < 14; i++) noise(t + i * 0.045 + Math.random() * 0.02, 0.035, { vol: 0.12, freq: 700 + Math.random() * 600, q: 1.2 });
   },
   // той: кортеж сигналит «та-та-та»
   weddingHorn() {
     if (!ctx) return;
+    if (sample('weddingHorn')) return;
     const t = ctx.currentTime;
     for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.045, attack: 0.01 });
   },
   // сирена кортежа: «вой» вверх-вниз
   siren(dur = 4) {
     if (!ctx) return;
+    if (sample('siren')) return;
     const t = ctx.currentTime;
     for (let i = 0; i < dur / 0.5; i++) {
       tone(620, t + i * 0.5, 0.25, { type: 'sawtooth', vol: 0.035, to: 980, attack: 0.02 });
@@ -265,6 +308,7 @@ export const audio = {
   // свисток инспектора: две трели
   whistle() {
     if (!ctx) return;
+    if (sample('whistle')) return;
     const t = ctx.currentTime;
     for (const [t0, len] of [[0, 0.32], [0.42, 0.55]]) {
       for (let k = 0; k < len / 0.04; k++) tone(k % 2 ? 2650 : 3050, t + t0 + k * 0.04, 0.045, { type: 'sine', vol: 0.07, attack: 0.003 });
@@ -273,6 +317,7 @@ export const audio = {
   // скутер: подобрал — электрический разгон, кончился — затихание
   scooterOn() {
     if (!ctx) return;
+    if (sample('scooterOn')) return;
     const t = ctx.currentTime;
     tone(260, t, 0.5, { type: 'sawtooth', vol: 0.05, to: 900 });
     tone(hz(19), t + 0.1, 0.25, { type: 'triangle', vol: 0.15 });
@@ -280,17 +325,20 @@ export const audio = {
   },
   scooterOff() {
     if (!ctx) return;
+    if (sample('scooterOff')) return;
     const t = ctx.currentTime;
     tone(700, t, 0.45, { type: 'sawtooth', vol: 0.045, to: 180 });
   },
   bonk() {
     if (!ctx) return;
+    if (sample('bonk', 1, vary())) return;
     const t = ctx.currentTime;
     tone(300, t, 0.18, { type: 'triangle', vol: 0.25, to: 160 });
     noise(t, 0.1, { vol: 0.15, freq: 800 });
   },
   crash() {
     if (!ctx) return;
+    if (sample('crash')) { this.music('off'); return; }
     const t = ctx.currentTime;
     tone(110, t, 0.5, { vol: 0.5, to: 40 });
     noise(t, 0.45, { vol: 0.4, freq: 1500, to: 300, q: 0.5 });
@@ -299,6 +347,7 @@ export const audio = {
   },
   delivery() {
     if (!ctx) return;
+    if (sample('delivery')) return;
     const t = ctx.currentTime;
     // домбровый «перебор» вверх и колокольчик
     ['D4', 'F4', 'A4', 'D5'].forEach((n, i) => playBuf(pluckBuffer(hz(NOTE[n]), 1.1, 0.7), t + i * 0.07, 0.4, sfxBus));
@@ -307,10 +356,12 @@ export const audio = {
   },
   tickLow() {
     if (!ctx) return;
+    if (sample('tick')) return;
     tone(1200, ctx.currentTime, 0.05, { type: 'square', vol: 0.05 });
   },
   timeUp() {
     if (!ctx) return;
+    if (sample('timeUp')) { this.music('off'); return; }
     const t = ctx.currentTime;
     tone(440, t, 0.35, { type: 'sawtooth', vol: 0.12, to: 330 });
     tone(330, t + 0.35, 0.6, { type: 'sawtooth', vol: 0.12, to: 196 });
@@ -318,6 +369,7 @@ export const audio = {
   },
   record() {
     if (!ctx) return;
+    if (sample('record', 1, 1, 0.15)) return;
     const t = ctx.currentTime;
     ['D4', 'A4', 'D5', 'F4', 'A4', 'D5'].forEach((n, i) => playBuf(pluckBuffer(hz(NOTE[n]), 1.1, 0.75), t + 0.2 + i * 0.1, 0.45, sfxBus));
     tone(hz(5), t + 0.8, 0.9, { type: 'triangle', vol: 0.16 });
@@ -335,6 +387,7 @@ export const audio = {
   },
   click() {
     if (!ctx) return;
+    if (sample('click')) return;
     tone(880, ctx.currentTime, 0.06, { type: 'triangle', vol: 0.12 });
   },
 };

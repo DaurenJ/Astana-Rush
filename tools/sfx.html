@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Звуки Astana Rush</title>
+<style>
+body{font:16px system-ui,sans-serif;margin:0;padding:16px;background:#0d3a63;color:#fff}
+h1{font-size:20px;margin:0 0 4px}p{margin:0 0 14px;opacity:.8;font-size:14px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;padding:14px 10px;border:0;border-radius:12px;background:#f6c21c;color:#0d3a63;font-weight:700;text-align:left}
+button small{display:block;font-weight:400;font-size:12px;opacity:.75}
+</style></head><body>
+<h1>Звуки Astana Rush</h1>
+<p>Нажмите, чтобы послушать. Напишите названия тех, что не нравятся, — перегенерирую.</p>
+<div class="g" id="g"></div>
+<script>
+const L = { step1:'шаг 1', step2:'шаг 2', step3:'шаг 3', coin:'монета', jump:'прыжок', land:'приземление', slide:'подкат', lane:'смена полосы',
+  horn:'сигнал машины', hornBus:'сигнал автобуса', sms:'SMS ДЧС', wind:'ветер', shutter:'камера «Сергек»', flutter:'голуби',
+  weddingHorn:'свадебный кортеж', siren:'сирена кортежа', whistle:'свисток инспектора', scooterOn:'самокат — старт', scooterOff:'самокат — конец',
+  bonk:'удар боком', crash:'столкновение', delivery:'заказ доставлен', tick:'тиканье таймера', timeUp:'время вышло', record:'новый рекорд', click:'кнопка' };
+const g = document.getElementById('g');
+for (const [n, t] of Object.entries(L)) {
+  const b = document.createElement('button'); b.innerHTML = `${t}<small>${n}</small>`;
+  const a = new Audio(`../assets/sfx/${n}.mp3`);
+  b.onclick = () => { a.currentTime = 0; a.play(); };
+  g.appendChild(b);
+}
+</script></body></html>

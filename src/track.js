@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
-import { PROPS, MAKERS, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeMagnetPickup, makeWorkZone } from './props.js';
+import { PROPS, MAKERS, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -64,9 +64,8 @@ export function createTrack(scene) {
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
-  let magnetY = 1;
-  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextMagnet = 0, magnetT = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
-  const powerPool = { scooter: [], baursak: [], energy: [], magnet: [] };
+  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  const powerPool = { scooter: [], baursak: [], energy: [], cashback: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -77,7 +76,7 @@ export function createTrack(scene) {
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
     jam = null; nextJam = rnd(900, 1400);
     works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
-    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextMagnet = rnd(300, 500); magnetT = 0;
+    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500);
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -288,15 +287,15 @@ export function createTrack(scene) {
         powers.push({ type: 'energy', lane, x: laneX(lane), s: s - 6, obj, taken: false });
       }
       nextEnergy = s + rnd(700, 1150);
-    } else if (s >= nextMagnet && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // магнит — в свободной полосе проезжей части
+    } else if (s >= nextCash && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // карточка «Кэшбэк» — в свободной полосе проезжей части
       const free = [open - 1, 0, -1, 1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
-        const obj = powerPool.magnet.pop() || makeMagnetPickup();
+        const obj = powerPool.cashback.pop() || makeCashbackPickup();
         scene.add(obj);
-        powers.push({ type: 'magnet', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
+        powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
       }
-      nextMagnet = s + rnd(600, 1000);
+      nextCash = s + rnd(600, 1000);
     }
 
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
@@ -378,20 +377,6 @@ export function createTrack(scene) {
       if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
-    // магнит: монеты рядом летят к игроку
-    if (magnetT > 0) {
-      magnetT = Math.max(0, magnetT - dt);
-      for (const c of coins) {
-        if (c.taken) continue;
-        const ds = c.s - d;
-        if (ds < -1 || ds > 16) continue;
-        const k = Math.min(1, dt * (ds < 4 ? 14 : 7));
-        c.x += (px - c.x) * k;
-        c.y += ((magnetY ?? 1) - c.y) * k;
-        if (ds > 0.4) c.s -= Math.min(ds - 0.3, dt * 18);
-        c.pulled = true;
-      }
-    }
     coins = coins.filter((c) => {
       const z = -(c.s - d);
       if (z > 8 || c.taken > 0.25) { coinPool.push(c.obj); return false; }
@@ -414,8 +399,9 @@ export function createTrack(scene) {
       const z = -(p.s - d);
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); return false; }
       p.obj.position.set(p.x, p.lane === 2 ? 0.15 : 0, z);
-      p.obj.userData.spin.rotation.y = time * 2.5;
-      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'magnet' ? 0.7 : 0.35) + Math.sin(time * 4) * 0.08;
+      // карточку видно лицом: покачивается, а не крутится ребром
+      p.obj.userData.spin.rotation.y = p.type === 'cashback' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
+      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : 0.35) + Math.sin(time * 4) * 0.08;
       return true;
     });
   }
@@ -612,5 +598,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; } };
+  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; } };
 }

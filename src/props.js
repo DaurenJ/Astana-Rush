@@ -1395,24 +1395,31 @@ export function makeAzhe() {
 
 export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
 
-// ---------- магнит (притягивает монеты) ----------
-export function makeMagnetPickup() {
+// ---------- карточка «Кэшбэк» (возвращает деньги с монет и заказов) ----------
+export function makeCashbackPickup() {
   const g = new THREE.Group();
   const spin = new THREE.Group();
-  const red = mat('magnetRed', { color: 0xe0352b, roughness: 0.35, metalness: 0.2 });
-  const steel = mat('magnetSteel', { color: 0xdfe6ee, roughness: 0.25, metalness: 0.8 });
-  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.1, 10, 24, Math.PI), red);
-  arc.rotation.z = Math.PI;                    // подкова дугой вниз
-  spin.add(arc);
-  for (const sx of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 12), red);
-    leg.position.set(sx * 0.28, 0.1, 0); spin.add(leg);
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 12), steel);
-    tip.position.set(sx * 0.28, 0.26, 0); spin.add(tip);
-  }
-  spin.scale.setScalar(1.35);
+  const face = canvasTex(256, 160, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, w, h);
+    gr.addColorStop(0, '#16c47f'); gr.addColorStop(1, '#0a7d6a');
+    c.fillStyle = gr; c.beginPath(); c.roundRect(0, 0, w, h, 18); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.arc(w * 0.92, h * 0.1, 90, 0, 7); c.fill();
+    c.fillStyle = '#f2c94c'; c.beginPath(); c.roundRect(22, 58, 42, 32, 6); c.fill();       // чип
+    c.strokeStyle = '#b8902c'; c.lineWidth = 2; c.strokeRect(30, 64, 26, 20);
+    c.fillStyle = '#fff'; c.font = '900 30px sans-serif'; c.textAlign = 'left';
+    c.fillText('КЭШБЭК', 22, 42);
+    c.font = '900 52px sans-serif'; c.textAlign = 'right'; c.fillText('%', w - 20, 98);
+    c.font = '700 18px monospace'; c.textAlign = 'left'; c.fillText('**** **** 2026', 22, 136);
+  });
+  const edge = mat('cardEdge', { color: 0x0c8f70, roughness: 0.4 });
+  const fm = new THREE.MeshStandardMaterial({ map: face, roughness: 0.35, metalness: 0.1, transparent: true });
+  const card = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.54, 0.03), [edge, edge, edge, edge, fm, fm]);
+  card.castShadow = true;
+  spin.add(card);
+  spin.scale.setScalar(1.45);
+  card.rotation.x = -0.12;
   g.add(spin);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff6b5e }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: 0x3fe0a0 }));
   ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
   g.add(ring);
   g.userData.spin = spin;

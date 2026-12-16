@@ -249,7 +249,7 @@ updateSoundUI();
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
   applyUpgrades(); progress.runStart();
-  runMissions.length = 0; missionQueue.length = 0; wasOnTop = false;
+  runMissions.length = 0; missionQueue.length = 0; wasOnTop = false; cashT = 0; cashSum = 0;
   guard = 1; updateGuard();
 }
 // кошелёк, магазин и задания в меню и на итоговой карточке
@@ -357,6 +357,7 @@ function updateDelivery(dt) {
       const pay = dv.price;
       const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
+      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; setTimeout(() => showBonus('💳 Кэшбэк +' + money(back)), 2200); }
       showBonus('+' + money(pay) + ' · Жеткізілді! +' + CFG.deliveryTime + ' с');
       if (tip) setTimeout(() => showBonus('Чаевые +' + money(tip) + ' 🙏'), 1100);
       hud.deliv.textContent = dv.count;
@@ -380,10 +381,13 @@ function updateDelivery(dt) {
 // ---------- инспектор ----------
 const SCOOTER_BOOST = 1.35, FINE = 8;
 // длительности бонусов зависят от прокачки в магазине
-let SCOOTER_TIME = 7, BAURSAK_TIME = 8, ENERGY_TIME = 6, MAGNET_TIME = 7;
+let SCOOTER_TIME = 7, BAURSAK_TIME = 8, ENERGY_TIME = 6, CASH_TIME = 8;
+// карточка «Кэшбэк»: пока действует — монета приносит больше, с заказа возвращается процент
+const CASH_COIN = 45, CASH_ORDER = 0.2;     // монета 5 ₸ + 45 ₸ кэшбэка = ×10
+let cashT = 0, cashSum = 0;
 function applyUpgrades() {
   SCOOTER_TIME = progress.value('scooter'); BAURSAK_TIME = progress.value('baursak');
-  ENERGY_TIME = progress.value('energy'); MAGNET_TIME = progress.value('magnet');
+  ENERGY_TIME = progress.value('energy'); CASH_TIME = progress.value('cashback');
   GUARD_TIME = progress.value('guard');
 }
 // значок действующих усилений (самокат, энергетик) — один на все
@@ -391,7 +395,7 @@ function powerHud() {
   const parts = [];
   if (player.st.scooter > 0) parts.push('🛴 ' + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
-  if (track.magnetT > 0) parts.push('🧲 ' + Math.ceil(track.magnetT));
+  if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   hud.power.textContent = parts.join('   ');
   hud.power.classList.toggle('show', parts.length > 0);
 }
@@ -603,7 +607,10 @@ function step(dt) {
     const onTop = player.st.ground > 0.6;
     if (onTop && !wasOnTop) missionDone(progress.report('roof', 1));
     wasOnTop = onTop;
-    track.setMagnetY(player.st.y + 0.9);
+    if (cashT > 0) {
+      cashT = Math.max(0, cashT - dt);
+      if (cashT === 0 && cashSum > 0) { showBonus('💳 Кэшбэк вернул ' + money(cashSum)); cashSum = 0; }
+    }
     if (player.st.superJump) { player.st.superJump = false; energyFx.jump(player.st.ground); audio.energyJump(); }
     if (ghostT > 0) {
       ghostT -= dt;
@@ -718,16 +725,17 @@ function step(dt) {
         powerHud();
         missionDone(progress.report('energy', 1));
       }
-      if (pw === 'magnet') {
-        track.magnet(MAGNET_TIME);
+      if (pw === 'cashback') {
+        cashT = CASH_TIME; cashSum = 0;
         audio.coin(6);
-        showBonus('Магнит! Монеты летят к тебе ' + MAGNET_TIME + ' с');
+        showBonus('💳 Кэшбэк! монеты ×10 и 20% с заказа · ' + CASH_TIME + ' с');
         powerHud();
-        missionDone(progress.report('magnet', 1));
+        missionDone(progress.report('cashback', 1));
       }
       const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
       if (n) {
         timeLeft += n * CFG.coinTime;
+        if (cashT > 0) { const c = n * CASH_COIN; dv.earned += c; cashSum += c; updateEarn(true); }
         coinStreak = performance.now() - lastCoin < 700 ? coinStreak + 1 : 0;
         lastCoin = performance.now();
         audio.coin(coinStreak);

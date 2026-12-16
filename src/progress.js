@@ -8,7 +8,7 @@ const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' 
 export const UPGRADES = {
   scooter: { icon: '🛴', name: 'Самокат', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => `едет ${v} с` },
   energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 6 + 1 * lv, base: 18000, text: (v) => `высокий прыжок ${v} с` },
-  magnet: { icon: '🧲', name: 'Магнит', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => `притягивает монеты ${v} с` },
+  cashback: { icon: '💳', name: 'Карточка «Кэшбэк»', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 15000, text: (v) => `возвращает деньги ${v} с` },
   baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 12000, text: (v) => `+${v} с ко времени` },
   guard: { icon: '🛡', name: 'Право на ошибку', unit: 'с', max: 4, value: (lv) => 15 - 2 * lv, base: 25000, text: (v) => `восстанавливается за ${v} с` },
 };
@@ -23,7 +23,7 @@ const POOL = [
   { id: 'coins', run: false, goal: [150, 250, 400], text: (n) => `Собери ${n} монет за день`, reward: 6000 },
   { id: 'scooter', run: false, goal: [2, 3], text: (n) => `Прокатись на самокате ${n} раза`, reward: 6000 },
   { id: 'energy', run: false, goal: [2, 3], text: (n) => `Выпей NOMAD ENERGY ${n} раза`, reward: 7000 },
-  { id: 'magnet', run: false, goal: [2, 3], text: (n) => `Подбери магнит ${n} раза`, reward: 6000 },
+  { id: 'cashback', run: false, goal: [2, 3], text: (n) => `Подбери карточку «Кэшбэк» ${n} раза`, reward: 6000 },
   { id: 'roof', run: false, goal: [8, 15, 25], text: (n) => `Запрыгни на крышу машины или автобуса ${n} раз`, reward: 8000 },
   { id: 'baursak', run: false, goal: [2, 4], text: (n) => `Съешь ${n} тарелки бауырсаков`, reward: 5000 },
 ];
@@ -42,6 +42,9 @@ function dayMissions(day) {
 // ---------- хранение ----------
 let S = { wallet: 0, up: {}, day: '', missions: [], totalEarned: 0 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* */ }
+// старый магнит превратился в карточку «Кэшбэк»: уровни и задания переносим
+if (S.up.magnet) { S.up.cashback = (S.up.cashback || 0) + S.up.magnet; delete S.up.magnet; }
+for (const m of S.missions || []) if (m.id === 'magnet') m.id = 'cashback';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* */ } };
 function checkDay() { if (S.day !== today()) { S.day = today(); S.missions = dayMissions(S.day); save(); } }
 checkDay();

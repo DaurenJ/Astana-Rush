@@ -92,7 +92,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
   // рисованные деревья (картонки) — если загрузились, заменяют объёмные
-  try { setTreeBillboards(await new THREE.TextureLoader().loadAsync('assets/trees2d.webp')); } catch (e) { console.warn('trees2d', e); }
+  // рисованные деревья-картонки выключены (смотрелись как наклейки); посмотреть: ?trees2d=1
+  if (new URLSearchParams(location.search).get('trees2d') === '1') try { setTreeBillboards(await new THREE.TextureLoader().loadAsync('assets/trees2d.webp')); } catch (e) { console.warn('trees2d', e); }
   // рисованные машины из 8 ракурсов (седан, перекрашенный в разные цвета)
   // выключены по решению: обычные машины — объёмные Kenney. Посмотреть рисованные: ?carsprites=1
   if (new URLSearchParams(location.search).get('carsprites') === '1') try { await loadCarSprites('assets/car_sedan8.webp'); } catch (e) { console.warn('car_sedan8', e); }

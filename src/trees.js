@@ -260,12 +260,18 @@ export function makeTreeSlot() {
 
 // зима: кроны и хвоя под снегом (цвет листвы смешивается с белым)
 const LEAVES = ['bbTree', 'birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce', 'willow', 'oleaster', 'young'];
+// зима в Астане: лиственные деревья стоят голые (листва прячется, видны ствол и ветки),
+// ели и сосны — в снегу (хвоя светлеет и белеет сверху)
+const BARE = ['birchLeaf', 'elmLeaf', 'linden', 'poplar', 'willow', 'oleaster', 'young', 'shrub'];
+const SNOWY = ['pine', 'spruce'];
 export function setTreesWinter(on) {
   for (const k of Object.keys(M)) {
-    if (!LEAVES.includes(k)) continue;
     const m = M[k];
-    m.userData.base ||= m.color.clone();
-    m.color.copy(m.userData.base);
-    if (on) m.color.lerp(new THREE.Color(0xf4f7fa), 0.62);
+    if (BARE.includes(k)) { m.visible = !on; continue; }
+    if (SNOWY.includes(k)) {
+      m.userData.base ||= m.color.clone();
+      m.color.copy(m.userData.base);
+      if (on) m.color.lerp(new THREE.Color(0xf4f7fa), 0.55);
+    }
   }
 }

@@ -30,6 +30,9 @@ function drawTurnArrow(c, x, y, s, dir, col) {
   c.restore();
 }
 
+// повороты налево/направо выключены по решению; включить — true
+const ENABLED = false;
+
 export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy }) {
   const leftEdge = CFG.roadHalf + CFG.median + CFG.farRoad + CFG.farWalk;
   const root = new THREE.Group();
@@ -109,7 +112,7 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
   root.add(chev);
   const chevPoles = [-1.6, 1.6].map((x) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), poleM); p.position.set(x, 0.8, 0); chev.add(p); p.position.z = -0.05; p.position.y = -1.6; return p; });
 
-  const st = { next: rnd(1100, 1500), cur: null, anim: null };
+  const st = { next: ENABLED ? rnd(1100, 1500) : Infinity, cur: null, anim: null };
   const plan = [];          // ближайшие повороты (для очистки трассы и домов)
 
   // поворот — только на перекрёстке: там, где «зебра» и светофоры (каждые CFG.crossEvery от 60 м),
@@ -170,7 +173,7 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
       }
       if (ahead < -45) {
         st.cur = null; root.visible = gantry.visible = false; paints.forEach((m) => { m.visible = false; });
-        st.next = c.d + rnd(1800, 2600);          // повороты редкие
+        st.next = ENABLED ? c.d + rnd(1800, 2600) : Infinity;   // повороты редкие
         while (plan.length && plan[0].s < c.d - 200) plan.shift();
       }
     }
@@ -191,7 +194,8 @@ export function createTurns({ scene, landmarks, deliveryNear, ui, audio, busy })
     return { hint, yaw, fade: Math.min(0.85, fade) };
   }
   function reset() {
-    st.cur = null; st.anim = null; st.next = rnd(1100, 1500); plan.length = 0;
+    st.cur = null; st.anim = null; plan.length = 0;
+    st.next = ENABLED ? rnd(1100, 1500) : Infinity;   // повороты выключены — следующий никогда
     root.visible = gantry.visible = false; paints.forEach((m) => { m.visible = false; });
   }
   return { update, reset, near, clearAt, st, get turning() { return !!st.anim; } };

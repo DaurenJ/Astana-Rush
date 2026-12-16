@@ -5,11 +5,67 @@ import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 
 let src = null, clips = {};
+// горожане Quaternius (assets/people/*.glb): у каждого свой скелет и анимации Idle/Walk/Walk_Carry/SitDown
+const Q = {};
+export function addQuaterniusPerson(name, gltf) {
+  const box = new THREE.Box3().setFromObject(gltf.scene);
+  const h = box.max.y - box.min.y;
+  Q[name] = { scene: gltf.scene, clips: Object.fromEntries(gltf.animations.map((c) => [c.name, c])), k: 1.72 / (h || 1.72), y0: -box.min.y };
+}
+const Q_KIND = {
+  man: ['Casual_Male', 'Casual2_Male', 'Casual3_Male', 'Casual_Bald'],
+  woman: ['Casual_Female', 'Casual2_Female', 'Casual3_Female'],
+  youth: ['Casual2_Male', 'Casual3_Female', 'Casual3_Male'],
+  elder: ['Doctor_Female_Old', 'Casual_Bald'],
+  seller: ['Chef_Male', 'Chef_Female'],
+};
+export const PEOPLE_FILES = ['Casual_Male', 'Casual2_Male', 'Casual3_Male', 'Casual_Bald', 'Casual_Female', 'Casual2_Female', 'Casual3_Female', 'Doctor_Female_Old', 'Chef_Male', 'Chef_Female'];
+const Q_ANIM = { walk: 'Walk', phone: 'Walk', idle: 'Idle', offer: 'Walk_Carry', sit: 'SitDown' };
+// цвета по названиям материалов (в файлах Quaternius цвета не экспортируются — задаём сами).
+// «Skin» — кожа, «Face» — глаза и брови.
+const Q_COL = {   // перекрашиваем одежду и кожу, чтобы прохожие не повторялись
+  Shirt: [0x2b2f3a, 0x3b4f6b, 0x8a1f24, 0x2a9d5c, 0xe94f37, 0x3b6bd6, 0xd9c7a8, 0x6b4a8a, 0xf09a2a, 0xe6e2da, 0x4b5b76],
+  Pants: [0x2c3a57, 0x22262e, 0x3a3a3a, 0x4a4136, 0x5d6b7d, 0x6b5a45],
+  Main: [0x7a6a5a, 0x5a4a6a, 0x3d5a6b, 0x8a5a4a, 0x6b6f75],
+  Skin: [0xf0c8a6, 0xe3b38d, 0xd9a47c, 0xc8916a, 0xf4d2b4],
+  Hair: [0x1e1612, 0x2a1d14, 0x3a2a1a, 0x5c402e, 0x7e423f],
+};
+const Q_FIX = { Face: 0x2a2220, Belt: 0x4a392c, Clothes: 0xf2f2ee, DarkClothes: 0x9a9a9a, Band: 0x83382b, Hat: 0xf4f3e8,
+  Black: 0x46806e, Brown: 0x1f3436, Moustache: 0x3a2a1a };
+const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
+function makeQ(kind, anim, t) {
+  const names = (Q_KIND[kind] || Q_KIND.man).filter((n) => Q[n]);
+  if (!names.length) return null;
+  const q = Q[names[(Math.random() * names.length) | 0]];
+  const root = skClone(q.scene);
+  const recol = {};
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.frustumCulled = false;
+    const nm = o.material.name;
+    let c = Q_FIX[nm];
+    if (kind === 'seller' && SELLER_KEEP[nm]) c = SELLER_KEEP[nm];
+    if (c === undefined && Q_COL[nm]) c = recol[nm] ??= (kind === 'elder' && nm === 'Hair' ? pick([0x9a9a9a, 0xbdbdbd]) : pick(Q_COL[nm]));
+    if (c !== undefined) o.material = roleMat('q' + nm, c);
+  });
+  const kk = q.k * (kind === 'seller' ? 1.22 : 1);   // продавца за высоким прилавком делаем крупнее — видно руки
+  root.scale.setScalar(kk);
+  root.position.y = q.y0 * kk;
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = q.clips[Q_ANIM[anim] || 'Walk'] || q.clips.Walk || Object.values(q.clips)[0];
+  mixer.clipAction(clip).play();
+  const dur = clip.duration || 1;
+  mixer.setTime(anim === 'offer' ? dur * 0.25 : anim === 'sit' ? dur * 0.99 : t % dur);
+  const g = new THREE.Group();
+  g.add(root);
+  g.userData.ped = { kind, mixer, dur, setTime: (tt) => mixer.setTime(((tt % dur) + dur) % dur) };
+  return g;
+}
 export function setPeopleModel(gltf) {
   src = gltf.scene;
   for (const c of gltf.animations) clips[c.name] = c;
 }
-export const peopleReady = () => !!src;
+export const peopleReady = () => !!src || Object.keys(Q).length > 0;
 
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const PAL = {
@@ -37,6 +93,8 @@ function roleMat(role, color) {
 
 // kind: 'man' | 'woman' | 'youth' | 'elder' | undefined (случайно); anim: имя анимации
 export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
+  const q = makeQ(kind || pick(['man', 'man', 'woman', 'woman', 'youth', 'elder']), anim, t);
+  if (q) return q;
   if (!src) return null;
   kind ||= pick(['man', 'man', 'woman', 'woman', 'youth', 'elder']);
   const root = skClone(src);

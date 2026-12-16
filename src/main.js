@@ -15,7 +15,7 @@ import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels } from './trees.js';
 import { setCityNight } from './city.js';
 import { setVehiclesNight, setCarModels } from './props.js';
-import { setPeopleModel } from './people.js';
+import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -84,6 +84,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [cars, people, trees, lrtM] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb')]);
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
+  // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные
+  await Promise.all(PEOPLE_FILES.map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addQuaterniusPerson(n, g)).catch((e) => console.warn(n, e))));
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);

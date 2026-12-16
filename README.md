@@ -158,6 +158,9 @@ python3 -m http.server 8000
   Лицензия Kenney — `assets/kenney-LICENSE.txt`. Спасибо Kenney!
 - `assets/trees.glb` — деревья (берёза, вяз, голубая ель, сосна, тополь, липа — по 3 варианта) из Blender,
   `tools/blender/trees.py`; тень внутри кроны записана в цвет вершин, зимой крона перекрашивается.
+- `assets/people/*.glb` — горожане и повара из **Quaternius Ultimate Animated Character Pack** (CC0, quaternius.com):
+  перегнаны из .blend скриптом `tools/quaternius/people.py` (анимации Idle, Walk, Walk_Carry, SitDown, сетка упрощена вдвое).
+  Цвета одежды и кожи задаются в игре (`src/people.js`). Если файлы не загрузились — остаются человечки из Blender:
 - `assets/people.glb` — прохожие, продавцы у прилавков и люди на остановках: один скелет, четыре варианта одежды
   (куртка, пальто, худи с рюкзаком и телефоном, жилетка с кепкой), анимации walk/phone/idle/offer.
   Собираются в Blender скриптом `tools/blender/people.py`; цвета одежды подбираются в игре (`src/people.js`).

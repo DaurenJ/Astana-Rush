@@ -14,7 +14,7 @@ const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughnes
 // Получатель: простой человечек, протягивает руки к дороге (вдоль -X)
 function makePerson() {
   // продавец из Blender: стоит лицом к дороге (−X) и протягивает руки с заказом
-  const ped = makePed({ anim: 'offer', t: 0.5 });
+  const ped = makePed({ kind: 'seller', anim: 'offer', t: 0.5 });
   if (ped) {
     ped.children[0].rotation.y = -Math.PI / 2;
     ped.userData.ped.own = true;

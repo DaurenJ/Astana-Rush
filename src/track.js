@@ -27,6 +27,26 @@ export function createTrack(scene) {
   const made = {};
   const COLLAPSE = new Set(['car', 'bus', 'tow', 'plow', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
   const NO_BAKE = new Set(['walker', 'exarm']);   // у прохожего качаются руки и ноги
+  // блик фары — общий спрайт; на машину два, на время вспышки
+  let glowMat = null;
+  function addGlow(o) {
+    if (!glowMat) {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,240,1)'); gr.addColorStop(0.25, 'rgba(255,250,215,0.85)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+      glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    }
+    const bus = o.type === 'bus', w = bus ? 2.5 : PROPS.car.w, y = bus ? 0.75 : 0.72, z = o.p.len / 2 + 0.1;
+    return [-1, 1].map((sx) => {
+      const g = new THREE.Sprite(glowMat);
+      g.scale.setScalar(bus ? 3.2 : 2.8);
+      g.position.set(sx * (w / 2 - 0.32), y, z);
+      g.renderOrder = 5;
+      o.obj.add(g);
+      return g;
+    });
+  }
   const take = (type) => {
     const list = (pools[type] ||= []);
     if (!list.length) made[type] = (made[type] || 0) + 1;
@@ -35,7 +55,7 @@ export function createTrack(scene) {
     scene.add(o);
     return o;
   };
-  const give = (type, o) => { scene.remove(o); if (type !== 'workzone') (pools[type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
+  const give = (type, o) => { for (const c of [...o.children]) if (c.isSprite && c.material === glowMat) c.removeFromParent(); scene.remove(o); if (type !== 'workzone') (pools[type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
 
   const coinPool = [];
   const COIN_MAX = 400;
@@ -224,7 +244,9 @@ export function createTrack(scene) {
         v = t === 'bus' ? rnd(5, 7) : rnd(6, 10);
         const kk = v / speed, spawn = d + (s - d) * (1 + kk);
         reserved.push({ lane, from: s - 2, to: spawn + PROPS[t].len + 6 });
-        addObstacle(t, lane, spawn, v).k = kk;
+        const oo = addObstacle(t, lane, spawn, v);
+        oo.k = kk;
+        if (Math.random() < 0.12) oo.flash = { t: -1, at: rnd(20, 32) };   // изредка моргнёт дальним светом
       } else if (moving) {
         // попутная: едет в ту же сторону медленнее игрока — он её догоняет ровно на этом ряду
         const kk = (t === 'bus' ? rnd(0.14, 0.22) : rnd(0.18, 0.3)), s0 = d + (s - d) * (1 - kk);
@@ -311,6 +333,18 @@ export function createTrack(scene) {
         }
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
+    }
+    // встречная моргает дальним: две вспышки фар, когда до игрока 30–50 м
+    for (const o of obstacles) {
+      const f = o.flash;
+      if (!f || f.done) continue;
+      const ahead = o.s - d;
+      if (f.t < 0 && ahead < f.at && ahead > 8) { f.t = 0; f.glow = addGlow(o); }
+      if (f.t < 0) continue;
+      f.t += dt;
+      const on = (f.t < 0.16) || (f.t > 0.3 && f.t < 0.5);
+      for (const g of f.glow) g.visible = on;
+      if (f.t > 0.55) { f.done = true; for (const g of f.glow) g.removeFromParent(); }
     }
 
     // расстановка и уборка

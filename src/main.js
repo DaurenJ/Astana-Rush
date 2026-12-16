@@ -14,7 +14,7 @@ import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards } from './trees.js';
 import { setCityNight } from './city.js';
-import { setVehiclesNight, setCarModels } from './props.js';
+import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
 import { BAGS } from './courier.js';
 import { GIVE_TIME } from './player.js';
@@ -91,6 +91,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
   // рисованные деревья (картонки) — если загрузились, заменяют объёмные
   try { setTreeBillboards(await new THREE.TextureLoader().loadAsync('assets/trees2d.webp')); } catch (e) { console.warn('trees2d', e); }
+  try { setCarArt(await new THREE.TextureLoader().loadAsync('assets/cars2d.webp')); } catch (e) { console.warn('cars2d', e); }
 }
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);

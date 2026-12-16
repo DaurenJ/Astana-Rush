@@ -380,6 +380,56 @@ export function setCarModels(gltf) {
     (CAR_GLB[p.name] ||= []).push({ geo: g, role: o.material.name });
   });
 }
+// ---------- рисованные машины: на зад и перёд объёмной машины — картинка из assets/cars2d.webp ----------
+// атлас 1536×512: верхний ряд — вид сзади, нижний — спереди; [x0, y0, x1, y1] (низ ячейки — колёса)
+const ART_RECTS = [[3, 33, 253, 256], [259, 14, 509, 256], [515, 19, 765, 256], [771, 27, 1021, 256], [1027, 9, 1277, 256], [1283, 9, 1533, 256],
+  [3, 290, 253, 512], [259, 275, 509, 512], [515, 275, 765, 512], [771, 292, 1021, 512], [1027, 273, 1277, 512], [1283, 269, 1533, 512]];
+// модель → номер рисунка и цвет кузова под рисунок
+const ART = { camry: [0, 0xf2f2f0, 2.0], cruiser: [1, 0x1b1d21, 2.12], tucson: [2, 0xb9bfc6, 2.08], cobalt: [3, 0xf2f2f0, 1.96], taxi: [4, 0xf6c21c, 1.98], police: [5, 0xf6f7f8, 2.0] };
+let artMat = null;
+// краска под рисунок: без металлика, чтобы белый кузов не серел рядом с белым рисунком
+const artPaint = (c) => { const m = mat('apaint' + c, { color: c, roughness: 0.5, metalness: 0.05 }); m.userData.paint = true; return m; };
+const artGeo = {};
+export function setCarArt(tex) {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  artMat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.55, metalness: 0 });
+}
+function artPlane(idx, width) {
+  const key = idx + ':' + width;
+  if (!artGeo[key]) {
+    const [x0, y0, x1, y1] = ART_RECTS[idx], h = width * (y1 - y0) / (x1 - x0);
+    const g = new THREE.PlaneGeometry(width, h);
+    g.translate(0, h / 2 - 0.02, 0);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) ? x1 : x0) / 1536, 1 - (uv.getY(i) ? y0 : y1) / 512);
+    artGeo[key] = g;
+  }
+  return artGeo[key];
+}
+// навесить рисунки на машину; art — ключ из ART; L — длина кузова
+function addCarArt(g, art, L) {
+  if (!artMat || !ART[art]) return false;
+  const [i, , w] = ART[art];
+  const back = new THREE.Mesh(artPlane(i, w), artMat), front = new THREE.Mesh(artPlane(i + 6, w * 1.01), artMat);
+  back.position.z = -L / 2 - 0.04; back.rotation.y = Math.PI;
+  front.position.z = L / 2 + 0.04;
+  back.userData.art = front.userData.art = true;
+  g.add(back, front);
+  // номер KZ 01 — на место пустой таблички на рисунке
+  const pl = g.userData.plates, hb = back.geometry.parameters.height, hf = front.geometry.parameters.height;
+  if (pl) {
+    pl[0].position.set(0, hf * 0.215, L / 2 + 0.07); pl[0].scale.set(w / 2.0, 1, 1);
+    pl[1].position.set(0, hb * 0.405, -L / 2 - 0.07); pl[1].scale.set(w / 2.0, 1, 1);
+  }
+  return true;
+}
+// перекрасить машину под рисунок другой модели (полиция, правительственная)
+function setCarArt2(g, art, L) {
+  for (const c of [...g.children]) if (c.userData.art) g.remove(c);
+  if (addCarArt(g, art, L)) repaint(g, artPaint(ART[art][1]));
+}
+
 function carFromGlb(parts, paint) {
   const g = new THREE.Group();
   const role = {
@@ -401,7 +451,13 @@ function makeCar(kind = pickCar()) {
   const key = spec.base || kind, m = { ...CAR_MODELS[key], ...spec };
   const paint = paintM(m.colors[(Math.random() * m.colors.length) | 0]);
   const glbParts = CAR_GLB[kind] || CAR_GLB[key];
-  if (glbParts) return finishCar(carFromGlb(glbParts, paint), m, kind, true, !!CAR_GLB[kind] && kind === 'taxi');
+  if (glbParts) {
+    const art = ART[kind] ? kind : key;
+    const body = carFromGlb(glbParts, artMat && ART[art] ? artPaint(ART[art][1]) : paint);
+    const car = finishCar(body, m, kind, true, !!CAR_GLB[kind] && kind === 'taxi');
+    addCarArt(car, art, m.L);
+    return car;
+  }
   const g = new THREE.Group();
   const geo = carGeo(key);
   const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
@@ -442,8 +498,10 @@ function makeCar(kind = pickCar()) {
 function finishCar(g, m, kind, glb, ownTaxi = false) {
   const h = m.L / 2;
   const pm = plateMat();   // один номер спереди и сзади
-  g.add(box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + (glb ? 0.0 : 0.07)));
+  const fr = box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + (glb ? 0.0 : 0.07));
+  g.add(fr);
   const rear = box(0.52, 0.11, 0.02, pm, 0, m.tail - 0.34, -h - (glb ? 0.0 : 0.07));
+  g.userData.plates = [fr, rear];
   rear.rotation.y = Math.PI; g.add(rear);
   if (m.taxi && !ownTaxi) {
     taxiTex ||= canvasTex(128, 32, (c, w, hh) => {
@@ -1158,6 +1216,7 @@ let policeTex;
 function makePolice() {
   const g = makeCar('camry');
   repaint(g, paintM(0xf6f7f8));
+  setCarArt2(g, 'police', CAR_MODELS.camry.L);
   const m = CAR_MODELS.camry;
   policeTex ||= canvasTex(256, 40, (c, w, h) => {
     c.fillStyle = '#1f4fa8'; c.fillRect(0, 0, w, h);
@@ -1180,7 +1239,7 @@ function makePolice() {
 // чёрный внедорожник кортежа с флажками на крыльях и мигалкой за решёткой
 function makeGovCar() {
   const g = makeCar('cruiser');
-  repaint(g, paintM(0x0b0c0e));
+  repaint(g, paintM(0x0b0c0e));   // чёрный внедорожник — и рисунок такой же
   const m = CAR_MODELS.cruiser;
   const flagT = canvasTex(64, 40, (c, w, h) => {
     c.fillStyle = '#00afca'; c.fillRect(0, 0, w, h);

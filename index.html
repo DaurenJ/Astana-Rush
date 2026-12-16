@@ -3,12 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#3f8fe0">
+  <meta name="theme-color" content="#2a86d4">
   <title>Astana Rush</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23f6c21c%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2218%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22900%22 fill=%22%230d3a63%22%3EA%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Astana Rush">
   <meta name="claude:search" content="Astana Rush — мобильный 3D-раннер в духе бесконечного бега по улицам Астаны, этап 1: базовая механика. Парень в голубой худи с жёлтым рюкзаком бежит по трёхполосной дороге, свайпами меняет полосу, прыгает и делает подкат. Вертикальный экран, яркая стилизованная графика.">
   <style>
     html, body { margin: 0; height: 100%; background: #0f1a2a; overflow: hidden; }
+    #iosInstall[hidden], #menuInstall[hidden] { display: none !important; }
     body { display: flex; align-items: center; justify-content: center;
       touch-action: none; user-select: none; -webkit-user-select: none;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -153,8 +161,8 @@
       <div style="width:100%;display:grid;justify-items:center">
         <div class="menuBtns"><button id="menuShop" type="button">🛒 Магазин</button><button id="menuMis" type="button">🎯 Задания<span class="dot"></span></button></div>
         <button id="start" class="big" type="button">БАСТАУ<small>начать забег</small></button>
-        <p class="ctrl">Свайпы или стрелки · успей доставить заказ · <button id="menuTut" type="button" style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px">как играть</button></p>
-        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px">версия 16.12 · автокачество для телефонов</p>
+        <p class="ctrl">Свайпы или стрелки · успей доставить заказ · <button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px">📲 установить</button> <button id="menuTut" type="button" style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px">как играть</button></p>
+        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px">версия 16.12 · можно установить на телефон</p>
       </div>
     </div>
     <div id="pause" hidden>
@@ -186,5 +194,12 @@
     <div id="hint">Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
   <script type="module" src="src/main.js"></script>
+  <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
+    <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">
+      <b style="font-size:17px">Установить Astana Rush</b><br>
+      Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.
+      <button type="button" style="display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:12px;background:#f6c21c;color:#0d3a63;font:inherit;font-weight:800">Понятно</button>
+    </div>
+  </div>
 </body>
 </html>

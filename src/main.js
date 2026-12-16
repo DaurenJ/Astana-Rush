@@ -23,6 +23,7 @@ import { progress } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { createPerf } from './perf.js';
+import { setupInstall } from './install.js';
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -268,6 +269,7 @@ function startTutorial() {
   if (track.quiet) { track.reset(); }
   if (track.quiet) { hud.hint.classList.add('hide'); hintShown = true; }
 }
+setupInstall();
 $('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10) });
 function updateMenuWallet() {

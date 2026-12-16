@@ -366,6 +366,7 @@ const round50 = (x) => Math.round(x / 50) * 50;
 const money = (x) => x.toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f') + ' ₸';
 // заказ, взятый у прилавка k (k = −1 — тот, с которым стартуем), везём до прилавка k + 1
 const MONEY_K = 5;                             // все суммы в тенге — в 5 раз крупнее
+const COIN_VALUE = 5;                          // монета на дороге — 5 ₸
 function orderPrice(k) {
   const from = k < 0 ? 0 : deliveryS(k), to = deliveryS(k + 1);
   let p = 600 + (to - from) * 0.55 + Math.random() * 250;
@@ -388,7 +389,7 @@ function gameOver() {
   const record = dist > best;
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   $('oDist').textContent = dist + ' м';
-  $('oCoins').textContent = track.coins;
+  $('oCoins').textContent = track.coins * COIN_VALUE;
   const earnRecord = dv.earned > bestEarn;
   if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
   $('oEarn').textContent = money(dv.earned) + (earnRecord && dv.earned > 0 ? ' 🏆' : '');
@@ -652,7 +653,7 @@ function frame(now) {
   if (!gamePaused) step(dt);
   renderer.render(scene, camera);
   hud.dist.textContent = Math.floor(player.st.distance) + ' м';
-  hud.coins.textContent = track.coins;
+  hud.coins.textContent = track.coins * COIN_VALUE;
   const sec = Math.ceil(timeLeft);
   hud.timer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   hud.timer.classList.toggle('low', timeLeft < 10 && state === 'run');

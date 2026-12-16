@@ -27,6 +27,7 @@ import { setupInstall } from './install.js';
 import { t, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById } from './outfits.js';
 import { createSettings } from './settings.js';
+import { shareResult } from './share.js';
 applyStatic();                                   // надписи страницы — на выбранном языке
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
@@ -516,6 +517,7 @@ function gameOver() {
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();
+  lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
   hud.over.hidden = false;
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = t('Рекорд {0} м', best);
@@ -550,6 +552,13 @@ function restart() {
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
+let lastResult = null;
+$('oShare').addEventListener('click', async (e) => {
+  e.stopPropagation(); audio.click();
+  if (!lastResult) return;
+  const r = await shareResult(lastResult);
+  if (r === 'saved') showBonus(t('Картинка сохранена, текст со ссылкой скопирован'));
+});
 addEventListener('keydown', (e) => {
   const go = e.code === 'Space' || e.code === 'Enter';
   if (state === 'over' && go) restart();

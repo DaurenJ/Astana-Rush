@@ -90,6 +90,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 
 // ---------- игра ----------
 // кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
+// полоса на экране загрузки: считаем скачанные файлы
+THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgress?.(n / Math.max(total, 18));
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [cars, people, trees, lrtM] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb')]);
@@ -220,7 +222,9 @@ function rollWeather() {
 }
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
-new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); }, undefined, (e) => console.warn('hero.glb', e));
+// экран загрузки уходит, когда курьер на месте и нарисован первый кадр
+const loadDone = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__loadDone?.()));
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); loadDone(); }, undefined, (e) => { console.warn('hero.glb', e); loadDone(); });
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
   timer: $('timer'), deliv: $('deliv'), earn: $('earn'), earnBox: $('earnBox'), order: $('order'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), guard: $('guard'), sms: $('sms'), flash: $('flash'),

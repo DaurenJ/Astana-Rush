@@ -47,6 +47,8 @@
     #power { position: absolute; top: 96px; left: 14px; padding: 6px 12px; border-radius: 12px; background: #1fa64a; color: #fff;
       font-weight: 900; font-size: 18px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #power.show { opacity: 1; }
+    #power.ending { animation: powEnd .4s steps(2) infinite; }
+    @keyframes powEnd { 50% { background: #e0453a; } }
     #guard { position: absolute; top: 140px; right: 14px; padding: 4px 10px; border-radius: 10px; background: rgba(13,58,99,.55); color: #ffb3a8;
       font-weight: 800; font-size: 13px; pointer-events: none; }
     #guard.ready { color: #9fe8ff; }

@@ -398,7 +398,7 @@ function updateDelivery(dt) {
 // ---------- инспектор ----------
 const SCOOTER_BOOST = 1.35, FINE = 8;
 // длительности бонусов зависят от прокачки в магазине
-let SCOOTER_TIME = 7, BAURSAK_TIME = 8, ENERGY_TIME = 6, CASH_TIME = 8;
+let SCOOTER_TIME = 7, BAURSAK_TIME = 8, ENERGY_TIME = 9, CASH_TIME = 8;
 // карточка «Кэшбэк»: пока действует — монета приносит больше, с заказа возвращается процент
 const CASH_COIN = 45, CASH_ORDER = 0.2;     // монета 5 ₸ + 45 ₸ кэшбэка = ×10
 let cashT = 0, cashSum = 0;
@@ -414,6 +414,8 @@ function powerHud() {
   if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   hud.power.textContent = parts.join('   ');
+  const ending = [player.st.scooter, player.st.energy, cashT].some((t) => t > 0 && t < 2);
+  hud.power.classList.toggle('ending', ending);
   hud.power.classList.toggle('show', parts.length > 0);
 }
 let scooterK = 0, ghostT = 0, nextInspector = 750;
@@ -617,13 +619,17 @@ function step(dt) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
       if (player.st.scooter === 0) audio.scooterOff();
     }
-    if (player.st.energy > 0) player.st.energy = Math.max(0, player.st.energy - dt);
+    if (player.st.energy > 0) {
+      player.st.energy = Math.max(0, player.st.energy - dt);
+      if (player.st.energy === 0) { showBonus('⚡ Энергия закончилась — прыжок обычный', true); audio.scooterOff(); }
+    }
     powerHud();
     updateMissionToast(dt);
     // приземление на крышу машины или автобуса — для задания
     const onTop = player.st.ground > 0.6;
     if (onTop && !wasOnTop) missionDone(progress.report('roof', 1));
     wasOnTop = onTop;
+    track.setMagnetY(player.st.y + 0.9);
     if (cashT > 0) {
       cashT = Math.max(0, cashT - dt);
       if (cashT === 0 && cashSum > 0) { showBonus('💳 Кэшбэк вернул ' + money(cashSum)); cashSum = 0; }
@@ -744,13 +750,13 @@ function step(dt) {
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'cashback') {
-        cashT = CASH_TIME; cashSum = 0;
+        cashT = CASH_TIME; cashSum = 0; track.magnet(CASH_TIME);
         audio.coin(6);
-        showBonus('💳 Кэшбэк! монеты ×10 и 20% с заказа · ' + CASH_TIME + ' с');
+        showBonus('💳 Кэшбэк! Монеты летят к тебе ×10 и 20% с заказа · ' + CASH_TIME + ' с');
         powerHud();
         missionDone(progress.report('cashback', 1));
       }
-      const n = track.collect(hb.x, hb.y, hb.h, player.st.distance);
+      const n = track.collect(hb.x, hb.y, hb.h, player.st.distance, player.st.air);
       if (n) {
         timeLeft += n * CFG.coinTime;
         if (cashT > 0) { const c = n * CASH_COIN; dv.earned += c; cashSum += c; updateEarn(true); }

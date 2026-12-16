@@ -64,7 +64,7 @@ export function createTrack(scene) {
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
-  let quiet = false;
+  let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   const powerPool = { scooter: [], baursak: [], energy: [], cashback: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -77,7 +77,7 @@ export function createTrack(scene) {
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
     jam = null; nextJam = rnd(900, 1400);
     works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
-    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500);
+    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0;
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -380,6 +380,19 @@ export function createTrack(scene) {
       if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
+    // карточка «Кэшбэк» работает как магнит: монеты со всех полос впереди летят к курьеру
+    if (magnetT > 0) {
+      magnetT = Math.max(0, magnetT - dt);
+      for (const c of coins) {
+        if (c.taken) continue;
+        const ds = c.s - d;
+        if (ds < -1 || ds > 22) continue;
+        const k = Math.min(1, dt * (ds < 5 ? 12 : 5));
+        c.x += (px - c.x) * k;
+        c.y += (magnetY - c.y) * k;
+        if (ds > 0.4) c.s -= Math.min(ds - 0.3, dt * 16);
+      }
+    }
     coins = coins.filter((c) => {
       const z = -(c.s - d);
       if (z > 8 || c.taken > 0.25) { coinPool.push(c.obj); return false; }
@@ -588,11 +601,12 @@ export function createTrack(scene) {
     return list;
   }
 
-  function collect(px, py, ph, d) {
+  // reachDown — высокий прыжок NOMAD ENERGY: монеты под курьером тоже считаются
+  function collect(px, py, ph, d, reachDown = false) {
     let n = 0;
     for (const c of coins) {
       if (c.taken || Math.abs(c.s - d) > 0.9 || Math.abs(c.x - px) > 0.9) continue;
-      if (c.y < py - 0.4 || c.y > py + ph + 0.4) continue;
+      if ((!reachDown && c.y < py - 0.4) || c.y > py + ph + 0.4) continue;
       c.taken = 0.0001;
       n++;
     }
@@ -601,5 +615,5 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, get quiet() { return quiet; } };
+  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }

@@ -76,7 +76,10 @@ export function createEnergyFx(scene) {
       time += dt;
       root.position.set(hero.position.x, hero.position.y, hero.position.z);
       root.rotation.y = hero.rotation.y;
-      const on = energy > 0, fade = on ? Math.min(1, energy / 0.8) : 0;   // в конце — затухает
+      const on = energy > 0;
+      // последние 2 с — заметно мигает: эффект вот-вот кончится
+      const blink = energy > 0 && energy < 2 ? (Math.sin(time * (energy < 1 ? 30 : 18)) > 0 ? 1 : 0.15) : 1;
+      const fade = on ? Math.min(1, energy / 0.4) * blink : 0;
       // свечение вокруг героя: мерцает, последние секунды — реже
       aura.material.opacity = on ? (0.22 + 0.1 * Math.sin(time * 23)) * fade : 0;
       for (const s of sparks) {

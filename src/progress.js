@@ -7,7 +7,7 @@ const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' 
 // value(lv) — сила бонуса на уровне lv; price(lv) — цена перехода с lv на lv+1
 export const UPGRADES = {
   scooter: { icon: '🛴', name: 'Самокат', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => `едет ${v} с` },
-  energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 6 + 1 * lv, base: 18000, text: (v) => `высокий прыжок ${v} с` },
+  energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 18000, text: (v) => `высокий прыжок ${v} с` },
   cashback: { icon: '💳', name: 'Карточка «Кэшбэк»', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 15000, text: (v) => `возвращает деньги ${v} с` },
   baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 12000, text: (v) => `+${v} с ко времени` },
   guard: { icon: '🛡', name: 'Право на ошибку', unit: 'с', max: 4, value: (lv) => 15 - 2 * lv, base: 25000, text: (v) => `восстанавливается за ${v} с` },

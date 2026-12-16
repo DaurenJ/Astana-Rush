@@ -1,6 +1,5 @@
 // Окно «Настройки»: язык, звук, качество графики.
 import { t, lang, LANGS, setLang } from './i18n.js';
-import { LEVELS } from './perf.js';
 
 const css = `
 #settings { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
@@ -37,13 +36,11 @@ export function createSettings(root, { audio, perf, onSound }) {
       ? `<div class="seg" data-k="fs"><button type="button" data-v="1">${t('вкл')}</button><button type="button" data-v="0">${t('выкл')}</button></div>`
       : `<small style="margin-top:0">${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small>`}</div>
     <div class="row"><b>${t('Звук')}</b><div class="seg" data-k="sound"><button type="button" data-v="1">${t('вкл')}</button><button type="button" data-v="0">${t('выкл')}</button></div></div>
-    <div class="row"><b>${t('Качество графики')}</b><div class="seg" data-k="q"><button type="button" data-v="auto">${t('авто')}</button>${LEVELS.map((l, i) => `<button type="button" data-v="${i}">${t(l.name)}</button>`).join('')}</div>
-      <small>${t('Авто снижает качество, если игра тормозит.')}</small></div>
     <button class="close" type="button">${t('ГОТОВО')}</button></div>`;
   root.appendChild(box);
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!box.hidden) render(); });
   function render() {
-    const cur = { lang, sound: audio.enabled ? '1' : '0', q: perf.manual ? String(perf.level) : 'auto', fs: isFs() ? '1' : '0' };
+    const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0' };
     for (const seg of box.querySelectorAll('.seg')) for (const b of seg.children) b.classList.toggle('on', b.dataset.v === cur[seg.dataset.k]);
   }
   box.addEventListener('click', (e) => {
@@ -52,7 +49,6 @@ export function createSettings(root, { audio, perf, onSound }) {
     const k = b.parentElement.dataset.k, v = b.dataset.v;
     if (k === 'lang' && v !== lang) { setLang(v); return; }
     if (k === 'sound' && (v === '1') !== audio.enabled) onSound();
-    if (k === 'q') perf.setQuality(v === 'auto' ? null : +v);
     if (k === 'fs') { setFs(v === '1').then(render); return; }
     render();
   });

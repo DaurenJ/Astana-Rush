@@ -13,15 +13,13 @@ export const LEVELS = [
 ];
 
 export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
+  // качество всегда максимальное; автоснижение выключено (по просьбе — игра лёгкая).
+  // Для проверки слабых телефонов: ?q=0..3 вручную, ?auto=1 — включить автоснижение.
   let level = 0;
-  // со свежим запуском пробуем на ступень выше сохранённой: телефон мог просто подтормозить
-  try { level = Math.min(3, Math.max(0, (+localStorage.getItem(KEY) || 0) - 1)); } catch { /* */ }
-  // ручной выбор: ?q=0..3 или из настроек игры
-  let saved = null;
-  try { saved = localStorage.getItem(KEY + 'Manual'); } catch { /* */ }
-  let manual = params.has('q') || (saved !== null && saved !== '');
+  try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + 'Manual'); } catch { /* */ }
+  const auto = params.has('auto');
+  const manual = !auto;
   if (params.has('q')) level = Math.min(3, Math.max(0, +params.get('q') || 0));
-  else if (manual) level = Math.min(3, Math.max(0, +saved || 0));
   const showFps = params.has('fps');
 
   function apply() {
@@ -50,12 +48,6 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
   return {
     get level() { return level; },
     get manual() { return manual; },
-    // настройки: число 0..3 — вручную, null — авто
-    setQuality(l) {
-      manual = l !== null;
-      try { localStorage.setItem(KEY + 'Manual', manual ? String(l) : ''); } catch { /* */ }
-      if (manual) { level = l; apply(); }
-    },
     get fps() { return fps; },
     // вызывать каждый кадр с настоящим (не обрезанным) временем кадра в секундах
     tick(rawDt) {
@@ -74,7 +66,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
       if (box) {
         const i = renderer.info.render, [w, h] = getSize(), pr = renderer.getPixelRatio();
         box.textContent = `${fps.toFixed(0)} FPS  худший ${(worst * 1000).toFixed(0)} мс\n` +
-          `качество: ${LEVELS[level].name}${manual ? ' (вручную)' : ''}\n` +
+          `качество: ${LEVELS[level].name}${manual ? '' : ' (авто)'}\n` +
           `${Math.round(w * pr)}×${Math.round(h * pr)}  вызовов ${i.calls}  треуг. ${(i.triangles / 1000).toFixed(0)}k`;
       }
       frames = 0; acc = 0; worst = 0; shown++;

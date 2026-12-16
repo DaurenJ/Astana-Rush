@@ -41,10 +41,10 @@ export const PROPS = {
   bench:   { w: 1.5, len: 0.6, y0: 0, y1: 0.95, act: 'jump' },
   hatch:   { w: 1.1, len: 1.2, y0: -1, y1: 0.25, act: 'jump' },
   scaffold:{ w: 1.6, len: 2.4, y0: 1.15, y1: 3.4, act: 'slide' },
-  walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.8, block: true },
+  walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.2, act: 'jump' },   // прохожий: можно обойти или перепрыгнуть (над головой)
   bins:    { w: 1.6, len: 1.0, y0: 0, y1: 1.3, act: 'jump' },    // жёлтый и зелёный контейнеры раздельного сбора
   flowerbin:{ w: 0.9, len: 0.9, y0: 0, y1: 1.15, act: 'jump' },  // урна с клумбой сверху (Сарыарка)
-  meshbox: { w: 1.6, len: 1.3, y0: 0, y1: 2.0, block: true },    // сетчатый бокс для пластика — только обойти
+  meshbox: { w: 1.6, len: 1.3, y0: 0, y1: 1.35, act: 'jump' },   // сетчатый бокс для пластика (ниже ростом) — перепрыгнуть или обойти
   // свадебный кортеж (едет попутно, медленно): лимузин и машины с лентами
   limo:    { w: 1.9, len: 7.0, y0: 0, y1: 1.5, block: true, top: [[0, 1.3, 0.95], [1.3, 5.9, 1.5], [5.9, 7.0, 0.95]] },
   wcar:    { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true, top: [[0, 1.1, 0.98], [1.1, 3.4, 1.6], [3.4, 4.5, 0.98]] },     // прохожий навстречу — только обойти
@@ -946,6 +946,7 @@ function makeMeshBox() {
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshStandardMaterial({ map: binLabel(['ПЛАСТИК', 'только бутылки'], '#2f6d3f'), roughness: 0.6 }));
   plate.position.set(0, 0.15 + 1.5, D / 2 + 0.04); g.add(plate);
   g.traverse((o) => { if (o.isMesh && o.material !== net) o.castShadow = true; });
+  g.scale.y = 0.72;                                    // пониже — чтобы перепрыгнуть
   return g;
 }
 

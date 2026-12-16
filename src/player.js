@@ -203,7 +203,7 @@ export function createPlayer(scene) {
         st.slideT = 0;
         // NOMAD ENERGY: очень высокий прыжок (×1.75 скорости ≈ ×3 высоты); обычный прыжок не меняется
         const hi = st.energy > 0;
-        st.air = true; st.vy = v0 * (hi ? 1.75 : 1); st.dropping = false;
+        st.air = true; st.vy = v0 * (hi ? 1.58 : 1); st.dropping = false;   // высокий прыжок ≈ 5 м, как раньше
         if (hi) st.superJump = true;
       }
     } else if (a === 'slide') {

@@ -99,9 +99,9 @@ function deliveryNear(s, before, after) {
 }
 // у прилавков справа не ставим деревья и остановки
 const nearShop = (s) => deliveryNear(s, 9, 9);
-let turns = null;
+let turns = null, eventsRef = null;
 const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop') && nearShop(s))
-  || (turns ? turns.clearAt(side, s, kind) : false)
+  || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
@@ -130,6 +130,7 @@ const events = createEvents({
     },
   },
 });
+eventsRef = events;
 lrt.setSegments(landmarks.lrtSegments);
 // погода: примерно каждый третий забег — астанинская зима со снегопадом
 // повороты на перекрёстках

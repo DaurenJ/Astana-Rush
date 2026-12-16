@@ -1236,4 +1236,45 @@ function makeTrench() {
   return g;
 }
 
+// ---------- әже на скамейке: платок, кофта, тарелка бауырсаков ----------
+const AZHE_DRESS = [0x7a1f3d, 0x1f4f8a, 0x2f6b3a, 0x5b2a86];
+const AZHE_SCARF = [0xffffff, 0xf2d24a, 0xd8282f, 0x9fd3f5];
+export function makeAzhe() {
+  const g = new THREE.Group();                         // строится лицом к +Z (к дороге после поворота)
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  // скамейка
+  const wood = mat('benchWood', { color: 0x9a6a3e, roughness: 0.8 });
+  const iron = mat('benchIron', { color: 0x2b2f35, roughness: 0.5, metalness: 0.5 });
+  for (const x of [-0.75, 0.75]) g.add(box(0.08, 0.5, 0.5, iron, x, 0.4, 0));
+  for (let i = 0; i < 3; i++) g.add(box(1.8, 0.06, 0.13, wood, 0, 0.65, -0.18 + i * 0.15));
+  for (let i = 0; i < 2; i++) g.add(box(1.8, 0.12, 0.05, wood, 0, 0.87 + i * 0.16, -0.26));
+  // бабушка сидит
+  const dress = mat('azDress', { color: pick(AZHE_DRESS), roughness: 0.8 });
+  const cardi = mat('azCardi', { color: 0x6b5848, roughness: 0.9 });
+  const skin = mat('azSkin', { color: 0xc9946a, roughness: 0.7 });
+  const lap = box(0.5, 0.2, 0.55, dress, 0.2, 0.78, 0.15); g.add(lap);
+  const shins = box(0.45, 0.5, 0.16, dress, 0.2, 0.42, 0.42); g.add(shins);
+  g.add(box(0.48, 0.08, 0.26, mat('azShoes', { color: 0x1a1a1a }), 0.2, 0.19, 0.5));
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.35, 4, 10), cardi);
+  torso.position.set(0.2, 1.15, -0.05); torso.scale.z = 0.8; g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); head.position.set(0.2, 1.62, 0); g.add(head);
+  const scarfM = mat('azScarf' + (Math.random() * 4 | 0), { color: pick(AZHE_SCARF), roughness: 0.7 });
+  const scarf = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), scarfM);
+  scarf.position.set(0.2, 1.64, -0.02); scarf.rotation.x = -0.35; g.add(scarf);
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.25, 4), scarfM); knot.position.set(0.2, 1.5, -0.17); knot.rotation.x = 2.6; g.add(knot);
+  g.add(box(0.2, 0.03, 0.02, mat('azGlasses', { color: 0x222222 }), 0.2, 1.64, 0.145));
+  // рука с тарелкой: поднимается, когда курьер рядом
+  const armPivot = new THREE.Group(); armPivot.position.set(-0.05, 1.32, 0.0); g.add(armPivot);
+  const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 4, 8), cardi); arm.position.y = -0.25; armPivot.add(arm);
+  const plate = new THREE.Group(); plate.position.set(0, -0.5, 0.05); armPivot.add(plate);
+  plate.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.03, 16), mat('plateSide', { color: 0xffffff, roughness: 0.3 })));
+  const dough = mat('baursak1', { color: 0xd99a3e, roughness: 0.6 });
+  for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05, 0), dough); b.position.set(Math.cos(i) * 0.08, 0.05 + (i > 3 ? 0.05 : 0), Math.sin(i * 1.7) * 0.07); plate.add(b); }
+  armPivot.rotation.x = 0.2;
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData.offer = (k) => { armPivot.rotation.x = 0.2 - k * 1.25; };   // 0 — тарелка на коленях, 1 — протягивает
+  g.userData.plate = plate;
+  return g;
+}
+
 export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };

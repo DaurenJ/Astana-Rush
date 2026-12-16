@@ -5,7 +5,7 @@
 //  • голуби — стая на площади (у Байтерека и не только) взлетает, когда пробегаешь рядом.
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
-import { makeSergek, makePigeon } from './props.js';
+import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -174,6 +174,58 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (lead < c.d - 15 || lead > c.d + 400) { plow.cars = null; plow.next = c.d + rnd(900, 1500); }
   }
 
+  // ---------- әже на скамейке у подъезда: «Балам, жеп кет!» — бауырсақ тому, кто пробежит рядом по тротуару ----------
+  const AZHE_TIME = 6;
+  const bubbleTex = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#1b2a3a'; g.lineWidth = 6;
+    g.beginPath(); g.roundRect(8, 8, 496, 110, 40); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(120, 114); g.lineTo(90, 152); g.lineTo(170, 114); g.closePath(); g.fill();
+    g.fillStyle = '#1b2a3a'; g.font = '900 52px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Балам, жеп кет!', 256, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const azhe = { obj: null, s: 0, next: rnd(700, 1000), given: false, k: 0 };
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, depthWrite: false, transparent: true }));
+  bubble.scale.set(3.6, 1.13, 1); bubble.visible = false; scene.add(bubble);
+  function placeAzhe(s) {
+    if (azhe.obj) scene.remove(azhe.obj);
+    azhe.obj = makeAzhe();
+    azhe.obj.rotation.y = -Math.PI / 2;                 // лицом к дороге
+    scene.add(azhe.obj);
+    azhe.s = s; azhe.given = false; azhe.k = 0;
+  }
+  function updateAzhe(dt, c) {
+    if (!azhe.obj) {
+      if (c.state === 'run' && c.d > azhe.next) {
+        let s = c.d + 160;
+        if (deliveryNear(s, 40, 40) || landmarks.nearRiver(s)) { azhe.next = c.d + 60; return; }
+        placeAzhe(s);
+      }
+      return;
+    }
+    const ahead = azhe.s - c.d;
+    const x = CFG.roadHalf + CFG.sidewalk - 0.75;
+    azhe.obj.position.set(x, 0.15, -ahead);
+    bubble.visible = ahead < 50 && ahead > -1 && !azhe.given;
+    bubble.position.set(x - 0.9, 2.9, -ahead);
+    // протягивает тарелку, когда курьер близко по тротуару
+    const want = player.st.lane === 2 && ahead < 18 && ahead > -2 && !azhe.given ? 1 : 0;
+    azhe.k += (want - azhe.k) * Math.min(1, dt * 5);
+    azhe.obj.userData.offer(azhe.k);
+    if (!azhe.given && Math.abs(ahead) < 1.4 && player.st.lane === 2 && c.state === 'run') {
+      azhe.given = true;
+      azhe.obj.userData.plate.visible = false;
+      ui.addTime(AZHE_TIME);
+      audio.coin(6); audio.delivery();
+      ui.bonus('Әже: «Жеп кет, балам!» Бауырсақ +' + AZHE_TIME + ' с');
+    }
+    if (ahead < -25) { scene.remove(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = c.d + rnd(900, 1500); }
+  }
+  // не ставим дерево/остановку прямо на скамейку
+  function clearAt(side, s, kind) { return side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
+
   // ---------- правительственный кортеж ----------
   const gov = { next: rnd(1600, 2400), cars: null };
   function updateGov(dt, c) {
@@ -249,6 +301,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     updatePigeons(dt, c);
     updatePlows(dt, c);
     updateGov(dt, c);
+    updateAzhe(dt, c);
     return shake;
   }
   function reset() {
@@ -260,7 +313,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
     plow.cars = null; plow.next = rnd(500, 800);
     gov.cars = null; gov.next = rnd(1600, 2400);
+    if (azhe.obj) scene.remove(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = rnd(700, 1000);
     for (const b of flock.birds) b.m.visible = false;
   }
-  return { update, reset, onScooter, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov } };
+  return { update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe } };
 }

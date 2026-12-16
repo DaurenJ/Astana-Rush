@@ -67,8 +67,8 @@
     #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 7; }
     #flash.on { animation: camflash .45s ease-out; }
     @keyframes camflash { 0% { opacity: .95; } 100% { opacity: 0; } }
-    #dvHint { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -6px); max-width: 90%; padding: 9px 16px; border-radius: 14px;
-      background: #f6c21c; color: #0d3a63; font-weight: 900; font-size: 16px; text-align: center; opacity: 0; pointer-events: none;
+    #dvHint { position: absolute; left: 50%; top: 150px; transform: translate(-50%, -6px); max-width: 94%; padding: 7px 14px; border-radius: 14px;
+      background: #f6c21c; color: #0d3a63; font-weight: 900; font-size: 14px; text-align: center; opacity: 0; pointer-events: none;
       transition: opacity .25s, transform .25s; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
     #dvHint.show { opacity: 1; transform: translate(-50%, 0); animation: nudge 1s ease-in-out infinite; }
     @keyframes nudge { 50% { transform: translate(calc(-50% + 6px), 0); } }

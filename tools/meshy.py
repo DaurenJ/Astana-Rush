@@ -99,7 +99,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
-    flag = lambda n, d: type(d)(a[a.index(n) + 1]) if n in a else d
+    flag = lambda n, d: (a[a.index(n) + 1] if d is None else type(d)(a[a.index(n) + 1])) if n in a else d
     if a[0] == 'img':
         img(a[1], a[2], flag('--poly', 8000), flag('--prompt', None))
     elif a[0] == 'opt':

@@ -34,7 +34,33 @@ const WHITE = () => M({ color: 0xf6f4ef, roughness: 0.6 });
 const GOLD = () => M({ color: 0xf0b43a, metalness: 0.85, roughness: 0.25, emissive: 0x6b4300, emissiveIntensity: 0.35 });
 
 // ---------- Байтерек: белый ствол из рёбер, крона, золотой шар ----------
+// модели достопримечательностей, сгенерированные в Meshy (если загрузились — заменяют самодельные)
+const MODELS = {};
+export function setLandmarkModels(m) { Object.assign(MODELS, m); }
+function fromModel(src, H) {
+  const g = new THREE.Group();
+  const m = src.clone(true);
+  const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+  const k = H / size.y;
+  m.scale.setScalar(k);
+  m.position.set(-(box.min.x + size.x / 2) * k, -box.min.y * k, -(box.min.z + size.z / 2) * k);
+  m.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false; o.receiveShadow = false;
+    o.material = o.material.clone();
+    o.material.userData.base = o.material.color.clone();
+    o.material.userData.baseE = (o.material.emissive || new THREE.Color(0)).clone();
+  });
+  g.add(m);
+  return g;
+}
+
 function baiterek() {
+  if (MODELS.baiterek) {
+    const g = fromModel(MODELS.baiterek, 97 * 0.75);
+    g.userData = { h: 97 * 0.75, name: 'БӘЙТЕРЕК', ru: 'Байтерек' };
+    return g;
+  }
   const g = new THREE.Group();
   const S = 0.75, H = 97 * S;
   const white = WHITE();

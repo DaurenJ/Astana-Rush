@@ -5,7 +5,7 @@ import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
-import { createLandmarks } from './landmarks.js';
+import { createLandmarks, setLandmarkModels } from './landmarks.js';
 import { createDelivery } from './delivery.js';
 import { createInspector } from './inspector.js';
 import { createWeather } from './weather.js';
@@ -103,7 +103,8 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgress?.(n / Math.max(total, 18));
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [cars, people, trees, lrtM] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb')]);
+  const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
+  if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
   // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные
   await Promise.all(PEOPLE_FILES.map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addQuaterniusPerson(n, g)).catch((e) => console.warn(n, e))));

@@ -134,7 +134,10 @@ export function createTrack(scene) {
     const inRoof = roofRun && s > roofRun.from - 25 && s < roofRun.to + 5;
     // автобус на остановке: если в этом ряду остановка справа — автобус в правой полосе подъезжает и стоит
     const stopS = (!convoy && !inRoof && !inDelivery(s, 40)) ? stopsBetween(s - 2, s + 14)[0] : undefined;
-    const stopBus = stopS !== undefined && stopS !== lastStopBus && Math.random() < 0.7 && !isReserved(1, stopS - 8) && !isReserved(1, stopS + 3);
+    // у ремонта автобус к остановке не подъезжает: свободной там остаётся только полоса с траншеей,
+    // и если она правая — автобус перекрыл бы последний выход
+    const nearWorks = works && stopS !== undefined && stopS + 3 > works.from - 30 && stopS - 8 < works.to + 10;
+    const stopBus = stopS !== undefined && stopS !== lastStopBus && !nearWorks && Math.random() < 0.7 && !isReserved(1, stopS - 8) && !isReserved(1, stopS + 3);
     let open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open
       : works && s > works.from && s < works.to ? works.open : (Math.random() * 3) | 0;
     if ((stopBus || (stopWin && s > stopWin.from && s < stopWin.to)) && open === 2) open = 1;   // правая полоса занята автобусом у остановки

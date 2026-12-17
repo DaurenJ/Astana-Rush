@@ -248,7 +248,7 @@ delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
 const loadDone = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__loadDone?.()));
-// герой: движения — из hero.glb (Mixamo), модели курьера и инспектора — из Meshy (если загрузились)
+// герой — прежняя модель (hero.glb, Mixamo); инспектор — из Meshy с движениями героя
 let heroMixamo = null, heroMeshy = null, heroKind = null;
 function heroFor(o) {
   // у образа «Курьер» своя модель из Meshy; остальные образы пока — прежняя модель с перекраской
@@ -259,7 +259,7 @@ function heroFor(o) {
 }
 {
   const hl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  Promise.allSettled([hl.loadAsync('assets/hero.glb'), hl.loadAsync('assets/models/courier.glb'), hl.loadAsync('assets/models/police.glb')]).then(([h, c, p]) => {
+  Promise.allSettled([hl.loadAsync('assets/hero.glb'), Promise.reject(new Error('курьер — прежняя модель')), hl.loadAsync('assets/models/police.glb')]).then(([h, c, p]) => {
     if (h.status !== 'fulfilled') { console.warn('hero.glb', h.reason); loadDone(); return; }
     const g = h.value;
     heroMixamo = g;

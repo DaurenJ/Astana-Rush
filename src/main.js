@@ -108,8 +108,8 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
   // дома из Meshy
-  await Promise.all(['lornament', 'lglass', 'rpanel', 'rbrick'].map((n) =>
-    ld.loadAsync('assets/models/b_' + n + '.glb').then((g) => setCityModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
+  await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick', 's_closed', 's_open'].map((n) =>
+    ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
   // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
   {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];

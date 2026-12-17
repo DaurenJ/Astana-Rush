@@ -519,6 +519,18 @@ export function makeFlag() {
 // ---------- остановка «АЯЛДАМА» ----------
 export function makeBusStop() {
   const g = new THREE.Group();
+  // остановки как в Астане (из Meshy): тёплый закрытый павильон или открытый навес с голубой крышей
+  const key = ['s_closed', 's_open'].filter((k) => CM[k])[Math.random() < 0.5 ? 0 : 1] || ['s_closed', 's_open'].find((k) => CM[k]);
+  if (key) {
+    const m = CM[key];
+    const sc = 4.6 / m.size.x;                             // длина вдоль тротуара ~4.6 м
+    const o = m.scene.clone(true);
+    o.scale.setScalar(sc);
+    o.position.set(-(m.box.min.x + m.size.x / 2) * sc, -m.box.min.y * sc, -(m.box.min.z + m.size.z / 2) * sc - 0.25);
+    g.add(o);
+    const top = m.size.y * sc;
+    g.add(box(1.6, 0.4, 0.06, new THREE.MeshStandardMaterial({ map: signTex('АЯЛДАМА', '#0f5f8f'), emissive: 0x111111 }), 0, top + 0.25, m.size.z * sc / 2 - 0.3));
+  } else {
   const frame = mat('stopFrame', { color: 0x48525e, roughness: 0.5, metalness: 0.5 });
   const glass = mat('stopGlass', { color: 0xaedcef, transparent: true, opacity: 0.35, roughness: 0.1 });
   const roof = mat('stopRoof', { color: 0x14a3c7, roughness: 0.5 });
@@ -528,6 +540,7 @@ export function makeBusStop() {
   g.add(box(3, 0.08, 0.45, frame, 0, 0.5, -0.45));
   const sign = box(1.6, 0.4, 0.06, new THREE.MeshStandardMaterial({ map: signTex('АЯЛДАМА', '#0f5f8f'), emissive: 0x111111 }), 0, 2.85, 0.4);
   g.add(sign);
+  }
   // ждущие пассажиры: двое-трое у навеса
   const tops = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
   const skin = mat('paxSkin', { color: 0xd9a77e, roughness: 0.7 });

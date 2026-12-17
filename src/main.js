@@ -14,7 +14,7 @@ import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels, setLampModel } from './city.js';
-import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel } from './props.js';
+import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
@@ -111,6 +111,8 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   // дома из Meshy
   await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick', 's_closed', 's_open'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
+  // погрузчик и конусы для дорожных работ (Kenney)
+  await Promise.all(['loader', 'cone'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setWorkProps({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
   workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
   // павильон доставки и уличный фонарь из Meshy

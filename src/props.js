@@ -1293,6 +1293,22 @@ function mixamoWorker(clip, phase = 0) {
   o.userData.pose = (t) => mixer.setTime(t + phase);
   return o;
 }
+// погрузчик и конусы Kenney Car Kit (CC0) для зоны ремонта
+const KW = {};
+export function setWorkProps(models) {
+  for (const [k, scene] of Object.entries(models)) {
+    const box = new THREE.Box3().setFromObject(scene);
+    KW[k] = { scene, box, size: box.getSize(new THREE.Vector3()) };
+  }
+}
+function kenney(k, width) {
+  const m = KW[k];
+  const sc = width / m.size.x, o = m.scene.clone(true);
+  o.scale.setScalar(sc);
+  o.position.set(-(m.box.min.x + m.size.x / 2) * sc, -m.box.min.y * sc, -(m.box.min.z + m.size.z / 2) * sc);
+  const g = new THREE.Group(); g.add(o);
+  return g;
+}
 export function makeWorkZone(len, armDir) {
   const g = new THREE.Group();
   const h = len / 2;
@@ -1340,6 +1356,14 @@ export function makeWorkZone(len, armDir) {
   ex.add(bucket);
   ex.position.z = 0.8;
   g.add(ex);
+  // погрузчик толкает отвалом кучу песка, конусы вдоль забора
+  if (KW.loader) { const ld = kenney('loader', 1.75); ld.position.set(0.05, 0, h - 9.6); g.add(ld); }
+  if (KW.cone) {
+    for (const sx of [-0.78, 0.78]) {
+      { const c = kenney('cone', 0.42); c.position.set(sx, 0, h - 0.9); g.add(c); }
+      for (let z = h - 5; z > -h + 2; z -= 5.5) if (Math.abs(z - 0.8) > 2.2 && Math.abs(z - (h - 9.6)) > 2) { const c = kenney('cone', 0.42); c.position.set(sx * 1.08, 0, z); g.add(c); }
+    }
+  }
   // рабочие
   const mx = !!WORKER;
   const w1 = mx ? mixamoWorker('wave') : worker(); w1.position.set(-0.3, 0, h - 3); w1.rotation.y = mx ? 0.25 : 0.6; g.add(w1);   // машет встречным

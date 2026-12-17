@@ -330,7 +330,7 @@ function newRunProgress() {
 const tut = createTutorial(root);   // подсказка управления — стрелки на пару секунд
 function startTutorial() { tut.start(); track.quiet = false; }
 setupInstall();
-$('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
+// кнопки «как играть» больше нет: стрелки управления сами показываются в первых забегах
 const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { heroFor(outfitById(id)); player.setOutfit(outfitById(id)); audio.coin(12); } });

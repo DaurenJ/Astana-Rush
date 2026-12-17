@@ -1,3 +1,4 @@
 art-src/*.fbx
 art-src/unused/
 *.whl
+tools/meshy/out/

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CFG, laneX } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
-import { PROPS, MAKERS, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
+import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
 import { makeOutfitPickup } from './outfits.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
@@ -28,7 +28,7 @@ const WALK_OBST = { stand: 0.8, planter: 0.6, bench: 0.8, hatch: 0.7, scaffold: 
 export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
   const made = {};
-  const COLLAPSE = new Set(['car', 'bus', 'tow', 'plow', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
+  const COLLAPSE = new Set(['car', 'bus', 'truck', 'tow', 'plow', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
   const NO_BAKE = new Set(['walker', 'exarm']);   // у прохожего качаются руки и ноги
   // блик фары — общий спрайт; на машину два, на время вспышки
   let glowMat = null;
@@ -40,7 +40,7 @@ export function createTrack(scene) {
       x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
       glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
     }
-    const bus = o.type === 'bus', w = bus ? 2.5 : PROPS.car.w, y = bus ? 0.75 : 0.72, z = o.p.len / 2 + 0.1;
+    const bus = o.type === 'bus' || o.type === 'truck', w = bus ? o.p.w : PROPS.car.w, y = bus ? 0.75 : 0.72, z = o.p.len / 2 + 0.1;
     return [-1, 1].map((sx) => {
       const g = new THREE.Sprite(glowMat);
       g.scale.setScalar(bus ? 3.2 : 2.8);
@@ -92,11 +92,13 @@ export function createTrack(scene) {
   let works = null, nextWorks = 0, isWinter = () => false;   // летний ремонт дорог
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
-  function addObstacle(type, lane, s, oncoming = 0) {
+  // stop — автобус к остановке (всегда автобус); иначе изредка вместо автобуса спецмашина
+  function addObstacle(type, lane, s, oncoming = 0, stop = false) {
+    if (type === 'bus' && !stop && hasTrucks() && Math.random() < 0.3) type = 'truck';
     const obj = take(type);
-    obj.rotation.y = type === 'bus' || type === 'car' ? (oncoming ? 0 : Math.PI) : 0;
+    obj.rotation.y = type === 'bus' || type === 'car' || type === 'truck' ? (oncoming ? 0 : Math.PI) : 0;
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
-    const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: PROPS[type] };
+    const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: obj.userData.p || PROPS[type] };
     obstacles.push(o);
     return o;
   }
@@ -189,7 +191,7 @@ export function createTrack(scene) {
       const at = stopS - 8;                            // передняя дверь — у навеса
       const from = at - 34;
       const clearPath = !obstacles.some((o) => o.lane === 1 && o.s + o.p.len > from - 2 && o.s < at + PROPS.bus.len);
-      const o = addObstacle('bus', 1, clearPath ? from : at, 0);
+      const o = addObstacle('bus', 1, clearPath ? from : at, 0, true);
       if (clearPath) { o.k = -0.3; o.stopAt = at; o.obj.userData.arriving = true; o.obj.userData.setStopped(false); }
       else o.obj.userData.setStopped(true);
       dropCoins(1, from - 1, at + PROPS.bus.len);

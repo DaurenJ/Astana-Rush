@@ -14,7 +14,7 @@ import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels, setLampModel } from './city.js';
-import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps } from './props.js';
+import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps, setTruckModels } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
@@ -113,6 +113,8 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
   // погрузчик и конусы для дорожных работ (Kenney)
   await Promise.all(['loader', 'cone'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setWorkProps({ [n]: g.scene })).catch((e) => console.warn(n, e))));
+  // спецмашины в потоке (Kenney)
+  await Promise.all(['garbage', 'fire', 'ambulance', 'van'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setTruckModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
   workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
   // павильон доставки и уличный фонарь из Meshy
@@ -900,7 +902,7 @@ function sounds(dt, wasAir) {
     // встречная в нашей полосе — сигналит заранее; в соседней — иногда, когда проезжает рядом
     if ((o.lane === st.lane && ahead < 30 && ahead > 3) || (Math.abs(o.lane - st.lane) === 1 && ahead < 8 && ahead > 0 && Math.random() < 0.35)) {
       o.honked = true;
-      audio.horn(o.type === 'bus');
+      audio.horn(o.type === 'bus' || o.type === 'truck');
     } else if (ahead < 0) o.honked = true;
   }
 }

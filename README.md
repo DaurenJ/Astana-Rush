@@ -161,6 +161,7 @@ python3 -m http.server 8000
 - `assets/cars2d.webp` — рисованные виды машин сзади и спереди (седан, внедорожник, кроссовер, малый седан, такси, полиция):
   накладываются на зад и перёд объёмной машины, номер KZ 01 — на место таблички; цвет кузова — под рисунок.
 - `assets/models/k_loader.glb`, `k_cone.glb` — погрузчик и конусы для дорожных работ из **Kenney Car Kit** (CC0).
+- `assets/models/k_garbage.glb`, `k_fire.glb`, `k_ambulance.glb`, `k_van.glb` — мусоровоз, пожарная, скорая и фургон из **Kenney Car Kit** (CC0); иногда едут вместо автобуса.
 - `assets/lrt.glb` — поезд LRT из **Kenney Train Kit** (CC0), полоса перекрашена в синий: `tools/kenney/lrt.mjs`.
   Лицензия Kenney — `assets/kenney-LICENSE.txt`. Спасибо Kenney!
 - `assets/trees2d.webp` — рисованные деревья и кусты (тополь, вяз, берёза, липа, ели, сосна, сирень) — «картонки»,

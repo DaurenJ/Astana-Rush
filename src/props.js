@@ -36,6 +36,7 @@ export const PROPS = {
   boom:    { w: 2.0, len: 0.15, y0: 0.95, y1: 1.15, act: 'jump|slide' },
   gantry:  { w: 2.1, len: 0.3, y0: 1.0, y1: 2.7, act: 'slide' },
   hole:    { w: 1.9, len: 2.0, y0: -1, y1: 0.12, act: 'jump' },
+  truck:   { w: 2.4, len: 11.0, y0: 0, y1: 3.1, block: true, top: [[0, 11.0, 3.1]] },   // спецмашина: настоящие габариты — у самой машины (userData.p)
   // тротуар (стоят на бордюре +0.15)
   stand:   { w: 1.0, len: 0.6, y0: 0, y1: 1.15, act: 'jump' },
   planter: { w: 1.2, len: 1.2, y0: 0, y1: 0.95, act: 'jump' },
@@ -226,6 +227,41 @@ function busRoof(key) {
     c.fillStyle = 'rgba(0,0,0,0.25)';
     for (let i = 0; i < 6; i++) c.fillRect(30, 200 + i * 8, 68, 3);          // решётка вентиляции
   });
+}
+
+// ---------- спецмашины Kenney Car Kit (CC0): мусоровоз, пожарная, скорая, фургон доставки ----------
+// появляются вместо части автобусов (не на остановках); габариты и крыша — у каждой свои (userData.p)
+const TRUCKS = {};
+const TRUCK_SPEC = {
+  garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 3 },
+  fire:      { L: 9.0, W: 2.4, H: 3.1, w: 2 },
+  ambulance: { L: 6.0, W: 2.2, H: 2.55, w: 2 },
+  van:       { L: 6.0, W: 2.2, H: 2.5, w: 3 },
+};
+export function setTruckModels(models) {
+  for (const [k, scene] of Object.entries(models)) {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene);
+    TRUCKS[k] = { scene, box, size: box.getSize(new THREE.Vector3()) };
+  }
+}
+export const hasTrucks = () => Object.keys(TRUCKS).length > 0;
+function makeTruck() {
+  const keys = Object.keys(TRUCKS);
+  if (!keys.length) return null;
+  let r = Math.random() * keys.reduce((a, k) => a + TRUCK_SPEC[k].w, 0), key = keys[0];
+  for (const k of keys) if ((r -= TRUCK_SPEC[k].w) < 0) { key = k; break; }
+  const { scene, box, size } = TRUCKS[key], S = TRUCK_SPEC[key];
+  const sx = S.W / size.x, sy = S.H / size.y, sz = S.L / size.z;
+  const o = scene.clone(true);
+  o.scale.set(sx, sy, sz);
+  o.position.set(-(box.min.x + size.x / 2) * sx, -box.min.y * sy, -(box.min.z + size.z / 2) * sz);
+  o.traverse((n) => { if (n.name.startsWith('wheel')) n.scale.multiply(new THREE.Vector3(sy / sx, 1, sy / sz)); });   // колёса остаются круглыми
+  const g = new THREE.Group();
+  g.add(o);
+  g.userData.truck = key;
+  g.userData.p = { w: S.W, len: S.L, y0: 0, y1: S.H, block: true, top: [[0, S.L, S.H]] };
+  return g;
 }
 
 function makeBus() {
@@ -1436,7 +1472,7 @@ export function makeAzhe() {
   return g;
 }
 
-export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole };
+export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
 
 // ---------- карточка «Кэшбэк» (возвращает деньги с монет и заказов) ----------
 export function makeCashbackPickup() {

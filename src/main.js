@@ -6,7 +6,7 @@ import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
 import { createLandmarks, setLandmarkModels } from './landmarks.js';
-import { createDelivery } from './delivery.js';
+import { createDelivery, setKioskModel } from './delivery.js';
 import { createInspector } from './inspector.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
@@ -110,7 +110,8 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   // дома из Meshy
   await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick', 's_closed', 's_open'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
-  // уличный фонарь из Meshy
+  // павильон доставки и уличный фонарь из Meshy
+  await ld.loadAsync('assets/models/kiosk.glb').then((g) => setKioskModel(g.scene)).catch((e) => console.warn('kiosk', e));
   await ld.loadAsync('assets/models/lamp.glb').then((g) => setLampModel(g.scene)).catch((e) => console.warn('lamp', e));
   // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
   {
@@ -156,10 +157,10 @@ function deliveryNear(s, before, after) {
     if (s > c - before && s < c + after) return true;
   }
 }
-// у прилавков справа не ставим деревья и остановки
+// у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null;
-const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop') && nearShop(s))
+const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
   || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);

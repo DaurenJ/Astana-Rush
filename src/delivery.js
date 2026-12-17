@@ -93,6 +93,16 @@ function shopSign(text, bg) {
   return t;
 }
 
+// павильон из Meshy (окно выдачи, прилавок, маркиза, пустая вывеска под название)
+const KIOSK = {};
+const KIOSK_SIGN_X = -0.32;   // плоскость вывески относительно лицевой стороны прилавка
+export function setKioskModel(scene) {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
+  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.roughness = 0.7; o.material.metalness = 0; } });
+  KIOSK.m = { scene, box, size };
+}
+
 export function createDelivery(scene) {
   const root = new THREE.Group();
   scene.add(root);
@@ -151,6 +161,26 @@ export function createDelivery(scene) {
   const roof = new THREE.Mesh(new THREE.BoxGeometry(kioskW + 0.4, 0.2, kioskL + 0.3), mat(0x5b6270, 0.6));
   roof.position.set(counterX + 0.2 + kioskW / 2, 3.95, 0);
   kiosk.add(roof);
+
+  if (KIOSK.m) {
+    // модель вместо самодельного павильона: окно выдачи смотрит на улицу (−x), длина 5 м вдоль улицы
+    for (const o of [back, lintel, menu, inside, counter, top, awning, endBoard, roof, ...kiosk.children.filter((c) => c.geometry && c.geometry.parameters && c.geometry.parameters.width === 1.75 && c.geometry.parameters.depth === 0.25)]) kiosk.remove(o);
+    const { scene: src, box, size } = KIOSK.m, sc = kioskL / size.x;
+    const o = src.clone(true);
+    o.scale.setScalar(sc);
+    o.position.set(-(box.min.x + size.x / 2) * sc, -box.min.y * sc, -(box.min.z + size.z / 2) * sc);
+    const w = new THREE.Group();
+    w.add(o);
+    w.rotation.y = -Math.PI / 2;
+    const depth = size.z * sc, H = size.y * sc;
+    w.position.set(counterX - 0.2 + depth / 2, 0.15, 0);
+    kiosk.add(w);
+    // название заведения — на пустой вывеске модели
+    shopBoard.geometry.dispose();
+    shopBoard.geometry = new THREE.PlaneGeometry(kioskL * 0.74, H * 0.22);
+    shopBoard.rotation.y = -Math.PI / 2;
+    shopBoard.position.set(counterX + KIOSK_SIGN_X, 0.15 + H * 0.84, 0);
+  }
 
   // продавец за прилавком, лицом к улице
   let person = makePerson();

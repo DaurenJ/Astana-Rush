@@ -312,16 +312,8 @@ function newRunProgress() {
   guard = 1; updateGuard();
 }
 // кошелёк, магазин и задания в меню и на итоговой карточке
-const tut = createTutorial(root, {
-  onFinish: () => { track.quiet = false; },
-  // дорожка монет прямо в полосе курьера
-  onCoins: (st) => { for (let k = 0; k < 8; k++) track.addCoinAt(st.lane, st.distance + 22 + k * 2.6, 0.9); },
-});
-function startTutorial() {
-  track.quiet = tut.start(player.st);
-  if (track.quiet) { track.reset(); }
-  if (track.quiet) { hud.hint.classList.add('hide'); hintShown = true; }
-}
+const tut = createTutorial(root);   // подсказка управления — стрелки на пару секунд
+function startTutorial() { tut.start(); track.quiet = false; }
 setupInstall();
 $('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
 const lbui = createLeaderboardUI(root);
@@ -346,8 +338,7 @@ function startGame() {
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
   input.clear();
-  hud.hint.classList.remove('hide');
-  setTimeout(() => { hintShown = false; hud.hint.classList.add('hide'); }, 6000);
+  hud.hint.classList.add('hide');              // вместо текста — полупрозрачные стрелки управления
   startTutorial();
 }
 $('start').addEventListener('click', startGame);

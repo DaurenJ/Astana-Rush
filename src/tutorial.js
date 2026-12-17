@@ -1,92 +1,54 @@
-// Обучение для первого забега: пустая дорога, игра по шагам просит сделать движение
-// и ждёт, пока игрок его выполнит. Таймер на это время стоит.
+// Подсказка управления: в начале первых забегов на пару секунд — полупрозрачные стрелки
+// (↑ прыжок, ↓ подкат, ← → полоса). Игра не останавливается; подсказка исчезает сама
+// или при первом движении. Кнопка «как играть» в меню показывает её снова.
 import { t } from './i18n.js';
-const KEY = 'astanaRush.tutorialDone';
-const touch = matchMedia('(pointer: coarse)').matches;
 
-const STEPS = [
-  { icon: '⬅️', text: touch ? 'Свайпни влево' : 'Нажми ←', sub: 'смена полосы', done: (st, s0) => st.lane < s0.lane },
-  { icon: '➡️', text: touch ? 'Свайпни вправо' : 'Нажми →', sub: 'обратно', done: (st, s0) => st.lane > s0.lane },
-  { icon: '⬆️', text: touch ? 'Свайпни вверх' : 'Нажми ↑', sub: 'прыжок — через барьеры и на крыши машин', done: (st) => st.air },
-  { icon: '⬇️', text: touch ? 'Свайпни вниз' : 'Нажми ↓', sub: 'подкат — под шлагбаумы и вывески', done: (st) => st.slideT > 0 },
-  { icon: '🪙', text: 'Собирай монеты', sub: 'каждая добавляет время — не дай таймеру дойти до нуля', wait: 3.2, coins: true },
-  { icon: '📦', text: 'Отдай заказ у прилавка', sub: 'прилавки — справа, на тротуаре. За заказ платят тенге', wait: 3.2 },
-  { icon: '🚗', text: 'Поехали! Берегись машин', sub: '', wait: 1.6 },
-];
+const KEY = 'astanaRush.hintRuns';
+const SHOW_RUNS = 3;          // столько первых забегов показываем
+const SHOW_TIME = 4200;       // мс
 
 const css = `
-#tut { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); z-index: 6; width: min(86%, 340px);
-  padding: 16px 14px 12px; border-radius: 20px; background: rgba(255,255,255,.94); color: #10233d; text-align: center;
-  box-shadow: 0 8px 24px rgba(0,0,0,.25); pointer-events: none; transition: opacity .25s; }
-#tut[hidden] { display: none; }
-#tut .ic { font-size: 44px; line-height: 1; animation: tutBob 1s ease-in-out infinite; }
-#tut b { display: block; margin-top: 8px; font-size: 22px; font-weight: 900; }
-#tut small { display: block; margin-top: 4px; font-size: 14px; color: #4a5d75; min-height: 1em; }
-#tut .dots { display: flex; justify-content: center; gap: 5px; margin-top: 10px; }
-#tut .dots i { width: 7px; height: 7px; border-radius: 50%; background: #d4dce5; }
-#tut .dots i.on { background: #19a6dc; }
-#tut.ok { background: rgba(225,248,236,.96); }
-#tutSkip { position: absolute; right: 14px; bottom: 5%; z-index: 6; border: 0; border-radius: 12px; padding: 9px 14px;
-  background: rgba(16,35,61,.55); color: #fff; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
-#tutSkip[hidden] { display: none; }
-@keyframes tutBob { 50% { transform: translateY(-5px) scale(1.06); } }
-@media (prefers-reduced-motion: reduce) { #tut .ic { animation: none; } }
+#ctlHint { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .35s; }
+#ctlHint.on { opacity: 1; }
+#ctlHint .a { position: absolute; display: grid; place-items: center; width: 74px; height: 74px; margin: -37px 0 0 -37px;
+  border-radius: 50%; background: rgba(255,255,255,.22); border: 2px solid rgba(255,255,255,.55); color: rgba(255,255,255,.9);
+  font: 900 34px/1 system-ui, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.35); box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+#ctlHint .a small { position: absolute; top: 80px; white-space: nowrap; font-size: 14px; font-weight: 800; color: rgba(255,255,255,.92); }
+#ctlHint .up { left: 50%; top: 32%; animation: hUp 1.1s ease-in-out infinite; }
+#ctlHint .down { left: 50%; top: 84%; animation: hDown 1.1s ease-in-out infinite; }
+#ctlHint .left { left: 15%; top: 48%; animation: hLeft 1.1s ease-in-out infinite; }
+#ctlHint .right { left: 85%; top: 48%; animation: hRight 1.1s ease-in-out infinite; }
+@keyframes hUp { 50% { transform: translateY(-10px); } }
+@keyframes hDown { 50% { transform: translateY(10px); } }
+@keyframes hLeft { 50% { transform: translateX(-10px); } }
+@keyframes hRight { 50% { transform: translateX(10px); } }
+@media (prefers-reduced-motion: reduce) { #ctlHint .a { animation: none; } }
 `;
 
-export function createTutorial(root, { onFinish, onCoins } = {}) {
-  const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
-  const box = document.createElement('div'); box.id = 'tut'; box.hidden = true;
-  box.innerHTML = '<div class="ic"></div><b></b><small></small><div class="dots"></div>';
-  const skip = document.createElement('button'); skip.id = 'tutSkip'; skip.type = 'button'; skip.hidden = true; skip.textContent = t('Пропустить ›');
-  root.append(box, skip);
-
-  let active = false, i = 0, stepT = 0, okT = 0, s0 = null;
-  const forced = new URLSearchParams(location.search).has('tutorial');
-  const seen = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
-
-  function show() {
-    const s = STEPS[i];
-    box.classList.remove('ok');
-    box.querySelector('.ic').textContent = s.icon;
-    box.querySelector('b').textContent = t(s.text);
-    box.querySelector('small').textContent = s.sub ? t(s.sub) : '';
-    box.querySelector('.dots').innerHTML = STEPS.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
-  }
-  function finish() {
-    active = false; box.hidden = true; skip.hidden = true;
-    try { localStorage.setItem(KEY, '1'); } catch { /* */ }
-    onFinish?.();
-  }
-  skip.addEventListener('click', (e) => { e.stopPropagation(); if (active) finish(); });
-
+export function createTutorial(root) {
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  const box = document.createElement('div'); box.id = 'ctlHint';
+  box.innerHTML = `<div class="a up">↑<small>${t('прыжок')}</small></div><div class="a down">↓<small>${t('подкат')}</small></div>`
+    + `<div class="a left">←<small>${t('полоса')}</small></div><div class="a right">→<small>${t('полоса')}</small></div>`;
+  root.appendChild(box);
+  let timer = 0;
+  const runs = () => { try { return +localStorage.getItem(KEY) || 0; } catch { return SHOW_RUNS; } };
+  const hide = () => { clearTimeout(timer); box.classList.remove('on'); };
+  // первое движение игрока — подсказка больше не нужна
+  for (const ev of ['keydown', 'touchstart']) addEventListener(ev, () => { if (box.classList.contains('on')) setTimeout(hide, 250); }, { passive: true });
   return {
-    get active() { return active; },
-    // в начале забега: только если обучение ещё не проходили
-    start(st) {
-      if (seen() && !forced) return false;
-      active = true; i = 0; stepT = 0; okT = 0; s0 = { lane: st.lane };
-      box.hidden = false; skip.hidden = false; show();
-      return true;
-    },
-    reset() { try { localStorage.removeItem(KEY); } catch { /* */ } },
-    stop() { if (active) { active = false; box.hidden = true; skip.hidden = true; } },
-    // вызывать каждый кадр забега; возвращает true, когда шаг выполнен (для звука)
-    update(dt, st) {
-      if (!active) return false;
-      const s = STEPS[i];
-      stepT += dt;
-      if (okT > 0) {                          // короткая пауза «✓» перед следующим шагом
-        okT -= dt;
-        if (okT <= 0) { i++; stepT = 0; s0 = { lane: st.lane }; if (i >= STEPS.length) finish(); else { show(); if (STEPS[i].coins) onCoins?.(st); } }
-        return false;
+    active: false,                       // игра не ждёт подсказку
+    start() {
+      const n = runs();
+      if (n < SHOW_RUNS) {
+        try { localStorage.setItem(KEY, String(n + 1)); } catch { /* */ }
+        box.classList.add('on');
+        clearTimeout(timer); timer = setTimeout(hide, SHOW_TIME);
       }
-      const done = s.wait ? stepT >= s.wait : stepT > 0.3 && s.done(st, s0);
-      if (!done) return false;
-      if (s.wait) { okT = 0.01; return false; }
-      box.classList.add('ok');
-      box.querySelector('b').textContent = t('Отлично! ✓');
-      okT = 0.7;
-      return true;
+      return false;                      // дорога обычная, сразу с машинами
     },
+    stop: hide,
+    update() { return false; },
+    reset() { try { localStorage.setItem(KEY, String(SHOW_RUNS - 1)); } catch { /* */ } },   // «как играть» — показать снова
   };
 }

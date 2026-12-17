@@ -405,17 +405,17 @@ export function createTrack(scene) {
       if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
-    // карточка «Кэшбэк» работает как магнит: монеты со всех полос впереди летят к курьеру
+    // карточка «Кэшбэк»: собирает монеты со всех полос — но только там, где курьер бежит:
+    // монета с соседней полосы прилетает сбоку, когда он с ней поравнялся (вперёд не тянем)
     if (magnetT > 0) {
       magnetT = Math.max(0, magnetT - dt);
       for (const c of coins) {
         if (c.taken) continue;
         const ds = c.s - d;
-        if (ds < -1 || ds > 22) continue;
-        const k = Math.min(1, dt * (ds < 5 ? 12 : 5));
+        if (ds < -0.6 || ds > 2.2) continue;
+        const k = Math.min(1, dt * 22);
         c.x += (px - c.x) * k;
         c.y += (magnetY - c.y) * k;
-        if (ds > 0.4) c.s -= Math.min(ds - 0.3, dt * 16);
       }
     }
     coins = coins.filter((c) => {

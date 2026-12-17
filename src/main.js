@@ -821,7 +821,7 @@ function step(dt) {
       if (pw === 'cashback') {
         cashT = CASH_TIME; cashSum = 0; track.magnet(CASH_TIME);
         audio.coin(6);
-        showBonus(t('💳 Кэшбэк! Монеты летят к тебе ×10 и 20% с заказа · {0} с', CASH_TIME));
+        showBonus(t('💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с', CASH_TIME));
         powerHud();
         missionDone(progress.report('cashback', 1));
       }

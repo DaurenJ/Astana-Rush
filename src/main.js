@@ -12,7 +12,7 @@ import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
-import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards } from './trees.js';
+import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
@@ -106,6 +106,12 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
+  // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
+  {
+    const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];
+    const got = await Promise.allSettled(TN.map((n) => ld.loadAsync('assets/models/t_' + n + '.glb')));
+    if (got.every((r) => r.status === 'fulfilled')) setMeshyTrees(Object.fromEntries(TN.map((n, i) => [n, got[i].value.scene])));
+  }
   await Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;

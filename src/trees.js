@@ -165,6 +165,42 @@ function willow() { return glbTree('willow', { color: 0x66543f }, { color: 0x8cb
 function oleaster() { return glbTree('oleaster', { color: 0x5c4c40 }, { color: 0x9eae93 }) || elm(); }
 function young() { return glbTree('young', { color: 0x735c47 }, { color: 0x78b347 }) || linden(); }
 // больше всего — ели и сосны (смотрятся лучше всего), деревьев с круглыми кронами — немного
+// ---------- деревья из Meshy: голубая ель, сосна, тополь, берёза, вяз (+ голое дерево для зимы) ----------
+// у каждой породы один общий материал (M['mx_…']) и общая геометрия — деревьев на экране много
+const MX = {};
+const MX_H = { spruce: 6.8, pine: 10.5, poplar: 11.5, birch: 9.5, elm: 8, bare: 8.5 };
+export function setMeshyTrees(models) {
+  for (const [k, scene] of Object.entries(models)) {
+    const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
+    const parts = [];
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = toFloat(o.geometry.clone());               // распаковать сжатые координаты перед пересчётом
+      g.applyMatrix4(o.matrixWorld);
+      g.translate(-(box.min.x + size.x / 2), -box.min.y, -(box.min.z + size.z / 2));
+      g.scale(1 / size.y, 1 / size.y, 1 / size.y);          // высота 1 — масштаб задаём при посадке
+      const m = (M['mx_' + k] ||= o.material);
+      m.roughness = 0.9; m.metalness = 0;
+      if (k === 'spruce') m.color.setScalar(1.25);           // голубая ель — светлее, серебристее
+      if (k === 'bare') m.visible = false;                 // голое дерево видно только зимой
+      parts.push(g);
+    });
+    MX[k] = parts;
+  }
+}
+function mxTree(k, deciduous) {
+  if (!MX[k]) return null;
+  const g = new THREE.Group();
+  const h = MX_H[k] * rnd(0.85, 1.15);
+  const add = (key, hh) => { for (const geo of MX[key]) { const o = new THREE.Mesh(geo, M['mx_' + key]); o.scale.setScalar(hh); o.castShadow = true; g.add(o); } };
+  add(k, h);
+  if (deciduous && MX.bare) add('bare', h * 0.95);       // зимой вместо листвы — голые ветки
+  g.userData.noBake = true;
+  return g;
+}
+const MX_SPECIES = [[() => mxTree('spruce'), 40], [() => mxTree('pine'), 18], [() => mxTree('poplar', true), 14], [() => mxTree('birch', true), 14], [() => mxTree('elm', true), 14]];
+
 const SPECIES = [[blueSpruce, 42], [pine, 20], [poplar, 10], [birch, 9], [willow, 6], [young, 5], [elm, 4], [linden, 2], [oleaster, 2]];
 
 // Ячейка для одного дерева: внутри по экземпляру каждой породы,
@@ -240,7 +276,9 @@ export function updateTreeBillboards(camera) {
 export function makeTreeSlot() {
   if (bbMat) return bbSlot();
   const g = new THREE.Group();
-  const variants = SPECIES.map(([f, w]) => { const t = bake(f()); t.visible = false; t.userData.w = w; g.add(t); return t; });
+  // если загрузились деревья из Meshy — сажаем их (без запекания: общая геометрия на все деревья)
+  const list = MX.spruce ? MX_SPECIES : SPECIES;
+  const variants = list.map(([f, w]) => { const t0 = f(); const t = t0.userData.noBake ? t0 : bake(t0); t.visible = false; t.userData.w = w; g.add(t); return t; });
   // подстриженный куст у основания (не у всех)
   const shrub = blob(0.55, mat('shrub', { color: 0x4d8f3c, flatShading: true }), 1);
   shrub.scale.set(1.4, 0.6, 1);
@@ -263,12 +301,13 @@ export function makeTreeSlot() {
 const LEAVES = ['bbTree', 'birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 'shrub', 'spruce', 'willow', 'oleaster', 'young'];
 // зима в Астане: лиственные деревья стоят голые (листва прячется, видны ствол и ветки),
 // ели и сосны — в снегу (хвоя светлеет и белеет сверху)
-const BARE = ['birchLeaf', 'elmLeaf', 'linden', 'poplar', 'willow', 'oleaster', 'young', 'shrub'];
-const SNOWY = ['pine', 'spruce'];
+const BARE = ['birchLeaf', 'elmLeaf', 'linden', 'poplar', 'willow', 'oleaster', 'young', 'shrub', 'mx_poplar', 'mx_birch', 'mx_elm'];
+const SNOWY = ['pine', 'spruce', 'mx_spruce', 'mx_pine'];
 export function setTreesWinter(on) {
   for (const k of Object.keys(M)) {
     const m = M[k];
     if (BARE.includes(k)) { m.visible = !on; continue; }
+    if (k === 'mx_bare') { m.visible = on; continue; }
     if (SNOWY.includes(k)) {
       m.userData.base ||= m.color.clone();
       m.color.copy(m.userData.base);

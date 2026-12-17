@@ -124,6 +124,8 @@
     .big { pointer-events: auto; width: min(86%, 340px); min-height: 64px; border: 0; border-radius: 20px; background: #f6c21c; color: #0d3a63;
       font-size: 26px; font-weight: 900; letter-spacing: .05em; cursor: pointer; box-shadow: 0 6px 0 #c99a10, 0 14px 30px rgba(0,0,0,.3); }
     .l2 { display: block; font-size: .62em; font-weight: 700; opacity: .8; letter-spacing: 0; text-transform: none; line-height: 1.15; }
+    .menuBtns.icons button { font-size: 30px; }
+    #menuMis[hidden] { display: none !important; }
     .big small { display: block; font-size: 13px; letter-spacing: .02em; font-weight: 700; opacity: .8; }
     .big:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99a10; }
       font-size: 15px; font-weight: 900; cursor: pointer; line-height: 1.15; }
@@ -232,7 +234,6 @@
     <div id="turnFade"></div>
     <div id="place"><b></b><span></span></div>
     <div id="menu">
-      <button class="soundBtn" type="button">♪ Звук: вкл</button>
       <button class="gearBtn" type="button" aria-label="Баптаулар · настройки">⚙</button>
       <div>
         <h1>ASTANA<br><span>RUSH</span></h1>
@@ -242,7 +243,7 @@
         <p id="menuWallet"></p>
       </div>
       <div style="width:100%;display:grid;justify-items:center">
-        <div class="menuBtns"><button id="menuShop" type="button" data-t>🛒 Магазин</button><button id="menuMis" type="button"><span data-t>🎯 Задания</span><span class="dot"></span></button><button id="menuTop" type="button" data-t>🏆 Рекорды</button></div>
+        <div class="menuBtns icons"><button id="menuShop" type="button" aria-label="Дүкен · магазин">🛒</button><button id="menuMis" type="button" hidden><span class="dot"></span></button><button id="menuTop" type="button" aria-label="Рекордтар · рекорды">🏆</button></div>
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small data-t>начать забег</small></button>
         <p class="ctrl"><span data-t>Свайпы или стрелки · успей доставить заказ</span> · <button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px"data-t>📲 установить</button> <button id="menuTut" type="button" style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px"data-t>как играть</button></p>
         <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 17.12 · Жаңа жыл</p>

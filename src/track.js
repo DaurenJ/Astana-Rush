@@ -205,17 +205,20 @@ export function createTrack(scene) {
       // два варианта: эвакуатор-трамплин или легковушка вплотную к автобусу (прыжок на крышу, второй — на автобус)
       const viaCar = Math.random() < 0.5;
       const lead = viaCar ? 'car' : 'tow';
-      const from = s, busStart = s + PROPS[lead].len + (viaCar ? 0.8 : 0.6), to = busStart + n * (PROPS.bus.len + 1.4);
+      // две машины подряд (по крышам ~9 м) — успеть прыгнуть второй раз на автобус
+      const leadLen = viaCar ? PROPS.car.len * 2 + 1.0 : PROPS.tow.len;
+      const from = s, busStart = s + leadLen + (viaCar ? 0.8 : 0.6), to = busStart + n * (PROPS.bus.len + 1.4);
       if (![-1, 0, 1].some((l) => l === lane && reserved.some((r) => r.lane === l && r.to > from && r.from < to))) {
         types[lane + 1] = null;                        // в этом ряду полоса — под эвакуатор
         const leadO = addObstacle(lead, lane, from);
-        if (viaCar) leadO.p = CAR_BEFORE_BUS;
+        if (viaCar) addObstacle('car', lane, from + PROPS.car.len + 1.0).p = CAR_BEFORE_BUS;
         for (let i = 0; i < n; i++) addObstacle('bus', lane, busStart + i * (PROPS.bus.len + 1.4));
         reserved.push({ lane, from: from - 3, to: to + 2 });
         if (viaCar) {
           // монеты подсказывают: дуга на крышу машины и вторая дуга — на автобус
           for (let j = 0; j < 5; j++) addCoinRaw(lane, from - 4 + j * 1.1, 0.9 + 1.4 * Math.sin((j / 4) * Math.PI * 0.6));
-          for (let j = 0; j < 4; j++) addCoinRaw(lane, from + 1.6 + j * 1.1, 2.6 + 1.6 * Math.sin((j / 3) * Math.PI * 0.55));
+          for (let j = 0; j < 3; j++) addCoinRaw(lane, from + 1.6 + j * 1.3, 2.5);   // по крышам машин
+          for (let j = 0; j < 4; j++) addCoinRaw(lane, from + PROPS.car.len + 2.6 + j * 1.1, 2.6 + 1.6 * Math.sin((j / 3) * Math.PI * 0.55));
         } else {
           // монеты: по платформе вверх
           for (let u = 1; u < PROPS.tow.len; u += 1.2) addCoinRaw(lane, from + u, 0.9 + PROPS.tow.top.find(([a, b]) => u >= a && u < b)[2]);
@@ -452,7 +455,7 @@ export function createTrack(scene) {
   }
   // Насколько можно «шагнуть» вверх без прыжка: с асфальта почти никак,
   // а с багажника на крышу — да
-  const stepUp = (py) => (py > 0.5 ? 0.7 : 0.35);   // 0.35 — чтобы забежать на платформу эвакуатора
+  const stepUp = (py) => (py > 2.0 ? 1.05 : py > 0.5 ? 0.7 : 0.35);   // 0.35 — на платформу эвакуатора; 1.05 — в прыжке с крыши машины на автобус
 
   // Опора под игроком: асфальт или крыша машины
   const BRIDGE = 1.9;   // на сколько метров вперёд и назад крыша «тянется» над щелями и капотами
@@ -513,14 +516,14 @@ export function createTrack(scene) {
   function spawnConvoy(d, speed, { vc = 7, items = null, open = 0 } = {}) {
     items ||= [['limo', 1, 0], ['wcar', 0, 2], ['wcar', 1, 11], ['wcar', 0, 13]];
     const lanes = [...new Set(items.map((i) => i[1]))];
-    const A = 150, rel = Math.max(3, speed - vc), t = A / rel;
+    const A = CFG.viewDistance + 20, rel = Math.max(3, speed - vc), t = A / rel;
     const span = Math.max(...items.map(([ty, , off]) => off + PROPS[ty].len));
     const from = d + A - 10, to = d + A + vc * t * 1.6 + span + 30;
     convoy = { from, to, open };
-    obstacles = obstacles.filter((o) => { if (o.type === 'walker' && o.s > d + 10 && o.s < to) { give(o.type, o.obj); return false; } return true; });
+    obstacles = obstacles.filter((o) => { if (o.type === 'walker' && o.s > d + CFG.viewDistance + 5 && o.s < to) { give(o.type, o.obj); return false; } return true; });
     const openLane = open - 1;
     obstacles = obstacles.filter((o) => {
-      if (lanes.includes(o.lane) && o.s > from - 15 && o.s < to) { give(o.type, o.obj); return false; }
+      if (lanes.includes(o.lane) && o.s > from - 4 && o.s < to) { give(o.type, o.obj); return false; }
       if (o.lane === openLane && o.s > from && o.s < to && o.p.block) { give(o.type, o.obj); return false; }
       return true;
     });
@@ -597,16 +600,18 @@ export function createTrack(scene) {
   // ---------- правительственный кортеж: на скорости навстречу по двум полосам ----------
   // lanes — занятые полосы, open — индекс свободной (0..2). Встреча через ~110 м.
   function spawnMotorcade(d, speed, lanes, open) {
-    const k = 1.6, meet = d + 110, n = 5, gapS = 7.5;
+    // встреча — за пределом видимости: всё, что надо убрать с пути кортежа, ещё в тумане,
+    // а видимые машины игрок успевает миновать сам (раньше они исчезали на глазах)
+    const k = 1.6, meet = d + CFG.viewDistance + 12, n = 5, gapS = 7.5, hidden = d + CFG.viewDistance + 5;
     const types = ['police', 'govcar', 'govcar', 'govcar', 'police'];
     const far = d + (meet + n * gapS - d) * (1 + k) + 10;
     const openLane = open - 1;
     obstacles = obstacles.filter((o) => {
-      if (lanes.includes(o.lane) && o.s + o.p.len > d + 12 && o.s < far) { give(o.type, o.obj); return false; }
+      if (lanes.includes(o.lane) && o.s > hidden && o.s < far) { give(o.type, o.obj); return false; }
       // в свободной полосе убираем то, что не перепрыгнуть (машины, автобусы у остановок)
-      if (o.lane === openLane && o.p.block && o.s + o.p.len > d + 12 && o.s < meet + n * gapS + 30) { give(o.type, o.obj); return false; }
-      // прохожие на тротуаре на это время уходят — с тротуара должно быть куда деться
-      if (o.type === 'walker' && o.s < far) { give(o.type, o.obj); return false; }
+      if (o.lane === openLane && o.p.block && o.s > hidden && o.s < meet + n * gapS + 30) { give(o.type, o.obj); return false; }
+      // прохожие на тротуаре (там, где кортеж встретит) уходят — с тротуара должно быть куда деться
+      if (o.type === 'walker' && o.s > hidden && o.s < far) { give(o.type, o.obj); return false; }
       return true;
     });
     for (const lane of lanes) reserved.push({ lane, from: d + 12, to: far });

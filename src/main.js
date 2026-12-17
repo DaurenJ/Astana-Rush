@@ -739,7 +739,13 @@ function step(dt) {
       shake = 0.5;
       lastHit = null;
       if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* */ }
-    } else if (lastHit && player.st.scooter > 0) {
+    } else if (lastHit && lastHit.p.top && (player.st.scooter > 0 || guard >= 1)) {
+      // врезался в машину/автобус, но есть защита — не проходим сквозь, а забираемся на крышу
+      const top = Math.max(...lastHit.p.top.map((r) => r[2]));
+      player.st.y = Math.max(player.st.y, top + 0.02); player.st.vy = 0; player.st.air = true;
+      lastHit = { ...lastHit, roofed: true };
+    }
+    if (lastHit && player.st.scooter > 0) {
       // самокат принимает удар на себя: разбит, курьер спотыкается и бежит дальше
       player.st.scooter = 0; ghostT = 1.2; lastHit = null;
       player.stumble(); audio.bonk(); audio.scooterOff();

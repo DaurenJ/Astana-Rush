@@ -6,6 +6,7 @@ import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CFG } from './config.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SKY = new THREE.Color(0xcfe8f7);
 
@@ -735,6 +736,75 @@ export function createLandmarks(scene) {
   }
   reset();
 
+  // ---------- борт моста «как Тәуелсіздік»: бетон, перила с узором, фонари-колосья 5–16 м ----------
+  const concreteM = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.85 });
+  const railM = new THREE.MeshStandardMaterial({ color: 0xe9edf1, metalness: 0.55, roughness: 0.3 });
+  const ornM = new THREE.MeshStandardMaterial({ color: 0x1b9fd6, metalness: 0.3, roughness: 0.4 });
+  const stemM = new THREE.MeshStandardMaterial({ color: 0xcfd5dc, metalness: 0.7, roughness: 0.25 });
+  const earM = new THREE.MeshStandardMaterial({ color: 0xf2c24a, metalness: 0.6, roughness: 0.3, emissive: 0xffb340, emissiveIntensity: 0.25 });
+  // колос: зёрна попарно по спирали вдоль оси + усики
+  function earGeo(h) {
+    const geos = [];
+    const grain = new THREE.SphereGeometry(0.2, 7, 5); grain.scale(0.75, 1.6, 0.75);
+    const n = 10, len = Math.min(3.6, 1.8 + h * 0.13);
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1), r = 0.24 * (1 - u * 0.55);
+      for (const side of [-1, 1]) {
+        const a = i * 1.1 + (side > 0 ? 0 : Math.PI);
+        const g = grain.clone();
+        g.rotateZ(side * 0.35);
+        g.translate(Math.cos(a) * r, h + u * len, Math.sin(a) * r);
+        geos.push(g);
+      }
+    }
+    const tip = new THREE.ConeGeometry(0.07, 0.9, 5); tip.translate(0, h + len + 0.45, 0); geos.push(tip);
+    return mergeGeometries(geos.map((g) => g.toNonIndexed()), false);
+  }
+  function bridgeSide(side, inner) {
+    const g = new THREE.Group();
+    const x = side * (inner - 0.1);
+    // бетонный борт снаружи (виден с воды) и низ пролёта
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.6, RIVER_HALF * 2), concreteM);
+    fascia.position.set(side * (inner + 0.25), -0.55, 0); g.add(fascia);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(6, 0.5, RIVER_HALF * 2), concreteM);
+    deck.position.set(side * (inner + 3.2), -1.1, 0); g.add(deck);
+    // опоры в воде
+    for (const z of [-RIVER_HALF * 0.5, 0, RIVER_HALF * 0.5]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 3.2), concreteM);
+      pier.position.set(side * (inner + 2.4), -1.9, z); g.add(pier);
+    }
+    // перила: верхний поручень и панели с голубым орнаментом
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, RIVER_HALF * 2), railM);
+    top.position.set(x, 1.15, 0); g.add(top);
+    const posts = [], orns = [];
+    for (let z = -RIVER_HALF; z <= RIVER_HALF; z += 2) {
+      const p = new THREE.BoxGeometry(0.1, 1.0, 0.1); p.translate(x, 0.6, z); posts.push(p);
+      if (z < RIVER_HALF) {
+        const o = new THREE.TorusGeometry(0.3, 0.035, 4, 12); o.rotateY(Math.PI / 2); o.translate(x, 0.62, z + 1); orns.push(o);
+        const o2 = new THREE.TorusGeometry(0.14, 0.03, 4, 10); o2.rotateY(Math.PI / 2); o2.translate(x, 0.62, z + 1); orns.push(o2);
+      }
+    }
+    g.add(new THREE.Mesh(mergeGeometries(posts, false), railM));
+    g.add(new THREE.Mesh(mergeGeometries(orns.map((o) => o.toNonIndexed()), false), ornM));
+    // фонари-колосья: высота волной 6–15 м
+    const stems = [], ears = [];
+    const lx = side * (inner + 0.35);
+    for (let z = -RIVER_HALF + 6, i = 0; z <= RIVER_HALF - 6; z += 9, i++) {
+      const h = 10.5 + 4.5 * Math.sin(i * 0.9 + (side > 0 ? 0 : 1.6));
+      const st = new THREE.CylinderGeometry(0.06, 0.14, h, 6); st.translate(0, h / 2, 0);
+      const e = earGeo(h);
+      const tilt = side * 0.05;
+      for (const geo of [st, e]) { geo.rotateZ(tilt); geo.translate(lx, 0, z); }
+      stems.push(st.toNonIndexed()); ears.push(e);
+    }
+    g.add(new THREE.Mesh(mergeGeometries(stems, false), stemM));
+    const earMesh = new THREE.Mesh(mergeGeometries(ears, false), earM);
+    g.add(earMesh);
+    return g;
+  }
+  // ночью колосья светятся золотом
+  const setBridgeNight = (on) => { earM.emissiveIntensity = on ? 1.3 : 0.25; };
+
   // вода по обе стороны дороги на участке реки
   const waterTex = canvasTex(128, 128, (c, w, h) => {
     c.fillStyle = '#3f86b4'; c.fillRect(0, 0, w, h);
@@ -754,15 +824,8 @@ export function createLandmarks(scene) {
     w.rotation.x = -Math.PI / 2;
     w.position.set(s * (inner + 200), 0.03, 0);
     water.add(w);
-    // перила моста
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, RIVER_HALF * 2), new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.6, roughness: 0.3 }));
-    rail.position.set(s * (inner - 0.1), 1.15, 0);
-    water.add(rail);
-    for (let z = -RIVER_HALF; z <= RIVER_HALF; z += 2.5) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), rail.material);
-      post.position.set(s * (inner - 0.1), 0.65, z);
-      water.add(post);
-    }
+    // мост по образу моста Тәуелсіздік: бетонный борт, узорные перила, фонари-колосья
+    water.add(bridgeSide(s, inner));
     // гранитная набережная на концах
     for (const e of [-1, 1]) {
       const bank = new THREE.Mesh(new THREE.BoxGeometry(400, 1.2, 3), new THREE.MeshStandardMaterial({ color: 0xb9ada0, roughness: 0.9 }));
@@ -809,7 +872,7 @@ export function createLandmarks(scene) {
       const c = it.s;
       if (c < s - 300 || c > s + 300) continue;
       if (it.river) {
-        if (Math.abs(s - c) < RIVER_HALF) return kind !== 'lamp';
+        if (Math.abs(s - c) < RIVER_HALF) return true;   // на мосту вместо фонарей — колосья
         continue;
       }
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;
@@ -831,6 +894,7 @@ export function createLandmarks(scene) {
   // ночь: дымка к ночному небу, здания подсвечены прожекторами снизу
   function setNight(on, skyColor) {
     SKY.set(skyColor);
+    setBridgeNight(on);
     for (const o of objs.values()) for (const m of o.mats) {
       m.userData.baseEday ||= m.userData.baseE.clone();
       m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(0.32).add(m.userData.baseEday) : m.userData.baseEday);

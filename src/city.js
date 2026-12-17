@@ -83,6 +83,7 @@ function applyNight(m, on) {
   m.needsUpdate = true;
 }
 export function setCityNight(on) {
+  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.16 : 0);
   nightOn = on;
   for (const m of FACADES) applyNight(m, on);
   for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : 0xd9dde2); }
@@ -408,9 +409,46 @@ function sovietOffice() {
   return g;
 }
 
+// ---------- дома из Meshy: ЖК с орнаментом, стеклянная башня (левый берег); панелька, кирпичная пятиэтажка (правый) ----------
+const CM = {};
+const CM_NIGHT = [];
+export function setCityModels(models) {
+  for (const [k, scene] of Object.entries(models)) {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material.roughness = 0.75; o.material.metalness = 0;
+      o.material.emissiveMap = o.material.map;            // ночью окна слегка светятся
+      o.material.emissive = new THREE.Color(0);
+      CM_NIGHT.push(o.material);
+      o.castShadow = false; o.receiveShadow = false;
+    });
+    CM[k] = { scene, box, size };
+  }
+}
+function meshyBuilding(k, hMin, hMax, maxW) {
+  const m = CM[k];
+  if (!m) return null;
+  const g = new THREE.Group();
+  const H = rnd(hMin, hMax);
+  const sc = Math.min(H / m.size.y, maxW / Math.max(m.size.x, m.size.z));
+  const o = m.scene.clone(true);                          // геометрия и материал общие на все копии
+  o.scale.setScalar(sc);
+  o.position.set(-(m.box.min.x + m.size.x / 2) * sc, -m.box.min.y * sc, -(m.box.min.z + m.size.z / 2) * sc);
+  g.add(o);
+  g.userData.h = m.size.y * sc;
+  g.userData.noBake = true;
+  return g;
+}
+const lOrnament = () => meshyBuilding('lornament', 44, 58, 30) || blueBandTower();
+const lGlass = () => meshyBuilding('lglass', 52, 70, 26) || tealOffice();
+const rPanel = () => meshyBuilding('rpanel', 26, 29, 46) || panel9();
+const rBrick = () => meshyBuilding('rbrick', 16, 18, 44) || brick5();
+
 const ARCHETYPES = {
-  right: [[panel9, 4], [brick5, 4], [stalinka, 3], [sovietOffice, 1], [midRise, 1]],
-  left: [[blueBandTower, 4], [neoClassical, 3], [greenDomeTower, 2], [tealOffice, 2], [midRise, 1]],
+  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [sovietOffice, 1], [midRise, 1]],
+  left: [[lOrnament, 6], [lGlass, 5], [blueBandTower, 1], [neoClassical, 3], [greenDomeTower, 2], [tealOffice, 1], [midRise, 1]],
 };
 // district: 'left' — новая Астана (Мәңгілік Ел), 'right' — старый город
 export function makeBuilding(district = 'left') {
@@ -419,7 +457,7 @@ export function makeBuilding(district = 'left') {
   let g = null;
   for (const [f, w] of A) if ((t -= w) <= 0) { g = f(); break; }
   g ||= midRise();
-  if (Math.random() < 0.7) addLed(g);
+  if (!g.userData.noBake && Math.random() < 0.7) addLed(g);   // у домов из Meshy своя форма — контур не ставим
   return g;
 }
 // ночная подсветка Астаны: светодиодный контур по краю крыши и по углам здания.

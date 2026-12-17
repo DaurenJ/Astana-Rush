@@ -290,10 +290,11 @@ export function createWorld(scene) {
   // при каждом повторе берётся новый дом того района, где он окажется
   let districtAt = () => 'left';
   const pools = { left: [], right: [] };
-  for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(bake(makeBuilding(k)));
+  const bakeB = (b) => (b.userData.noBake ? b : bake(b));   // дома из Meshy не запекаем: геометрия общая
+  for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(bakeB(makeBuilding(k)));
   const takeBuilding = (dist) => {
     const pool = pools[dist];
-    if (!pool.length) { const b = bake(makeBuilding(dist)); b.userData.district = dist; return b; }
+    if (!pool.length) { const b = bakeB(makeBuilding(dist)); b.userData.district = dist; return b; }
     return pool.splice((Math.random() * pool.length) | 0, 1)[0];
   };
   for (const k in pools) for (const b of pools[k]) b.userData.district = k;

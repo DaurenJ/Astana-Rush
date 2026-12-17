@@ -13,7 +13,7 @@ import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
-import { setCityNight } from './city.js';
+import { setCityNight, setCityModels } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
@@ -107,6 +107,9 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
+  // дома из Meshy
+  await Promise.all(['lornament', 'lglass', 'rpanel', 'rbrick'].map((n) =>
+    ld.loadAsync('assets/models/b_' + n + '.glb').then((g) => setCityModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
   {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];

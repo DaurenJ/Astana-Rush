@@ -287,6 +287,7 @@ function atyrauBridge() {
 // Триумфальная арка «Мәңгілік Ел»: белый мрамор, золотая надпись, гербы,
 // бронзовые фигуры в нишах; на круглой площади с тумбами на цепях и «I ♥ ASTANA»
 function triumphArch() {
+  if (MODELS.triumph) { const g = fromModel(MODELS.triumph, 32); g.userData = { h: 32, name: 'МӘҢГІЛІК ЕЛ', ru: 'Триумфальная арка' }; return g; }
   const g = new THREE.Group();
   const marble = M({ color: 0xf3efe6, roughness: 0.55 });
   const carved = canvasTex(128, 128, (c, w, h) => {      // резной орнамент на мраморе
@@ -449,6 +450,7 @@ function nurAlem() {
 
 // Пирамида — Дворец мира и согласия: светлый камень, верхушка из сине-жёлтого витража, на зелёном холме
 function pyramid() {
+  if (MODELS.pyramid) { const g = fromModel(MODELS.pyramid, 46); g.userData = { h: 46, name: 'ПИРАМИДА', ru: 'Дворец мира и согласия' }; return g; }
   const g = new THREE.Group();
   const B = 44, H = 42;
   g.add(mesh(new THREE.CylinderGeometry(B * 0.95, B * 1.05, 5, 4, 1), M({ color: 0x7fb85a, roughness: 1 }), 0, 2.5).rotateY(Math.PI / 4));

@@ -116,7 +116,7 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
     const got = await Promise.allSettled(TN.map((n) => ld.loadAsync('assets/models/t_' + n + '.glb')));
     if (got.every((r) => r.status === 'fulfilled')) setMeshyTrees(Object.fromEntries(TN.map((n, i) => [n, got[i].value.scene])));
   }
-  await Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli'].map((n) =>
+  await Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'triumph', 'pyramid'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
   // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные

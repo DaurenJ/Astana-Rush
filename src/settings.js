@@ -1,5 +1,5 @@
 // Окно «Настройки»: язык, звук, качество графики.
-import { t, lang, LANGS, setLang } from './i18n.js';
+import { t, th, lang, LANGS, setLang } from './i18n.js';
 
 const css = `
 #settings { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
@@ -36,7 +36,7 @@ export function createSettings(root, { audio, perf, onSound }) {
       ? `<div class="seg" data-k="fs"><button type="button" data-v="1">${t('вкл')}</button><button type="button" data-v="0">${t('выкл')}</button></div>`
       : `<small style="margin-top:0">${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small>`}</div>
     <div class="row"><b>${t('Звук')}</b><div class="seg" data-k="sound"><button type="button" data-v="1">${t('вкл')}</button><button type="button" data-v="0">${t('выкл')}</button></div></div>
-    <button class="close" type="button">${t('ГОТОВО')}</button></div>`;
+    <button class="close" type="button">${th('ГОТОВО')}</button></div>`;
   root.appendChild(box);
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!box.hidden) render(); });
   function render() {

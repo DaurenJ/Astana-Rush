@@ -1,18 +1,17 @@
-// Языки игры: русский (основной), қазақша, English.
+// Языки игры: қазақша·русский (по умолчанию), русский, қазақша, English.
 // Ключ перевода — русская фраза; {0}, {1} — подставляемые числа и суммы.
 // Язык хранится на телефоне; смена языка перезагружает страницу (из кеша — быстро).
 const KEY = 'astanaRush.lang';
-export const LANGS = [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']];
+export const LANGS = [['kr', 'Қаз · Рус'], ['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']];
 
 function detect() {
   try { const s = localStorage.getItem(KEY); if (s && LANGS.some((l) => l[0] === s)) return s; } catch { /* */ }
   const n = (navigator.language || 'ru').toLowerCase();
-  if (n.startsWith('kk')) return 'kk';
-  if (n.startsWith('ru') || n.startsWith('uk') || n.startsWith('be')) return 'ru';
+  if (n.startsWith('kk') || n.startsWith('ru') || n.startsWith('uk') || n.startsWith('be')) return 'kr';
   return 'en';
 }
 export const lang = detect();
-document.documentElement.lang = lang;
+document.documentElement.lang = lang === 'kr' ? 'kk' : lang;
 
 const KK = {
   'Пропустить ›': 'Өткізу ›',
@@ -426,12 +425,83 @@ const EN = {
   '🏆 Ты {0}-й в таблице!': '🏆 You’re #{0} on the leaderboard!',
   'Картинка сохранена, текст со ссылкой скопирован': 'Image saved, text with the link copied',
 };
-const DICT = { kk: KK, en: EN };
+
+// Қазақша · русский: слово, понятное на обоих языках, — одно; иначе «казахский\nрусский»
+// (на кнопках и в заголовках — две строки, русская мелко снизу; в тексте из кода — через « · »).
+// Чего здесь нет — по-русски (длинные сообщения во время забега).
+const KR = {
+  '⚙ Настройки': '⚙ Баптаулар\nнастройки',
+  'Курьер Астаны · Астана курьері': 'Астана курьері',
+  '🛒 Магазин': '🛒 Дүкен\nмагазин',
+  '🎯 Задания': '🎯 Тапсырма\nзадания',
+  '🏆 Рекорды': '🏆 Рекордтар',
+  'как играть': 'қалай ойнау · как играть',
+  '📲 установить': '📲 орнату · установить',
+  'Пауза': 'Пауза',
+  'Новый рекорд!': 'Жаңа рекорд!',
+  'Забег окончен': 'Жарыс бітті\nзабег окончен',
+  'Дистанция': 'Дистанция',
+  'Доставки': 'Жеткізу\nдоставки',
+  'Заработано': 'Табыс\nзаработано',
+  'Монеты': 'Тиын\nмонеты',
+  'Рекорд': 'Рекорд',
+  'Лучший заработок': 'Ең көп табыс\nлучший заработок',
+  'ЕЩЁ РАЗ': 'ТАҒЫ\nещё раз',
+  '📤 Поделиться': '📤 Бөлісу\nподелиться',
+  'Понятно': 'Түсінікті\nпонятно',
+  'ПОНЯТНО': 'ТҮСІНІКТІ\nпонятно',
+  'Магазин · Дүкен': 'Дүкен · магазин',
+  '⬆ Прокачка': '⬆ Жетілдіру\nпрокачка',
+  '👕 Гардероб': '👕 Гардероб',
+  'ГОТОВО': 'ДАЙЫН\nготово',
+  'Задания дня': 'Күн тапсырмасы\nзадания дня',
+  'Купить': '🛒',
+  'Надеть': 'Кию · надеть',
+  'Надето ✓': 'Киілген ✓',
+  'Улучшить': '⬆',
+  'Кошелёк: {0}': 'Әмиян · кошелёк: {0}',
+  'МАКС.': 'МАКС.',
+  'Самокат': 'Самокат',
+  'Бауырсақ': 'Бауырсақ',
+  'Карточка «Кэшбэк»': '«Кэшбэк»',
+  'Курьер': 'Курьер',
+  'Язык': 'Тіл · язык',
+  'Звук': 'Дыбыс · звук',
+  '♪ Звук: вкл': '🔊 Дыбыс',
+  '♪ Звук: выкл': '🔇 Дыбыс',
+  'Во весь экран': 'Толық экран · во весь экран',
+  '🏃 Самый быстрый': '🏃 Ең жылдам\nсамый быстрый',
+  '💰 Самый богатый': '💰 Ең бай\nсамый богатый',
+  '📅 Неделя': '📅 Апта\nнеделя',
+  'СОХРАНИТЬ': 'САҚТАУ\nсохранить',
+  'прыжок': 'секіру\nпрыжок',
+  'подкат': 'сырғу\nподкат',
+  'полоса': 'жолақ\nполоса',
+  'Уақыт бітті!': 'Уақыт бітті!\nвремя вышло',
+  'Байтерек': 'Бәйтерек',
+  'Акорда': 'Ақорда',
+  'Мечеть Хазрет Султан': 'Мечеть Әзірет Сұлтан',
+  'Триумфальная арка': 'Арка «Мәңгілік Ел»',
+  'Шар «Нур Алем», EXPO-2017': '«Нұр Әлем», EXPO-2017',
+};
+
+const DICT = { kk: KK, en: EN, kr: KR };
 
 export function t(s, ...a) {
   const d = DICT[lang];
-  const r = (d && d[s] !== undefined ? d[s] : s);
+  let r = (d && d[s] !== undefined ? d[s] : s);
+  if (lang === 'kr') r = r.replace('\n', ' · ');
   return a.length ? r.replace(/\{(\d)\}/g, (_, i) => a[i]) : r;
+}
+// то же для разметки: в режиме «Қаз · Рус» — казахский, а под ним мелко русский
+const esc = (x) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export function th(s, ...a) {
+  const d = DICT[lang], r = d && d[s];
+  if (lang === 'kr' && r && r.includes('\n')) {
+    const [x, y] = (a.length ? r.replace(/\{(\d)\}/g, (_, i) => a[i]) : r).split('\n');
+    return `${esc(x)}<small class="l2">${esc(y)}</small>`;
+  }
+  return esc(t(s, ...a));
 }
 export function setLang(l) {
   try { localStorage.setItem(KEY, l); } catch { /* */ }
@@ -439,7 +509,15 @@ export function setLang(l) {
 }
 // статичный текст страницы: data-t — текст, data-th — с разметкой
 export function applyStatic(root = document) {
-  for (const el of root.querySelectorAll('[data-t]')) { const k = el.dataset.t || el.textContent; el.dataset.t = k; el.textContent = t(k); }
+  for (const el of root.querySelectorAll('[data-t]')) {
+    const k = el.dataset.t || el.textContent; el.dataset.t = k;
+    const r = DICT[lang] && DICT[lang][k];
+    if (lang === 'kr' && r && r.includes('\n')) {     // казахский крупно, русский мелко снизу
+      const [a, b] = r.split('\n');
+      el.textContent = a;
+      const sm = document.createElement('small'); sm.className = 'l2'; sm.textContent = b; el.appendChild(sm);
+    } else el.textContent = t(k);
+  }
   for (const el of root.querySelectorAll('[data-th]')) { const k = el.dataset.th || el.innerHTML.trim(); el.dataset.th = k; el.innerHTML = t(k); }
 }
 export const _dicts = DICT;   // для проверки полноты

@@ -1,6 +1,6 @@
 // Экраны меню: магазин прокачки и ежедневные задания. Простые HTML-панели поверх игры.
 import { progress, UPGRADES } from './progress.js';
-import { t } from './i18n.js';
+import { t, th } from './i18n.js';
 import { OUTFITS, swatch } from './outfits.js';
 
 const css = `
@@ -49,8 +49,8 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 
-  const shop = el(`<div id="shop" hidden><div class="panel"><h2>${t('Магазин · Дүкен')}</h2><p class="wal"></p><div class="tabs"><button type="button" data-tab="up" class="on">${t('⬆ Прокачка')}</button><button type="button" data-tab="wear">${t('👕 Гардероб')}</button></div><div class="list"></div><button class="close" type="button">${t('ГОТОВО')}</button></div></div>`);
-  const mis = el(`<div id="missions" hidden><div class="panel"><h2>${t('Задания дня')}</h2><p class="wal"></p><div class="list"></div><button class="close" type="button">${t('ПОНЯТНО')}</button></div></div>`);
+  const shop = el(`<div id="shop" hidden><div class="panel"><h2>${t('Магазин · Дүкен')}</h2><p class="wal"></p><div class="tabs"><button type="button" data-tab="up" class="on">${th('⬆ Прокачка')}</button><button type="button" data-tab="wear">${th('👕 Гардероб')}</button></div><div class="list"></div><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
+  const mis = el(`<div id="missions" hidden><div class="panel"><h2>${t('Задания дня')}</h2><p class="wal"></p><div class="list"></div><button class="close" type="button">${th('ПОНЯТНО')}</button></div></div>`);
   root.append(shop, mis);
 
   let tab = 'up';

@@ -25,7 +25,7 @@ import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { createPerf } from './perf.js';
 import { setupInstall } from './install.js';
-import { t, applyStatic } from './i18n.js';
+import { t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById } from './outfits.js';
 import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
@@ -542,7 +542,7 @@ function updateEarn(pop = false) {
 
 function gameOver() {
   state = 'over';
-  $('oTitle').textContent = endReason === 'time' ? t('Уақыт бітті!') : t('Забег окончен');
+  $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
   const dist = Math.floor(player.st.distance);
   const record = dist > best;

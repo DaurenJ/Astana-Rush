@@ -1,5 +1,5 @@
 // Окна таблицы рекордов: сама таблица (3 вкладки) и вопрос «Как тебя записать?»
-import { t } from './i18n.js';
+import { t, th } from './i18n.js';
 import { leaderboard, cleanName } from './leaderboard.js';
 
 const css = `
@@ -28,12 +28,12 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 
   const lb = el(`<div id="lb" hidden><div class="panel"><h2>${t('🏆 Рекорды')}</h2>
-    <div class="tabs"><button type="button" data-k="dist" class="on">${t('🏃 Самый быстрый')}</button><button type="button" data-k="earn">${t('💰 Самый богатый')}</button><button type="button" data-k="week">${t('📅 Неделя')}</button></div>
-    <div class="rows"></div><p class="who"></p><button class="close" type="button">${t('ГОТОВО')}</button></div></div>`);
+    <div class="tabs"><button type="button" data-k="dist" class="on">${th('🏃 Самый быстрый')}</button><button type="button" data-k="earn">${th('💰 Самый богатый')}</button><button type="button" data-k="week">${th('📅 Неделя')}</button></div>
+    <div class="rows"></div><p class="who"></p><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
   const nm = el(`<div id="lbName" hidden><div class="panel"><h2>${t('Как тебя записать в таблицу?')}</h2>
     <p>${t('Любое имя — без регистрации. Его увидят другие игроки.')}</p>
     <input type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="${t('Например, Astana_Boss')}">
-    <div class="err"></div><button class="close" type="button">${t('СОХРАНИТЬ')}</button><button class="skip" type="button">${t('Не участвовать')}</button></div></div>`);
+    <div class="err"></div><button class="close" type="button">${th('СОХРАНИТЬ')}</button><button class="skip" type="button">${t('Не участвовать')}</button></div></div>`);
   root.append(lb, nm);
   for (const p of [lb, nm]) p.addEventListener('pointerdown', (e) => e.stopPropagation());
 

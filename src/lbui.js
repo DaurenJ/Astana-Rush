@@ -28,7 +28,7 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 
   const lb = el(`<div id="lb" hidden><div class="panel"><h2>${t('🏆 Рекорды')}</h2>
-    <div class="tabs"><button type="button" data-k="dist" class="on">${th('🏃 Самый быстрый')}</button><button type="button" data-k="earn">${th('💰 Самый богатый')}</button><button type="button" data-k="week">${th('📅 Неделя')}</button></div>
+    <div class="tabs"><button type="button" data-k="dist" class="on">${th('🏃 Самый быстрый')}</button><button type="button" data-k="earn">${th('💰 Самый богатый')}</button></div>
     <div class="rows"></div><p class="who"></p><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
   const nm = el(`<div id="lbName" hidden><div class="panel"><h2>${t('Как тебя записать в таблицу?')}</h2>
     <p>${t('Любое имя — без регистрации. Его увидят другие игроки.')}</p>

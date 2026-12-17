@@ -405,6 +405,7 @@ export function createTrack(scene) {
     obstacles = obstacles.filter((o) => {
       const z = -(o.s - d) - o.p.len / 2;
       if (z > 14) { give(o.type, o.obj); return false; }
+      if (o.tx !== undefined) { o.x += (o.tx - o.x) * Math.min(1, dt * 3); if (Math.abs(o.tx - o.x) < 0.02) { o.x = o.tx; o.tx = undefined; } }
       o.obj.position.set(o.x, 0, z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
@@ -647,5 +648,13 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  // у прилавка слева: движущиеся машины из этой полосы плавно перестраиваются в соседнюю
+  function clearLane(lane, from, to) {
+    for (const o of obstacles) {
+      if (o.lane !== lane || !(o.v || o.k) || o.s > to || o.s + o.p.len < from) continue;
+      const nl = lane + (lane < 1 ? 1 : -1);
+      o.lane = nl; o.tx = laneX(nl);
+    }
+  }
+  return { made, clearLane, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }

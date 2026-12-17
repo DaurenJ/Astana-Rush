@@ -147,14 +147,28 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
-const dvPlan = [];
+const dvPlan = [], dvSides = [];
+const FORCE_LEFT = new URLSearchParams(location.search).get('left') === '1';   // отладка: все прилавки слева
 function deliveryS(k) {
   while (dvPlan.length <= k) {
     let s = dvPlan.length ? dvPlan[dvPlan.length - 1] + CFG.deliveryEvery : CFG.deliveryFirst;
     while (landmarks.nearRiver(s)) s += 60;
+    landmarks.lrtSegments(s);                  // участки LRT до этой точки уже известны
+    // ~каждый третий прилавок — слева (в левой полосе), но не первый и не под эстакадой
+    const lrtNear = landmarks.lrtAt(s - 12) || landmarks.lrtAt(s + 8);
+    dvSides.push(dvPlan.length > 0 && !lrtNear && (FORCE_LEFT || Math.random() < 0.35) ? -1 : 1);
     dvPlan.push(s);
   }
   return dvPlan[k];
+}
+const deliverySide = (k) => { deliveryS(k); return dvSides[k]; };
+// есть ли прилавок слева рядом с s
+function leftShopNear(s, before, after) {
+  for (let k = 0; ; k++) {
+    const c = deliveryS(k);
+    if (c > s + before) return false;
+    if (dvSides[k] < 0 && s > c - before && s < c + after) return true;
+  }
 }
 // есть ли точка доставки в окне [s - after, s + before] (для трассы и расстановки)
 function deliveryNear(s, before, after) {
@@ -166,8 +180,10 @@ function deliveryNear(s, before, after) {
 }
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
+const nearLeftShop = (s) => leftShopNear(s, 10, 10);
 let turns = null, eventsRef = null;
 const clearZones = (side, s, kind) => landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
+  || (side < 0 && (kind === 'tree' || kind === 'stop' || kind === 'mlamp') && nearLeftShop(s))
   || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
@@ -257,7 +273,7 @@ function rollWeather() {
   else if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
 if (NEW_YEAR) weather.set(true, false);         // меню на Жаңа жыл — тоже зимнее
-delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
+delivery.renew(landmarks.districtAt(CFG.deliveryFirst)); delivery.setSide(deliverySide(0));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
 const loadDone = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__loadDone?.()));
@@ -423,10 +439,12 @@ function dvHint(text) {
 const WALK = 2; // полоса-тротуар у домов
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
-  const onWalk = player.st.lane === WALK;
+  const left = deliverySide(dv.k) < 0;
+  const onWalk = player.st.lane === (left ? -1 : WALK);   // справа — тротуар, слева — левая полоса
+  if (left && dv.phase === 'approach' && ahead > 0) track.clearLane(-1, d - 2, s + 6);   // попутные машины перестраиваются
   if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
   if (dv.phase === 'approach') {
-    dvHint(onWalk ? '' : t('Заказ {0} · к прилавку → на тротуар', money(dv.price)));
+    dvHint(onWalk ? '' : left ? t('← Заказ {0} · прилавок слева', money(dv.price)) : t('Заказ {0} · к прилавку → на тротуар', money(dv.price)));
     if (ahead <= 1.2) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
@@ -468,7 +486,7 @@ function updateDelivery(dt) {
   }
   if (dv.phase === 'leave' && ahead < -28) {
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
-    delivery.renew(landmarks.districtAt(deliveryS(dv.k)));
+    delivery.renew(landmarks.districtAt(deliveryS(dv.k))); delivery.setSide(deliverySide(dv.k));
   }
   // у прилавка подходит шагом (только если бежит по тротуару), на передаче почти стоит
   const target = dv.phase === 'approach' && onWalk ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
@@ -607,7 +625,7 @@ function restart() {
   player.reset();
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
-  dvPlan.length = 0;
+  dvPlan.length = 0; dvSides.length = 0;
   world.refresh(0);
   input.clear();
   state = 'run'; deadT = 0; speed = CFG.speedStart;
@@ -616,7 +634,7 @@ function restart() {
   Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
   newRunProgress();
   tut.stop(); track.quiet = false;
-  delivery.renew(landmarks.districtAt(deliveryS(0)));
+  delivery.renew(landmarks.districtAt(deliveryS(0))); delivery.setSide(deliverySide(0));
   dvHint('');
   inspector.hide(); nextInspector = rnd(650, 900);
   events.reset();

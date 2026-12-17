@@ -304,5 +304,12 @@ export function createDelivery(scene) {
     }
   }
 
-  return { update, handover, renew, miss };
+  // сторона улицы: справа — у тротуара; слева — зеркально, прилавок к левой полосе
+  function setSide(side) {
+    root.rotation.y = side < 0 ? Math.PI : 0;
+    root.position.x = side < 0 ? CFG.walkLaneX - CFG.laneWidth : 0;   // x → −x + сдвиг: тротуар 5.5 ↦ левая полоса −2.2
+    sign.rotation.y = side < 0 ? Math.PI - 0.35 : -0.35;           // круглая метка — лицом к игроку, текст не зеркальный
+    sign.position.z = side < 0 ? -(kioskL / 2 - 0.3) : kioskL / 2 - 0.3; signPole.position.z = sign.position.z;   // ближе к игроку
+  }
+  return { update, handover, renew, miss, setSide };
 }

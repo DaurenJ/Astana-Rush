@@ -1,7 +1,7 @@
 // Офлайн-режим: всё, что игра однажды загрузила, остаётся в кеше телефона.
 // Код (html/js) — сначала из сети, чтобы обновления приходили сразу; без сети — из кеша.
 // Модели, звуки, картинки — сразу из кеша (быстрый старт), а в фоне тихо обновляются.
-const CACHE = 'astana-rush-v36';
+const CACHE = 'astana-rush-v37';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);

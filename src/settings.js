@@ -4,9 +4,14 @@ import { t, th, lang, LANGS, setLang } from './i18n.js';
 const css = `
 #settings { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
 #settings[hidden] { display: none; }
-#settings .row { padding: 10px 2px; border-top: 1px solid #e6ecf2; }
+#settings .row { padding: 10px 2px; border-top: 1px solid #e6ecf2; display: flex; align-items: center; gap: 12px; }
+#settings .row > b.ico { flex: 0 0 34px; margin: 0; font-size: 24px; display: grid; place-items: center; color: #0d3a63; }
+#settings .row > small { flex: 1; }
+#settings .seg[data-k="fs"] button, #settings .seg[data-k="sound"] button { font-size: 20px; }
+#settings h2 { font-size: 30px; }
+#settings .close { font-size: 24px; }
 #settings .row > b { display: block; margin-bottom: 8px; font-size: 15px; }
-#settings .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+#settings .seg { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
 #settings .seg button { flex: 1 1 auto; min-height: 42px; padding: 0 10px; border: 0; border-radius: 12px; background: #eef2f6; color: #0d3a63; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; }
 #settings .seg button.on { background: #19a6dc; color: #fff; }
 #settings small { display: block; margin-top: 6px; font-size: 12px; color: #6b7a8c; }
@@ -30,13 +35,16 @@ async function setFs(on) {
 export function createSettings(root, { audio, perf, onSound }) {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement('div'); box.id = 'settings'; box.hidden = true;
-  box.innerHTML = `<div class="panel"><h2>${t('⚙ Настройки')}</h2>
-    <div class="row"><b>${t('Язык')}</b><div class="seg" data-k="lang">${LANGS.map(([id, n]) => `<button type="button" data-v="${id}">${n}</button>`).join('')}</div></div>
-    <div class="row"><b>${t('Во весь экран')}</b>${fsOk
-      ? `<div class="seg" data-k="fs"><button type="button" data-v="1">${t('вкл')}</button><button type="button" data-v="0">${t('выкл')}</button></div>`
+  // значки вместо надписей: 🌐 язык, ⛶ во весь экран, 🔊 звук; ✓/✕ — вкл/выкл
+  const fsIcon = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const onOff = '<button type="button" data-v="1">✓</button><button type="button" data-v="0">✕</button>';
+  box.innerHTML = `<div class="panel"><h2 aria-label="${t('⚙ Настройки')}">⚙</h2>
+    <div class="row"><b class="ico" title="${t('Язык')}">🌐</b><div class="seg" data-k="lang">${LANGS.map(([id, n]) => `<button type="button" data-v="${id}">${n}</button>`).join('')}</div></div>
+    <div class="row"><b class="ico" title="${t('Во весь экран')}">${fsIcon}</b>${fsOk
+      ? `<div class="seg" data-k="fs">${onOff}</div>`
       : `<small style="margin-top:0">${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small>`}</div>
-    <div class="row"><b>${t('Звук')}</b><div class="seg" data-k="sound"><button type="button" data-v="1">${t('вкл')}</button><button type="button" data-v="0">${t('выкл')}</button></div></div>
-    <button class="close" type="button">${th('ГОТОВО')}</button></div>`;
+    <div class="row"><b class="ico" title="${t('Звук')}">🔊</b><div class="seg" data-k="sound">${onOff}</div></div>
+    <button class="close" type="button" aria-label="${t('ГОТОВО')}">${th('ГОТОВО')}</button></div>`;
   root.appendChild(box);
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!box.hidden) render(); });
   function render() {

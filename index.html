@@ -133,11 +133,12 @@
     .soundBtn[aria-pressed="false"] { opacity: .7; }
     .soundBtn:focus-visible { outline: 3px solid #f2c230; outline-offset: 3px; }
     #menu .soundBtn { position: absolute; top: 14px; right: 14px; }
-    #pause .soundBtn { margin-top: 12px; width: 100%; background: #eef5fb; color: #10233d; }
+    #pause .soundBtn { margin-top: 12px; width: 100%; font-size: 22px; background: #eef5fb; color: #10233d; }
     #pause { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 20, 38, 0.55); }
     #pause[hidden] { display: none; }
-    #pause .gearBtn { position: static; display: block; width: 100%; min-height: 44px; margin-top: 8px; background: #eef5fb; color: #10233d; font-size: 15px; }
-    #menu .gearBtn { min-height: 44px; font-size: 15px; background: rgba(10, 25, 45, 0.55); }
+    #pause .gearBtn { position: static; display: block; width: 100%; min-height: 44px; margin-top: 8px; background: #eef5fb; color: #10233d; font-size: 22px; }
+    #menu .gearBtn { min-height: 44px; min-width: 48px; font-size: 22px; background: rgba(10, 25, 45, 0.55); }
+    #menu .soundBtn { min-width: 48px; font-size: 20px; padding: 0 12px; }
     /* карточка итогов сверху — внизу виден курьер (при рекорде он радуется) */
     #over { position: absolute; inset: 0; display: grid; justify-items: center; align-items: start; padding-top: 64px;
       background: linear-gradient(180deg, rgba(8, 20, 38, 0.6) 55%, rgba(8, 20, 38, 0.05)); }
@@ -232,7 +233,7 @@
     <div id="place"><b></b><span></span></div>
     <div id="menu">
       <button class="soundBtn" type="button">♪ Звук: вкл</button>
-      <button class="gearBtn" type="button" data-t>⚙ Настройки</button>
+      <button class="gearBtn" type="button" aria-label="Баптаулар · настройки">⚙</button>
       <div>
         <h1>ASTANA<br><span>RUSH</span></h1>
         <p class="sub" data-t>Курьер Астаны · Астана курьері</p>
@@ -249,11 +250,10 @@
     </div>
     <div id="pause" hidden>
       <div class="card">
-        <h2 data-t>Пауза</h2>
-        <p style="margin:6px 0 18px;color:#4a5d75">Үзіліс</p>
-        <button id="resume" class="big" type="button" style="width:100%"><span data-t>ЖАЛҒАСТЫРУ</span><small data-t>продолжить</small></button>
+        <h2 aria-label="Пауза" style="font-size:44px;margin:0 0 14px;letter-spacing:-.08em">❚❚</h2>
+        <button id="resume" class="big" type="button" style="width:100%;font-size:34px" aria-label="Жалғастыру · продолжить">▶</button>
         <button class="soundBtn" type="button">♪ Звук: вкл</button>
-        <button class="gearBtn" type="button" data-t>⚙ Настройки</button>
+        <button class="gearBtn" type="button" aria-label="Баптаулар · настройки">⚙</button>
       </div>
     </div>
     <div id="over" hidden>

@@ -308,7 +308,8 @@ addEventListener('keydown', unlockAudio);
 
 function updateSoundUI() {
   for (const b of document.querySelectorAll('.soundBtn')) {
-    b.textContent = audio.enabled ? t('♪ Звук: вкл') : t('♪ Звук: выкл');
+    b.textContent = audio.enabled ? '🔊' : '🔇';                   // значок вместо надписи
+    b.setAttribute('aria-label', audio.enabled ? t('♪ Звук: вкл') : t('♪ Звук: выкл'));
     b.setAttribute('aria-pressed', String(audio.enabled));
   }
 }

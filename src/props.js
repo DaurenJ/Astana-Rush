@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { toFloat } from './bake.js';
 import { makePed } from './people.js';
 import { makeSpriteCar } from './carsprites.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 // Габариты для столкновений: w — ширина, len — длина вдоль дороги,
 // y0..y1 — по высоте. Персонаж задевает препятствие, если пересекается по всем трём.
@@ -1277,6 +1278,21 @@ function worker(vest = 0xff7a12) {
   p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return p;
 }
+// строитель Mixamo (каска, жилет): машет флажком-рукой встречным или стоит
+let WORKER = null;
+export function setWorkerModel(gltf) {
+  gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.geometry) o.geometry.userData.shared = true; } });
+  WORKER = { scene: gltf.scene, clips: Object.fromEntries(gltf.animations.map((c) => [c.name, c])) };
+}
+function mixamoWorker(clip, phase = 0) {
+  const o = SkeletonUtils.clone(WORKER.scene);
+  o.userData.keep = true;
+  const mixer = new THREE.AnimationMixer(o);
+  const c = WORKER.clips[clip] || Object.values(WORKER.clips)[0];
+  if (c) mixer.clipAction(c).play();
+  o.userData.pose = (t) => mixer.setTime(t + phase);
+  return o;
+}
 export function makeWorkZone(len, armDir) {
   const g = new THREE.Group();
   const h = len / 2;
@@ -1325,12 +1341,14 @@ export function makeWorkZone(len, armDir) {
   ex.position.z = 0.8;
   g.add(ex);
   // рабочие
-  const w1 = worker(); w1.position.set(-0.3, 0, h - 3); w1.rotation.y = 0.6; g.add(w1);
-  const w2 = worker(0x9bdc28); w2.position.set(0.35, 0, -h + 8); w2.rotation.y = -2.4; g.add(w2);
+  const mx = !!WORKER;
+  const w1 = mx ? mixamoWorker('wave') : worker(); w1.position.set(-0.3, 0, h - 3); w1.rotation.y = mx ? 0.25 : 0.6; g.add(w1);   // машет встречным
+  const w2 = mx ? mixamoWorker('idle', 1.7) : worker(0x9bdc28); w2.position.set(0.35, 0, -h + 8); w2.rotation.y = -2.4; g.add(w2);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   g.userData.tick = (t) => {
     lampM.emissiveIntensity = Math.sin(t * 6) > 0 ? 1.8 : 0.1;
     bucket.position.y = 1.45 + Math.sin(t * 1.3) * 0.12;
+    if (mx) { w1.userData.pose(t); w2.userData.pose(t); }
   };
   return g;
 }

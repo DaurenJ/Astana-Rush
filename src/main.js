@@ -14,7 +14,7 @@ import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels, setLampModel } from './city.js';
-import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
+import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
@@ -102,6 +102,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 // кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
 // полоса на экране загрузки: считаем скачанные файлы
 THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgress?.(n / Math.max(total, 18));
+let workerGltf = Promise.resolve(null);   // строитель у дорожных работ (см. ниже)
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
@@ -110,6 +111,8 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   // дома из Meshy
   await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick', 's_closed', 's_open'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
+  // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
+  workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
   // павильон доставки и уличный фонарь из Meshy
   await ld.loadAsync('assets/models/kiosk.glb').then((g) => setKioskModel(g.scene)).catch((e) => console.warn('kiosk', e));
   await ld.loadAsync('assets/models/lamp.glb').then((g) => setLampModel(g.scene)).catch((e) => console.warn('lamp', e));
@@ -270,6 +273,7 @@ function heroFor(o) {
     const g = h.value;
     heroMixamo = g;
     setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
+    workerGltf.then((w) => { if (w) setWorkerModel({ scene: w.scene, animations: convertClips(g.animations, g.scene, w.scene, ['idle', 'wave']) }); });
     if (c.status === 'fulfilled') heroMeshy = { scene: c.value.scene, animations: convertClips(g.animations, g.scene, c.value.scene), bagBack: 24 };
     if (p.status === 'fulfilled') inspector.setModel({ scene: p.value.scene, animations: convertClips(g.animations, g.scene, p.value.scene) }, true);
     else inspector.setModel(g);

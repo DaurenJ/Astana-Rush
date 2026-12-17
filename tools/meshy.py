@@ -7,6 +7,8 @@
       создаёт задачу Image to 3D, ждёт, скачивает tools/meshy/out/<имя>/raw.glb и превью
   python3 tools/meshy.py opt <имя> [--tex 1024] [--ratio 0.5]
       облегчает модель → assets/models/<имя>.glb (meshopt, webp-текстуры, упрощение)
+  python3 tools/meshy.py t2i <имя> "описание"
+      рисует картинку (Text to Image) → tools/meshy/in/<имя>.png, чтобы посмотреть до 3D
   python3 tools/meshy.py check
       проверка ключа и доступа к API
 """
@@ -87,6 +89,22 @@ def opt(name, tex=1024, ratio=0.5):
     print(f'{dst}: {src.stat().st_size // 1024} КБ → {dst.stat().st_size // 1024} КБ')
 
 
+def t2i(name, prompt, model='nano-banana-pro'):
+    task = call('POST', '/text-to-image', {'ai_model': model, 'prompt': prompt, 'aspect_ratio': '1:1'})
+    tid = task.get('result') or task.get('id')
+    while True:
+        t = call('GET', f'/text-to-image/{tid}')
+        st = t.get('status')
+        if st == 'SUCCEEDED':
+            break
+        if st in ('FAILED', 'CANCELED'):
+            sys.exit(f"не вышло: {t.get('task_error')}")
+        time.sleep(5)
+    dest = ROOT / 'tools' / 'meshy' / 'in' / f'{name}.png'
+    download(t['image_urls'][0], dest)
+    print(f"картинка: {dest}, кредитов: {t.get('consumed_credits')}")
+
+
 def check():
     try:
         call('GET', '/image-to-3d?page_size=1')
@@ -104,6 +122,8 @@ if __name__ == '__main__':
         img(a[1], a[2], flag('--poly', 8000), flag('--prompt', None))
     elif a[0] == 'opt':
         opt(a[1], flag('--tex', 1024), flag('--ratio', 0.5))
+    elif a[0] == 't2i':
+        t2i(a[1], a[2], flag('--model', 'nano-banana-pro'))
     elif a[0] == 'check':
         check()
     else:

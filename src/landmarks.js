@@ -89,6 +89,7 @@ function baiterek() {
 
 // ---------- Хан Шатыр: прозрачный шатёр на эллипсе, наклонная мачта ----------
 function khanShatyr() {
+  if (MODELS.khanshatyr) { const g = fromModel(MODELS.khanshatyr, 54); g.userData = { h: 54, name: 'ХАН ШАТЫР', ru: 'Хан Шатыр' }; return g; }
   const g = new THREE.Group();
   const S = 0.36;
   const base = mesh(new THREE.CylinderGeometry(96 * S, 100 * S, 20 * S, 64), M({ color: 0xd9cfbe, roughness: 0.85 }), 0, 10 * S);
@@ -128,6 +129,7 @@ function khanShatyr() {
 
 // ---------- Акорда: белый мрамор, сине-золотой купол, золотой шпиль ----------
 function akorda() {
+  if (MODELS.akorda) { const g = fromModel(MODELS.akorda, 52); g.userData = { h: 52, name: 'АҚОРДА', ru: 'Акорда' }; return g; }
   const g = new THREE.Group();
   const facade = canvasTex(64, 64, (c, w, h) => {
     c.fillStyle = '#f5f2ea'; c.fillRect(0, 0, w, h);
@@ -168,6 +170,7 @@ function akorda() {
 
 // ---------- мечеть Хазрет Султан: белая, 1 большой + 8 малых куполов, 4 минарета ----------
 function hazretSultan() {
+  if (MODELS.hazrat) { const g = fromModel(MODELS.hazrat, 50); g.userData = { h: 50, name: 'ӘЗІРЕТ СҰЛТАН', ru: 'Мечеть Хазрет Султан' }; return g; }
   const g = new THREE.Group();
   const S = 0.6;
   const arches = canvasTex(64, 64, (c, w, h) => {
@@ -411,6 +414,7 @@ function botanicalGarden() {
 
 // EXPO: стеклянный шар «Нұр Әлем» (в жизни 80 м в диаметре, 100 м высотой) и павильоны вокруг
 function nurAlem() {
+  if (MODELS.nuralem) { const g = fromModel(MODELS.nuralem, 50); g.userData = { h: 50, name: 'НҰР ӘЛЕМ · EXPO', ru: 'Шар «Нур Алем», EXPO-2017' }; return g; }
   const g = new THREE.Group();
   const R = 21;
   const grid = canvasTex(512, 256, (c, w, h) => {
@@ -471,6 +475,7 @@ function pyramid() {
 
 // «Қазақ Елі»: белая стела на площади Независимости с золотым Самруком наверху
 function kazakhEli() {
+  if (MODELS.kazakheli) { const g = fromModel(MODELS.kazakheli, 62); g.userData = { h: 62, name: 'ҚАЗАҚ ЕЛІ', ru: 'Монумент «Казах Ели», площадь Независимости' }; return g; }
   const g = new THREE.Group();
   const H = 52, white = WHITE(), gold = GOLD();
   g.add(mesh(new THREE.CylinderGeometry(26, 26, 0.3, 48, 1, false, 0, Math.PI), M({ color: 0xd8d2c6, roughness: 0.9 }), 0, 0.15));

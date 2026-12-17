@@ -105,6 +105,9 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
+  // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
+  await Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli'].map((n) =>
+    ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
   // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные
   await Promise.all(PEOPLE_FILES.map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addQuaterniusPerson(n, g)).catch((e) => console.warn(n, e))));

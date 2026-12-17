@@ -523,6 +523,9 @@ updateMenuWallet();
 // заказ, взятый у прилавка k (k = −1 — тот, с которым стартуем), везём до прилавка k + 1
 const MONEY_K = 5;                             // все суммы в тенге — в 5 раз крупнее
 const COIN_VALUE = 5;                          // монета на дороге — 5 ₸
+// на экране — одна сумма за забег: заказы + монеты (ровно столько попадёт в кошелёк)
+let shownCoins = -1;
+const runSum = () => (Math.max(0, dv.earned) + track.coins * COIN_VALUE).toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f');
 function orderPrice(k) {
   const from = k < 0 ? 0 : deliveryS(k), to = deliveryS(k + 1);
   let p = 600 + (to - from) * 0.55 + Math.random() * 250;
@@ -532,7 +535,7 @@ function orderPrice(k) {
   return MONEY_K * Math.min(2400, Math.max(700, round50(p)));
 }
 function updateEarn(pop = false) {
-  hud.earn.textContent = money(dv.earned);
+  hud.earn.textContent = runSum();
   hud.order.textContent = t('заказ {0}', money(dv.price)) + (dv.surge ? ' ⚡' : '');
   if (pop) { hud.earnBox.classList.remove('pop'); void hud.earnBox.offsetWidth; hud.earnBox.classList.add('pop'); }
 }
@@ -918,6 +921,7 @@ function frame(now) {
   renderer.render(scene, camera);
   hud.dist.textContent = Math.floor(player.st.distance) + ' ' + t('м');
   hud.coins.textContent = track.coins * COIN_VALUE;
+  if (track.coins !== shownCoins) { shownCoins = track.coins; hud.earn.textContent = runSum(); }
   const sec = Math.ceil(timeLeft);
   hud.timer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   hud.timer.classList.toggle('low', timeLeft < 10 && state === 'run');

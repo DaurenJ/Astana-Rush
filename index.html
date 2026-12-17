@@ -40,7 +40,7 @@
     #loader .ltip { min-height: 2.6em; margin-top: 10px; font-size: 15px; opacity: 1; transition: opacity .25s; color: #dbeeff; }
     @keyframes lbob { 50% { transform: translateY(-6px); } }
     @media (prefers-reduced-motion: reduce) { #loader img { animation: none; } }
-    #iosInstall[hidden], #menuInstall[hidden] { display: none !important; }
+    #iosInstall[hidden], #menuInstall[hidden], #coinsBox[hidden], #delivBox[hidden] { display: none !important; }
     body { display: flex; align-items: center; justify-content: center;
       touch-action: none; user-select: none; -webkit-user-select: none;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -66,8 +66,9 @@
       background: rgba(10, 25, 45, 0.6); color: #fff; font-weight: 900; font-size: 26px; font-variant-numeric: tabular-nums; pointer-events: none; }
     #timer.low { background: rgba(200, 40, 30, 0.85); animation: beat .5s infinite alternate; }
     @keyframes beat { to { transform: translateX(-50%) scale(1.08); } }
-    #earnBox { top: 98px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; padding: 6px 12px; line-height: 1.1; }
-    #earnBox b { font-size: 18px; color: #7dffb0; }
+    #earnBox { top: 12px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; padding: 6px 12px; line-height: 1.1; }
+    #earnBox .sum { display: flex; align-items: center; gap: 8px; }
+    #earnBox b { font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
     #earnBox small { font-size: 12px; font-weight: 700; opacity: .85; }
     #earnBox.pop { animation: earnPop .5s ease-out; }
     @keyframes earnPop { 30% { transform: scale(1.18); } }
@@ -81,7 +82,7 @@
     #power.show { opacity: 1; }
     #power.ending { animation: powEnd .4s steps(2) infinite; }
     @keyframes powEnd { 50% { background: #e0453a; } }
-    #guard { position: absolute; top: 140px; right: 14px; padding: 4px 10px; border-radius: 10px; background: rgba(13,58,99,.55); color: #ffb3a8;
+    #guard { position: absolute; top: 74px; right: 14px; padding: 4px 10px; border-radius: 10px; background: rgba(13,58,99,.55); color: #ffb3a8;
       font-weight: 800; font-size: 13px; pointer-events: none; }
     #guard.ready { color: #9fe8ff; }
     /* SMS ДЧС — как уведомление на телефоне */
@@ -214,9 +215,10 @@
     <button id="pauseBtn" type="button" aria-label="Пауза">II</button>
     <div id="dist" class="pill">0 м</div>
     <div id="best"></div>
-    <div id="coinsBox" class="pill"><span class="coin">₸</span><span id="coins">0</span></div>
-    <div id="delivBox" class="pill"><span class="box"></span><span id="deliv">0</span></div>
-    <div id="earnBox" class="pill" aria-label="Заработано"><b id="earn">0 ₸</b><small id="order"></small></div>
+    <!-- одна сумма за забег: монеты + заказы (как попадёт в кошелёк); счётчики монет и заказов скрыты -->
+    <div id="coinsBox" class="pill" hidden><span id="coins">0</span></div>
+    <div id="delivBox" class="pill" hidden><span id="deliv">0</span></div>
+    <div id="earnBox" class="pill" aria-label="Заработано"><span class="sum"><span class="coin">₸</span><b id="earn">0</b></span><small id="order"></small></div>
     <div id="timer">0:45</div>
     <div id="bonus"></div>
     <div id="dvHint" role="status"></div>

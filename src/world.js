@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CFG } from './config.js';
-import { makeBuilding, makeFlag, makeBusStop } from './city.js';
+import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
 import { makeTreeSlot } from './trees.js';
 import { makeAnyCar } from './props.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
@@ -207,6 +207,22 @@ export function createWorld(scene) {
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, 0); m.visible = false; m.userData.keep = true; lightPools.push(m); return m;
   };
   function lamp(s, withFlag) {
+    const m = meshyLamp(6.8);
+    if (m) {
+      // фонарь из Meshy: кронштейн и плафоны вдоль улицы, флаг висит на кронштейне (на высоте ~4.6 м)
+      m.rotation.y = -Math.PI / 2;
+      const ly = 6.8 * 0.86, lz = 0.27 * m.userData.k;
+      for (const x of [-lz, lz]) m.add(halo(x, ly - 0.25, 1.6));   // по x модели = вдоль улицы
+      m.add(lightPool(4.5, 0));
+      if (withFlag) {
+        const f = makeFlag();
+        f.position.set(0, 6.8 * 0.68 - 0.4, 0);
+        f.rotation.y = Math.PI;          // по −x модели, как кронштейн → вдоль дороги
+        m.add(f);
+      }
+      m.position.x = CFG.roadHalf + CFG.sidewalk - 0.35;
+      return m;
+    }
     const g = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6.5, 8), poleMat);
     pole.position.y = 3.25;

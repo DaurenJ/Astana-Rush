@@ -504,6 +504,27 @@ export function flagTexture() {
     g.fill();
   });
 }
+// уличный фонарь Астаны из Meshy: два плафона, орнамент на основании, кронштейн под флаг
+const LAMP = {};
+export function setLampModel(scene) {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
+  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  LAMP.m = { scene, box, size };
+}
+// высота H; кронштейн модели смотрит в −x, плафоны — по x. Возвращает null, если модели нет
+export function meshyLamp(H) {
+  if (!LAMP.m) return null;
+  const { scene, box, size } = LAMP.m, sc = H / size.y;
+  const o = scene.clone(true);
+  o.scale.setScalar(sc);
+  o.position.set(-(box.min.x + size.x / 2) * sc, -box.min.y * sc, -(box.min.z + size.z / 2) * sc);
+  const g = new THREE.Group();
+  g.add(o);
+  g.userData.k = sc;          // множитель: координата модели × k = метры
+  return g;
+}
+
 export function makeFlag() {
   const geo = new THREE.PlaneGeometry(1.4, 0.7, 8, 1);
   const p = geo.attributes.position;

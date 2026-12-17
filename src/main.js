@@ -13,7 +13,7 @@ import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
-import { setCityNight, setCityModels } from './city.js';
+import { setCityNight, setCityModels, setLampModel } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
@@ -110,6 +110,8 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   // дома из Meshy
   await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick', 's_closed', 's_open'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
+  // уличный фонарь из Meshy
+  await ld.loadAsync('assets/models/lamp.glb').then((g) => setLampModel(g.scene)).catch((e) => console.warn('lamp', e));
   // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
   {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];

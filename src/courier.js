@@ -132,8 +132,10 @@ export function dressCourier(model) {
     }
   });
   if (!spine) return null;
+  for (const c of [...spine.children]) if (c.userData.courierBag) c.removeFromParent();
   model.updateMatrixWorld(true);
   const bag = makeBag();
+  bag.userData.courierBag = true;
   // кость в сантиметрах внутри уменьшенной модели — компенсируем масштаб
   const ws = new THREE.Vector3();
   spine.getWorldScale(ws);

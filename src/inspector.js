@@ -9,7 +9,7 @@ import { CFG, laneX } from './config.js';
 
 const UNIFORM = { Sweater: 0xc6ec2f, Collar: 0x1e2b45, Pants: 0x1e2b45, Shoes: 0x141414 };
 
-function dressInspector(model) {
+function dressInspector(model, meshy = false) {
   let head = null, hand = null;
   model.traverse((o) => {
     if (o.isBone && !head && /Head$/.test(o.name)) head = o;
@@ -29,7 +29,7 @@ function dressInspector(model) {
   });
   model.updateMatrixWorld(true);
   const ws = new THREE.Vector3();
-  if (head) {
+  if (head && !meshy) {
     head.getWorldScale(ws);
     const u = 1 / ws.x;                              // метры → единицы кости
     const cap = new THREE.Group();
@@ -81,9 +81,11 @@ export function createInspector(scene) {
   let mixer = null, actions = {}, current = null;
   const st = { phase: 'off', s: 0, x: 0, caught: false };
 
-  function setModel(gltf) {
+  function setModel(gltf, meshy = false) {
+    if (st.holder) st.holder.removeFromParent();
     const model = cloneSkinned(gltf.scene);
-    dressInspector(model);
+    if (meshy) model.rotation.y = 0;
+    dressInspector(model, meshy);
     const holder = new THREE.Group();
     holder.add(model);
     root.add(holder);

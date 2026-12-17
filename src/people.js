@@ -3,6 +3,7 @@
 // Пока модель не загрузилась (или её нет), makePed возвращает null — тогда остаются старые человечки.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { convertClips } from './retarget.js';
 
 let src = null, clips = {};
 // горожане Quaternius (assets/people/*.glb): у каждого свой скелет и анимации Idle/Walk/Walk_Carry/SitDown
@@ -11,6 +12,25 @@ export function addQuaterniusPerson(name, gltf) {
   const box = new THREE.Box3().setFromObject(gltf.scene);
   const h = box.max.y - box.min.y;
   Q[name] = { scene: gltf.scene, clips: Object.fromEntries(gltf.animations.map((c) => [c.name, c])), k: 1.72 / (h || 1.72), y0: -box.min.y };
+}
+// астанчане из Meshy (assets/people/m_*.glb: модель + ходьба). Если есть для этого типа — берём только их.
+export const MESHY_PEOPLE = { m_man: ['man'], m_woman: ['woman'], m_youth: ['youth'], m_azhe: ['elder'], m_seller: ['seller'] };
+const M_KIND = {};
+export function addMeshyPerson(name, gltf) {
+  const box = new THREE.Box3().setFromObject(gltf.scene);
+  const h = box.max.y - box.min.y;
+  const walk = gltf.animations[0];
+  Q[name] = { scene: gltf.scene, clips: { Walk: walk, Walk_Carry: walk, Idle: walk, SitDown: walk }, k: 1.74 / (h || 1.74), y0: -box.min.y, meshy: true };
+  for (const k of MESHY_PEOPLE[name] || []) (M_KIND[k] ||= []).push(name);
+}
+// движения героя (стойка, «отдать заказ») — астанчанам из Meshy: продавщица стоит и протягивает заказ
+export function setHeroClips(hero) {
+  for (const q of Object.values(Q)) {
+    if (!q.meshy) continue;
+    const c = Object.fromEntries(convertClips(hero.animations, hero.scene, q.scene, ['idle', 'give']).map((x) => [x.name, x]));
+    if (c.idle) { q.clips.Idle = c.idle; q.clips.SitDown = c.idle; }
+    if (c.give) q.clips.Walk_Carry = c.give;
+  }
 }
 const Q_KIND = {
   man: ['Casual_Male', 'Casual2_Male', 'Casual3_Male', 'Casual_Bald'],
@@ -34,7 +54,8 @@ const Q_FIX = { Face: 0x2a2220, Belt: 0x4a392c, Clothes: 0xf2f2ee, DarkClothes: 
   Black: 0x46806e, Brown: 0x1f3436, Moustache: 0x3a2a1a };
 const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
 function makeQ(kind, anim, t) {
-  const names = (Q_KIND[kind] || Q_KIND.man).filter((n) => Q[n]);
+  const meshy = (M_KIND[kind] || []).filter((n) => Q[n]);
+  const names = meshy.length && (kind === 'seller' || Math.random() < 0.85) ? meshy : (Q_KIND[kind] || Q_KIND.man).filter((n) => Q[n]);
   if (!names.length) return null;
   const q = Q[names[(Math.random() * names.length) | 0]];
   const root = skClone(q.scene);
@@ -42,6 +63,7 @@ function makeQ(kind, anim, t) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
+    if (q.meshy) return;                                  // у астанчан из Meshy своя текстура
     const nm = o.material.name;
     let c = Q_FIX[nm];
     if (kind === 'seller' && SELLER_KEEP[nm]) c = SELLER_KEEP[nm];

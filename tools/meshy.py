@@ -9,6 +9,9 @@
       облегчает модель → assets/models/<имя>.glb (meshopt, webp-текстуры, упрощение)
   python3 tools/meshy.py t2i <имя> "описание"
       рисует картинку (Text to Image) → tools/meshy/in/<имя>.png, чтобы посмотреть до 3D
+  python3 tools/meshy.py char <имя> "описание" [--height 1.75] [--poly 6000]
+      персонаж целиком: картинка в A-позе → модель → скелет Mixamo → клипы ходьбы и бега
+      (tools/meshy/out/<имя>/rigged.glb, walk.glb, run.glb)
   python3 tools/meshy.py check
       проверка ключа и доступа к API
 """
@@ -89,6 +92,49 @@ def opt(name, tex=1024, ratio=0.5):
     print(f'{dst}: {src.stat().st_size // 1024} КБ → {dst.stat().st_size // 1024} КБ')
 
 
+def wait(kind, tid, every=6):
+    while True:
+        t = call('GET', f'/{kind}/{tid}')
+        st = t.get('status')
+        if st == 'SUCCEEDED':
+            return t
+        if st in ('FAILED', 'CANCELED'):
+            sys.exit(f"{kind} не вышло: {t.get('task_error')}")
+        time.sleep(every)
+
+
+def char(name, prompt, height=1.75, poly=6000):
+    """Персонаж: картинка (A-поза) → 3D → скелет mixamo + ходьба/бег."""
+    spent = 0
+    ti = call('POST', '/text-to-image', {'ai_model': 'nano-banana-pro', 'prompt': prompt, 'pose_mode': 'a-pose'})
+    ti = wait('text-to-image', ti.get('result'))
+    spent += ti.get('consumed_credits') or 0
+    d = OUT / name
+    download(ti['image_urls'][0], d / 'image.png')
+    print('картинка готова', flush=True)
+    uri = 'data:image/png;base64,' + base64.b64encode((d / 'image.png').read_bytes()).decode()
+    m = call('POST', '/image-to-3d', {'image_url': uri, 'ai_model': 'latest', 'topology': 'triangle', 'should_remesh': True,
+                                       'target_polycount': poly, 'should_texture': True, 'target_formats': ['glb']})
+    m = wait('image-to-3d', m.get('result'), 10)
+    spent += m.get('consumed_credits') or 0
+    download(m['model_urls']['glb'], d / 'raw.glb')
+    if m.get('thumbnail_url'):
+        download(m['thumbnail_url'], d / 'preview.png')
+    print('модель готова', flush=True)
+    r = call('POST', '/rigging', {'input_task_id': m['id'], 'height_meters': height, 'skeleton_template': 'mixamo'})
+    r = wait('rigging', r.get('result'), 8)
+    spent += r.get('consumed_credits') or 0
+    res = r['result']
+    download(res['rigged_character_glb_url'], d / 'rigged.glb')
+    ba = res.get('basic_animations') or {}
+    if ba.get('walking_glb_url'):
+        download(ba['walking_glb_url'], d / 'walk.glb')
+    if ba.get('running_glb_url'):
+        download(ba['running_glb_url'], d / 'run.glb')
+    (d / 'task.json').write_text(json.dumps({'image': ti['id'], 'model': m['id'], 'rig': r['id'], 'credits': spent}, indent=1))
+    print(f'готово: {d}, кредитов всего: {spent}')
+
+
 def t2i(name, prompt, model='nano-banana-pro'):
     task = call('POST', '/text-to-image', {'ai_model': model, 'prompt': prompt, 'aspect_ratio': '1:1'})
     tid = task.get('result') or task.get('id')
@@ -122,6 +168,8 @@ if __name__ == '__main__':
         img(a[1], a[2], flag('--poly', 8000), flag('--prompt', None))
     elif a[0] == 'opt':
         opt(a[1], flag('--tex', 1024), flag('--ratio', 0.5))
+    elif a[0] == 'char':
+        char(a[1], a[2], flag('--height', 1.75), flag('--poly', 6000))
     elif a[0] == 't2i':
         t2i(a[1], a[2], flag('--model', 'nano-banana-pro'))
     elif a[0] == 'check':

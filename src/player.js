@@ -307,8 +307,9 @@ export function createPlayer(scene) {
     outfit = o;
     applyOutfit(outfitRig, o);
   }
-  function placeBag(bag) {
-    bag.position.set(0, 2, -20);   // в сантиметрах кости: позади спины, на уровне лопаток
+  function placeBag(bag, sc = heroDress?.scale ?? 100) {
+    const u = sc / 100;            // кости Mixamo в сантиметрах, у моделей из Meshy — в метрах
+    bag.position.set(0, 2 * u, -(heroDress?.back ?? 20) * u);   // позади спины, на уровне лопаток
     bag.rotation.y = Math.PI;      // надписью наружу
   }
   // Отдать сумку (она переходит в мир с тем же положением) и надеть новую
@@ -405,12 +406,13 @@ export function createPlayer(scene) {
       for (const mt of [].concat(o.material)) if (mt.transparent) { mt.alphaTest = 0.4; mt.depthWrite = true; }
     });
     // курьер: голубая форма и термосумка за спиной
+    if (hero) { hero.holder.removeFromParent(); hero.mixer.stopAllAction(); }   // смена модели (образа)
     const dress = dressCourier(model);
     if (dress) {
-      placeBag(dress.bag);
-      heroDress = { ...dress, grow: 1 };
+      heroDress = { ...dress, grow: 1, pal: heroDress?.pal, back: gltf.bagBack ?? 20 };
+      placeBag(dress.bag, dress.scale);
     }
-    outfitRig = prepareOutfits(model);
+    outfitRig = model.userData.outfitRig ||= prepareOutfits(model);
     applyOutfit(outfitRig, outfit);
     const holder = new THREE.Group();
     holder.add(model);
@@ -423,8 +425,10 @@ export function createPlayer(scene) {
       if (['jump', 'slide', 'fall', 'give', 'stumble'].includes(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
       actions[c.name] = a;
     }
+    const keep = hero?.current;
     if (actions.run) actions.run.play();
     hero = { holder, model, mixer, actions, current: 'run', rig: findRig(model), ride: 0 };
+    if (keep && keep !== 'run' && actions[keep]) playHero(keep, 0);
   }
 
   function playHero(name, fade = 0.12) {

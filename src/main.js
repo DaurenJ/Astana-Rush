@@ -17,7 +17,8 @@ import { setCityNight } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
-import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES } from './people.js';
+import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
+import { convertClips } from './retarget.js';
 import { BAGS } from './courier.js';
 import { progress } from './progress.js';
 import { createShop } from './shop.js';
@@ -117,6 +118,7 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
   // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные
   await Promise.all(PEOPLE_FILES.map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addQuaterniusPerson(n, g)).catch((e) => console.warn(n, e))));
+  await Promise.all(Object.keys(MESHY_PEOPLE).map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addMeshyPerson(n, g)).catch((e) => console.warn(n, e))));
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
@@ -162,7 +164,7 @@ track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
 const player = createPlayer(scene);
-player.setOutfit(outfitById(progress.outfit));   // образ из гардероба
+player.setOutfit(outfitById(progress.outfit));   // образ из гардероба (модель — когда загрузится)
 const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
@@ -246,7 +248,29 @@ delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
 const loadDone = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__loadDone?.()));
-new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/hero.glb', (g) => { inspector.setModel(g); player.setHero(g); loadDone(); }, undefined, (e) => { console.warn('hero.glb', e); loadDone(); });
+// герой: движения — из hero.glb (Mixamo), модели курьера и инспектора — из Meshy (если загрузились)
+let heroMixamo = null, heroMeshy = null, heroKind = null;
+function heroFor(o) {
+  // у образа «Курьер» своя модель из Meshy; остальные образы пока — прежняя модель с перекраской
+  const want = o.id === 'courier' && heroMeshy ? 'meshy' : 'mixamo';
+  if (want === heroKind || !heroMixamo) return;
+  heroKind = want;
+  player.setHero(want === 'meshy' ? heroMeshy : heroMixamo);
+}
+{
+  const hl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  Promise.allSettled([hl.loadAsync('assets/hero.glb'), hl.loadAsync('assets/models/courier.glb'), hl.loadAsync('assets/models/police.glb')]).then(([h, c, p]) => {
+    if (h.status !== 'fulfilled') { console.warn('hero.glb', h.reason); loadDone(); return; }
+    const g = h.value;
+    heroMixamo = g;
+    setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
+    if (c.status === 'fulfilled') heroMeshy = { scene: c.value.scene, animations: convertClips(g.animations, g.scene, c.value.scene), bagBack: 24 };
+    if (p.status === 'fulfilled') inspector.setModel({ scene: p.value.scene, animations: convertClips(g.animations, g.scene, p.value.scene) }, true);
+    else inspector.setModel(g);
+    heroFor(player.outfit);
+    loadDone();
+  });
+}
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
   timer: $('timer'), deliv: $('deliv'), earn: $('earn'), earnBox: $('earnBox'), order: $('order'), bonus: $('bonus'), dvHint: $('dvHint'), power: $('power'), guard: $('guard'), sms: $('sms'), flash: $('flash'),
@@ -283,7 +307,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
   applyUpgrades(); progress.runStart();
-  if (player.outfit.id !== progress.outfit) player.setOutfit(outfitById(progress.outfit));
+  if (player.outfit.id !== progress.outfit) { heroFor(outfitById(progress.outfit)); player.setOutfit(outfitById(progress.outfit)); }
   runMissions.length = 0; missionQueue.length = 0; wasOnTop = false; cashT = 0; cashSum = 0;
   guard = 1; updateGuard();
 }
@@ -302,7 +326,7 @@ setupInstall();
 $('menuTut').addEventListener('click', (e) => { e.stopPropagation(); tut.reset(); startGame(); });
 const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
-const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
+const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { heroFor(outfitById(id)); player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   $('menuWallet').textContent = '👛 ' + money(progress.wallet);
   const left = progress.missions.filter((m) => !m.done).length;
@@ -808,7 +832,7 @@ function step(dt) {
         // смена одежды на бегу: случайный другой образ до конца забега
         const pool = OUTFITS.filter((o) => o.id !== player.outfit.id);
         const o = pool[(Math.random() * pool.length) | 0];
-        player.setOutfit(o);
+        heroFor(o); player.setOutfit(o);
         hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);
         showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
       }

@@ -363,8 +363,27 @@ function setPause(on) {
   gamePaused = on;
   audio.suspend(on);
   $('pause').hidden = !on;
+  if (on) settings.render();
   last = performance.now();
 }
+// пауза → 🏠: забег завершается (деньги и рекорд засчитываются), сразу главное меню без экрана итогов
+function quitToMenu() {
+  if (state !== 'run') return;
+  setPause(false);
+  endReason = 'quit';
+  gameOver();
+  hud.over.hidden = true;
+  restart();
+  state = 'menu';
+  player.st.menu = true;
+  root.classList.add('menu');
+  audio.music('menu');
+  tut.stop();
+  $('menuBest').textContent = best ? t('Рекорд: {0} м', best) : '';
+}
+settings.mount($('pauseSet'));
+$('pHome').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); quitToMenu(); });
+$('pTop').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); lbui.open(); });
 $('pauseBtn').addEventListener('click', () => setPause(true));
 $('resume').addEventListener('click', () => setPause(false));
 let timeLeft = CFG.timeStart, endReason = 'crash', wasOnTop = false;

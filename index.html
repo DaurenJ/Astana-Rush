@@ -252,10 +252,12 @@
     </div>
     <div id="pause" hidden>
       <div class="card">
-        <h2 aria-label="Пауза" style="font-size:44px;margin:0 0 14px;letter-spacing:-.08em">❚❚</h2>
-        <button id="resume" class="big" type="button" style="width:100%;font-size:34px" aria-label="Жалғастыру · продолжить">▶</button>
-        <button class="soundBtn" type="button">♪ Звук: вкл</button>
-        <button class="gearBtn" type="button" aria-label="Баптаулар · настройки">⚙</button>
+        <!-- значок паузы рисуем сами: символ ❚❚ на части телефонов выглядит сплошным квадратом -->
+        <h2 style="display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 16px">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="6" y="4" width="6" height="22" rx="2" fill="currentColor"/><rect x="18" y="4" width="6" height="22" rx="2" fill="currentColor"/></svg><span data-t>Пауза</span></h2>
+        <button id="resume" class="big" type="button" style="width:100%"><span>▶ <span data-t>ЖАЛҒАСТЫРУ</span></span><small data-t>продолжить</small></button>
+        <div id="pauseSet"></div>
+        <div class="menuBtns icons" style="width:100%;margin:6px 0 0"><button id="pTop" type="button" style="background:#eef2f6" aria-label="Рекордтар · рекорды">🏆</button><button id="pHome" type="button" style="background:#eef2f6" aria-label="Басты мәзір · главное меню">🏠</button></div>
       </div>
     </div>
     <div id="over" hidden>

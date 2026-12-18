@@ -160,7 +160,7 @@ function goldCylinder() {
 }
 
 // среднеэтажный жилой дом с цветными балконами и бирюзовой крышей
-const SIGNS = ['ДӘМХАНА', 'АПТЕКА', 'КОФЕ', 'ГҮЛДЕР', 'КІТАП', 'НАН', 'ДҮКЕН', 'ШАШТАРАЗ'];
+const SIGNS = ['ДӘМХАНА', 'ДӘРІХАНА', 'КОФЕХАНА', 'ГҮЛДЕР', 'КІТАП', 'НАН', 'ДҮКЕН', 'ШАШТАРАЗ'];
 const SIGN_BG = ['#1b6fa8', '#c8372d', '#2a8a57', '#6b3fa0', '#d9822b', '#14a3c7'];
 function signTex(text, bg) {
   return canvasTex('sign' + text + bg, 256, 64, (g, w, h) => {
@@ -180,8 +180,15 @@ function midRise() {
   // балконные пояса
   const band = mat('band' + stone, { color: pickOf([0xc8744f, 0xb85d43, 0x8f6a4a, 0xd49a4a]), roughness: 0.8 });
   for (let f = 2; f < floors; f += 2) g.add(box(w + 0.6, 0.35, d + 0.6, band, 0, f * fh));
+  const rail=mat('blueRails',{color:0x51768b,roughness:0.25,metalness:0.35});
+  for(let f=2;f<floors;f+=2) for(const side of [-1,1]) {
+    const x=side*w*0.31;
+    g.add(box(3.85,0.18,1.1,band,x,f*fh,d/2+0.5));
+    g.add(box(3.8,0.92,0.1,rail,x,f*fh+0.54,d/2+1));
+    g.add(box(3.85,0.07,0.15,band,x,f*fh+1.02,d/2+1));
+  }
   // первый этаж: витрины и вывеска
-  const shop = mat('shop', { color: 0x2c3e50, roughness: 0.3, metalness: 0.3 });
+  const shop = mat('shop', { map:shopTex("#81878a"), roughness: 0.3, metalness: 0.3 });
   g.add(box(w, fh, d, shop, 0, fh / 2));
   const s = box(Math.min(w * 0.6, 9), 1.1, 0.2, new THREE.MeshStandardMaterial({ map: signTex(pickOf(SIGNS), pickOf(SIGN_BG)), emissive: 0x222222 }), 0, fh - 0.1, d / 2 + 0.15);
   g.add(s);
@@ -206,16 +213,57 @@ const stoneWin = (wall, glass, arch = false) => canvasTex('sw' + wall + glass + 
   g.fillStyle = glass;
   if (arch) { g.beginPath(); g.moveTo(21, 52); g.lineTo(21, 26); g.arc(32, 26, 11, Math.PI, 0); g.lineTo(43, 52); g.fill(); }
   else g.fillRect(21, 12, 22, 40);
-  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(21, 12, 22, 5);
+  g.fillStyle='#29394d55'; g.fillRect(21,arch?26:12,4,arch?26:40);
+  g.fillStyle='#eee7d9'; g.fillRect(31,arch?16:12,2,arch?36:40);
+  g.fillRect(21,26,22,2); g.fillRect(15,53,34,2);
+  g.fillStyle='#44342344'; g.fillRect(16,55,34,2);
 });
-const shopTex = (wall) => canvasTex('shop' + wall, 64, 64, (g, w, h) => {
-  g.fillStyle = wall; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#2b3a44'; g.fillRect(6, 10, 52, 50);
-  g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(6, 10, 52, 8);
-  g.fillStyle = wall; g.fillRect(30, 10, 4, 50);
+const shopTex = (wall) => canvasTex('shop' + wall, 128, 128, (g, w, h) => {
+  g.fillStyle=wall; g.fillRect(0,0,w,h);
+  const glass=g.createLinearGradient(0,20,0,120);
+  glass.addColorStop(0,'#263542'); glass.addColorStop(0.52,'#618493'); glass.addColorStop(1,'#223241');
+  g.fillStyle=glass; g.fillRect(7,11,114,108);
+  for(const x of [24,95]) {
+    g.fillStyle='#293949'; g.fillRect(x,12,2,27);
+    g.fillStyle='#ffe2a2'; g.fillRect(x-6,39,14,5);
+    for(let i=0;i<3;i++) {
+      g.fillStyle='#284052'; g.fillRect(x-13,85+i*12,32,3);
+      for(let j=0;j<4;j++) {
+        g.fillStyle=['#dfad72','#b06744','#749d83','#e8cfad'][(i+j)%4];
+        g.fillRect(x-12+7*j,78+i*12,5,7);
+      }
+    }
+  }
+  g.fillStyle='#c2edff38'; g.beginPath(); g.moveTo(9,84); g.lineTo(67,12);
+  g.lineTo(91,12); g.lineTo(9,111); g.fill();
+  g.fillStyle='#172c39';
+  for(const x of [7,44,80,117]) g.fillRect(x,11,4,108);
+  g.fillRect(7,28,114,4); g.fillRect(5,116,118,5);
+  g.fillStyle='#eddbbc'; g.fillRect(74,70,2,18);
 });
-const SIGNS2 = ['ДӘМХАНА', 'АПТЕКА', 'КОФЕ', 'ГҮЛДЕР', 'КІТАП', 'НАН', 'ДҮКЕН', 'ОПТИКА', 'СТОМАТОЛОГИЯ', 'БАНК', 'ШАШТАРАЗ'];
+// Стилизованные адреса для игровой застройки, без привязки к реальным домам.
+function streetPlate(g,district,w,z) {
+  const modern=district==='left';
+  const number=pickOf([8,12,16,24,32,36]);
+  const key='address'+district+number;
+  const map=canvasTex(key,384,112,(ctx,w,h)=>{
+    ctx.fillStyle=modern?'#006277':'#184886'; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#f8edcc'; ctx.lineWidth=3; ctx.strokeRect(5,5,w-10,h-10);
+    ctx.fillStyle='#fff'; ctx.textBaseline='middle'; ctx.textAlign='center';
+    ctx.font='bold 32px sans-serif'; ctx.fillText(modern?'МӘҢГІЛІК ЕЛ':'АБАЙ',139,39,245);
+    ctx.font='20px sans-serif'; ctx.fillText('ДАҢҒЫЛЫ',139,80);
+    ctx.fillRect(272,10,2,92);
+    ctx.font='bold 64px sans-serif'; ctx.fillText(String(number),326,59,91);
+  });
+
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(2.75,0.8),mat(key,{map,emissiveMap:map,emissive:0x666666}));
+  plate.position.set(w/2-1.56,1.96,z);
+  g.add(plate);
+}
+const SIGNS2 = ['ДӘМХАНА', 'ДӘРІХАНА', 'КОФЕХАНА', 'ГҮЛДЕР', 'КІТАП', 'НАН', 'ДҮКЕН', 'ОПТИКА', 'СТОМАТОЛОГИЯ', 'БАНК', 'ШАШТАРАЗ'];
 function shopFront(g, w, d, h, wall) {
+  streetPlate(g,'left',w,d/2+0.23);
+  g.add(box(w+0.5,0.16,0.88,mat('canopy',{color:0x344252}),0,h-1.17,d/2+0.52));
   // первые этажи с витринами и вывесками — со стороны дороги (+z)
   const m = facadeMat('sf', shopTex(wall), Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 3.3)));
   g.add(box(w + 0.4, h, d + 0.4, m, 0, h / 2));
@@ -347,10 +395,11 @@ function balconies(g, w, d, floors, fh, base, step) {
   g.add(new THREE.Mesh(geo, mat('balcVC', { vertexColors: true, roughness: 0.7 })));
 }
 function shopRu(g, w, d, fh) {
+  streetPlate(g,'right',w,d/2+0.16);
   const n = Math.max(1, Math.floor(w / 11));
   for (let i = 0; i < n; i++) {
     const sx = -w / 2 + (i + 0.5) * (w / n);
-    g.add(box(Math.min(7, w / n - 1.2), fh - 0.6, 0.15, mat('shopGl', { color: 0x2c3a44, roughness: 0.2, metalness: 0.3 }), sx, (fh - 0.6) / 2 + 0.1, d / 2 + 0.05));
+    g.add(box(Math.min(7, w / n - 1.2), fh - 0.6, 0.15, mat('shopGl', { map:shopTex("#b2ac99"), roughness: 0.35, metalness: 0.3 }), sx, (fh - 0.6) / 2 + 0.1, d / 2 + 0.05));
     g.add(box(Math.min(7.5, w / n - 1), 0.9, 0.2, new THREE.MeshStandardMaterial({ map: signTex(pickOf(SIGNS_RU), pickOf(SIGN_BG)), emissive: 0x222222 }), sx, fh - 0.1, d / 2 + 0.3));
   }
 }
@@ -562,6 +611,19 @@ export function makeBusStop() {
   const sign = box(1.6, 0.4, 0.06, new THREE.MeshStandardMaterial({ map: signTex('АЯЛДАМА', '#0f5f8f'), emissive: 0x111111 }), 0, 2.85, 0.4);
   g.add(sign);
   }
+  // Торцевая панель на стойке видна при приближении к остановке.
+  const info=canvasTex('busInfo',160,224,(ctx,w,h)=>{
+    ctx.fillStyle='#114560'; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#00a7ae'; ctx.fillRect(0,0,w,50);
+    ctx.fillStyle='white'; ctx.textAlign='center'; ctx.font='bold 25px sans-serif';
+    ctx.fillText('АЯЛДАМА',80,34,150);
+    ctx.fillRect(29,68,102,71); ctx.fillRect(34,138,16,9); ctx.fillRect(110,138,16,9);
+    ctx.fillStyle='#114560'; ctx.fillRect(36,80,88,34);
+    ctx.fillRect(40,122,14,8); ctx.fillRect(106,122,14,8);
+    ctx.fillStyle='#ffe59a'; ctx.font='bold 34px sans-serif'; ctx.fillText('10   12',80,195);
+  });
+  g.add(box(0.08,2.6,0.08,mat('busPole',{color:0x334558}),2.49,1.3,0));
+  g.add(box(0.09,1.12,0.8,mat('busInfo',{map:info,emissiveMap:info,emissive:0x606060}),2.49,2.4,0));
   // ждущие пассажиры: двое-трое у навеса
   const tops = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
   const skin = mat('paxSkin', { color: 0xd9a77e, roughness: 0.7 });

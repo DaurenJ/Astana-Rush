@@ -170,7 +170,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v42</strong><p></p>
+    <strong>ASTANA RUSH · v43</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -234,7 +234,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v42', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v43', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -281,42 +281,42 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=42",
-    "./src/bake.js": "./src/bake.js?v=42",
-    "./src/carsprites.js": "./src/carsprites.js?v=42",
-    "./src/city.js": "./src/city.js?v=42",
-    "./src/config.js": "./src/config.js?v=42",
-    "./src/courier.js": "./src/courier.js?v=42",
-    "./src/delivery.js": "./src/delivery.js?v=42",
-    "./src/energy.js": "./src/energy.js?v=42",
-    "./src/events.js": "./src/events.js?v=42",
-    "./src/i18n.js": "./src/i18n.js?v=42",
-    "./src/input.js": "./src/input.js?v=42",
-    "./src/inspector.js": "./src/inspector.js?v=42",
-    "./src/install.js": "./src/install.js?v=42",
-    "./src/landmarks.js": "./src/landmarks.js?v=42",
-    "./src/lbui.js": "./src/lbui.js?v=42",
-    "./src/leaderboard.js": "./src/leaderboard.js?v=42",
-    "./src/lrt.js": "./src/lrt.js?v=42",
-    "./src/lighting.js": "./src/lighting.js?v=42",
-    "./src/main.js": "./src/main.js?v=42",
-    "./src/newyear.js": "./src/newyear.js?v=42",
-    "./src/outfits.js": "./src/outfits.js?v=42",
-    "./src/people.js": "./src/people.js?v=42",
-    "./src/perf.js": "./src/perf.js?v=42",
-    "./src/player.js": "./src/player.js?v=42",
-    "./src/progress.js": "./src/progress.js?v=42",
-    "./src/props.js": "./src/props.js?v=42",
-    "./src/retarget.js": "./src/retarget.js?v=42",
-    "./src/settings.js": "./src/settings.js?v=42",
-    "./src/share.js": "./src/share.js?v=42",
-    "./src/shop.js": "./src/shop.js?v=42",
-    "./src/track.js": "./src/track.js?v=42",
-    "./src/trees.js": "./src/trees.js?v=42",
-    "./src/turns.js": "./src/turns.js?v=42",
-    "./src/tutorial.js": "./src/tutorial.js?v=42",
-    "./src/weather.js": "./src/weather.js?v=42",
-    "./src/world.js": "./src/world.js?v=42"
+    "./src/audio.js": "./src/audio.js?v=43",
+    "./src/bake.js": "./src/bake.js?v=43",
+    "./src/carsprites.js": "./src/carsprites.js?v=43",
+    "./src/city.js": "./src/city.js?v=43",
+    "./src/config.js": "./src/config.js?v=43",
+    "./src/courier.js": "./src/courier.js?v=43",
+    "./src/delivery.js": "./src/delivery.js?v=43",
+    "./src/energy.js": "./src/energy.js?v=43",
+    "./src/events.js": "./src/events.js?v=43",
+    "./src/i18n.js": "./src/i18n.js?v=43",
+    "./src/input.js": "./src/input.js?v=43",
+    "./src/inspector.js": "./src/inspector.js?v=43",
+    "./src/install.js": "./src/install.js?v=43",
+    "./src/landmarks.js": "./src/landmarks.js?v=43",
+    "./src/lbui.js": "./src/lbui.js?v=43",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=43",
+    "./src/lrt.js": "./src/lrt.js?v=43",
+    "./src/lighting.js": "./src/lighting.js?v=43",
+    "./src/main.js": "./src/main.js?v=43",
+    "./src/newyear.js": "./src/newyear.js?v=43",
+    "./src/outfits.js": "./src/outfits.js?v=43",
+    "./src/people.js": "./src/people.js?v=43",
+    "./src/perf.js": "./src/perf.js?v=43",
+    "./src/player.js": "./src/player.js?v=43",
+    "./src/progress.js": "./src/progress.js?v=43",
+    "./src/props.js": "./src/props.js?v=43",
+    "./src/retarget.js": "./src/retarget.js?v=43",
+    "./src/settings.js": "./src/settings.js?v=43",
+    "./src/share.js": "./src/share.js?v=43",
+    "./src/shop.js": "./src/shop.js?v=43",
+    "./src/track.js": "./src/track.js?v=43",
+    "./src/trees.js": "./src/trees.js?v=43",
+    "./src/turns.js": "./src/turns.js?v=43",
+    "./src/tutorial.js": "./src/tutorial.js?v=43",
+    "./src/weather.js": "./src/weather.js?v=43",
+    "./src/world.js": "./src/world.js?v=43"
   }
 }</script>
 </head>
@@ -353,7 +353,7 @@
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small data-t>начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
-        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 18.12 · v42 · Жаңа жыл</p>
+        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 18.12 · v43 · Жаңа жыл</p>
       </div>
     </div>
     <div id="pause" hidden>

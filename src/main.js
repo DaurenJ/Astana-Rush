@@ -111,7 +111,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   // погрузчик и конусы для дорожных работ (Kenney)
   await Promise.all(['loader', 'cone'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setWorkProps({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   // спецмашины в потоке (Kenney)
-  await Promise.all(['garbage', 'fire', 'ambulance', 'van'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setTruckModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
+  await Promise.all(['fire', 'ambulance', 'van'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setTruckModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
   workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
   // павильон доставки и уличный фонарь из Meshy

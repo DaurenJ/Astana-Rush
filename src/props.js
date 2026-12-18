@@ -264,9 +264,119 @@ function busRoof(key) {
   });
 }
 
-// ---------- спецмашины Kenney Car Kit (CC0): мусоровоз, пожарная, скорая, фургон доставки ----------
+// Белый трёхосный Iveco. Профили в координатах (z, y), нос смотрит по +Z.
+function makeRefuseTruck(S) {
+  const g=new THREE.Group();
+  const white=mat('ivecoWhite',{color:0xf4f5f3,roughness:.42});
+  const grey=mat('ivecoPress',{color:0x858c91,roughness:.63});
+  const dark=mat('ivecoTrim',{color:0x20232a,roughness:.64});
+  const orange=mat('ivecoTape',{color:0xff9417});
+  const red=mat('ivecoRed',{color:0xe12e32});
+  const metal=rim(), black=tyre(), pane=glass(), plate=plateMat();
+  function part(w,h,d,m,x,y,z,angle=0){
+    const o=box(w,h,d,m,x,y,z);o.rotation.x=angle;g.add(o);return o;
+  }
+  function profile(x,w,m,points){
+    const outline=new THREE.Shape(points.map(([z,y])=>new THREE.Vector2(z,y)));
+    const geo=new THREE.ExtrudeGeometry(outline,{depth:w,bevelEnabled:false});
+    geo.rotateY(-Math.PI/2);
+    const mesh=new THREE.Mesh(geo,m);mesh.position.x=x+w/2;mesh.castShadow=true;g.add(mesh);
+  }
+  function strut(x,y,z,y2,z2,r,m){
+    const geo=new THREE.CylinderGeometry(r,r,Math.hypot(y2-y,z2-z),8);
+    const o=new THREE.Mesh(geo,m);o.position.set(x,(y+y2)/2,(z+z2)/2);
+    o.rotation.x=Math.atan2(z2-z,y2-y);g.add(o);
+  }
+  const badge=M.ivecoBadge ||= new THREE.MeshStandardMaterial({map:canvasTex(256,48,(c,w,h)=>{
+    c.fillStyle='#14191e';c.fillRect(0,0,w,h);c.fillStyle='#f4f5f6';
+    c.textAlign='center';c.font='900 44px sans-serif';c.fillText('IVECO',128,40);
+  })});
+  const brand=M.zeroWaste ||= new THREE.MeshStandardMaterial({transparent:true,alphaTest:.4,map:canvasTex(512,224,c=>{
+    c.save();c.translate(105,118);
+    for(let i=0;i<3;i++){
+      c.fillStyle=['#00866f','#18ab85','#126753'][i];
+      c.beginPath();c.moveTo(-84,54);c.lineTo(-66,22);c.lineTo(14,22);
+      c.lineTo(14,7);c.lineTo(54,38);c.lineTo(14,69);c.lineTo(14,54);c.fill();
+      c.rotate(2*Math.PI/3);
+    }
+    c.restore();
+    c.textAlign='left';c.fillStyle='#182434';c.font='900 78px sans-serif';
+    c.fillText('ZERO',215,80);c.fillText('WASTE',215,158);
+    c.fillStyle='#00796b';c.font='bold 30px sans-serif';c.fillText('A S T A N A',218,202);
+  })});
+  const axles=[-2.62,-1.48,3.0];
+  part(1.77,.49,7.86,dark,0,.78,.12);
+  wheels(g,[-1,1],axles,.5);
+  // Кузов с наклонной задней стенкой и отбортовками.
+  profile(0,2.22,white,[[-3.21,1.1],[2.08,1.1],[2.08,3.02],[-2.62,3.02]]);
+  part(2.33,.08,4.77,white,0,3.01,-.27);
+  part(2.3,.14,5.26,white,0,1.14,-.55);
+  // Кабина, наклонное стекло, козырёк и три прорези решётки.
+  profile(0,2.15,white,[[2.22,1.08],[4.22,1.08],[4.22,1.86],[4.03,2.77],[3.88,2.87],[2.27,2.87]]);
+  part(2.02,.82,.055,pane,0,2.28,4.145,-.205);
+  part(2.21,.145,.23,dark,0,2.74,4.095,-.18);
+  part(2.2,.5,.57,dark,0,.79,4.01);
+  part(1.33,.21,.04,black,0,.87,4.288);
+  for(let i=0;i<3;i++)part(1.16+i*.12,.122,.046,black,0,1.265+i*.195,4.232);
+  part(.68,.133,.02,badge,0,1.46,4.26);
+  part(.58,.132,.02,plate,0,.69,4.291);
+  // Открытый приёмный бункер, лоток и поперечина подъёмника.
+  part(2.04,1.68,.12,dark,0,1.98,-3.13);
+  part(2.04,.89,.1,grey,0,1.64,-3.56,.83);
+  part(2.02,.14,.49,metal,0,1.32,-3.98);
+  part(2.12,.11,.12,dark,0,1.29,-4.2);
+  part(2.24,.29,.66,white,0,2.88,-3.13);
+  part(2.14,.052,.04,red,0,2.979,-3.47);
+  part(.68,.13,.025,badge,0,2.85,-3.475);
+  part(1.94,.19,.25,grey,0,.64,-4.06);
+  part(.62,.14,.035,plate,0,.64,-4.21);
+  part(1.48,.12,.12,metal,0,1.07,-4.23);
+  for(const s of [-1,1]){
+    for(const z of axles){
+      const arch=new THREE.Mesh(new THREE.TorusGeometry(.545,.055,5,16,Math.PI),dark);
+      arch.rotation.y=Math.PI/2;arch.position.set(s*1.11,.5,z);g.add(arch);
+      part(.33,.38,.055,black,s,.48,z-.54);
+    }
+    for(const y of [.44,.85]){
+      part(.09,.095,3.16,metal,s*1.09,y,.65);
+      part(.02,.045,3.14,orange,s*1.14,y,.65);
+    }
+    for(const z of [-.76,1.96])part(.07,.63,.075,grey,s*1.06,.74,z);
+    part(.024,.05,5.21,orange,s*1.156,1.135,-.55);
+    part(.08,1.9,.1,white,s*1.12,2.06,2.03);
+    part(.02,.35,.07,orange,s*1.166,2.82,2.03);
+    const decal=new THREE.Mesh(new THREE.PlaneGeometry(2.56,1.12),brand);
+    decal.rotation.y=s*Math.PI/2;decal.position.set(s*1.116,2.05,-.12);g.add(decal);
+    profile(s*1.084,.025,pane,[[2.59,1.98],[3.98,1.83],[3.85,2.66],[2.59,2.66]]);
+    part(.025,.055,1.48,orange,s*1.083,1.43,3.28);
+    part(.04,.11,.21,dark,s*1.102,1.43,2.65);
+    part(.21,.05,.055,dark,s*1.12,2.47,3.82);
+    part(.14,.49,.24,black,s*1.17,2.27,3.82);
+    part(.29,.255,.035,headl(),s*.894,.825,4.297);
+    part(.28,.063,.035,orange,s*.894,.64,4.297);
+    // Боковины пресса, гидроцилиндры и светоотражающая кромка.
+    profile(s*1.06,.21,white,[[-2.49,3.04],[-3.38,3.04],[-4.23,1.48],[-4.23,1.03],[-3.49,.85],[-3.1,1.08]]);
+    for(const z of [-2.54,-2.86])strut(s*1.167,2.99,z,1.12,z-.61,.033,metal);
+    strut(s*1.16,2.84,-3.25,1.84,-3.79,.059,grey);
+    strut(s*1.16,1.84,-3.79,1.29,-4.09,.032,metal);
+    strut(s*1.03,3,-3.42,1.48,-4.25,.035,red);
+    strut(s*.72,2.47,-3.25,1.65,-3.71,.064,metal);
+    part(.2,.44,.07,dark,s*1.019,2.56,-3.69);
+    part(.143,.26,.06,taill(),s*1.019,2.55,-3.748);
+    part(.14,.077,.06,orange,s*1.019,2.72,-3.748);
+    part(.23,.115,.04,taill(),s*.93,1.13,-4.247);
+    part(.14,.62,.14,metal,s*.59,.88,-4.17);
+    part(.23,.16,.13,dark,s*.59,1.12,-4.23);
+  }
+  equip(g,S.L/2,axles,.5,1.177,.92,.825,1.13);
+  g.userData.truck='garbage';
+  g.userData.p={w:S.W,len:S.L,y0:0,y1:S.H,block:true,top:[[0,S.L,S.H]]};
+  return g;
+}
+
+// Спецмашины: Iveco и модели Kenney Car Kit (CC0)
 // появляются вместо части автобусов (не на остановках); габариты и крыша — у каждой свои (userData.p)
-const TRUCKS = {};
+const TRUCKS = {garbage:{build:makeRefuseTruck}};
 const TRUCK_SPEC = {
   garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 3 },
   fire:      { L: 9.0, W: 2.4, H: 3.1, w: 2 },
@@ -287,6 +397,7 @@ function makeTruck() {
   let r = Math.random() * keys.reduce((a, k) => a + TRUCK_SPEC[k].w, 0), key = keys[0];
   for (const k of keys) if ((r -= TRUCK_SPEC[k].w) < 0) { key = k; break; }
   const { scene, box, size } = TRUCKS[key], S = TRUCK_SPEC[key];
+  if (TRUCKS[key].build) return TRUCKS[key].build(S);
   const sx = S.W / size.x, sy = S.H / size.y, sz = S.L / size.z;
   const o = scene.clone(true);
   o.scale.set(sx, sy, sz);
@@ -297,15 +408,15 @@ function makeTruck() {
   // Позиции осей в исходных моделях k_*.glb относительно центра кузова.
   const [rear,front,outer]={
     ambulance:[-0.91,1.01,0.45],fire:[-0.66,0.96,0.55],
-    garbage:[-0.51,1.11,0.45],van:[-0.61,1.01,0.45]
+    van:[-0.61,1.01,0.45]
   }[key];
   const center=box.min.z+size.z/2;
   const emergency=key==='ambulance'||key==='fire';
   equip(g,S.L/2,[(rear-center)*sz,(front-center)*sz],0.3*sy,outer*sx+0.15*sy+0.01,
     S.W*0.34,0.83,0.88,emergency?S.H+0.04:0);
-  const label={ambulance:'103   ЖЕДЕЛ ЖӘРДЕМ',fire:'101   ӨРТ СӨНДІРУ',garbage:'ASTANA   ТАЗАЛЫҚ',van:'ЖЕТКІЗУ'}[key];
+  const label={ambulance:'103   ЖЕДЕЛ ЖӘРДЕМ',fire:'101   ӨРТ СӨНДІРУ',van:'ЖЕТКІЗУ'}[key];
   const badge=mat('fleet'+key,{map:canvasTex(384,64,(c,w,h)=>{
-    c.fillStyle=emergency?'#ae1d32':key==='garbage'?'#197563':'#215985';
+    c.fillStyle=emergency?'#ae1d32':'#215985';
     c.fillRect(0,0,w,h); c.fillStyle='#fff'; c.font='bold 32px sans-serif';
     c.textAlign='center'; c.textBaseline='middle'; c.fillText(label,w/2,h/2,w-20);
   })});

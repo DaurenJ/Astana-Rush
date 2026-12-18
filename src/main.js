@@ -106,7 +106,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
   // дома из Meshy
-  await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick', 's_closed', 's_open'].map((n) =>
+  await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
   // погрузчик и конусы для дорожных работ (Kenney)
   await Promise.all(['loader', 'cone'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setWorkProps({ [n]: g.scene })).catch((e) => console.warn(n, e))));

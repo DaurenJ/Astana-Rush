@@ -692,54 +692,100 @@ export function makeFlag() {
   return g;
 }
 
-// ---------- остановка «АЯЛДАМА» ----------
-export function makeBusStop() {
-  const g = new THREE.Group();
-  // остановки как в Астане (из Meshy): тёплый закрытый павильон или открытый навес с голубой крышей
-  const key = ['s_closed', 's_open'].filter((k) => CM[k])[Math.random() < 0.5 ? 0 : 1] || ['s_closed', 's_open'].find((k) => CM[k]);
-  if (key) {
-    const m = CM[key];
-    const sc = 4.6 / m.size.x;                             // длина вдоль тротуара ~4.6 м
-    const o = m.scene.clone(true);
-    o.scale.setScalar(sc);
-    o.position.set(-(m.box.min.x + m.size.x / 2) * sc, -m.box.min.y * sc, -(m.box.min.z + m.size.z / 2) * sc - 0.25);
-    g.add(o);
-    const top = m.size.y * sc;
-    g.add(box(1.6, 0.4, 0.06, new THREE.MeshStandardMaterial({ map: signTex('АЯЛДАМА', '#0f5f8f'), emissive: 0x111111 }), 0, top + 0.25, m.size.z * sc / 2 - 0.3));
-  } else {
-  const frame = mat('stopFrame', { color: 0x48525e, roughness: 0.5, metalness: 0.5 });
-  const glass = mat('stopGlass', { color: 0xaedcef, transparent: true, opacity: 0.35, roughness: 0.1 });
-  const roof = mat('stopRoof', { color: 0x14a3c7, roughness: 0.5 });
-  g.add(box(4.2, 0.15, 1.6, roof, 0, 2.55, 0));
-  for (const x of [-2, 2]) g.add(box(0.08, 2.5, 0.08, frame, x, 1.25, -0.7));
-  g.add(box(4, 2.2, 0.05, glass, 0, 1.25, -0.75));
-  g.add(box(3, 0.08, 0.45, frame, 0, 0.5, -0.45));
-  const sign = box(1.6, 0.4, 0.06, new THREE.MeshStandardMaterial({ map: signTex('АЯЛДАМА', '#0f5f8f'), emissive: 0x111111 }), 0, 2.85, 0.4);
-  g.add(sign);
-  }
-  // Торцевая панель на стойке видна при приближении к остановке.
-  const info=canvasTex('busInfo',160,224,(ctx,w,h)=>{
-    ctx.fillStyle='#114560'; ctx.fillRect(0,0,w,h);
-    ctx.fillStyle='#00a7ae'; ctx.fillRect(0,0,w,50);
-    ctx.fillStyle='white'; ctx.textAlign='center'; ctx.font='bold 25px sans-serif';
-    ctx.fillText('АЯЛДАМА',80,34,150);
-    ctx.fillRect(29,68,102,71); ctx.fillRect(34,138,16,9); ctx.fillRect(110,138,16,9);
-    ctx.fillStyle='#114560'; ctx.fillRect(36,80,88,34);
-    ctx.fillRect(40,122,14,8); ctx.fillRect(106,122,14,8);
-    ctx.fillStyle='#ffe59a'; ctx.font='bold 34px sans-serif'; ctx.fillText('10   12',80,195);
+// Тёплый павильон и открытая площадка под общей крышей.
+// Локальная ось +Z направлена к бордюру, открытый торец встречает игрока.
+export function makeBusStop(side=1) {
+  const g=new THREE.Group();
+  const graphite=mat('shelterGraphite',{color:0x293545,metalness:.34,roughness:.47});
+  const steel=mat('shelterSteel',{color:0x526171,metalness:.48,roughness:.38});
+  const copper=mat('shelterCopper',{color:0xd18a55,metalness:.38,roughness:.38});
+  const wood=mat('shelterSeat',{color:0xb57042,roughness:.81});
+  const light=mat('shelterLed',{color:0xfff1db,emissive:0xffe6c2,emissiveIntensity:.88});
+  const reflection=canvasTex('shelterSky',128,256,(c,w,h)=>{
+    const grad=c.createLinearGradient(0,0,0,h);
+    for(const [v,col] of [[0,'#568499'],[.4,'#b7d8e1'],[.58,'#72939d'],[1,'#2c4859']])grad.addColorStop(v,col);
+    c.fillStyle=grad;c.fillRect(0,0,w,h);
+    c.fillStyle='#ffffff40';c.transform(1,0,-.34,1,0,0);
+    c.fillRect(87,0,17,h);c.fillRect(108,0,4,h);
   });
-  g.add(box(0.08,2.6,0.08,mat('busPole',{color:0x334558}),2.49,1.3,0));
-  g.add(box(0.09,1.12,0.8,mat('busInfo',{map:info,emissiveMap:info,emissive:0x606060}),2.49,2.4,0));
+  const glass=mat('shelterGlass',{map:reflection,side:THREE.DoubleSide,transparent:true,
+    opacity:.43,depthWrite:false,roughness:.19});
+  function block(w,h,d,m,x,y,z){g.add(box(w,h,d,m,x*side,y+.15,z));}
+  function panel(w,h,m,x,y,z,end=0){
+    const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);
+    plane.position.set(x*side,y+.15,z);
+    plane.rotation.y=end*side*Math.PI/2;
+    g.add(plane);
+  }
+  // Фасад выступает к дороге на 92 см. До оси бега остаётся 83 см.
+  block(10.6,.16,2.26,graphite,0,2.72,-.19);
+  block(10.62,.145,.09,copper,0,2.74,.93);
+  block(5.75,.54,2.2,graphite,-2.415,3.07,-.19);
+  block(.17,.56,2.22,graphite,5.21,3.08,-.19);
+  block(.09,.145,2.25,copper,5.28,2.74,-.19);
+  block(.22,2.65,2.16,graphite,-5.15,1.325,-.2);
+  block(.15,2.68,.13,copper,-5.13,1.34,.91);
+  block(.16,2.65,1.15,graphite,.39,1.325,-.72);
+  for(let i=0;i<14;i++)block(.035,.022,1.91,light,-4.85+i*.75,2.633,-.18);
+  for(const x of [-5,-3.65,-2.3,-.95,.4,2,3.6,5.2]){
+    block(.065,2.64,.07,steel,x,1.32,-1.23);
+    if(x!==2 && x!==3.6)block(.065,2.64,.07,steel,x,1.32,.81);
+  }
+  for(const [a,b] of [[-5,-3.65],[-3.65,-2.3],[-2.3,-.95],[-.95,.4],[.4,2],[2,3.6],[3.6,5.2]]){
+    panel(b-a,2.58,glass,(a+b)/2,1.34,-1.23);
+    if(b<=-.95)panel(b-a,2.58,glass,(a+b)/2,1.34,.81);
+  }
+  block(4.1,.09,.085,steel,-2.975,.05,.81);
+  block(4.1,.036,.02,steel,-2.975,1.05,.825);
+  block(.035,.44,.06,steel,-1.05,1.05,.862);
+  panel(2.04,2.56,glass,5.2,1.35,-.21,1);
+  block(.07,.075,2.1,steel,5.2,.1,-.21);
+  for(const x of [-2.36,2.78]){
+    block(4.26,.42,.43,graphite,x,.22,-.98);
+    for(let i=0;i<3;i++)block(4.34,.065,.15,wood,x,.47,-1.15+i*.165);
+    for(const offset of [-1.07,0,1.07])block(.019,.41,.015,steel,x+offset,.22,-.76);
+  }
+  const name=canvasTex('shelterName',512,112,(c,w,h)=>{
+    c.fillStyle='#263345';c.fillRect(0,0,w,h);
+    c.strokeStyle=c.fillStyle='#f2f6ff';c.lineWidth=5;
+    c.beginPath();c.arc(62,56,41,0,Math.PI*2);c.stroke();
+    c.beginPath();c.arc(62,48,17,Math.PI*.83,Math.PI*2.17);c.lineTo(62,82);c.closePath();c.fill();
+    c.fillStyle='#263345';c.beginPath();c.arc(62,48,7,0,Math.PI*2);c.fill();
+    c.fillStyle='#f2f6ff';c.font='bold 41px sans-serif';c.fillText('АСТАНА САЯБАҒЫ',122,71,365);
+  });
+  const title=mat('shelterTitle',{map:name,emissiveMap:name,emissive:0x858585});
+  panel(2.18,.49,title,5.302,3.08,-.19,1);
+  panel(2.3,.5,title,-2.42,3.07,.917);
+  const routes=canvasTex('shelterRoutes',256,448,(c,w,h)=>{
+    c.fillStyle='#202d3e';c.fillRect(0,0,w,h);
+    c.fillStyle='white';c.font='bold 23px sans-serif';c.fillText('АЯЛДАМА',20,36);
+    const colors=['#f7a24c','#4ad4d0','#e36a85'];
+    for(let i=0;i<3;i++){
+      const y=77+i*58;
+      c.strokeStyle=colors[i];c.lineWidth=6;c.beginPath();c.moveTo(18,y);
+      c.lineTo(75,y);c.lineTo(145,224-i*62);c.lineTo(235,224-i*62);c.stroke();
+      c.fillStyle='white';
+      for(const x of [30,65,165,202,228]){
+        c.beginPath();c.arc(x,x<100?y:224-i*62,5,0,2*Math.PI);c.fill();
+      }
+      c.fillStyle=colors[i];c.fillRect(16,264+i*55,62,40);
+      c.fillStyle='#182736';c.font='bold 29px sans-serif';c.fillText(['10','12','21'][i],30,295+i*55);
+      c.fillStyle='white';c.font='20px sans-serif';c.fillText(['Вокзал','Орталық','Есіл'][i],94,292+i*55);
+    }
+  });
+  block(.064,1.63,.94,graphite,5.21,1.78,-.71);
+  panel(.9,1.58,mat('shelterMap',{map:routes,emissiveMap:routes,emissive:0x777777}),5.248,1.78,-.71,1);
   // ждущие пассажиры: двое-трое у навеса
   const tops = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
   const skin = mat('paxSkin', { color: 0xd9a77e, roughness: 0.7 });
   const legs = mat('paxLegs', { color: 0x2c3a57, roughness: 0.8 });
   const n = 2 + ((Math.random() * 2) | 0);
   for (let i = 0; i < n; i++) {
+    const px=side*[2.75,-.36,-2.65][i], pz=i===0?.34:.05;
     const ped = makePed({ anim: i===0?'walk':'idle', t: Math.random()*2 });
     if (ped) {
       if(i===0)ped.userData.paceStop=Math.random()*6;
-      ped.position.set(-1.6 + i * 1.3 + Math.random() * 0.3, 0.15, 0.4 + Math.random() * 0.2);
+      ped.position.set(px, .15, pz);
       ped.rotation.y = (Math.random() - 0.5) * 0.8 + (Math.random() < 0.5 ? 0 : 0.6);   // лицом к дороге; кто-то посматривает в сторону
       g.add(ped);
       continue;
@@ -750,7 +796,7 @@ export function makeBusStop() {
     body.position.y = 1.15; body.scale.z = 0.75; p.add(body);
     const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 4, 8), legs); leg.position.y = 0.45; p.add(leg);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skin); head.position.y = 1.62; p.add(head);
-    p.position.set(-1.6 + i * 1.3 + Math.random() * 0.3, 0.15, 0.4 + Math.random() * 0.2);   // под навесом, не на пути курьера
+    p.position.set(px, .15, pz);   // под навесом, не на пути курьера
     p.rotation.y = (Math.random() - 0.5) * 0.8;
     p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     g.add(p);

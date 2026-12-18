@@ -559,7 +559,7 @@ export function createWorld(scene) {
   apronGeo.rotateX(-Math.PI/2);
   apronGeo.translate((BAY.width-.36)/2,.014,0);
   for(const side of [-1,1]){
-    const stop=makeBusStop();
+    const stop=makeBusStop(side);
     stop.rotation.y=side>0?-Math.PI/2:Math.PI/2;
     const p=addProp(stop,side>0?-115:-40,span(150),side,'stop');
     p.apron=new THREE.Mesh(apronGeo,apronMaterial);
@@ -777,7 +777,7 @@ export function createWorld(scene) {
           const u=(passengerTime+paceStop)%7, leg=u%3.5;
           const turn=THREE.MathUtils.smoothstep(leg,2.9,3.5);
           const along=u<3.5 ? 1 : -1;
-          child.position.x=-4.5+along*(Math.min(leg,2.9)-1.45+.15*Math.sin(turn*Math.PI));
+          child.position.x=p.side*2.75+along*(Math.min(leg,2.9)-1.45+.15*Math.sin(turn*Math.PI));
           child.rotation.y=along*Math.PI/2+Math.PI*turn;
           ped.street(passengerTime,1,along*.4,8);
         }

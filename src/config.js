@@ -50,7 +50,14 @@ export const CFG = {
 };
 
 // x центра полосы: 3 полосы дороги через laneWidth, полоса 2 — тротуар
-export const avenue = { wide: false, width: 2.8, left: -7.7, center: -2.1 };
-export const laneX = l => avenue.wide
+export const avenue = { mode: 'classic',
+  get wide() { return this.mode === 'wide'; },
+  get yard() { return this.mode === 'yard'; },
+  get classic() { return this.mode === 'classic'; },
+  yardLeft: -1.5, yardCenter: 1, width: 2.8, left: -7.7, center: -2.1 };
+// Двор: два тротуара и две полосы по 2,5 м.
+export const laneX = l => avenue.yard
+  ? (l < 0 ? avenue.yardLeft - 1.1 : l >= 2 ? CFG.roadHalf + 1.1 : avenue.yardCenter + (l - 0.5)*2.5)
+  : avenue.wide
   ? (l === -3 ? avenue.left - 1.1 : l === 2 ? CFG.roadHalf + 1.1 : CFG.roadHalf + (l - 1.5) * avenue.width)
   : (l >= 2 ? CFG.walkLaneX : l * CFG.laneWidth);

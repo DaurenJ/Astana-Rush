@@ -28,7 +28,7 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
 
 // асфальт с разметкой: текстура на 12 м дороги
 const ROAD_TILE = 12;
-function roadTexture(wide = false) {
+function roadTexture(wide = false, yard = false) {
   return canvasTex(512, 1024, (g, w, h) => {
     g.fillStyle = '#41444b';
     g.fillRect(0, 0, w, h);
@@ -44,6 +44,14 @@ function roadTexture(wide = false) {
       g.beginPath();
       g.ellipse(Math.random() * w, Math.random() * h, 20 + Math.random() * 60, 30 + Math.random() * 90, 0, 0, 7);
       g.fill();
+    }
+    if (yard) {
+      // Узкий жилой проезд без магистральной разметки.
+      g.fillStyle = 'rgba(185,174,153,0.18)';
+      g.fillRect(0,0,w,h);
+      g.fillStyle = 'rgba(30,30,30,0.16)';
+      for (const x of [0.1,0.4,0.6,0.9]) g.fillRect(w*x-14,0,28,h);
+      return;
     }
     if (wide) {
       g.fillStyle = '#f2f2ee';
@@ -156,6 +164,15 @@ export function createWorld(scene) {
   const farWalkX = -(medR + CFG.farRoad + CFG.farWalk / 2);
   strip(CFG.farWalk, farWalkX, 0.15, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }));
   edges.push(curbAt(-(medR + CFG.farRoad + 0.05)));
+  const yardTex = roadTexture(false, true);
+  yardTex.repeat.set(1, len / ROAD_TILE);
+  scrollers.push({tex:yardTex, tile:ROAD_TILE});
+  const yardParts = [
+    strip(5, avenue.yardCenter, 0, new THREE.MeshStandardMaterial({map:yardTex, roughness:1})),
+    strip(CFG.sidewalk, avenue.yardLeft - CFG.sidewalk/2, 0.15, walkMat),
+    curbAt(avenue.yardLeft - 0.05)
+  ];
+  for (const part of yardParts) part.visible = false;
   const wideTex = roadTexture(true);
   wideTex.repeat.set(1, len / ROAD_TILE);
   scrollers.push({ tex: wideTex, tile: ROAD_TILE });
@@ -336,13 +353,13 @@ export function createWorld(scene) {
   for (const k in pools) for (const b of pools[k]) b.userData.district = k;
   function setBuilding(p) {
     if (p.current) { p.obj.remove(p.current); pools[p.current.userData.district].push(p.current); }
-    const b = takeBuilding(districtAt(dNow - p.obj.position.z));
+    const b = takeBuilding(avenue.yard ? 'right' : districtAt(dNow - p.obj.position.z));
     p.current = b;
     // фасадом к дороге
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
     const depth = new THREE.Box3().setFromObject(b).getSize(new THREE.Vector3());
     b.position.set(0, 0, (Math.random() - 0.5) * 3);
-    p.obj.position.x = p.side > 0
+    p.obj.position.x = avenue.yard ? (avenue.yardCenter + p.side * (7.6 + depth.x / 2)) : p.side > 0
       ? CFG.roadHalf + CFG.sidewalk + 4 + depth.x / 2 + Math.random() * 2
       : -(leftEdge + 3 + depth.x / 2 + Math.random() * 2);
     p.obj.add(b);
@@ -460,7 +477,7 @@ export function createWorld(scene) {
     lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);
     medMat.map = on ? medSnow : medTex;
     medMat.needsUpdate = true;
-    drifts.forEach((d,i) => d.visible = on && (!avenue.wide || i === 0));
+    drifts.forEach((d,i) => d.visible = on && (avenue.classic || i === 0));
   }
 
   // остановки справа: s = 115 + 300·n (если на этом месте их не убрали)
@@ -472,9 +489,10 @@ export function createWorld(scene) {
   }
 
   function changeRoad(d) {
+    for (const part of yardParts) part.visible = avenue.yard;
     for (const part of wideParts) part.visible = avenue.wide;
-    for (const part of [road, median, farRoad, ...edges]) part.visible = !avenue.wide;
-    for (const c of traffic) c.obj.visible = !avenue.wide;
+    for (const part of [road, median, farRoad, ...edges]) part.visible = avenue.classic;
+    for (const c of traffic) c.obj.visible = avenue.classic;
     setWinter(medMat.map === medSnow);
     refresh(d);
   }

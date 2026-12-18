@@ -134,7 +134,7 @@ export function createTrack(scene) {
   function addCoinRaw(lane, s, y) {
     const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
-    coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 || lane === -3 ? 0.15 : 0), obj, taken: 0 });
+    coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 || lane === -3 || (avenue.yard && lane === -1) ? 0.15 : 0), obj, taken: 0 });
   }
 
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
@@ -199,6 +199,25 @@ export function createTrack(scene) {
 
   // Plan encounters in distance coordinates. Vehicles sharing a lane have
   // identical relative speeds, so they retain their separation.
+  function yardRow(s, d) {
+    const open = Math.random() < 0.5 ? 0 : 1;
+    const blocked = 1 - open;
+    // Встречные легковушки слева, припаркованные машины справа.
+    if (blocked === 0) {
+      const k = 0.2;
+      addObstacle('car', 0, s + k*(s-d), 1).k = k;
+    } else {
+      addObstacle(Math.random() < 0.7 ? 'car' : 'cones', 1, s);
+    }
+    for (const l of [-1,2]) {
+      if (!inDelivery(s, 95) && Math.random() < 0.54)
+        addObstacle(pick({bench:1, walker:2, planter:1, bins:1, hatch:1}), l, s);
+      else for (let j=0;j<4;j++) addCoin(l,s+j*2,0.88);
+    }
+    rewards(s,open+1);
+    for (let j=0;j<5;j++) addCoin(open,s+j*2,0.88);
+  }
+
   function wideRow(s, d) {
     const open = Math.floor(Math.random()*4) - 2;
     for (const l of [-2,-1,0,1]) {
@@ -398,6 +417,11 @@ export function createTrack(scene) {
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
     while (!quiet && nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
+      if (avenue.yard) {
+        yardRow(nextRow, d);
+        nextRow += rnd(29,36) - 4*difficulty(d);
+        continue;
+      }
       if (avenue.wide) {
         wideRow(nextRow, d);
         nextRow += rnd(32,39) - 6*difficulty(d);

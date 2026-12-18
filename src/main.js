@@ -167,7 +167,8 @@ function deliveryNear(s, before, after) {
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null;
-const clearZones = (side, s, kind) => (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree'))) || landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
+const clearZones = (side, s, kind) => (avenue.yard && (kind === 'cross' || kind === 'mlamp' || kind === 'stop' || (kind === 'tree' && nearShop(s))))
+  || (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree'))) || landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
   || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
@@ -429,7 +430,7 @@ function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
   const left = !!dv.left;
   const direct = directOrder(dv.k);
-  const onWalk = player.st.lane === (left ? -3 : WALK);
+  const onWalk = player.st.lane === (left ? (avenue.yard ? -1 : -3) : WALK);
   if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
   if (dv.phase === 'approach') {
     dvHint(onWalk ? '' : t(direct ? 'Заказ {0} · к клиенту → на тротуар' : 'Заказ {0} · к прилавку → на тротуар', money(dv.price)).replace('→', left ? '←' : '→'));
@@ -481,13 +482,13 @@ function updateDelivery(dt) {
     if (!dv.switched && dv.t >= CORNER_TIME / 2) {
       dv.switched = true;
       delivery.depart();
-      selectRoad(d, !avenue.wide);
+      selectRoad(d, avenue.classic ? 'wide' : avenue.wide ? 'yard' : 'classic');
     }
     if (dv.t >= CORNER_TIME) dv.phase = 'leave';
   }
   if (dv.phase === 'leave' && ahead < -28) {
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
-    dv.left = avenue.wide && dv.count % 4 === 1;
+    dv.left = !avenue.classic && (dv.count % 2 === 1);
     delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k));
   }
   // у прилавка подходит шагом (только если бежит по тротуару), на передаче почти стоит
@@ -536,7 +537,7 @@ function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
   if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
-    const ok = st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
+    const ok = !avenue.yard && st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
     if (ok && inspector.spawn(d + 80)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
@@ -625,7 +626,7 @@ function restart() {
   if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
   player.reset();
-  selectRoad(0, false);
+  selectRoad(0, 'classic');
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
   dvPlan.length = 0;
@@ -702,7 +703,7 @@ function updateCamera(dt) {
   camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
   const sh = shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2);
-  camera.lookAt(camX * 0.6 + (avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
+  camera.lookAt(camX * 0.6 + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
   if (dv.phase === 'corner') {
@@ -728,12 +729,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // один шаг игры (без отрисовки)
-function selectRoad(d, wide) {
-  if (wide === avenue.wide) return;
-  avenue.wide = wide;
-  rail.visible = !wide;
+function selectRoad(d, mode) {
+  if (mode === avenue.mode) return;
+  avenue.mode = mode;
+  rail.visible = avenue.classic;
   const st = player.st;
-  st.lane = Math.max(wide ? -3 : -1, st.lane);
+  st.lane = Math.max(avenue.wide ? -3 : -1, st.lane);
   st.prevLane = st.lane;
   st.fromX = st.x = laneX(st.lane);
   st.laneT = 1;
@@ -801,14 +802,14 @@ function step(dt) {
     if (state === 'dead' && deadT > 1.4) gameOver();
   }
 
-  const curb = player.st.x > CFG.roadHalf + 0.25 || (avenue.wide && player.st.x < avenue.left) ? 0.15 : 0;   // тротуар выше дороги на бордюр
+  const curb = player.st.x > CFG.roadHalf + 0.25 || (avenue.wide && player.st.x < avenue.left) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
   player.setGround(Math.max(curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   player.update(dt, speed);
   sounds(dt, wasAir);
   world.update(dt, speed, player.st.distance);
   placeLabel = landmarks.update(player.st.distance);
-  if (!avenue.wide) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
+  if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
@@ -827,7 +828,7 @@ function step(dt) {
   {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !avenue.wide && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' }));
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {

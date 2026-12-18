@@ -2,7 +2,7 @@
 // продавец, на прилавке ждёт новый заказ. Курьер сам перебегает на тротуар
 // (полоса 2): у прилавка он отдаёт сумку и забирает новую. Пробежал мимо — −10 с.
 import * as THREE from 'three';
-import { CFG, laneX as centerX } from './config.js';
+import { CFG, avenue, laneX as centerX } from './config.js';
 import { disposeGeometries } from './bake.js';
 import { makePed } from './people.js';
 
@@ -286,7 +286,7 @@ export function createDelivery(scene) {
     root.visible = !departed && ahead < CFG.viewDistance && ahead > -30;
     root.position.z = -ahead;
     root.rotation.y = left ? Math.PI : 0;
-    root.position.x = left ? centerX(-3) + laneX : centerX(2) - laneX;
+    root.position.x = left ? centerX(avenue.yard ? -1 : -3) + laneX : centerX(2) - laneX;
     sign.rotation.y = left ? Math.PI + 0.35 : -0.35;
     sign.position.z = signPole.position.z = (left ? -1 : 1) * (kioskL/2 - 0.3);
     guides.forEach((g,i) => {

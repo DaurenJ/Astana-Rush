@@ -109,6 +109,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     cam.s = s; cam.prev = 1e9;
   }
   function updateSergek(dt, c) {
+    if (avenue.yard) { cam.obj.visible = false; return; }
     const ahead = cam.s - c.d;
     cam.obj.visible = ahead < CFG.viewDistance + 30 && ahead > -20;
     cam.obj.position.set(CFG.roadHalf + 0.35, 0, -ahead);

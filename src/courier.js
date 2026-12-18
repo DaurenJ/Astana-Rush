@@ -174,3 +174,83 @@ export function dressCourier(model) {
   spine.add(bag);
   return { bag, spine, scale: 1 / ws.x };
 }
+
+// Заказ в руках клиента. Ручки обеих упаковок на высоте 28 см от центра.
+export function makeTakeaway(bucket=false){
+  const g=new THREE.Group();
+  const canvas=document.createElement('canvas');
+  canvas.width=bucket?768:256;canvas.height=256;
+  const c=canvas.getContext('2d');
+  const red='#d72c28', cream='#fff3d5';
+  c.fillStyle=bucket?cream:'#edb76c';
+  c.fillRect(0,0,canvas.width,256);
+  if(bucket){
+    c.fillStyle=red;
+    for(let i=0;i<12;i+=2)c.fillRect(i*64,0,64,256);
+    for(const x of [192,576]){
+      c.fillStyle=cream;c.beginPath();c.arc(x,128,103,0,2*Math.PI);c.fill();
+      c.fillStyle='#241f2c';c.textAlign='center';c.font='1000 58px sans-serif';
+      c.fillText('CRISP',x,148,180);
+      c.fillStyle=red;c.fillRect(x-47,76,94,12);c.fillRect(x-47,164,94,12);
+    }
+  }else{
+    c.fillStyle=red;c.fillRect(0,0,256,28);c.fillRect(0,211,256,45);
+    ornamentBand(c,5,216,246,32,cream);
+    c.fillStyle='#823b20';c.beginPath();c.arc(128,119,84,0,Math.PI*2);c.fill();
+    c.fillStyle='#ffbd3d';c.beginPath();c.ellipse(128,101,60,44,0,Math.PI,2*Math.PI);c.fill();
+    c.fillRect(68,99,120,6);
+    c.fillStyle=cream;
+    for(const [x,y] of [[95,87],[116,71],[144,85],[161,91]]){c.beginPath();c.ellipse(x,y,5,2,-.4,0,2*Math.PI);c.fill();}
+    for(const [y,col] of [[114,'#87d451'],[131,'#ef4732'],[150,'#ffcc4c']]){
+      c.strokeStyle=col;c.lineCap='round';c.lineWidth=12;
+      c.beginPath();c.moveTo(72,y);c.lineTo(184,y);c.stroke();
+    }
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const label=new THREE.MeshStandardMaterial({map,roughness:.84,emissiveMap:map,emissive:0x313131});
+  const paper=new THREE.MeshStandardMaterial({color:bucket?0xfff1da:0xc78b47});
+  const cord=new THREE.MeshStandardMaterial({color:0x70412c});
+  function piece(geo,mat,x,y,z,parent=g){
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.set(x,y,z);
+    mesh.castShadow=true;
+    parent.add(mesh);
+    return mesh;
+  }
+  if(!bucket){
+    piece(new THREE.BoxGeometry(.425,.385,.225),paper,0,-.022,0);
+    for(const side of [-1,1]){
+      piece(new THREE.PlaneGeometry(.425,.385),label,0,-.022,side*.114).rotation.y=side>0?0:Math.PI;
+      piece(new THREE.BoxGeometry(.432,.034,.022),paper,0,.166,side*.111);
+      const grip=piece(new THREE.TorusGeometry(.098,.009,6,20,Math.PI),cord,0,.17,side*.085);
+      grip.rotation.x=-side*.66;
+      grip.scale.y=1.38;
+      piece(new THREE.BoxGeometry(.008,.35,.01),cord,side*.213,-.02,0);
+    }
+  }else{
+    const rim=.215;
+    piece(new THREE.CylinderGeometry(rim,.159,.325,32,1,true,Math.PI/2),label,0,-.059,0);
+    piece(new THREE.CylinderGeometry(.159,.159,.015,32),paper,0,-.224,0);
+    piece(new THREE.TorusGeometry(rim,.012,7,32),paper,0,.106,0).rotation.x=Math.PI/2;
+    const grip=piece(new THREE.TorusGeometry(.218,.008,6,32,Math.PI),paper,0,.055,0);
+    grip.scale.y=1.04;
+    const crust=[0xc25c17,0xf49f2c,0xe17b1e].map(color=>new THREE.MeshStandardMaterial({color,roughness:.95,flatShading:true}));
+    piece(new THREE.CylinderGeometry(.207,.18,.04,24),crust[0],0,.07,0);
+    for(let i=0;i<5;i++){
+      const a=i*2*Math.PI/5+.3;
+      const leg=new THREE.Group();
+      leg.position.set(.118*Math.cos(a),.13+(i%2)*.026,.118*Math.sin(a));
+      leg.rotation.set(.5*Math.sin(a),0,-.5*Math.cos(a));
+      g.add(leg);
+      const meat=piece(new THREE.IcosahedronGeometry(.078,1),crust[i%3],0,0,0,leg);
+      meat.scale.y=1.18;
+      piece(new THREE.CylinderGeometry(.026,.057,.082,8),crust[2],0,.081,0,leg);
+      piece(new THREE.CylinderGeometry(.014,.016,.052,8),paper,0,.132,0,leg);
+      for(const x of [-.013,.013])piece(new THREE.SphereGeometry(.019,7,5),paper,x,.158,0,leg);
+      for(let j=0;j<6;j++)piece(new THREE.DodecahedronGeometry(.015),crust[(j+1)%3],
+        .067*Math.cos(j),.028*Math.sin(j*3),.067*Math.sin(j),leg);
+    }
+  }
+  return bake(g,{collapse:true});
+}

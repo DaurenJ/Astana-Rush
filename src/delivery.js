@@ -6,6 +6,7 @@ import { CFG, avenue, laneX as centerX } from './config.js';
 import { disposeGeometries } from './bake.js';
 import { createVenues } from './venues.js';
 export { setKioskModel } from './venues.js';
+import { makeTakeaway } from './courier.js';
 import { makePed } from './people.js';
 
 const SKINS = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
@@ -96,6 +97,17 @@ export function createDelivery(scene) {
   let person = makePerson();
   root.add(person);
   let customer = false, departed = false;
+  const orders=[makeTakeaway(),makeTakeaway(true)];
+  let orderIndex=0;
+  function takeOrder(){
+    if(!customer)return null;
+    const item=orders[orderIndex];
+    orderIndex=1-orderIndex;
+    item.removeFromParent();
+    item.rotation.set(0,0,0);
+    item.scale.setScalar(1);
+    return item;
+  }
   const personPos = () => person.position.set(customer ? laneX + 1.2 : counterX + 0.75, 0.15, 0.4);
   personPos();
 
@@ -182,7 +194,8 @@ export function createDelivery(scene) {
     missed = false;
   }
 
-  // сумка (уже в мире) летит дугой в руки продавцу; новая с прилавка уходит курьеру
+  // Клиенту передаём упаковку, в ресторане меняем курьерский короб.
+  const to=new THREE.Vector3(), facing=new THREE.Quaternion();
   function handover(bag) {
     nextBag.visible = false;
     if (!bag) return;
@@ -218,7 +231,7 @@ export function createDelivery(scene) {
     arrow.position.set(counterX + 0.2, 2.25 + 0.18 * Math.abs(Math.sin(time * 4)), 0);
     arrow.rotation.y = time * 2;
     if(root.visible && ahead<55 && person.userData.ped?.receive){
-      const progress=held ? 1 : flight ? Math.min(1, (flight.t+dt/.45)) : -1;
+      const progress=held ? 1 : flight ? Math.min(1,flight.t+dt/(customer ? .34:.45)) : -1;
       // В локальных координатах поворот к приближающемуся курьеру зеркален.
       const side=left ? -1 : 1;
       const facing=customer ? .72 : .32;
@@ -226,24 +239,22 @@ export function createDelivery(scene) {
       person.userData.ped.receive(time,ahead,side,progress,missed,person.userData.hands);
     }
     if (flight) {
-      flight.t = Math.min(1, flight.t + dt / 0.45);
-      const u = flight.t, e = u * u * (3 - 2 * u);
-      const to = new THREE.Vector3();
+      flight.t=Math.min(1,flight.t+dt/(customer ? .34 : .45));
+      const u=flight.t,e=u*u*(3-2*u);
       person.userData.hands.getWorldPosition(to);
-      const p = flight.from.clone().lerp(to, e);
-      p.y += Math.sin(Math.PI * u) * (customer ? .09 : .32);
-      flight.bag.position.copy(p);
-      const facing=new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP,left ? Math.PI/2 : -Math.PI/2);
+      flight.bag.position.lerpVectors(flight.from,to,e);
+      flight.bag.position.y+=Math.sin(Math.PI*u)*(customer ? .045 : .32);
+      const angle=customer ? (left ? .2 : -.2) : (left ? Math.PI/2 : -Math.PI/2);
+      facing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,angle);
       flight.bag.quaternion.slerpQuaternions(flight.fromQ,facing,e);
-      if (u >= 1) { // поймал
+      if(u>=1){
         person.userData.hands.attach(flight.bag);
-        flight.bag.position.set(0, 0, 0);
-        flight.bag.rotation.set(0, -Math.PI / 2, 0);
+        flight.bag.position.set(0,0,0);
         held = flight.bag;
         flight = null;
       }
     }
   }
 
-  return { update, handover, renew, miss, depart() { departed = true; root.visible = false; } };
+  return { update, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
 }

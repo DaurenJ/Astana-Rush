@@ -466,6 +466,7 @@ function dvHint(target,left,ready,ahead){
 }
 const CORNER_TIME = 1.12;
 const cornerPivot = new THREE.Vector3();
+const orderView=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-.4);
 const directOrder = k => k % 4 === 1 || k % 4 === 2;
 const WALK = 2; // полоса-тротуар у домов
 function updateDelivery(dt) {
@@ -483,7 +484,7 @@ function updateDelivery(dt) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
         dv.phase = 'hand'; dv.t = 0; dv.passed = false;
-        player.give(left);
+        player.give(left,direct ? delivery.takeOrder() : null);
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave'; dv.switched = false;
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
@@ -497,11 +498,14 @@ function updateDelivery(dt) {
   }
   if (dv.phase === 'hand') {
     dv.t += dt;
-    // сумка уходит, когда рука вытянута; новая — с прилавка
+    // Клиент получает еду. Термосумка меняется только у прилавка.
     if (!dv.passed && dv.t > GIVE_TIME * 0.38) {
       dv.passed = true;
-      dv.bag = (dv.bag + 1) % BAGS.length;
-      delivery.handover(player.swapBag(BAGS[dv.bag]));
+      if(direct)delivery.handover(player.releaseFood());
+      else {
+        dv.bag = (dv.bag + 1) % BAGS.length;
+        delivery.handover(player.swapBag(BAGS[dv.bag]));
+      }
       audio.delivery();
       dv.count++;
       // На быстрых участках путь до следующего заказа занимает меньше времени.
@@ -767,6 +771,15 @@ function updateCamera(dt) {
   const turning=dv.phase==='corner';
   const u=turning ? Math.min(1,dv.t/CORNER_TIME) : 0;
   const side=dv.left ? -1 : 1;
+  // На передаче приблизить руки и упаковку, затем отпустить камеру к повороту.
+  if(directOrder(dv.k) && (dv.phase==='hand'||turning) && !corner.reduced.matches){
+    const focus=turning ? 1-THREE.MathUtils.smootherstep(u,0,.42)
+      : THREE.MathUtils.smootherstep(dv.t,0,.45);
+    camera.position.x+=(player.st.x+side*.58-camera.position.x)*focus;
+    camera.position.y-=focus*1.24;
+    camera.position.z-=focus*1.73;
+    camera.quaternion.slerp(orderView,focus);
+  }
   if(turning){
     // Направление в новой системе координат отличается на четверть оборота.
     const sweep=THREE.MathUtils.smootherstep(u,0,1)-(dv.switched ? 1 : 0);

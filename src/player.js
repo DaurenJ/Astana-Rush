@@ -618,7 +618,33 @@ export function createPlayer(scene) {
   function stumble() { st.stumbleT = STUMBLE_TIME; }
 
   // передать сумку: курьер останавливается и протягивает руку
-  function give(left=false) { st.giveT=GIVE_TIME; motion.giveSide=left?-1:1; motion.unloading=true; }
+  let takeaway=null;
+  function give(left=false,order=null){
+    st.giveT=GIVE_TIME;
+    motion.giveSide=left?-1:1;
+    motion.unloading=!order;
+    takeaway=order;
+    if(order){
+      scene.add(order);
+      carryFood();
+    }
+  }
+  function carryFood(){
+    const lift=THREE.MathUtils.smoothstep(GIVE_TIME-st.giveT,.035,.3);
+    if(hero?.rig)hero.rig.RightHand[0].getWorldPosition(handPoint);
+    else handPoint.set(st.x+motion.giveSide*.49,st.y+1.25,0);
+    handPoint.y-=.28;
+    takeaway.position.set(st.x+motion.giveSide*.21,st.y+1.39,.24).lerp(handPoint,lift);
+    takeaway.position.x+=motion.giveSide*.16*Math.sin(Math.PI*lift);
+    takeaway.position.y+=.12*Math.sin(Math.PI*lift);
+    takeaway.rotation.y=-motion.giveSide*.19;
+    takeaway.scale.setScalar(THREE.MathUtils.smoothstep(GIVE_TIME-st.giveT,.03,.17));
+  }
+  function releaseFood(){
+    const order=takeaway;
+    takeaway=null;
+    return order;
+  }
 
   // столкновение: падение, мир останавливается (это делает main)
   function die() {
@@ -641,6 +667,8 @@ export function createPlayer(scene) {
     st.laneT = 0;
   }
   function reset() {
+    takeaway?.removeFromParent();
+    takeaway=null;
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
       slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     resetMotion();
@@ -678,7 +706,8 @@ export function createPlayer(scene) {
     baseUpdate(dt, speed);
     if (hero) updateHero(dt, speed);
     else st.footstep=Math.floor(st.phase/Math.PI)!==Math.floor((st.phase-dt*speed*.42)/Math.PI);
+    if(takeaway)carryFood();
   }
 
-  return { st, act, update: updateAll, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }

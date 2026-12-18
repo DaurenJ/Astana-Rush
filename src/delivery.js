@@ -12,9 +12,9 @@ const pick = (a) => a[(Math.random() * a.length) | 0];
 const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 
 // Получатель: простой человечек, протягивает руки к дороге (вдоль -X)
-function makePerson() {
+function makePerson(customer = false) {
   // продавец из Blender: стоит лицом к дороге (−X) и протягивает руки с заказом
-  const ped = makePed({ kind: 'seller', anim: 'offer', t: 0.5 });
+  const ped = makePed({ kind: customer ? pick(['man', 'woman', 'youth']) : 'seller', anim: 'offer', t: 0.5 });
   if (ped) {
     ped.children[0].rotation.y = -Math.PI / 2;
     ped.userData.ped.own = true;
@@ -185,7 +185,8 @@ export function createDelivery(scene) {
   // продавец за прилавком, лицом к улице
   let person = makePerson();
   root.add(person);
-  const personPos = () => person.position.set(counterX + 0.75, 0.15, 0.4);
+  let customer = false, departed = false;
+  const personPos = () => person.position.set(customer ? laneX + 1.2 : counterX + 0.75, 0.15, 0.4);
   personPos();
 
   // новый заказ на прилавке — сумка цвета следующего заказа
@@ -245,14 +246,18 @@ export function createDelivery(scene) {
   }
 
   // новая точка: другое заведение и продавец, новый заказ на прилавке
-  function renew(district = 'left') {
+  function renew(district = 'left', direct = false) {
+    customer = direct;
+    departed = false;
+    kiosk.visible = sign.visible = signPole.visible = !customer;
+    if (flight) { flight.bag.removeFromParent(); flight = null; }
     if (held) { held.removeFromParent(); held = null; }
     root.remove(person);
     if (!person.userData.ped) {          // у старого человечка свои геометрии и материалы; у модели — общие
       disposeGeometries(person);
       person.traverse((o) => { if (o.material) o.material.dispose(); });
     }
-    person = makePerson();
+    person = makePerson(customer);
     personPos();
     root.add(person);
     const [name, bg] = SHOPS[district][(Math.random() * SHOPS[district].length) | 0];
@@ -260,7 +265,7 @@ export function createDelivery(scene) {
     signMatShop.map = shopSign(name, bg);
     signMatShop.needsUpdate = true;
     awningM.color.set(bg === '#1f2a36' || bg === '#6b3e26' ? '#c8372d' : bg);
-    nextBag.visible = true;
+    nextBag.visible = !customer;
     missed = false;
   }
 
@@ -278,7 +283,7 @@ export function createDelivery(scene) {
     time += dt;
     setColor(pal, next);
     const ahead = s - d;
-    root.visible = ahead < CFG.viewDistance && ahead > -30;
+    root.visible = !departed && ahead < CFG.viewDistance && ahead > -30;
     root.position.z = -ahead;
     root.rotation.y = left ? Math.PI : 0;
     root.position.x = left ? centerX(-3) + laneX : centerX(2) - laneX;
@@ -313,5 +318,5 @@ export function createDelivery(scene) {
     }
   }
 
-  return { update, handover, renew, miss };
+  return { update, handover, renew, miss, depart() { departed = true; root.visible = false; } };
 }

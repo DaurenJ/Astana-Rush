@@ -2,7 +2,7 @@
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
-import { CFG, laneX, avenue, SECTION } from './config.js';
+import { CFG, laneX, avenue } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
@@ -398,7 +398,6 @@ export function createTrack(scene) {
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
     while (!quiet && nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
-      if (nextRow >= (Math.floor(d / SECTION)+1)*SECTION - 32) break;
       if (avenue.wide) {
         wideRow(nextRow, d);
         nextRow += rnd(32,39) - 6*difficulty(d);

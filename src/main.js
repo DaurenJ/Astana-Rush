@@ -1,6 +1,6 @@
 // Astana Rush — этап 1: дорога, персонаж, бег, полосы, прыжок, подкат, камера.
 import * as THREE from 'three';
-import { CFG, avenue, SECTION, wideAt, laneX } from './config.js';
+import { CFG, avenue, laneX } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
@@ -151,9 +151,7 @@ const dvPlan = [];
 function deliveryS(k) {
   while (dvPlan.length <= k) {
     let s = dvPlan.length ? dvPlan[dvPlan.length - 1] + CFG.deliveryEvery : CFG.deliveryFirst;
-    if (dvPlan.length === 1) s -= 280; // первый заказ на широком участке
-    // Keep the entire delivery and its approach on one street.
-    while (landmarks.nearRiver(s) || s % SECTION < 155 || s % SECTION > SECTION - 60) s += 60;
+    while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35)) s += 60;
     dvPlan.push(s);
   }
   return dvPlan[k];
@@ -424,14 +422,17 @@ function dvHint(text) {
   if (hud.dvHint.textContent !== text) hud.dvHint.textContent = text;
   hud.dvHint.classList.toggle('show', !!text);
 }
+const CORNER_TIME = 0.92;
+const directOrder = k => k % 4 === 1 || k % 4 === 2;
 const WALK = 2; // полоса-тротуар у домов
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
-  const left = wideAt(s) && Math.floor(s / (2*SECTION)) % 2 === 0;
+  const left = !!dv.left;
+  const direct = directOrder(dv.k);
   const onWalk = player.st.lane === (left ? -3 : WALK);
   if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
   if (dv.phase === 'approach') {
-    dvHint(onWalk ? '' : t('Заказ {0} · к прилавку → на тротуар', money(dv.price)).replace('→', left ? '←' : '→'));
+    dvHint(onWalk ? '' : t(direct ? 'Заказ {0} · к клиенту → на тротуар' : 'Заказ {0} · к прилавку → на тротуар', money(dv.price)).replace('→', left ? '←' : '→'));
     if (ahead <= 1.2) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
@@ -441,7 +442,7 @@ function updateDelivery(dt) {
         dv.phase = 'leave';
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
         dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
-        showBonus(t('−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
+        showBonus(t(direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
         audio.bonk();
         delivery.miss();
       }
@@ -469,15 +470,29 @@ function updateDelivery(dt) {
       setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
       dv.price = orderPrice(dv.k);               // новый заказ с прилавка — своя цена
     }
-    if (dv.t > GIVE_TIME * 0.85) dv.phase = 'leave';
+    if (dv.t >= GIVE_TIME) {
+      dv.phase = 'corner';
+      dv.t = 0;
+      dv.switched = false;
+    }
+  } else if (dv.phase === 'corner') {
+    dv.t += dt;
+    // Меняем декорации один раз, когда камера за углом.
+    if (!dv.switched && dv.t >= CORNER_TIME / 2) {
+      dv.switched = true;
+      delivery.depart();
+      selectRoad(d, !avenue.wide);
+    }
+    if (dv.t >= CORNER_TIME) dv.phase = 'leave';
   }
   if (dv.phase === 'leave' && ahead < -28) {
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
-    delivery.renew(landmarks.districtAt(deliveryS(dv.k)));
+    dv.left = avenue.wide && dv.count % 4 === 1;
+    delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k));
   }
   // у прилавка подходит шагом (только если бежит по тротуару), на передаче почти стоит
   const target = dv.phase === 'approach' && onWalk ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
-    : dv.phase === 'hand' ? 0.02 : 1;
+    : dv.phase === 'hand' ? 0.02 : dv.phase === 'corner' ? (dv.switched ? 0.65 : 0.18) : 1;
   dv.slow += (target - dv.slow) * Math.min(1, dt * (dv.phase === 'hand' ? 7 : target < 1 ? 2.6 : 1.6));
   delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark], BAGS[(dv.mark + 1) % BAGS.length], left);
 }
@@ -610,7 +625,7 @@ function restart() {
   if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
   player.reset();
-  selectRoad(0);
+  selectRoad(0, false);
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
   dvPlan.length = 0;
@@ -619,7 +634,7 @@ function restart() {
   state = 'run'; deadT = 0; speed = CFG.speedStart;
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
-  Object.assign(dv, { k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
+  Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
   newRunProgress();
   tut.stop(); track.quiet = false;
   delivery.renew(landmarks.districtAt(deliveryS(0)));
@@ -690,6 +705,17 @@ function updateCamera(dt) {
   camera.lookAt(camX * 0.6 + (avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
+  if (dv.phase === 'corner') {
+    // Две половины поворота на 90°. Камера обходит курьера по дуге.
+    const u = dv.t / CORNER_TIME;
+    const sweep = (dv.left ? -1 : 1) * (THREE.MathUtils.smootherstep(u, 0, 1) - (dv.switched ? 1 : 0));
+    const angle = -sweep * Math.PI / 2;
+    const pivot = new THREE.Vector3(player.st.x, player.st.y, 0);
+    camera.position.sub(pivot).applyAxisAngle(UP, angle).add(pivot);
+    camera.rotateOnWorldAxis(UP, angle);
+    player.object.rotation.y = angle * 1.18;
+    hud.turnFade.style.opacity = THREE.MathUtils.smoothstep(0.5 - Math.abs(u - 0.5), 0.22, 0.45).toFixed(3);
+  }
   // тень следует за персонажем
   sun.position.set(player.st.x - 6, 12, 4);
   sun.target.position.set(player.st.x, 0, -3);
@@ -702,8 +728,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // один шаг игры (без отрисовки)
-function selectRoad(d) {
-  const wide = wideAt(d);
+function selectRoad(d, wide) {
   if (wide === avenue.wide) return;
   avenue.wide = wide;
   rail.visible = !wide;
@@ -720,9 +745,8 @@ function selectRoad(d) {
 }
 
 function step(dt) {
-  if (state === 'run') selectRoad(player.st.distance);
   for (let a; (a = input.next());) {
-    if (state !== 'run' || dv.phase === 'hand') continue; // у прилавка — передаёт сам
+    if (state !== 'run' || dv.phase === 'hand' || dv.phase === 'corner') continue; // у прилавка — передаёт сам
     const was = { air: player.st.air, slide: player.st.slideT > 0, lane: player.st.lane };
     player.act(a);
     if (!was.air && player.st.air) audio.jump();
@@ -803,7 +827,7 @@ function step(dt) {
   {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !avenue.wide && d % SECTION < SECTION - 390, canPush: dv.phase !== 'hand' && dv.phase !== 'approach' }));
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !avenue.wide && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {

@@ -281,7 +281,17 @@ export function createPlayer(scene) {
     st.wSlide += ((st.slideT > 0 ? 1 : 0) - st.wSlide) * k;
 
     const targetLean=st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT) : 0;
-    motion.steer+=(targetLean-motion.steer)*(1-Math.exp(-dt*31));
+    // Смотрим вдоль изгиба тротуара с небольшим опережением.
+    // На выходе из кармана уклон меняет знак, на прямом участке он нулевой.
+    let bend=0;
+    if ((st.lane===2 || (avenue.wide && st.lane===-3)) && !avenue.yard && !scooter.visible) {
+      const ahead=st.distance+Math.min(1.4,speed*.065);
+      const slope=(laneX(st.lane,ahead+2)-laneX(st.lane,ahead-2))/4;
+      bend=THREE.MathUtils.clamp(Math.atan(slope)*2.65,-.7,.7);
+    }
+    // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
+    const steerTarget=targetLean+bend*e*(1-Math.abs(targetLean));
+    motion.steer+=(steerTarget-motion.steer)*(1-Math.exp(-dt*31));
     const u=Math.min(1,motion.age/.235);
     motion.compression=motion.impact*6.75*u*(1-u)*(1-u);
     pose();

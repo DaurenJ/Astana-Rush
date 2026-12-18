@@ -775,6 +775,73 @@ export function makeBusStop(side=1) {
   });
   block(.064,1.63,.94,graphite,5.21,1.78,-.71);
   panel(.9,1.58,mat('shelterMap',{map:routes,emissiveMap:routes,emissive:0x777777}),5.248,1.78,-.71,1);
+  // Стойка у бордюра, урна у павильона. Линия бега проходит между ними (z=1.75).
+  const silver=mat('stopAluminium',{color:0xc2c9ce,metalness:.42,roughness:.39});
+  const charcoal=mat('stopBin',{color:0x15191f,roughness:.52});
+  function cylinder(x,y,z,top,bottom,h,m){
+    const item=new THREE.Mesh(new THREE.CylinderGeometry(top,bottom,h,24),m);
+    item.position.set(side*x,y+.15,z);
+    g.add(item);
+  }
+  const poleX=6.65, poleZ=2.49;
+  cylinder(poleX,1.49,poleZ,.041,.046,2.98,silver);
+  cylinder(poleX,.048,poleZ,.068,.084,.096,steel);
+  const signMap=canvasTex('stopBusPictogram',256,384,c=>{
+    function rect(x,y,w,h,r,color){
+      c.fillStyle=color;c.beginPath();
+      if(c.roundRect)c.roundRect(x,y,w,h,r);
+      else c.rect(x,y,w,h);
+      c.fill();
+    }
+    const ink='#101820',white='#f8fbff';
+    rect(0,0,256,384,16,'#c5cdd4');
+    rect(7,7,242,370,11,'#00499c');
+    rect(26,58,204,204,6,white);
+    c.fillStyle=ink;c.beginPath();c.moveTo(40,188);c.lineTo(40,151);
+    c.lineTo(61,110);c.lineTo(201,110);c.lineTo(216,143);
+    c.lineTo(216,188);c.closePath();c.fill();
+    c.fillStyle=white;c.beginPath();c.moveTo(50,148);c.lineTo(65,119);
+    c.lineTo(77,119);c.lineTo(77,148);c.fill();
+    for(let i=0;i<3;i++)rect(85+38*i,119,31,29,4,white);
+    for(const x of [74,181])for(const [r,color] of [[21,white],[17,ink],[8,white]]){
+      c.fillStyle=color;c.beginPath();c.arc(x,190,r,0,Math.PI*2);c.fill();
+    }
+  });
+  const signFace=mat('stopBusFace',{map:signMap,alphaTest:.5,emissiveMap:signMap,emissive:0x888888});
+  const timetable=canvasTex('stopTimes',200,232,c=>{
+    c.fillStyle='#fafcff';c.fillRect(0,0,200,232);
+    c.fillStyle='#134685';c.fillRect(5,5,190,40);
+    c.fillStyle='#fff';c.font='bold 22px sans-serif';c.textAlign='center';c.fillText('АЯЛДАМА',100,33);
+    for(const [i,line] of ['10','12','21'].entries()){
+      const y=54+i*58;
+      c.fillStyle='#165398';c.fillRect(8,y,48,44);
+      c.fillStyle='white';c.font='bold 30px sans-serif';c.fillText(line,32,y+33);
+      c.fillStyle='#233653';c.font='bold 17px sans-serif';c.fillText(['Вокзал','Орталық','Есіл'][i],124,y+17);
+      c.font='15px sans-serif';c.fillText('06:00 – 23:00',124,y+38);
+      c.fillStyle='#94aec5';c.fillRect(8,y+49,184,2);
+    }
+  });
+  const timeFace=mat('stopTimeFace',{map:timetable,emissiveMap:timetable,emissive:0x555555});
+  block(.075,1.04,.68,silver,poleX,2.83,poleZ);
+  block(.068,.58,.5,steel,poleX,1.94,poleZ);
+  for(const end of [-1,1]){
+    panel(.72,1.08,signFace,poleX+end*.043,2.83,poleZ,end);
+    panel(.46,.54,timeFace,poleX+end*.039,1.94,poleZ,end);
+  }
+  // Вертикальные ламели, открытая горловина и приподнятый козырёк.
+  const binX=6.06, binZ=.68;
+  cylinder(binX,.41,binZ,.19,.19,.82,charcoal);
+  cylinder(binX,.038,binZ,.218,.218,.076,steel);
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    const slat=box(.052,.758,.034,charcoal,side*binX+.202*Math.sin(a),.585,binZ+.202*Math.cos(a));
+    slat.rotation.y=a;g.add(slat);
+  }
+  cylinder(binX,.816,binZ,.218,.218,.036,silver);
+  cylinder(binX,.836,binZ,.163,.163,.008,charcoal);
+  for(const s of [-1,1])block(.035,.19,.054,silver,binX+s*.18,.924,binZ);
+  cylinder(binX,1.025,binZ,.199,.237,.044,silver);
+  cylinder(binX,1.05,binZ,.15,.202,.012,steel);
   // ждущие пассажиры: двое-трое у навеса
   const tops = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
   const skin = mat('paxSkin', { color: 0xd9a77e, roughness: 0.7 });

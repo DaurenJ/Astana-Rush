@@ -962,6 +962,54 @@ function makeHole() {
 }
 let holeSign;
 
+// Чеканка рисуется один раз для всей трассы. Номинал на рисунке декоративный.
+function tengeFace(c) {
+  const gold=c.createLinearGradient(80,0,420,512);
+  const silver=c.createLinearGradient(160,120,330,390);
+  for(const [t,a,b] of [[0,'#ffdc74','#fffdf3'],[.24,'#fff2a4','#e1d7bd'],
+    [.48,'#d69a30','#fff9e7'],[.72,'#ffdc67','#c9bda4'],[1,'#a36816','#fdf3d8']]){
+    gold.addColorStop(t,a);silver.addColorStop(t,b);
+  }
+  const circle=r=>{c.beginPath();c.arc(256,256,r,0,2*Math.PI);};
+  c.fillStyle=gold;c.fillRect(0,0,512,512);
+  for(const [r,col,width] of [[251,'#fff2a3',7],[242,'#805017',5],[237,'#ffec93',4],
+    [176,'#fff5b8',7],[172,'#784113',6]]){
+    circle(r);c.strokeStyle=col;c.lineWidth=width;c.stroke();
+  }
+  c.save();circle(169);c.clip();
+  for(let y=80;y<430;y+=7){
+    c.fillStyle='#965c1d';c.fillRect(80,y,352,3);
+    c.fillStyle='#fff1ae';c.fillRect(80,y+3,352,2);
+  }
+  c.restore();
+  // Парные завитки по краю и восьмилучевая розетка.
+  const scroll=new Path2D('M156 66 Q130 116 104 132 C119 160 80 180 86 150 C97 163 105 139 89 144 Q54 171 68 211 L82 224 L64 238 Q41 267 66 295 C48 261 95 273 70 306 Q106 366 93 396 L44 307 L51 293 Q26 256 48 223 L41 210 Q44 159 80 125 L83 112 Z');
+  const base=new Path2D('M256 484 Q245 483 242 473 Q181 484 136 445 Q156 439 177 452 Q210 469 244 461 C221 438 212 472 201 451 C200 429 235 438 256 456');
+  function emboss(path){
+    c.lineJoin='round';c.lineWidth=6;c.strokeStyle='#865619';c.stroke(path);
+    c.save();c.translate(0,-3);c.strokeStyle='#fff5ac';c.lineWidth=3;c.stroke(path);
+    c.fillStyle=gold;c.fill(path);c.restore();
+  }
+  for(const sign of [1,-1]){
+    c.save();if(sign<0){c.translate(512,0);c.scale(-1,1);}
+    emboss(scroll);emboss(base);c.restore();
+  }
+  const star=new Path2D();
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8,r=i%2?18:25;
+    star.lineTo(256+r*Math.cos(a),52+r*Math.sin(a));
+  }
+  star.closePath();emboss(star);
+  c.textAlign='center';c.lineJoin='round';
+  for(const [word,size,y,width,line] of [['100',201,310,282,16],['TEŃGE',54,378,222,8]]){
+    c.font='900 '+size+'px Arial, sans-serif';
+    c.strokeStyle='#fff2a3';c.lineWidth=line+6;c.strokeText(word,256,y,width);
+    c.strokeStyle='#552e10';c.lineWidth=line;c.strokeText(word,256,y,width);
+    c.fillStyle='#ac8553';c.fillText(word,256,y+2,width);
+    c.fillStyle=silver;c.fillText(word,256,y-2,width);
+  }
+}
+
 // ---------- монета ₸ ----------
 let coinGeo = null, coinMats = null;
 // все монеты — один инстанс-меш (3 вызова отрисовки на все монеты вместо 3 на каждую)
@@ -973,16 +1021,26 @@ export function makeCoinMesh(max) {
 }
 export function makeCoin() {
   if (!coinGeo) {
-    coinGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.07, 24);
-    coinGeo.rotateX(Math.PI / 2);
-    const face = canvasTex(128, 128, (c, w, h) => {
-      c.fillStyle = '#f7c531'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#d49a12'; c.lineWidth = 8; c.beginPath(); c.arc(64, 64, 54, 0, 7); c.stroke();
-      c.fillStyle = '#c98a0c'; c.font = '900 76px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('₸', 64, 70);
+    coinGeo = new THREE.CylinderGeometry(.3,.3,.065,32);
+    coinGeo.rotateX(Math.PI/2);
+    // Разворачиваем оборотную сторону по горизонтали относительно камеры.
+    const {position,normal,uv}=coinGeo.attributes;
+    for(let i=0;i<position.count;i++){
+      const nz=normal.getZ(i);
+      if(Math.abs(nz)>.99)uv.setXY(i,.5+nz*position.getX(i)/.6,.5+position.getY(i)/.6);
+    }
+    const face=canvasTex(512,512,tengeFace);
+    const milling=canvasTex(512,32,(c,w,h)=>{
+      c.fillStyle='#d19023';c.fillRect(0,0,w,h);
+      for(let x=0;x<w;x+=8){
+        c.fillStyle='#ffeb87';c.fillRect(x,0,3,h);
+        c.fillStyle='#915314';c.fillRect(x+5,0,2,h);
+      }
     });
-    const edge = new THREE.MeshStandardMaterial({ color: 0xe8a91a, metalness: 0.7, roughness: 0.3, emissive: 0x6a4500, emissiveIntensity: 0.4 });
-    const faceM = new THREE.MeshStandardMaterial({ map: face, metalness: 0.5, roughness: 0.35, emissive: 0x7a5200, emissiveIntensity: 0.35 });
+    const edge=new THREE.MeshStandardMaterial({map:milling,metalness:.5,roughness:.29,
+      emissiveMap:milling,emissive:0xffdd91,emissiveIntensity:.38});
+    const faceM=new THREE.MeshStandardMaterial({map:face,metalness:.32,roughness:.36,
+      emissiveMap:face,emissive:0xffefce,emissiveIntensity:.51});
     coinMats = [edge, faceM, faceM];
   }
   const m = new THREE.Mesh(coinGeo, coinMats);

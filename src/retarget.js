@@ -35,3 +35,30 @@ export function convertClips(animations, srcRoot, dstRoot, names = null) {
   }
   return out;
 }
+
+// Риги имеют разные оси скручивания конечностей. Сохраняем направление
+// движущейся кости, переводя вращение из базиса героя в базис горожанина.
+export function alignPeopleClips(hero,scene,clips){
+  const axes=new Map();
+  const up=new THREE.Vector3(0,1,0);
+  scene.traverse(b=>{
+    if(!b.isBone) return;
+    const src=hero.getObjectByName(b.name.replace('mixamorig','mixamorig9'));
+    if(!src) return;
+    const from=src.getWorldQuaternion(new THREE.Quaternion());
+    const to=b.getWorldQuaternion(new THREE.Quaternion());
+    const align=new THREE.Quaternion().setFromUnitVectors(
+      up.clone().applyQuaternion(to),up.clone().applyQuaternion(from));
+    axes.set(b.name,from.invert().multiply(align).multiply(to).normalize());
+  });
+  const q=new THREE.Quaternion();
+  for(const clip of clips) for(const tr of clip.tracks){
+    if(!tr.name.endsWith('.quaternion')) continue;
+    const name=tr.name.split('.')[0], right=axes.get(name);
+    if(!right) continue;
+    const parent=scene.getObjectByName(name).parent;
+    const left=(axes.get(parent.name)||new THREE.Quaternion()).clone().invert();
+    for(let i=0;i<tr.values.length;i+=4)
+      q.fromArray(tr.values,i).premultiply(left).multiply(right).normalize().toArray(tr.values,i);
+  }
+}

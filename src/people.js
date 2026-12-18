@@ -3,7 +3,7 @@
 // Пока модель не загрузилась (или её нет), makePed возвращает null — тогда остаются старые человечки.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { convertClips } from './retarget.js';
+import { convertClips, alignPeopleClips } from './retarget.js';
 
 let src = null, clips = {};
 // горожане Quaternius (assets/people/*.glb): у каждого свой скелет и анимации Idle/Walk/Walk_Carry/SitDown
@@ -25,32 +25,6 @@ export function addMeshyPerson(name, gltf) {
   for (const k of MESHY_PEOPLE[name] || []) (M_KIND[k] ||= []).push(name);
 }
 // движения героя (стойка, «отдать заказ») — астанчанам из Meshy: продавщица стоит и протягивает заказ
-// Риги имеют разные оси скручивания конечностей. Сохраняем направление
-// движущейся кости, переводя вращение из базиса героя в базис горожанина.
-function alignPeopleClips(hero,scene,clips){
-  const axes=new Map();
-  const up=new THREE.Vector3(0,1,0);
-  scene.traverse(b=>{
-    if(!b.isBone) return;
-    const src=hero.getObjectByName(b.name.replace('mixamorig','mixamorig9'));
-    if(!src) return;
-    const from=src.getWorldQuaternion(new THREE.Quaternion());
-    const to=b.getWorldQuaternion(new THREE.Quaternion());
-    const align=new THREE.Quaternion().setFromUnitVectors(
-      up.clone().applyQuaternion(to),up.clone().applyQuaternion(from));
-    axes.set(b.name,from.invert().multiply(align).multiply(to).normalize());
-  });
-  const q=new THREE.Quaternion();
-  for(const clip of clips) for(const tr of clip.tracks){
-    if(!tr.name.endsWith('.quaternion')) continue;
-    const name=tr.name.split('.')[0], right=axes.get(name);
-    if(!right) continue;
-    const parent=scene.getObjectByName(name).parent;
-    const left=(axes.get(parent.name)||new THREE.Quaternion()).clone().invert();
-    for(let i=0;i<tr.values.length;i+=4)
-      q.fromArray(tr.values,i).premultiply(left).multiply(right).normalize().toArray(tr.values,i);
-  }
-}
 export function setHeroClips(hero) {
   for (const q of Object.values(Q)) {
     if (!q.meshy) continue;

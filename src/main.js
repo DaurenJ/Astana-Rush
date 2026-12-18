@@ -21,7 +21,8 @@ import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
-import { convertClips } from './retarget.js';
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
+import { convertClips, alignPeopleClips } from './retarget.js';
 import { BAGS } from './courier.js';
 import { progress } from './progress.js';
 import { createShop } from './shop.js';
@@ -262,14 +263,19 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
   const police = hl.loadAsync('assets/models/police.glb').catch(() => null);
   hl.loadAsync('assets/hero.glb').then(g => {
     setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
+    // Фиксируем исходную позу до поворота героя и добавления рюкзака.
+    const rest=cloneRig(g.scene);
     player.setHero(g);
     loadDone();
     workerGltf.then(w => {
       if (w) setWorkerModel({ scene: w.scene, animations: convertClips(g.animations, g.scene, w.scene, ['idle', 'wave']) });
     }).catch(e => console.warn('worker', e));
     police.then(p => {
-      if (p) inspector.setModel({ scene: p.scene, animations: convertClips(g.animations, g.scene, p.scene) }, true);
-      else inspector.setModel(g);
+      if(p){
+        const clips=convertClips(g.animations,rest,p.scene,['idle','wave','run','give']);
+        alignPeopleClips(rest,p.scene,clips);
+        inspector.setModel({scene:p.scene,animations:clips},true);
+      } else inspector.setModel({scene:rest,animations:g.animations});
     }).catch(e => console.warn('police', e));
   }, error => {
     console.warn('hero.glb', error);
@@ -513,7 +519,9 @@ function powerHud() {
   hud.power.classList.toggle('ending', ending);
   hud.power.classList.toggle('show', parts.length > 0);
 }
-let scooterK = 0, ghostT = 0, nextInspector = 750;
+// Для быстрого просмотра первой встречи после обучения — ?patrol=1.
+const earlyPatrol=lightParams.get('patrol')==='1';
+let scooterK = 0, ghostT = 0, nextInspector = earlyPatrol ? 25 : 750;
 // право на ошибку: первый удар — курьер встаёт и бежит дальше, но платит из заработка;
 // второй удар, пока право не восстановилось, — конец забега. Восстанавливается за GUARD_TIME секунд бега.
 let GUARD_TIME = 15;
@@ -530,11 +538,11 @@ function updateInspector(dt) {
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
   if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
     const ok = !avenue.yard && st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
-    if (ok && inspector.spawn(d + 80)) nextInspector = d + rnd(700, 1100);
+    if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
-  const ev = inspector.update(dt, { d, x: st.x, y: st.y, lane: st.lane, alive: state === 'run' });
-  if (ev === 'whistle') { audio.whistle(); showBonus(t('Инспектор! Уходи с дороги')); }
+  const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run' });
+  if (ev === 'whistle') { audio.whistle(); showBonus(t('Инспектор! Смени полосу или прыгни')); }
   if (ev === 'caught' && state === 'run') {
     timeLeft = Math.max(0.5, timeLeft - FINE);
     player.stumble();
@@ -632,7 +640,7 @@ function restart() {
   tut.stop(); track.quiet = false;
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
-  inspector.hide(); nextInspector = rnd(650, 900);
+  inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   events.reset();
   turns.reset(); hud.turnSign.classList.remove('show');
   hud.sms.classList.remove('show');

@@ -8,6 +8,7 @@ import { setPeopleWinter } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
+import { createBorders } from './park.js';
 import { makeTreeSlot } from './trees.js';
 import { roll } from './vehicleFx.js';
 import { nextCar, makeFleetCar } from './fleet.js';
@@ -39,6 +40,26 @@ function grain(g,w,h,amount) {
     a[i]+=n; a[i+1]+=n; a[i+2]+=n;
   }
   g.putImageData(image,0,0);
+}
+
+// Бесшовный рисунок газона с полосами покоса и короткими травинками.
+function meadow(g,w,h){
+  g.fillStyle='#76a64c';g.fillRect(0,0,w,h);
+  for(let i=0;i<4;i++){
+    g.fillStyle=i%2?'#284c2814':'#e3e99316';
+    g.fillRect(i*w/4,0,w/4,h);
+  }
+  let seed=51;
+  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)/16777216;
+  for(const tint of ['#38552c52','#ddeb814a','#39704055']){
+    g.strokeStyle=tint;g.beginPath();
+    for(let i=0;i<1800;i++){
+      const x=w*rnd(),y=h*rnd();
+      g.moveTo(x,y);g.lineTo(x+3*rnd()-1.5,y-1-rnd()*3);
+    }
+    g.stroke();
+  }
+  grain(g,w,h,19);
 }
 
 const ROAD_TILE=12;
@@ -156,12 +177,18 @@ export function createWorld(scene) {
 
   // слева — разделитель с газоном и красными цветами по краям, как на Мәңгілік Ел
   const MED_TILE = 6;
-  const medTex = canvasTex(256, 128, (g, w, h) => {
-    g.fillStyle = '#7fbf55'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${60 + Math.random() * 40},${130 + Math.random() * 50},50,0.5)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 3); }
-    for (const x0 of [6, w - 30]) {                  // клумбы вдоль бордюров
-      g.fillStyle = '#5a3a26'; g.fillRect(x0, 0, 24, h);
-      for (let i = 0; i < 160; i++) { g.fillStyle = Math.random() < 0.8 ? '#d8282f' : '#ff5a5f'; g.beginPath(); g.arc(x0 + 3 + Math.random() * 18, Math.random() * h, 2.6, 0, 7); g.fill(); }
+  const medTex = canvasTex(384,384,(g,w,h)=>{
+    meadow(g,w,h);
+    // Партерная полоса из чередующихся красных и золотистых ромбов.
+    for(const x of [28,w-28]){
+      g.fillStyle='#3e6739';g.fillRect(x-22,0,44,h);
+      for(let i=0;i<48;i++)for(let j=-2;j<=2;j++){
+        const dx=x+j*8, y=4+i*8;
+        const diamond=Math.abs(i%12-5.5)+Math.abs(j)*1.6;
+        g.fillStyle=diamond<2.6?'#ffcb51':diamond<4.8?'#ed4142':'#578343';
+        g.beginPath(); g.arc(dx,y,4.1,0,Math.PI*2);g.fill();
+        g.fillStyle='#ffffff38';g.fillRect(dx-2,y-2,3,2);
+      }
     }
   });
   medTex.repeat.set(1, len / MED_TILE);
@@ -216,19 +243,18 @@ export function createWorld(scene) {
   const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
   // газон за тротуаром и земля до горизонта
-  const turf=canvasTex(256,256,(g,w,h)=>{
-    g.fillStyle='#f6f6f6'; g.fillRect(0,0,w,h);
-    g.fillStyle='#5364540b';
-    for(let x=0;x<w;x+=128) g.fillRect(x,0,64,h);
-    grain(g,w,h,28);
+  const turf=canvasTex(256,256,meadow,400/6,(len+200)/6);
+  const whiteTurf=canvasTex(256,256,(g,w,h)=>{
+    g.fillStyle='#eff5fc';g.fillRect(0,0,w,h);
+    grain(g,w,h,13);
   },400/6,(len+200)/6);
+  scrollers.push({tex:whiteTurf,tile:6});
   scrollers.push({tex:turf,tile:6});
   const lawn = new THREE.Mesh(
     new THREE.PlaneGeometry(400, len + 200),
-    new THREE.MeshStandardMaterial({ map:turf, color:0x79aa54, roughness:1 }),
+    new THREE.MeshStandardMaterial({ map:turf, roughness:1 }),
   );
   lawn.rotation.x = -Math.PI / 2;
-  const lawnSummer = lawn.material.color.clone();
   lawn.position.set(0, -0.02, NEAR - len / 2 - 100);
   scene.add(lawn);
 
@@ -249,7 +275,7 @@ export function createWorld(scene) {
     return p;
   }
   function visibleAt(p,s) {
-    if(avenue.yard && p.obj.userData.farRow) return false;
+    if(!avenue.classic && p.obj.userData.farRow) return false;
     return !clearFn(p.side,s,p.kind);
   }
   function place(p) {
@@ -386,37 +412,8 @@ export function createWorld(scene) {
     for (let z = NEAR; z > NEAR - span(9); z -= 9) addProp(tree(s), z - 4.5 - Math.random() * 2, 9, s, 'tree', (p) => p.obj.userData.shuffle());
   }
 
-  // Приствольные клумбы следуют видимым деревьям. Один вызов отрисовки на весь ряд.
   const rows=props.filter(p=>p.kind==='tree' && !p.obj.userData.farRow);
-  const beds=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),
-    new THREE.MeshStandardMaterial({roughness:1,flatShading:true}),rows.length*9);
-  beds.name='Street planting';
-  beds.frustumCulled=false;
-  beds.receiveShadow=true;
-  beds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const transform=new THREE.Matrix4();
-  const leaves=[0x488147,0x76a749,0x588737,0xba2639,0xffbd41].map(c=>new THREE.Color(c));
-  for(let i=0;i<rows.length;i++) for(let j=0;j<9;j++) {
-    beds.setColorAt(i*9+j,leaves[j<3?j:3+(i%2)]);
-  }
-  scene.add(beds);
-  function plant() {
-    beds.count=0;
-    if(!beds.visible) return;
-    for(const {obj} of rows) {
-      const {x,z}=obj.position;
-      if(!obj.visible || z>6 || z< -65) continue;
-      for(let j=-1;j<=1;j++) {
-        transform.makeScale(0.51,0.29,0.71).setPosition(x,0.31,z+j*0.68);
-        beds.setMatrixAt(beds.count++,transform);
-      }
-      for(let j=0;j<6;j++) {
-        transform.makeScale(0.115,0.105,0.135).setPosition(x+0.24*Math.cos(j*3),0.52,z+j*0.37-0.93);
-        beds.setMatrixAt(beds.count++,transform);
-      }
-    }
-    beds.instanceMatrix.needsUpdate=true;
-  }
+  const {update:plant,season:setBordersWinter}=createBorders(scene,rows);
   plant();
 
   // остановки «АЯЛДАМА» — изредка, по очереди с разных сторон
@@ -604,9 +601,8 @@ export function createWorld(scene) {
   }
   function setWinter(on) {
     setPeopleWinter(on);
-    beds.visible=!on;
-    plant();
-    lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);
+    setBordersWinter(on);
+    lawn.material.map=on ? whiteTurf : turf;
     medMat.map = on ? medSnow : medTex;
     medMat.needsUpdate = true;
     drifts.forEach((d,i) => d.visible = on && (avenue.classic || i === 0));
@@ -626,7 +622,8 @@ export function createWorld(scene) {
     for (const part of [road, median, farRoad, ...edges]) part.visible = avenue.classic;
     for (const c of traffic) c.obj.visible = avenue.classic;
     for(const p of props) if(p.kind==='tree' && p.side<0 && !p.obj.userData.farRow) {
-      p.obj.position.x=avenue.yard?avenue.yardLeft-CFG.sidewalk+0.7:p.obj.userData.originalX;
+      p.obj.position.x=avenue.yard ? avenue.yardLeft-CFG.sidewalk+.7 :
+        avenue.wide ? avenue.left-4.25 : p.obj.userData.originalX;
     }
     setWinter(medMat.map === medSnow);
     refresh(d);

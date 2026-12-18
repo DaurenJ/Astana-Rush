@@ -31,7 +31,7 @@ export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
   const made = {};
   const COLLAPSE = new Set(['car', 'bus', 'truck', 'tow', 'plow', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
-  const NO_BAKE = new Set(['walker', 'exarm']);   // у прохожего качаются руки и ноги
+  const NO_BAKE = new Set(['walker', 'exarm', 'bench', 'planter', 'flowerbin']);   // у прохожего качаются руки и ноги
   // блик фары — общий спрайт; на машину два, на время вспышки
   let glowMat = null;
   function addGlow(o) {
@@ -59,6 +59,7 @@ export function createTrack(scene) {
     const list = (pools[key] ||= []);
     if (!list.length) made[type] = (made[type] || 0) + 1;
     const o = list.pop() || (model && makeFleetCar(model)) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    if(o.userData.setSeason) o.userData.setSeason(isWinter());
     o.userData.poolKey=key;
     o.visible = true;
     scene.add(o);

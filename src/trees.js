@@ -167,6 +167,18 @@ function young() { return glbTree('young', { color: 0x735c47 }, { color: 0x78b34
 // больше всего — ели и сосны (смотрятся лучше всего), деревьев с круглыми кронами — немного
 // ---------- деревья из Meshy: голубая ель, сосна, тополь, берёза, вяз (+ голое дерево для зимы) ----------
 // у каждой породы один общий материал (M['mx_…']) и общая геометрия — деревьев на экране много
+// Снег ложится на обращённые вверх ветви. Сезон меняет один параметр
+// существующего материала, без дублирования крон или дополнительных проходов.
+const snowAmount={value:0};
+function snowOnBranches(shader){
+  shader.uniforms.parkSnow=snowAmount;
+  shader.fragmentShader='uniform float parkSnow;\n'+shader.fragmentShader.replace(
+    '#include <normal_fragment_begin>',
+    `#include <normal_fragment_begin>
+    float branchTop = dot(normal, viewMatrix[1].xyz);
+    float frost = parkSnow * smoothstep(0.12,0.83,branchTop);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.79,0.88,0.98), frost*0.88);`);
+}
 const MX = {};
 const MX_H = { spruce: 6.8, pine: 10.5, poplar: 11.5, birch: 9.5, elm: 8, bare: 8.5 };
 export function setMeshyTrees(models) {
@@ -183,6 +195,7 @@ export function setMeshyTrees(models) {
       const m = (M['mx_' + k] ||= o.material);
       m.roughness = 0.9; m.metalness = 0;
       if (k === 'spruce') m.color.setScalar(1.25);           // голубая ель — светлее, серебристее
+      if (k==='spruce'||k==='pine') m.onBeforeCompile=snowOnBranches;
       if (k === 'bare') m.visible = false;                 // голое дерево видно только зимой
       parts.push(g);
     });
@@ -304,6 +317,7 @@ const LEAVES = ['bbTree', 'birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 's
 const BARE = ['birchLeaf', 'elmLeaf', 'linden', 'poplar', 'willow', 'oleaster', 'young', 'shrub', 'mx_poplar', 'mx_birch', 'mx_elm'];
 const SNOWY = ['pine', 'spruce', 'mx_spruce', 'mx_pine'];
 export function setTreesWinter(on) {
+  snowAmount.value=on?1:0;
   for (const k of Object.keys(M)) {
     const m = M[k];
     if (BARE.includes(k)) { m.visible = !on; continue; }

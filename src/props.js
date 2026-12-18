@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { equip, equipCar } from './vehicleFx.js';
 import { toFloat } from './bake.js';
+import { parkFurniture } from './park.js';
 import { makePed } from './people.js';
 import { makeSpriteCar } from './carsprites.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -892,19 +893,7 @@ function makeStand() {
   return g;
 }
 // бетонный вазон с цветами
-function makePlanter() {
-  const g = new THREE.Group();
-  g.add(box(1.15, 0.7, 1.15, mat('planter', { color: 0xb9b4aa, roughness: 0.95 }), 0, 0.15 + 0.35));
-  g.add(box(1.0, 0.1, 1.0, mat('soil', { color: 0x4a3626, roughness: 1 }), 0, 0.15 + 0.72));
-  const fl = mat('flowers' + ((Math.random() * 3) | 0), { color: [0xd8282f, 0xf2c21c, 0xe868a8][(Math.random() * 3) | 0], roughness: 0.7 });
-  const leaf = mat('leaf', { color: 0x3f8f3a, roughness: 0.8 });
-  for (let i = 0; i < 7; i++) {
-    const x = (Math.random() - 0.5) * 0.75, z = (Math.random() - 0.5) * 0.75;
-    g.add(box(0.26, 0.2, 0.26, leaf, x, 0.15 + 0.85, z));
-    g.add(box(0.16, 0.12, 0.16, fl, x, 0.15 + 0.98, z));
-  }
-  return g;
-}
+const makePlanter=()=>parkFurniture('planter');
 
 // ---------- электросамокат (как прокатные в Астане) ----------
 export function makeScooter() {
@@ -945,15 +934,7 @@ export function makeScooterPickup() {
 }
 
 // скамейка поперёк тротуара
-function makeBench() {
-  const g = new THREE.Group();
-  const wood = mat('benchWood', { color: 0x9a6a3e, roughness: 0.8 });
-  const iron = mat('benchIron', { color: 0x2b2f35, roughness: 0.5, metalness: 0.5 });
-  for (const x of [-0.6, 0.6]) g.add(box(0.08, 0.5, 0.5, iron, x, 0.15 + 0.25, 0));
-  for (let i = 0; i < 3; i++) g.add(box(1.5, 0.06, 0.13, wood, 0, 0.15 + 0.5, -0.18 + i * 0.15));
-  for (let i = 0; i < 2; i++) g.add(box(1.5, 0.12, 0.05, wood, 0, 0.15 + 0.72 + i * 0.16, 0.24));
-  return g;
-}
+const makeBench=()=>parkFurniture('bench');
 // открытый люк: колодец, сдвинутая крышка, два конуса
 function makeHatch() {
   const g = new THREE.Group();
@@ -1077,25 +1058,7 @@ function makeBins() {
   return g;
 }
 // урна с клумбой сверху: металлический цилиндр, сверху — живые цветы
-function makeFlowerBin() {
-  const g = new THREE.Group();
-  const metal = mat('fbMetal', { color: 0x3c4a57, roughness: 0.45, metalness: 0.5 });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.85, 16), metal);
-  body.position.y = 0.15 + 0.43; g.add(body);
-  for (const y of [0.3, 0.7]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.02, 4, 20), mat('fbRing', { color: 0xc9d1d8, metalness: 0.7, roughness: 0.3 })); r.rotation.x = Math.PI / 2; r.position.y = 0.15 + y; g.add(r); }
-  const slot = box(0.3, 0.12, 0.02, mat('fbSlot', { color: 0x0b0c0d }), 0, 0.15 + 0.66, 0.335); g.add(slot);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.38, 0.18, 16), mat('fbBowl', { color: 0xe7e2d8, roughness: 0.8 }));
-  bowl.position.y = 0.15 + 0.95; g.add(bowl);
-  const leaf = mat('leaf', { color: 0x3f8f3a, roughness: 0.8 });
-  const fl = [0xd8282f, 0xf2c21c, 0xe868a8, 0xffffff];
-  for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2, r = i % 3 ? 0.26 : 0.08;
-    g.add(box(0.16, 0.14, 0.16, leaf, Math.cos(a) * r, 0.15 + 1.08, Math.sin(a) * r));
-    g.add(box(0.1, 0.09, 0.1, mat('fbFl' + (i % 4), { color: fl[i % 4], roughness: 0.7 }), Math.cos(a) * r, 0.15 + 1.18, Math.sin(a) * r));
-  }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
-}
+const makeFlowerBin=()=>parkFurniture('flowerbin');
 // сетчатый бокс для пластика: металлический каркас, сетка, внутри видны бутылки
 let meshTex;
 function makeMeshBox() {

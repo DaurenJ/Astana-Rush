@@ -8,6 +8,7 @@ import { setPeopleWinter } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
+import { makeBanner } from './venues.js';
 import { createBorders } from './park.js';
 import { makeTreeSlot } from './trees.js';
 import { roll } from './vehicleFx.js';
@@ -276,6 +277,14 @@ export function createWorld(scene) {
   }
   function visibleAt(p,s) {
     if(!avenue.classic && p.obj.userData.farRow) return false;
+    if(p.kind==='banner'){
+      if(avenue.yard || clearFn(p.side,s,'banner'))return false;
+      // Проверяем зону вокруг щита и перед ним для обзора перекрёстков.
+      for(const offset of [-8,0,8]){
+        if(clearFn(p.side,s+offset,'tree'))return false;
+      }
+      return true;
+    }
     return !clearFn(p.side,s,p.kind);
   }
   function place(p) {
@@ -409,7 +418,16 @@ export function createWorld(scene) {
   // в Астане деревья сажают плотными рядами — шаг 9 м; и ещё ряд за встречной проезжей частью
   for (let z = NEAR; z > NEAR - span(11); z -= 11) addProp(tree(-1, true), z - 3 - Math.random() * 3, 11, -1, 'tree', (p) => p.obj.userData.shuffle());
   for (const s of [-1, 1]) {
-    for (let z = NEAR; z > NEAR - span(9); z -= 9) addProp(tree(s), z - 4.5 - Math.random() * 2, 9, s, 'tree', (p) => p.obj.userData.shuffle());
+    let slot=0;
+    for(let z=NEAR;z>NEAR-span(9);z-=9,slot++){
+      // Один рекламный щит вместо дерева на каждой стороне проспекта.
+      if(slot===(s>0?5:13)){
+        const board=makeBanner(s>0?0:1);
+        board.position.x=s>0 ? 9.48 : -(medL+medR)/2;
+        board.rotation.y=-s*.26;
+        addProp(board,z-4.5,9,s,'banner',p=>p.obj.userData.rotateAd());
+      }else addProp(tree(s),z-4.5-Math.random()*2,9,s,'tree',p=>p.obj.userData.shuffle());
+    }
   }
 
   const rows=props.filter(p=>p.kind==='tree' && !p.obj.userData.farRow);
@@ -621,6 +639,8 @@ export function createWorld(scene) {
     for (const part of wideParts) part.visible = avenue.wide;
     for (const part of [road, median, farRoad, ...edges]) part.visible = avenue.classic;
     for (const c of traffic) c.obj.visible = avenue.classic;
+    for(const p of props) if(p.kind==='banner' && p.side<0)
+      p.obj.position.x=avenue.wide ? avenue.left-4.25 : -(medL+medR)/2;
     for(const p of props) if(p.kind==='tree' && p.side<0 && !p.obj.userData.farRow) {
       p.obj.position.x=avenue.yard ? avenue.yardLeft-CFG.sidewalk+.7 :
         avenue.wide ? avenue.left-4.25 : p.obj.userData.originalX;

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Заведения Астаны · Astana Rush</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#b6dbeb,#f2f2e7 72%);color:#102f43;font:16px system-ui,sans-serif;min-height:520px;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;text-align:center}
+header,footer{padding:clamp(10px,2vh,26px) 12px}
+header{font-size:12px;font-weight:900;letter-spacing:.18em}
+h1{font-size:clamp(22px,4vh,39px);letter-spacing:-.04em;margin:8px auto}
+button,a{font:700 15px system-ui;background:#15344a;color:white;border:none;cursor:pointer;display:inline-block;padding:11px 18px;border-radius:28px;text-decoration:none}
+button[aria-pressed=true],a{background:#ffcb53;color:#142c39}
+main{min-height:0;position:relative}
+main canvas{position:absolute;inset:0;touch-action:none;cursor:grab}
+main canvas:active{cursor:grabbing}
+#poster{position:absolute;inset:0;width:min(90%,760px);height:100%;object-fit:contain;margin:auto}
+nav{display:flex;justify-content:center;align-items:center;gap:21px;margin:12px auto}
+p{font-size:14px;margin:0 auto}
+</style>
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/jsm/","../src/bake.js":"../src/bake.js?v=51"}}</script>
+</head>
+<body>
+<header>ASTANA RUSH · 51<h1 id="title" aria-live="polite">Загружаю заведения…</h1>
+<button id="building" aria-pressed="true">Павильон</button>
+<button id="ad" aria-pressed="false">Баннер</button></header>
+<main></main>
+<footer><p id="hint"></p>
+<nav><button id="prev" aria-label="Назад">←</button><strong id="count"></strong><button id="next" aria-label="Дальше">→</button></nav>
+<a href="../?v=51">Начать забег</a></footer>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { setKioskModel,venueGallery } from '../src/venues.js?v=51';
+const el=document.querySelector('main'),byId=id=>document.getElementById(id);
+async function openGallery(){
+  const source=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    .loadAsync('../assets/models/kiosk.glb').catch(()=>null);
+  if(source)setKioskModel(source.scene);
+  const list=venueGallery(), scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.1,100);
+  const pivot=new T.Group();
+  scene.add(pivot,new T.HemisphereLight(0xfff7e6,0xa4c1d5,1.85));
+  const sun=new T.DirectionalLight(0xffeed8,2.1);
+  sun.position.set(-4,7,5);scene.add(sun);
+  const base=new T.Mesh(new T.CylinderGeometry(3.55,3.65,.16,48),new T.MeshStandardMaterial({color:0x889eaa}));
+  base.position.y=.062;scene.add(base);
+  let renderer,poster=false,index=0;
+  try{
+    renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+    renderer.setPixelRatio(Math.min(2,devicePixelRatio));el.append(renderer.domElement);
+  }catch{byId('building').disabled=true;}
+  const image=document.createElement('img');image.id='poster';el.append(image);
+  function draw(){
+    if(!renderer || poster)return;
+    const w=el.clientWidth,h=el.clientHeight;
+    if(!w||!h)return;
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    const d=Math.max(11.2,12.9/camera.aspect);
+    camera.position.set(0,1.94+d*.195,d);camera.lookAt(0,1.94,0);
+    renderer.setSize(w,h);renderer.render(scene,camera);
+  }
+  function show(delta,ad=poster){
+    index=(index+delta+list.length)%list.length;
+    poster=ad || !renderer;
+    const item=list[index];
+    pivot.clear();pivot.add(item.model);item.model.position.x=-1.36;
+    pivot.rotation.y=1.0;
+    byId('title').textContent=item.label;
+    byId('count').textContent=(index+1)+' / '+list.length;
+    byId('hint').textContent=poster?(renderer?'Реклама на улицах игры':'Для просмотра павильонов нужен WebGL 2'):'Проведи пальцем или мышью, чтобы повернуть';
+    byId('building').setAttribute('aria-pressed',String(!poster));
+    byId('ad').setAttribute('aria-pressed',String(poster));
+    if(renderer)renderer.domElement.hidden=poster;
+    image.hidden=!poster;
+    if(poster){image.src=item.poster.toDataURL();image.alt=item.label;}
+    draw();
+  }
+  byId('prev').onclick=()=>show(-1);
+  byId('next').onclick=()=>show(1);
+  byId('building').onclick=()=>show(0,false);
+  byId('ad').onclick=()=>show(0,true);
+  addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft')show(-1);
+    if(e.key==='ArrowRight')show(1);
+  });
+  addEventListener('resize',draw);
+  if(renderer){
+    const canvas=renderer.domElement;
+    let x=0;
+    canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);x=e.clientX;};
+    canvas.onpointermove=e=>{
+      if(!canvas.hasPointerCapture(e.pointerId))return;
+      pivot.rotation.y+=(e.clientX-x)*.013;x=e.clientX;draw();
+    };
+  }
+  show(0,location.hash==='#ads');
+}
+openGallery().catch(e=>{console.error(e);byId('title').textContent='Не удалось открыть заведения';});
+</script>
+</body>
+</html>

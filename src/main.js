@@ -5,6 +5,7 @@ import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
 import { createVehicleFx } from './vehicleFx.js';
+import { createCorner } from './districts.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
 import { createLandmarks, setLandmarkModels } from './landmarks.js';
@@ -143,6 +144,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
 }
 boot.stage = 'city';
 const world = createWorld(scene);
+const corner = createCorner(scene,camera);
 const vehicleFx=createVehicleFx(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
@@ -166,7 +168,11 @@ function deliveryNear(s, before, after) {
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null;
-const clearZones = (side, s, kind) => (kind==='banner' && (deliveryNear(s,28,20)
+const clearZones = (side, s, kind) =>
+  (kind==='building' && deliveryNear(s,13,24))
+  || ((kind==='tree' || kind==='lamp' || kind==='stop' || kind==='street') && deliveryNear(s,10,13))
+  || (kind==='street' && side<0 && avenue.classic && landmarks.lrtAt(s))
+  || (kind==='banner' && (deliveryNear(s,28,20)
   || (side<0 && avenue.classic && landmarks.lrtAt(s))
   || Math.abs(s-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery-60)<13))
   || (avenue.yard && (kind === 'cross' || kind === 'mlamp' || kind === 'stop' || (kind === 'tree' && nearShop(s))))
@@ -431,7 +437,8 @@ function dvHint(text) {
   if (hud.dvHint.textContent !== text) hud.dvHint.textContent = text;
   hud.dvHint.classList.toggle('show', !!text);
 }
-const CORNER_TIME = 0.92;
+const CORNER_TIME = 1.12;
+const cornerPivot = new THREE.Vector3();
 const directOrder = k => k % 4 === 1 || k % 4 === 2;
 const WALK = 2; // полоса-тротуар у домов
 function updateDelivery(dt) {
@@ -448,7 +455,7 @@ function updateDelivery(dt) {
         dv.phase = 'hand'; dv.t = 0; dv.passed = false;
         player.give(left);
       } else {                                 // пробежал мимо — штраф, заказ остаётся
-        dv.phase = 'leave';
+        dv.phase = 'leave'; dv.switched = false;
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
         dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
         showBonus(t(direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
@@ -503,6 +510,10 @@ function updateDelivery(dt) {
   const target = dv.phase === 'approach' && onWalk ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
     : dv.phase === 'hand' ? 0.02 : dv.phase === 'corner' ? (dv.switched ? 0.65 : 0.18) : 1;
   dv.slow += (target - dv.slow) * Math.min(1, dt * (dv.phase === 'hand' ? 7 : target < 1 ? 2.6 : 1.6));
+  const entering = dv.phase==='approach' || dv.phase==='hand' ||
+    (dv.phase==='corner' && !dv.switched) || (dv.phase==='leave' && !dv.switched);
+  const walkLane = left ? (avenue.yard ? -1 : -3) : WALK;
+  corner.approach(entering,left ? -1 : 1,laneX(walkLane),ahead);
   delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark], BAGS[(dv.mark + 1) % BAGS.length], left);
 }
 
@@ -716,17 +727,27 @@ function updateCamera(dt) {
   camera.lookAt(camX * 0.6 + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
-  if (dv.phase === 'corner') {
-    // Две половины поворота на 90°. Камера обходит курьера по дуге.
-    const u = dv.t / CORNER_TIME;
-    const sweep = (dv.left ? -1 : 1) * (THREE.MathUtils.smootherstep(u, 0, 1) - (dv.switched ? 1 : 0));
-    const angle = -sweep * Math.PI / 2;
-    const pivot = new THREE.Vector3(player.st.x, player.st.y, 0);
-    camera.position.sub(pivot).applyAxisAngle(UP, angle).add(pivot);
-    camera.rotateOnWorldAxis(UP, angle);
-    player.object.rotation.y = angle * 1.18;
-    hud.turnFade.style.opacity = THREE.MathUtils.smoothstep(0.5 - Math.abs(u - 0.5), 0.22, 0.45).toFixed(3);
+  const turning=dv.phase==='corner';
+  const u=turning ? Math.min(1,dv.t/CORNER_TIME) : 0;
+  const side=dv.left ? -1 : 1;
+  if(turning){
+    // Направление в новой системе координат отличается на четверть оборота.
+    const sweep=THREE.MathUtils.smootherstep(u,0,1)-(dv.switched ? 1 : 0);
+    const angle=-side*sweep*(corner.reduced.matches ? .22 : Math.PI/2);
+    const lean=Math.sin(Math.PI*u);
+    cornerPivot.set(player.st.x,player.st.y,0);
+    camera.position.sub(cornerPivot).applyAxisAngle(UP,angle).add(cornerPivot);
+    camera.rotateOnWorldAxis(UP,angle);
+    if(!corner.reduced.matches){
+      camera.translateZ(-.48*lean);
+      camera.rotateZ(-side*.028*lean);
+    }
+    player.object.rotation.y=angle-side*.17*lean;
   }
+  if(turning && corner.reduced.matches){
+    hud.turnFade.style.opacity=THREE.MathUtils.smoothstep(.5-Math.abs(u-.5),.28,.45).toFixed(3);
+  }
+  corner.pass(corner.reduced.matches ? 0 : u,side,weather.night);
   // тень следует за персонажем
   lighting.follow(player.st.x);
 }
@@ -756,7 +777,7 @@ function selectRoad(d, mode) {
 
 function step(dt) {
   for (let a; (a = input.next());) {
-    if (state !== 'run' || dv.phase === 'hand' || dv.phase === 'corner') continue; // у прилавка — передаёт сам
+    if (state !== 'run' || dv.phase === 'hand' || (dv.phase === 'corner' && dv.t < CORNER_TIME*.82)) continue; // у прилавка — передаёт сам
     const was = { air: player.st.air, slide: player.st.slideT > 0, lane: player.st.lane };
     player.act(a);
     if (!was.air && player.st.air) {

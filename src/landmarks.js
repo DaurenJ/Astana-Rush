@@ -5,7 +5,7 @@
 import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
-import { CFG } from './config.js';
+import { CFG, avenue } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SKY = new THREE.Color(0xcfe8f7);
@@ -251,36 +251,6 @@ function nationalMuseum() {
   g.userData = { h: 36, name: 'ҰЛТТЫҚ МУЗЕЙ', ru: 'Национальный музей' };
   return g;
 }
-
-// ---------- Есиль и мост «Атырау көпірі» (навес из лепестков, в плане — рыба) ----------
-function atyrauBridge() {
-  const g = new THREE.Group();
-  const L = 150, white = WHITE();
-  g.add(mesh(new THREE.BoxGeometry(9, 1.2, L), M({ color: 0xdedad2, roughness: 0.7 }), 0, 5.4));
-  for (let z = -L / 2 + 15; z < L / 2; z += 30) g.add(mesh(new THREE.CylinderGeometry(1.2, 1.5, 5, 10), white, 0, 2.5, z));
-  // навес: арки, ширина меняется по длине — силуэт рыбы
-  const petals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 0.9), M({ color: 0xffffff, roughness: 0.4, metalness: 0.2, side: THREE.DoubleSide }), 1400);
-  const tmp = new THREE.Object3D();
-  let n = 0;
-  for (let i = 0; i <= 50; i++) {
-    const u = i / 50, z = -L / 2 + u * L;
-    const r = 3.5 + 3.2 * Math.sin(Math.PI * Math.pow(u, 0.8));    // толще к «голове»
-    const arch = mesh(new THREE.TorusGeometry(r, 0.12, 4, 20, Math.PI), white, 0, 6, z);
-    g.add(arch);
-    for (let k = 0; k < 28 && n < 1400; k++) {
-      const a = (k / 27) * Math.PI;
-      tmp.position.set(Math.cos(a) * r, 6 + Math.sin(a) * r, z + (Math.random() - 0.5) * 1.2);
-      tmp.rotation.set(Math.random() * 0.6, 0, a - Math.PI / 2 + (Math.random() - 0.5) * 0.5);
-      tmp.updateMatrix();
-      petals.setMatrixAt(n++, tmp.matrix);
-    }
-  }
-  petals.count = n;
-  g.add(petals);
-  g.userData = { h: 15, name: 'ЕСІЛ · АТЫРАУ КӨПІРІ', ru: 'река Есиль, мост Атырау' };
-  return g;
-}
-
 
 // =================== проспект Мәңгілік Ел ===================
 
@@ -703,7 +673,7 @@ const POOLS = {
     { make: cathedral, x: 36 },
   ],
 };
-const BRIDGE = { make: atyrauBridge, x: 24, river: true, along: true };
+const BRIDGE = { river:true };
 const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
 const LRT_STATIONS = [['БӘЙТЕРЕК', 'Байтерек'], ['МИНИСТРЛІКТЕР ҮЙІ', 'Дом министерств'], ['ҰЛТТЫҚ МУЗЕЙ', 'Национальный музей'],
@@ -714,7 +684,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
-  for (const r of [...POOLS.left, ...POOLS.right, BRIDGE]) {
+  for (const r of [...POOLS.left, ...POOLS.right]) {
     const obj = bake(r.make());
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
@@ -724,6 +694,7 @@ export function createLandmarks(scene) {
     objs.set(r.make, { obj, mats: [...mats] });
   }
 
+  const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0;
   function reset() {
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = (Math.random() * 6) | 0;
@@ -735,13 +706,14 @@ export function createLandmarks(scene) {
     const pool = POOLS[district].filter((r) => r !== first && !lastUsed[district].includes(r.make));
     const pick = shuffle(pool.length >= 2 ? pool : POOLS[district].filter((r) => r !== first)).slice(0, district === 'right' ? 3 : 2 + ((Math.random() * 2) | 0));
     if (first) pick.unshift(first);
+    if (first && earlyBridge) pick.length=0;
     lastUsed[district] = pick.map((r) => r.make);
     let s = from + (first ? 160 : 240);
     for (const r of pick) {
       plan.push({ ...r, s, side: Math.sign(r.x), district });
       s += rnd(520, 640);
     }
-    const bridgeS = s - rnd(80, 160);
+    const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
     zones.push({ from, to: bridgeS, district });
     // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
     if (district === 'left') {
@@ -769,30 +741,63 @@ export function createLandmarks(scene) {
   }
   reset();
 
-  // ---------- борт моста «как Тәуелсіздік»: бетон, перила с узором, фонари-колосья 5–16 м ----------
+  // Две пары коробчатых арок и подвесы вдоль проезжей части.
+  const archPaint=new THREE.MeshStandardMaterial({color:0xf4f6f8,metalness:.12,roughness:.48,emissive:0xcadfff,emissiveIntensity:.09});
+  const cablePaint=new THREE.MeshStandardMaterial({color:0xc3cfda,roughness:.5,metalness:.34});
+  const edgeLight=new THREE.MeshStandardMaterial({color:0xf3f6ff,emissive:0x89dbff,emissiveIntensity:.15});
+  function mainSpan(side,inner){
+    const group=new THREE.Group(), ribs=[], cables=[], lights=[];
+    const half=81, rise=27;
+    const height=z=>1.22+rise*(1-(z/half)**2);
+    const axis=side*(inner-1.18);
+    // Замкнутое прямоугольное сечение с непрерывными гранями по дуге.
+    function beam(x,w,h,offset=0){
+      const vertices=[];
+      let prev;
+      for(let i=0;i<=64;i++){
+        const z=half*(i/32-1), y=height(z)+offset;
+        const ring=[[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]];
+        if(prev)for(let k=0;k<4;k++){
+          const j=(k+1)%4;
+          vertices.push(...prev[k],...prev[j],...ring[j],...prev[k],...ring[j],...ring[k]);
+        }
+        prev=ring;
+      }
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    for(const a of [-1,1]){
+      const x=axis+a*.69;
+      ribs.push(beam(x,.52,1.04));
+      lights.push(beam(x-side*.27,.045,.085,-.27));
+    }
+    for(let z=-75;z<=75;z+=6){
+      const y=height(z), h=y-.97;
+      const cable=new THREE.CylinderGeometry(.061,.061,h,6);
+      cable.translate(axis,.72+h/2,z); cables.push(cable);
+      const anchor=new THREE.BoxGeometry(.28,.74,.32);
+      anchor.translate(axis,.76,z);cables.push(anchor);
+      const tie=new THREE.BoxGeometry(1.45,.31,.36);
+      tie.translate(axis,y-.14,z);cables.push(tie);
+    }
+    for(const z of [-half,half]){
+      const base=new THREE.BoxGeometry(2.11,1.53,3.65);
+      base.translate(axis,.79,z);cables.push(base);
+      const cap=new THREE.BoxGeometry(2.13,.15,3.68);
+      cap.translate(axis,1.6,z);cables.push(cap);
+    }
+    const sill=new THREE.BoxGeometry(.44,.53,2*half);
+    sill.translate(axis,.38,0);cables.push(sill);
+    group.add(new THREE.Mesh(mergeGeometries(ribs),archPaint),
+      new THREE.Mesh(mergeGeometries(cables),cablePaint),
+      new THREE.Mesh(mergeGeometries(lights),edgeLight));
+    return group;
+  }
   const concreteM = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.85 });
   const railM = new THREE.MeshStandardMaterial({ color: 0xe9edf1, metalness: 0.55, roughness: 0.3 });
   const ornM = new THREE.MeshStandardMaterial({ color: 0x1b9fd6, metalness: 0.3, roughness: 0.4 });
-  const stemM = new THREE.MeshStandardMaterial({ color: 0xcfd5dc, metalness: 0.7, roughness: 0.25 });
-  const earM = new THREE.MeshStandardMaterial({ color: 0xf2c24a, metalness: 0.6, roughness: 0.3, emissive: 0xffb340, emissiveIntensity: 0.25 });
-  // колос: зёрна попарно по спирали вдоль оси + усики
-  function earGeo(h) {
-    const geos = [];
-    const grain = new THREE.SphereGeometry(0.2, 7, 5); grain.scale(0.75, 1.6, 0.75);
-    const n = 10, len = Math.min(3.6, 1.8 + h * 0.13);
-    for (let i = 0; i < n; i++) {
-      const u = i / (n - 1), r = 0.24 * (1 - u * 0.55);
-      for (const side of [-1, 1]) {
-        const a = i * 1.1 + (side > 0 ? 0 : Math.PI);
-        const g = grain.clone();
-        g.rotateZ(side * 0.35);
-        g.translate(Math.cos(a) * r, h + u * len, Math.sin(a) * r);
-        geos.push(g);
-      }
-    }
-    const tip = new THREE.ConeGeometry(0.07, 0.9, 5); tip.translate(0, h + len + 0.45, 0); geos.push(tip);
-    return mergeGeometries(geos.map((g) => g.toNonIndexed()), false);
-  }
   function bridgeSide(side, inner) {
     const g = new THREE.Group();
     const x = side * (inner - 0.1);
@@ -819,24 +824,13 @@ export function createLandmarks(scene) {
     }
     g.add(new THREE.Mesh(mergeGeometries(posts, false), railM));
     g.add(new THREE.Mesh(mergeGeometries(orns.map((o) => o.toNonIndexed()), false), ornM));
-    // фонари-колосья: высота волной 6–15 м
-    const stems = [], ears = [];
-    const lx = side * (inner + 0.35);
-    for (let z = -RIVER_HALF + 6, i = 0; z <= RIVER_HALF - 6; z += 9, i++) {
-      const h = 10.5 + 4.5 * Math.sin(i * 0.9 + (side > 0 ? 0 : 1.6));
-      const st = new THREE.CylinderGeometry(0.06, 0.14, h, 6); st.translate(0, h / 2, 0);
-      const e = earGeo(h);
-      const tilt = side * 0.05;
-      for (const geo of [st, e]) { geo.rotateZ(tilt); geo.translate(lx, 0, z); }
-      stems.push(st.toNonIndexed()); ears.push(e);
-    }
-    g.add(new THREE.Mesh(mergeGeometries(stems, false), stemM));
-    const earMesh = new THREE.Mesh(mergeGeometries(ears, false), earM);
-    g.add(earMesh);
+    g.add(mainSpan(side,inner));
     return g;
   }
-  // ночью колосья светятся золотом
-  const setBridgeNight = (on) => { earM.emissiveIntensity = on ? 1.3 : 0.25; };
+  function setBridgeNight(on){
+    archPaint.emissiveIntensity=on ? .54:.09;
+    edgeLight.emissiveIntensity=on?2.1:.15;
+  }
 
   // вода по обе стороны дороги на участке реки
   const waterTex = canvasTex(128, 128, (c, w, h) => {
@@ -851,19 +845,22 @@ export function createLandmarks(scene) {
   // справа вода сразу за тротуаром, слева — за второй проезжей частью
   const innerR = CFG.roadHalf + CFG.sidewalk;
   const innerL = CFG.roadHalf + CFG.median + CFG.farRoad + CFG.farWalk;
+  const leftBank=new THREE.Group();
+  water.add(leftBank);
   for (const s of [-1, 1]) {
+    const bankSide=s>0 ? water : leftBank;
     const inner = s > 0 ? innerR : innerL;
     const w = new THREE.Mesh(new THREE.PlaneGeometry(400, RIVER_HALF * 2), waterMat);
     w.rotation.x = -Math.PI / 2;
-    w.position.set(s * (inner + 200), 0.03, 0);
-    water.add(w);
+    w.position.set(s * (inner + 200), 0.18, 0);
+    bankSide.add(w);
     // мост по образу моста Тәуелсіздік: бетонный борт, узорные перила, фонари-колосья
-    water.add(bridgeSide(s, inner));
+    bankSide.add(bridgeSide(s, inner));
     // гранитная набережная на концах
     for (const e of [-1, 1]) {
       const bank = new THREE.Mesh(new THREE.BoxGeometry(400, 1.2, 3), new THREE.MeshStandardMaterial({ color: 0xb9ada0, roughness: 0.9 }));
       bank.position.set(s * (inner + 200), 0.1, e * RIVER_HALF);
-      water.add(bank);
+      bankSide.add(bank);
     }
   }
   water.visible = false;
@@ -878,6 +875,11 @@ export function createLandmarks(scene) {
     for (const it of plan) {
       const ahead = it.s - d;
       if (ahead > 520 || ahead < -180) continue;
+      if(it.river){
+        waterS=it.s;
+        if(ahead<225 && ahead>40)label=it.label;
+        continue;
+      }
       const o = objs.get(it.make);
       o.obj.visible = true;
       o.obj.position.set(it.x, 0, -ahead);
@@ -889,10 +891,14 @@ export function createLandmarks(scene) {
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.6);
       }
       if (ahead < 240 && ahead > 40) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
-      if (it.river) waterS = it.s;
+
     }
     if (waterS !== null && Math.abs(waterS - d) < 400) {
       water.visible = true;
+      // Слева арки за игровым тротуаром, на проспекте за встречным потоком.
+      const edge=avenue.yard ? avenue.yardLeft-CFG.sidewalk :
+        avenue.wide ? avenue.left-CFG.sidewalk : -innerL;
+      leftBank.position.x=innerL+edge;
       water.position.z = -(waterS - d);
     } else water.visible = false;
     return label;
@@ -905,7 +911,7 @@ export function createLandmarks(scene) {
       const c = it.s;
       if (c < s - 300 || c > s + 300) continue;
       if (it.river) {
-        if (Math.abs(s - c) < RIVER_HALF) return true;   // на мосту вместо фонарей — колосья
+        if (Math.abs(s - c) < RIVER_HALF) return true;
         continue;
       }
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;

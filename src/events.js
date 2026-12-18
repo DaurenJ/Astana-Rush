@@ -266,7 +266,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   function updatePigeons(dt, c) {
     if (flock.phase === 'off') {
       // у Байтерека — обязательно, по пути — изредка
-      const bt = landmarks.plan.find((e) => e.make.name === 'baiterek' && e.s - c.d > 60 && e.s - c.d < 150 && !flock.usedBaiterek.has(e.s));
+      const bt = landmarks.plan.find((e) => e.make?.name === 'baiterek' && e.s - c.d > 60 && e.s - c.d < 150 && !flock.usedBaiterek.has(e.s));
       if (bt) { flock.usedBaiterek.add(bt.s); placeFlock(bt.s - 20, laneX(Math.random() < 0.5 ? 2 : 1)); }
       else if (c.d > flock.next && c.calm) placeFlock(c.d + 120, laneX([2, 2, 1, 0][(Math.random() * 4) | 0]));
       return;

@@ -389,7 +389,10 @@ function quitToMenu() {
   setPause(false);
   endReason = 'quit';
   gameOver();
-  hud.over.hidden = true;
+  returnToMenu();
+}
+function returnToMenu(){
+  if(state!=='over'||shop.open||settings.open_||lbui.open_)return;
   restart();
   state = 'menu';
   player.st.menu = true;
@@ -398,6 +401,8 @@ function quitToMenu() {
   tut.stop();
   $('menuBest').textContent = best ? t('Рекорд: {0} м', best) : '';
 }
+$('toMenu').addEventListener('click',returnToMenu);
+hud.over.addEventListener('pointerdown',e=>e.stopPropagation());
 settings.mount($('pauseSet'));
 $('pHome').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); quitToMenu(); });
 $('pTop').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); lbui.open(); });
@@ -424,7 +429,10 @@ function updateMissionToast(dt) {
     missionT = 2.2;
   }
 }
+let bonusTimeout;
 function showBonus(text, bad = false) {
+  clearTimeout(bonusTimeout);
+  bonusTimeout=setTimeout(()=>hud.bonus.classList.remove('pop'),1600);
   hud.bonus.textContent = text;
   hud.bonus.classList.toggle('bad', bad);
   hud.bonus.classList.remove('pop');
@@ -432,10 +440,24 @@ function showBonus(text, bad = false) {
   hud.bonus.classList.add('pop');
 }
 
-// подсказка у точки: «на тротуар к прилавку»
-function dvHint(text) {
-  if (hud.dvHint.textContent !== text) hud.dvHint.textContent = text;
-  hud.dvHint.classList.toggle('show', !!text);
+// Цель и направление меняются отдельно от счётчика метров.
+const cue=hud.dvHint, cueArrow=cue.querySelector('b'), cueText=cue.querySelector('span');
+const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
+const clockBar=$('clockRail').firstElementChild;
+let displaySeconds=-1;
+function dvHint(target,left,ready,ahead){
+  cue.classList.toggle('show',!!target);
+  if(!target){cueText.textContent='';return;}
+  const arrow=ready?'✓':left?'←':'→';
+  const title=t(target)+' · '+t(ready?'На месте':'На тротуар');
+  const meters=Math.max(0,Math.ceil(ahead))+' '+t('м');
+  if(cueArrow.textContent!==arrow)cueArrow.textContent=arrow;
+  if(cueText.textContent!==title)cueText.textContent=title;
+  if(cueMeters.textContent!==meters){
+    cueMeters.textContent=meters;
+    cueBar.style.transform='scaleX('+THREE.MathUtils.clamp(1-ahead/95,0,1)+')';
+  }
+  cue.classList.toggle('ready',ready);
 }
 const CORNER_TIME = 1.12;
 const cornerPivot = new THREE.Vector3();
@@ -448,7 +470,7 @@ function updateDelivery(dt) {
   const onWalk = player.st.lane === (left ? (avenue.yard ? -1 : -3) : WALK);
   if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
   if (dv.phase === 'approach') {
-    dvHint(onWalk ? '' : t(direct ? 'Заказ {0} · к клиенту → на тротуар' : 'Заказ {0} · к прилавку → на тротуар', money(dv.price)).replace('→', left ? '←' : '→'));
+    dvHint(direct?'Клиент':'Прилавок',left,onWalk,ahead);
     if (ahead <= 1.2) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
@@ -460,6 +482,7 @@ function updateDelivery(dt) {
         dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
         showBonus(t(direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
         audio.bonk();
+        updateEarn();
         delivery.miss();
       }
     }
@@ -482,9 +505,8 @@ function updateDelivery(dt) {
       showBonus(t('+{0} · Жеткізілді! +{1} с', money(pay), CFG.deliveryTime));
       if (tip) setTimeout(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
       hud.deliv.textContent = dv.count;
-      updateEarn(true);
       setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
-      dv.price = orderPrice(dv.k);               // новый заказ с прилавка — своя цена
+      dv.price = orderPrice(dv.k); updateEarn(true);               // новый заказ с прилавка — своя цена
     }
     if (dv.t >= GIVE_TIME) {
       dv.phase = 'corner';
@@ -610,7 +632,7 @@ function gameOver() {
   const record = dist > best;
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   $('oDist').textContent = dist + ' ' + t('м');
-  $('oCoins').textContent = track.coins * COIN_VALUE;
+  $('oCoins').textContent = money(track.coins * COIN_VALUE);
   const earnRecord = dv.earned > bestEarn;
   if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
   $('oEarn').textContent = money(dv.earned) + (earnRecord && dv.earned > 0 ? ' 🏆' : '');
@@ -631,6 +653,7 @@ function gameOver() {
   updateMenuWallet();
   lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
   // общая таблица: запомнить, при первом хорошем забеге спросить имя, отправить
+  $('shareStatus').textContent='';
   $('oRank').textContent = '';
   leaderboard.record(dist, Math.max(0, dv.earned));
   const sendScore = () => leaderboard.submit().then((rank) => {
@@ -639,6 +662,7 @@ function gameOver() {
   if (leaderboard.wantsName(dist)) setTimeout(() => lbui.askName().then((ok) => { if (ok) sendScore(); }), 900);
   else sendScore();
   hud.over.hidden = false;
+  hud.over.scrollTop=0;
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = t('Рекорд {0} м', best);
 }
@@ -646,6 +670,7 @@ function gameOver() {
 function restart() {
   if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
+  hud.bonus.classList.remove("pop");
   player.reset();
   selectRoad(0, 'classic');
   track.reset();
@@ -678,10 +703,11 @@ $('oShare').addEventListener('click', async (e) => {
   e.stopPropagation(); audio.click();
   if (!lastResult) return;
   const r = await shareResult(lastResult);
-  if (r === 'saved') showBonus(t('Картинка сохранена, текст со ссылкой скопирован'));
+  if (r === 'saved' && state==='over') $('shareStatus').textContent=t('Картинка сохранена, текст со ссылкой скопирован');
 });
 addEventListener('keydown', (e) => {
   const go = e.code === 'Space' || e.code === 'Enter';
+  if(go && e.target.closest?.('button'))return;
   if (state === 'over' && go) restart();
   else if (state === 'menu' && (go || e.code === 'ArrowUp')) startGame();
   else if (e.code === 'Escape' || e.code === 'KeyP') setPause(!gamePaused);
@@ -1048,7 +1074,11 @@ function renderFrame(now) {
   hud.coins.textContent = track.coins * COIN_VALUE;
   if (track.coins !== shownCoins) { shownCoins = track.coins; hud.earn.textContent = runSum(); }
   const sec = Math.ceil(timeLeft);
-  hud.timer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  if(displaySeconds!==sec){
+    displaySeconds=sec;
+    hud.timer.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    clockBar.style.transform='scaleX('+Math.min(1,sec/CFG.timeStart)+')';
+  }
   hud.timer.classList.toggle('low', timeLeft < 10 && state === 'run');
   // название места, мимо которого бежим
   if (placeLabel !== shownLabel) {

@@ -161,6 +161,92 @@
       font-size: 15px; line-height: 1.5; text-align: center; pointer-events: none; transition: opacity .6s; }
     #hint.hide { opacity: 0; }
     @media (prefers-reduced-motion: reduce) { #hint, #place { transition: none; } #timer.low, #bonus.pop, #dvHint.show, #turnSign.show { animation: none; } #bonus.pop { opacity: 1; } }
+    /* Astana Rush — бирюзовая навигация, янтарные кнопки */
+    #game { --navy:#092540; --aqua:#65f3e0; --amber:#ffd052; container-type:inline-size; }
+    #game.menu #runBar,#game.menu #bonus,#menuBest:empty,#menu .dot[hidden],#over .dot[hidden] {display:none}
+    #menu {padding:clamp(40px,7vh,88px) 14px max(3vh,env(safe-area-inset-bottom));background:linear-gradient(#061b37df,#063b6266 23%,transparent 43% 56%,#04234495 72%,#061a35f7)}
+    #menu h1 {font-size:clamp(38px,12cqw,66px);font-weight:1000;line-height:.91;letter-spacing:-.045em;transform:skewX(-9deg);text-shadow:0 3px #08799c,0 6px #062d50,0 10px 20px #00183099}
+    #menu h1 span {position:relative;font-size:1.28em;color:var(--amber);text-shadow:0 3px #d67421,0 6px #062d50,0 10px 19px #00183099}
+    #menu h1 span::before,#menu h1 span::after {content:"";position:absolute;width:.47em;height:.085em;background:var(--aqua);top:49%;box-shadow:0 .14em white}
+    #menu h1 span::before {right:105%} #menu h1 span::after {left:105%}
+    #menu .sub {margin-top:13px;letter-spacing:.07em;font-size:14px;text-shadow:0 1px 4px #001529}
+    #menu .stats {display:flex;justify-content:center;gap:5px;margin-top:9px}
+    #menu .stats p {font-size:13px;margin:0;padding:5px 10px;background:#051d36d9;color:white;border:1px solid #d8fcff40;border-radius:20px}
+    #menu .stats #menuWallet {color:var(--amber)}
+    #menu .gearBtn {top:10px;left:10px;background:#0b2949cc;border:1px solid #ffffff35}
+    #menu .menuBtns {width:min(94%,354px);margin:0 0 13px}
+    #menu .menuBtns button {position:relative;display:grid;justify-items:center;align-content:center;gap:4px;background:#0c2949ee;border:1px solid #a2edff4a;box-shadow:inset 0 2px #ffffff0a,0 4px 10px #06172740;color:white;font-size:clamp(11px,3.5cqw,15px);min-height:72px}
+    #menu .menuBtns svg {stroke:var(--aqua);fill:none;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;width:24px}
+    #menu .menuBtns .l2,#over .l2 {font-size:11px;font-weight:600;opacity:.8}
+    #menu .dot {position:absolute;top:-6px;right:4px;line-height:20px}
+    #menu .menuBtns button:active {background:#066d81;transform:translateY(2px)}
+    #start,#again {width:min(94%,354px);color:var(--navy);background:linear-gradient(#ffe784,#ffc539);box-shadow:0 4px #c27617,0 9px 23px #00152b50;border-radius:17px}
+    #start:active,#again:active {transform:translateY(3px);box-shadow:0 1px #c27617}
+    #runBar {position:absolute;inset:9px 8px auto;display:grid;grid-template-columns:44px 1fr auto 1.31fr;align-items:center;gap:4px;min-height:54px;padding:2px 9px 4px 3px;overflow:hidden;background:linear-gradient(120deg,#061f39f5,#0b3453e8);border:1px solid #dbffff45;border-radius:17px;box-shadow:0 4px 12px #00182b36;color:white;font-weight:850;font-variant-numeric:tabular-nums;pointer-events:none}
+    #runBar #pauseBtn,#runBar #timer,#runBar #best,#runBar #earnBox {position:static;transform:none;margin:0;padding:0;background:none;line-height:1.16}
+    #runBar #pauseBtn {display:grid;place-items:center;pointer-events:auto;background:#ffffff14;color:var(--aqua)}
+    #runBar #dist,#runBar #earn {font-size:clamp(13px,4.35cqw,21px);white-space:nowrap}
+    #runBar #best,#runBar #order {display:block;font-size:clamp(9px,2.75cqw,12px);color:#cae4f5;line-height:1.2;margin-top:3px}
+    #runBar #timer {font-size:clamp(19px,6cqw,29px);color:var(--aqua);font-weight:900;letter-spacing:-.035em}
+    #runBar #timer.low {animation:none;color:#ff998c}
+    #runBar #earnBox {display:flex;flex-direction:column;align-items:end;transform-origin:right}
+    #runBar .sum {gap:4px} #runBar .coin {width:17px;height:17px;font-size:12px}
+    #runBar #earn {color:var(--amber)} #runBar #earnBox.pop {animation:cash55 .34s ease-out}
+    @keyframes cash55 {40%{transform:scale(1.06)}}
+    #clockRail {position:absolute;bottom:0;left:0;right:0;height:3px;background:#ffffff23}
+    #clockRail i {display:block;background:var(--aqua);height:100%;transform-origin:left;transition:transform .22s}
+    #timer.low ~ #clockRail i {background:#ff796b}
+    #game #delivBox,#game #guard,#game #power {top:76px;padding:5px 9px;background:#082840e6;font-size:13px;line-height:17px;border-radius:11px}
+    #game #delivBox {left:10px;right:auto;gap:6px}
+    #game .box {width:14px;height:14px;border-radius:3px;box-shadow:inset 0 4px #e6a123}
+    #game #guard {right:10px}
+    #game #power {left:50%;transform:translateX(-50%);color:var(--aqua);width:max-content;max-width:56%;text-align:center}
+    #game #place {top:111px;max-width:94%;text-shadow:0 2px 6px #061d37}
+    #game #place b {font-size:clamp(17px,5.1cqw,24px)}
+    #game #place span {font-size:12px}
+    #game #bonus {top:112px;background:#052039ee;border-radius:13px;padding:8px 12px;font-size:15px;max-width:80%}
+    #game:has(#bonus.pop) #place,#game:has(#dvHint.show) #place {opacity:0}
+    #game #dvHint {display:flex;align-items:center;gap:10px;box-sizing:border-box;top:110px;width:max-content;max-width:94%;padding:8px 14px 10px 9px;background:#082a49f5;color:#fff;border:1px solid #ffe68b80;overflow:hidden;animation:none;--cue:var(--amber)}
+    #game #dvHint.ready {--cue:var(--aqua);border-color:#65f3e088}
+    #game #dvHint .direction {display:grid;place-items:center;min-width:32px;height:32px;background:var(--cue);color:var(--navy);font-size:22px;border-radius:10px}
+    #dvHint strong {color:var(--cue);white-space:nowrap;font-variant-numeric:tabular-nums}
+    #dvHint i {position:absolute;bottom:0;left:0;width:100%;height:3px;background:var(--cue);transform-origin:left;transition:transform .1s linear}
+    #game #over {padding:0;align-items:start;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;background:linear-gradient(#061834cc,#06234055)}
+    #over .card {box-sizing:border-box;margin:clamp(10px,5vh,60px) auto 14px;width:min(94%,388px);padding:17px;border-radius:24px;background:linear-gradient(#0c3758,#071e37);border:1px solid #9dd7fa52;color:white}
+    .resultBrand {font-size:12px;font-weight:1000;font-style:italic;letter-spacing:.11em;color:white;margin-bottom:5px}
+    .resultBrand b {color:var(--amber)}
+    #over h2 {font-size:24px} #over .new {color:var(--amber)}
+    #over .rows {grid-template-columns:1fr 1fr;margin:12px 0 6px;gap:6px}
+    #over .rows div {min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:8px 10px;gap:3px;background:#ffffff0e;font-size:12px;color:#c3dceb}
+    #over .rows b {font-size:clamp(14px,4.5cqw,20px);color:white;overflow-wrap:anywhere}
+    #over .rows div:nth-child(-n+2) {background:#114e68}
+    #over .rows div:nth-child(-n+2) b {color:var(--aqua);font-size:22px}
+    #over #oWallet {background:#0c4a50;color:#93ffe0;margin:7px 0;font-size:14px}
+    #over #oMissions,#over #oRank {color:var(--amber);margin:4px auto;font-size:13px}
+    #over #again {width:100%;margin:7px 0;min-height:52px}
+    #over #oShare,#over .menuBtns button {background:#ffffff13!important;color:#e5faff;border:1px solid #ffffff19;font-size:13px}
+    #over .menuBtns {margin-bottom:0;gap:4px} #over .menuBtns button {font-size:12px;padding:4px 1px}
+    @media(max-height:680px) {
+      #menu {padding-top:22px;padding-bottom:9px} #menu h1 {font-size:8vh}
+      #menu .menuBtns button {min-height:57px} #menu .menuBtns svg {width:19px}
+      #menu #start {min-height:54px} #menu #nyBadge {font-size:13px!important}
+      #over .card {padding:11px;margin-top:8px} #over .rows div {padding:5px 8px}
+    }
+    @container (max-width:345px) {
+      #runBar {inset:6px 4px auto;gap:2px;padding-right:4px}
+      #runBar .coin {display:none} #runBar #earn::after {content:" ₸"}
+      #runBar #earn,#runBar #dist {font-size:12px} #runBar #order {font-size:9px}
+    }
+    #shareStatus {color:var(--aqua);font-size:12px}
+    #over #toMenu {margin:10px 0 0;background:transparent;color:#cdf3ff;min-height:36px}
+    #over .menuBtns .dot {margin-left:2px;padding:0 3px}
+    #game #bonus.pop + #dvHint.show {top:172px}
+    #game.menu #delivBox {display:none}
+    #game:has(#over:not([hidden])) :is(#runBar,#delivBox,#guard,#bonus,#power,#place,#dvHint) {visibility:hidden}
+    @media(prefers-reduced-motion:reduce){
+      #game #bonus.pop {animation:none;opacity:1}
+      #runBar #earnBox.pop {animation:none}
+    }
   </style>
   <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
   <style>
@@ -171,7 +257,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v54</strong><p></p>
+    <strong>ASTANA RUSH · v55</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -235,7 +321,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v54', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v55', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -282,63 +368,64 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=54",
-    "./src/bake.js": "./src/bake.js?v=54",
-    "./src/carsprites.js": "./src/carsprites.js?v=54",
-    "./src/city.js": "./src/city.js?v=54",
-    "./src/config.js": "./src/config.js?v=54",
-    "./src/courier.js": "./src/courier.js?v=54",
-    "./src/districts.js": "./src/districts.js?v=54",
-    "./src/delivery.js": "./src/delivery.js?v=54",
-    "./src/runFx.js": "./src/runFx.js?v=54",
-    "./src/energy.js": "./src/energy.js?v=54",
-    "./src/fleet.js": "./src/fleet.js?v=54",
-    "./src/events.js": "./src/events.js?v=54",
-    "./src/i18n.js": "./src/i18n.js?v=54",
-    "./src/input.js": "./src/input.js?v=54",
-    "./src/inspector.js": "./src/inspector.js?v=54",
-    "./src/install.js": "./src/install.js?v=54",
-    "./src/landmarks.js": "./src/landmarks.js?v=54",
-    "./src/lbui.js": "./src/lbui.js?v=54",
-    "./src/leaderboard.js": "./src/leaderboard.js?v=54",
-    "./src/lrt.js": "./src/lrt.js?v=54",
-    "./src/lighting.js": "./src/lighting.js?v=54",
-    "./src/main.js": "./src/main.js?v=54",
-    "./src/newyear.js": "./src/newyear.js?v=54",
-    "./src/outfits.js": "./src/outfits.js?v=54",
-    "./src/park.js": "./src/park.js?v=54",
-    "./src/people.js": "./src/people.js?v=54",
-    "./src/perf.js": "./src/perf.js?v=54",
-    "./src/player.js": "./src/player.js?v=54",
-    "./src/progress.js": "./src/progress.js?v=54",
-    "./src/props.js": "./src/props.js?v=54",
-    "./src/retarget.js": "./src/retarget.js?v=54",
-    "./src/settings.js": "./src/settings.js?v=54",
-    "./src/share.js": "./src/share.js?v=54",
-    "./src/shop.js": "./src/shop.js?v=54",
-    "./src/track.js": "./src/track.js?v=54",
-    "./src/trees.js": "./src/trees.js?v=54",
-    "./src/turns.js": "./src/turns.js?v=54",
-    "./src/tutorial.js": "./src/tutorial.js?v=54",
-    "./src/venues.js": "./src/venues.js?v=54",
-    "./src/vehicleFx.js": "./src/vehicleFx.js?v=54",
-    "./src/weather.js": "./src/weather.js?v=54",
-    "./src/world.js": "./src/world.js?v=54"
+    "./src/audio.js": "./src/audio.js?v=55",
+    "./src/bake.js": "./src/bake.js?v=55",
+    "./src/carsprites.js": "./src/carsprites.js?v=55",
+    "./src/city.js": "./src/city.js?v=55",
+    "./src/config.js": "./src/config.js?v=55",
+    "./src/courier.js": "./src/courier.js?v=55",
+    "./src/districts.js": "./src/districts.js?v=55",
+    "./src/delivery.js": "./src/delivery.js?v=55",
+    "./src/runFx.js": "./src/runFx.js?v=55",
+    "./src/energy.js": "./src/energy.js?v=55",
+    "./src/fleet.js": "./src/fleet.js?v=55",
+    "./src/events.js": "./src/events.js?v=55",
+    "./src/i18n.js": "./src/i18n.js?v=55",
+    "./src/input.js": "./src/input.js?v=55",
+    "./src/inspector.js": "./src/inspector.js?v=55",
+    "./src/install.js": "./src/install.js?v=55",
+    "./src/landmarks.js": "./src/landmarks.js?v=55",
+    "./src/lbui.js": "./src/lbui.js?v=55",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=55",
+    "./src/lrt.js": "./src/lrt.js?v=55",
+    "./src/lighting.js": "./src/lighting.js?v=55",
+    "./src/main.js": "./src/main.js?v=55",
+    "./src/newyear.js": "./src/newyear.js?v=55",
+    "./src/outfits.js": "./src/outfits.js?v=55",
+    "./src/park.js": "./src/park.js?v=55",
+    "./src/people.js": "./src/people.js?v=55",
+    "./src/perf.js": "./src/perf.js?v=55",
+    "./src/player.js": "./src/player.js?v=55",
+    "./src/progress.js": "./src/progress.js?v=55",
+    "./src/props.js": "./src/props.js?v=55",
+    "./src/retarget.js": "./src/retarget.js?v=55",
+    "./src/settings.js": "./src/settings.js?v=55",
+    "./src/share.js": "./src/share.js?v=55",
+    "./src/shop.js": "./src/shop.js?v=55",
+    "./src/track.js": "./src/track.js?v=55",
+    "./src/trees.js": "./src/trees.js?v=55",
+    "./src/turns.js": "./src/turns.js?v=55",
+    "./src/tutorial.js": "./src/tutorial.js?v=55",
+    "./src/venues.js": "./src/venues.js?v=55",
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=55",
+    "./src/weather.js": "./src/weather.js?v=55",
+    "./src/world.js": "./src/world.js?v=55"
   }
 }</script>
 </head>
 <body>
   <div id="game" class="menu">
-    <button id="pauseBtn" type="button" aria-label="Пауза">II</button>
-    <div id="dist" class="pill">0 м</div>
-    <div id="best"></div>
-    <!-- одна сумма за забег: монеты + заказы (как попадёт в кошелёк); счётчики монет и заказов скрыты -->
-    <div id="coinsBox" class="pill" hidden><span id="coins">0</span></div>
-    <div id="delivBox" class="pill" hidden><span id="deliv">0</span></div>
-    <div id="earnBox" class="pill" aria-label="Заработано"><span class="sum"><span class="coin">₸</span><b id="earn">0</b></span><small id="order"></small></div>
-    <div id="timer">0:45</div>
+    <div id="runBar">
+      <button id="pauseBtn" type="button" aria-label="Пауза"><svg width="18" height="20" viewBox="0 0 18 20" fill="currentColor" aria-hidden="true"><rect x="2" y="1" width="5" height="18" rx="2"/><rect x="11" y="1" width="5" height="18" rx="2"/></svg></button>
+      <div class="distance"><div id="dist">0 м</div><div id="best"></div></div>
+      <div id="timer">0:55</div>
+      <div id="earnBox"><span class="sum"><span class="coin">₸</span><b id="earn">0</b></span><small id="order"></small></div>
+      <div id="clockRail"><i></i></div>
+    </div>
+    <div id="coinsBox" hidden><span id="coins">0</span></div>
+    <div id="delivBox" class="pill"><span class="box"></span><span id="deliv">0</span></div>
     <div id="bonus"></div>
-    <div id="dvHint" role="status"></div>
+    <div id="dvHint"><b class="direction" aria-hidden="true"></b><span role="status"></span><strong aria-hidden="true"></strong><i></i></div>
     <div id="power" aria-live="polite"></div>
     <div id="guard"></div>
     <div id="sms" role="status" aria-live="polite"></div>
@@ -352,15 +439,18 @@
         <h1>ASTANA<br><span>RUSH</span></h1>
         <p class="sub" data-t>Курьер Астаны · Астана курьері</p>
         <p id="nyBadge" hidden data-t style="margin:6px 0 0;font-weight:900;font-size:17px;color:#ffe27a;text-shadow:0 1px 3px rgba(0,0,0,.4)">🎄 Жаңа жылыңызбен!</p>
-        <p id="menuBest"></p>
-        <p id="menuWallet"></p>
+        <div class="stats"><p id="menuBest"></p><p id="menuWallet"></p></div>
       </div>
       <div style="width:100%;display:grid;justify-items:center">
-        <div class="menuBtns icons"><button id="menuShop" type="button" aria-label="Дүкен · магазин">🛒</button><button id="menuMis" type="button" hidden><span class="dot"></span></button><button id="menuTop" type="button" aria-label="Рекордтар · рекорды">🏆</button></div>
+        <div class="menuBtns icons">
+          <button id="menuShop" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v12h16V9M2 9l3-6h14l3 6q-2 5-6 1-4 4-8 0-4 4-6-1ZM9 21v-6h6v6"/></svg><span data-t>Магазин</span></button>
+          <button id="menuMis" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9zM8 14l3 3 5-6"/></svg><span data-t>Задания</span><span class="dot"></span></button>
+          <button id="menuTop" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span data-t>Рекорды</span></button>
+        </div>
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small data-t>начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
-        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 19.12 · v54 · Жаңа жыл</p>
+        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 19.12 · v55 · Жаңа жыл</p>
       </div>
     </div>
     <div id="pause" hidden>
@@ -375,13 +465,14 @@
     </div>
     <div id="over" hidden>
       <div class="card">
+        <div class="resultBrand">ASTANA <b>RUSH</b></div>
         <h2 id="oTitle">Забег окончен</h2>
         <p class="new" id="oNew" hidden data-t>Новый рекорд!</p>
         <div class="rows">
           <div><span data-t>Дистанция</span><b id="oDist">0 м</b></div>
           <div><span data-t>Доставки</span><b id="oDeliv">0</b></div>
-          <div><span data-t>Заработано</span><b id="oEarn">0 ₸</b></div>
-          <div><span data-t>Монеты</span><b id="oCoins">0</b></div>
+          <div><span data-t>За доставку</span><b id="oEarn">0 ₸</b></div>
+          <div><span data-t>За монеты</span><b id="oCoins">0</b></div>
           <div><span data-t>Рекорд</span><b id="oBest">0 м</b></div>
           <div><span data-t>Лучший заработок</span><b id="oBestEarn">0 ₸</b></div>
         </div>
@@ -390,7 +481,9 @@
         <p id="oRank"></p>
         <button id="again" type="button" data-t>ЕЩЁ РАЗ</button>
         <button id="oShare" type="button" data-t style="width:100%;min-height:46px;margin-top:8px;border:0;border-radius:14px;background:#2fae68;color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer">📤 Поделиться</button>
+        <div id="shareStatus" role="status"></div>
         <div class="menuBtns" style="width:100%;margin:8px 0 0"><button id="oShop" type="button" style="background:#eef2f6" data-t>🛒 Магазин</button><button id="oMis" type="button" style="background:#eef2f6"><span data-t>🎯 Задания</span><span class="dot"></span></button><button id="oTop" type="button" style="background:#eef2f6" data-t>🏆 Рекорды</button></div>
+        <button id="toMenu" type="button" data-t>Главное меню</button>
       </div>
     </div>
     <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>

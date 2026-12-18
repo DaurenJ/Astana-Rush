@@ -254,3 +254,68 @@ export function makeTakeaway(bucket=false){
   }
   return bake(g,{collapse:true});
 }
+
+// Точка привязки у всех заказов на 28 см ниже кисти.
+// Стакан и донер держат за корпус, поэтому поднимаем модель внутри группы.
+export function makeSnack(kind){
+  const coffee=kind==='coffee', g=new THREE.Group();
+  const canvas=document.createElement('canvas');
+  canvas.width=768;canvas.height=256;
+  const c=canvas.getContext('2d'), cream='#fff4dc', ink=coffee?'#006866':'#ba2521';
+  c.fillStyle=coffee?ink:cream;c.fillRect(0,0,768,256);
+  c.fillStyle=coffee?'#ffcb69':ink;
+  for(const y of [6,238])c.fillRect(0,y,768,12);
+  c.textAlign='center';
+  for(const x of [192,576]){
+    if(coffee){
+      c.fillStyle=cream;c.beginPath();c.ellipse(x,93,48,61,.65,0,2*Math.PI);c.fill();
+      c.strokeStyle=ink;c.lineWidth=9;c.beginPath();c.moveTo(x+36,44);
+      c.bezierCurveTo(x-34,64,x+34,121,x-36,142);c.stroke();
+      c.font='bold 55px sans-serif';c.fillText('COFFEE',x,213,196);
+    }else{
+      ornamentBand(c,x-125,31,250,38,ink);
+      ornamentBand(c,x-125,187,250,38,ink);
+      c.fillStyle=ink;c.font='900 72px sans-serif';c.fillText('DÖNER',x,156,201);
+    }
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const label=new THREE.MeshStandardMaterial({map,roughness:.85});
+  const mat=color=>new THREE.MeshStandardMaterial({color,roughness:.82});
+  const paper=mat(0xfff4de);
+  function layer(top,bottom,h,y,material){
+    const geo=new THREE.CylinderGeometry(top,bottom,h,32,1,material===label,Math.PI/2);
+    const mesh=new THREE.Mesh(geo,material);
+    mesh.position.y=y;mesh.castShadow=true;g.add(mesh);
+  }
+  if(coffee){
+    const lid=mat(0x25202b);
+    layer(.133,.096,.33,0,paper);
+    layer(.128,.104,.21,-.007,label);
+    layer(.14,.14,.016,.163,paper);
+    layer(.145,.147,.026,.181,lid);
+    layer(.124,.136,.033,.209,lid);
+    layer(.116,.124,.008,.229,lid);
+    const lip=new THREE.Mesh(new THREE.TorusGeometry(.103,.01,6,32),lid);
+    lip.rotation.x=Math.PI/2;lip.position.y=.234;g.add(lip);
+  }else{
+    const bread=mat(0xf1bd70), toast=mat(0xab5721);
+    layer(.119,.087,.43,.028,bread);
+    layer(.114,.091,.309,-.048,label);
+    layer(.093,.087,.014,-.204,paper);
+    layer(.117,.115,.016,.108,paper);
+    for(let i=0;i<3;i++)layer(.115+i*.002,.115+i*.002,.008,.143+i*.031,toast);
+    const filling=[0x78b634,0xa84922,0xf53e27,0x9ad444,0xd57b34,0xffedbe].map(mat);
+    for(let i=0;i<15;i++){
+      const a=i*2.4,r=i<10?.085:.034;
+      const bite=new THREE.Mesh(new THREE.IcosahedronGeometry(.043,0),filling[i%6]);
+      bite.position.set(r*Math.sin(a),.25+.012*(i%4),r*Math.cos(a));
+      bite.scale.set(1.24,1,.64);bite.rotation.set(.32,a,.55*Math.sin(i));
+      g.add(bite);
+    }
+  }
+  const order=new THREE.Group(), model=bake(g,{collapse:true});
+  model.position.y=coffee?.25:.29;
+  order.add(model);
+  return order;
+}

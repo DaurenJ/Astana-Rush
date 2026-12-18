@@ -6,7 +6,7 @@ import { CFG, avenue, laneX as centerX } from './config.js';
 import { disposeGeometries } from './bake.js';
 import { createVenues } from './venues.js';
 export { setKioskModel } from './venues.js';
-import { makeTakeaway } from './courier.js';
+import { makeTakeaway, makeSnack } from './courier.js';
 import { makePed } from './people.js';
 
 const SKINS = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
@@ -97,12 +97,12 @@ export function createDelivery(scene) {
   let person = makePerson();
   root.add(person);
   let customer = false, departed = false;
-  const orders=[makeTakeaway(),makeTakeaway(true)];
+  const orders=[makeSnack('coffee'),makeSnack('doner'),makeTakeaway(),makeTakeaway(true)];
   let orderIndex=0;
   function takeOrder(){
     if(!customer)return null;
     const item=orders[orderIndex];
-    orderIndex=1-orderIndex;
+    orderIndex=(orderIndex+1)%orders.length;
     item.removeFromParent();
     item.rotation.set(0,0,0);
     item.scale.setScalar(1);

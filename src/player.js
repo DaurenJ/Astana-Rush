@@ -193,6 +193,13 @@ export function createPlayer(scene) {
   const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
 
+  const motion={};
+  function resetMotion(){
+    Object.assign(motion,{steer:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
+    st.footstep=false;
+  }
+  resetMotion();
+
   function act(a) {
     if (st.dead) return;
     if (a === 'left' || a === 'right') {
@@ -204,6 +211,7 @@ export function createPlayer(scene) {
         // NOMAD ENERGY: очень высокий прыжок (×1.75 скорости ≈ ×3 высоты); обычный прыжок не меняется
         const hi = st.energy > 0;
         st.air = true; st.vy = v0 * (hi ? 1.58 : 1); st.dropping = false;   // высокий прыжок ≈ 5 м, как раньше
+        motion.launch=st.vy;
         if (hi) st.superJump = true;
       }
     } else if (a === 'slide') {
@@ -219,8 +227,11 @@ export function createPlayer(scene) {
 
   function update(dt, speed) {
     st.distance += speed * dt;
+    st.footstep=false;
+    motion.age+=dt;
+    if(st.air) motion.impact=0;
     scooter.visible = st.scooter > 0 && !st.dead;
-    if (st.dead) { // падаем на землю, если врезались в воздухе
+    if (st.dead) { motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
       if (!hero) m.body.rotation.x = Math.min(1.4, m.body.rotation.x + dt * 5);
@@ -236,7 +247,7 @@ export function createPlayer(scene) {
     // опора: если под ногами стало ниже (сбежал с крыши) — падаем,
     // если чуть выше (с багажника на крышу) — заскакиваем сам
     if (!st.air) {
-      if (st.ground < st.y - 0.2) { st.air = true; st.vy = 0; }   // с бордюра (0.15) просто сходит
+      if (st.ground < st.y - 0.2) { st.air = true; st.vy = 0; motion.launch=v0; }   // с бордюра (0.15) просто сходит
       else st.y = st.ground;
     }
     // прыжок и падение
@@ -244,6 +255,8 @@ export function createPlayer(scene) {
       st.vy -= g * (st.dropping ? CFG.fastDrop : 1) * dt;
       st.y += st.vy * dt;
       if (st.y <= st.ground && st.vy <= 0) {
+        motion.age=0;
+        motion.impact=THREE.MathUtils.clamp(-st.vy/v0,.18,1.25);
         st.y = st.ground; st.vy = 0; st.air = false; st.dropping = false;
         if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
       }
@@ -261,20 +274,24 @@ export function createPlayer(scene) {
     st.wJump += ((st.air ? 1 : 0) - st.wJump) * k;
     st.wSlide += ((st.slideT > 0 ? 1 : 0) - st.wSlide) * k;
 
+    const targetLean=st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT) : 0;
+    motion.steer+=(targetLean-motion.steer)*(1-Math.exp(-dt*31));
+    const u=Math.min(1,motion.age/.235);
+    motion.compression=motion.impact*6.75*u*(1-u)*(1-u);
     pose();
   }
 
   function pose() {
-    let p = runPose(st.phase);
-    const jk = st.air ? Math.min(1, Math.max(0, 0.5 - st.vy / (2 * v0))) : 1;
-    p = mix(p, jumpPose(jk), st.wJump);
-    p = mix(p, SLIDE, st.wSlide);
-
     m.root.position.set(st.x, st.y, 0);
     // при смене полосы корпус слегка наклоняется в сторону движения
-    const laneVel = st.laneT < 1 ? Math.sign(laneX(st.lane) - st.fromX) * Math.sin(Math.PI * st.laneT) : 0;
-    m.root.rotation.z = -laneVel * 0.18;
-    m.root.rotation.y = laneVel * 0.12;
+    const laneVel=motion.steer;
+    m.root.rotation.z=-laneVel*(hero && !scooter.visible ? .074 : .18);
+    m.root.rotation.y=hero ? 0 : -laneVel*.15;
+    if(hero) return;
+    let p=runPose(st.phase);
+    const jk=st.air ? THREE.MathUtils.clamp(.5-st.vy/(2*motion.launch),0,1) : 1;
+    p=mix(p,jumpPose(jk),st.wJump);
+    p=mix(p,SLIDE,st.wSlide);
 
     m.body.rotation.x = p.bodyX;
     m.hips.position.y = p.hipY;
@@ -315,6 +332,7 @@ export function createPlayer(scene) {
   // Отдать сумку (она переходит в мир с тем же положением) и надеть новую
   function swapBag(pal) {
     if (!heroDress) return null;
+    motion.unloading=false;
     const old = heroDress.bag;
     scene.attach(old);
     const nb = makeBag(pal);
@@ -348,7 +366,7 @@ export function createPlayer(scene) {
     const b = list[0];
     const bw = b.getWorldQuaternion(_q[1]);
     const pw = b.parent.getWorldQuaternion(_q[2]).invert();
-    const local = _q[3].copy(pw).multiply(qWorld.clone().multiply(bw));
+    const local = _q[3].copy(pw).multiply(qWorld).multiply(bw);
     b.quaternion.slerp(local, w);
     for (let i = 1; i < list.length; i++) list[i].quaternion.copy(b.quaternion);
     b.updateMatrixWorld(true);
@@ -366,7 +384,7 @@ export function createPlayer(scene) {
     const l1 = A.distanceTo(mid[0].getWorldPosition(_v[3]));
     const l2 = _v[3].distanceTo(end[0].getWorldPosition(_v[4]));
     const dir = target.clone().sub(A);
-    const d = Math.min(dir.length(), (l1 + l2) * 0.999);
+    const d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1-l2)+1e-5, (l1+l2)*.999);
     dir.normalize();
     const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     const p = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
@@ -428,40 +446,147 @@ export function createPlayer(scene) {
     const keep = hero?.current;
     if (actions.run) actions.run.play();
     hero = { holder, model, mixer, actions, current: 'run', rig: findRig(model), ride: 0 };
+    hero.head=model.getObjectByName('mixamorig9Head');
+    hero.layers=Object.entries(actions).map(([name,action])=>({
+      name,action,weight:name==='run'?1:0,from:name==='run'?1:0
+    }));
+    hero.fadeTime=hero.fadeDuration=0;
     if (keep && keep !== 'run' && actions[keep]) playHero(keep, 0);
   }
 
-  function playHero(name, fade = 0.12) {
-    const a = hero.actions[name];
-    if (!a || hero.current === name) return;
-    const prev = hero.actions[hero.current];
-    a.reset();
-    // разовые анимации подгоняем по времени под прыжок / подкат
-    if (name === 'jump') a.setDuration(CFG.jumpTime);
-    if (name === 'slide') a.setDuration(CFG.slideTime);
-    if (name === 'give') a.setDuration(GIVE_TIME);
-    if (name === 'stumble') a.setDuration(STUMBLE_TIME);
-    a.play();
-    if (prev) a.crossFadeFrom(prev, fade, false);
-    hero.current = name;
+  // Учитываем доли всех ещё активных поз, в том числе при быстром
+  // переключении «прыжок → подкат → прыжок» без завершения перехода.
+  function playHero(name, fade = .12) {
+    const a=hero.actions[name];
+    if (!a || hero.current===name) return;
+    const previous=hero.actions[hero.current];
+    const phase=previous ? previous.time/previous.getClip().duration : 0;
+    const strideChange=(name==='walk' && hero.current==='run') || (name==='run' && hero.current==='walk');
+    a.reset().play();
+    if (strideChange) a.time=phase*a.getClip().duration;
+    if (name==='jump') a.paused=true; // выбор кадра определяется траекторией
+    if (name==='slide') a.setDuration(CFG.slideTime);
+    if (name==='give') a.setDuration(GIVE_TIME);
+    if (name==='stumble') a.setDuration(STUMBLE_TIME);
+    for (const item of hero.layers) item.from=item.weight;
+    hero.fadeTime=0;
+    hero.fadeDuration=fade;
+    hero.current=name;
+  }
+
+  function blendActions(dt) {
+    hero.fadeTime+=dt;
+    const u=hero.fadeDuration ? THREE.MathUtils.smoothstep(hero.fadeTime,0,hero.fadeDuration) : 1;
+    for(const layer of hero.layers){
+      const w=layer.from*(1-u)+(layer.name===hero.current ? u : 0);
+      if(w===0 && layer.weight>0) layer.action.stop();
+      if(w>0) layer.action.setEffectiveWeight(w);
+      layer.weight=w;
+    }
+  }
+
+  // Колени сгибаются при ударе, стопы сохраняют точки опоры исходного клипа.
+  const feet=[new THREE.Vector3(),new THREE.Vector3()];
+  const poles=[new THREE.Vector3(-.15,0,-1),new THREE.Vector3(.15,0,-1)];
+  function absorbLanding(amount) {
+    const r=hero.rig;
+    if(!r || amount<.001) return;
+    r.LeftFoot[0].getWorldPosition(feet[0]);
+    r.RightFoot[0].getWorldPosition(feet[1]);
+    hero.holder.position.y-=amount*.085;
+    twoBone(r.LeftUpLeg,r.LeftLeg,r.LeftFoot,feet[0],poles[0],1);
+    twoBone(r.RightUpLeg,r.RightLeg,r.RightFoot,feet[1],poles[1],1);
+  }
+
+  const handPoint=new THREE.Vector3(), upright=new THREE.Quaternion();
+  // Короб огибает правое плечо и к моменту передачи висит за ручку.
+  function takeFromBack(bag,scale,elapsed){
+    if(!hero.rig || !motion.unloading) return;
+    const u=THREE.MathUtils.smoothstep(elapsed,0,.33);
+    hero.rig.RightHand[0].getWorldPosition(handPoint);
+    handPoint.y-=.275;
+    heroDress.spine.worldToLocal(handPoint);
+    bag.position.lerp(handPoint,u);
+    bag.position.x-=Math.sin(Math.PI*u)*scale*.52;
+    bag.position.y+=Math.sin(Math.PI*u)*scale*.075;
+    heroDress.spine.getWorldQuaternion(upright).invert();
+    bag.quaternion.slerp(upright,u);
+  }
+
+  function followMotion(dt,speed) {
+    const h=hero.holder, r=hero.rig;
+    const active=['run','walk','jump'].includes(hero.current) && hero.ride<.01;
+    const run=active && hero.current==='run';
+    const steer=active ? motion.steer : 0;
+    const pace=THREE.MathUtils.smoothstep(speed,6,24);
+    const hit=active && !st.air ? motion.compression : 0;
+    // Камера поворачивает корень на перекрёстках. Поворот тела задаём отдельно.
+    h.rotation.y=-steer*.24;
+    const elapsed=GIVE_TIME-st.giveT;
+    if(hero.current==='give') {
+      const face=THREE.MathUtils.smoothstep(elapsed,0,.27)*THREE.MathUtils.smoothstep(st.giveT,0,.29);
+      h.rotation.y=-motion.giveSide*1.43*face;
+    }
+    if(r && active){
+      const spine=r.Spine[0];
+      spine.rotateZ(steer*.16);
+      spine.rotateX((run ? .025+.077*pace : 0)+hit*.155);
+      r.Spine1[0].rotateY(-steer*.09);
+      if(hero.head){
+        hero.head.rotateZ(-steer*.095);
+        hero.head.rotateX(-hit*.09-(run ? .05*pace : 0));
+      }
+      absorbLanding(hit);
+    }
+    if(!heroDress) return;
+    const bag=heroDress.bag, scale=heroDress.scale;
+    const phase=hero.actions.run ? hero.actions.run.time/hero.actions.run.getClip().duration*2*Math.PI : 0;
+    const rhythm=run ? Math.sin(phase) : 0;
+    const lift=run ? Math.sin(phase*2-.55) : 0;
+    const air=active && st.air ? THREE.MathUtils.clamp(st.vy/v0,-1,1) : 0;
+    const f=1-Math.exp(-dt*22);
+    motion.sway+=(-.023*steer+.012*rhythm-motion.sway)*f;
+    motion.bob+=(.016*lift-.021*air-.036*hit-motion.bob)*f;
+    bag.position.set(-motion.sway*scale,(.02+motion.bob)*scale,-heroDress.back*.01*scale);
+    bag.rotation.set(.065*air-.10*hit-.026*lift,Math.PI+motion.sway*2.4,-motion.sway*4.1);
+    if(hero.current==='give') takeFromBack(bag,scale,elapsed);
   }
 
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
     const want = st.celebrate ? 'victory' : st.menu ? 'idle' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
       : st.scooter > 0 ? 'idle' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
-    if (hero.actions[want]) playHero(want, want === 'walk' || hero.current === 'walk' ? 0.3 : 0.12);
-    else playHero(speed < WALK_BELOW || st.giveT > 0 ? 'walk' : 'run');
-    if (hero.actions.run) hero.actions.run.timeScale = Math.max(0.9, speed / 9.5); // ноги в такт скорости
-    if (hero.actions.walk) hero.actions.walk.timeScale = THREE.MathUtils.clamp(speed / 1.7, 0.6, 2.4);
+    const stride=want==='run' || want==='walk';
+    const fade=want==='jump' || want==='slide' ? .075 :
+      stride && (hero.current==='run' || hero.current==='walk') ? .19 : .105;
+    playHero(hero.actions[want] ? want : speed<WALK_BELOW ? 'walk':'run',fade);
+    blendActions(dt);
+    const {jump,walk,run}=hero.actions;
+    if(run) run.timeScale=1.02+.56*THREE.MathUtils.smoothstep(speed,6,24);
+    if(walk) walk.timeScale=THREE.MathUtils.clamp(speed/1.7,.6,1.85);
+    if(jump && hero.current==='jump'){
+      const height=Math.max(0,st.y-st.ground);
+      const gravity=g*(st.dropping ? CFG.fastDrop : 1);
+      const descent=Math.hypot(st.vy,Math.sqrt(2*gravity*height));
+      const progress=st.vy>0 ? .18+.39*(1-st.vy/motion.launch)
+        : .57+.37*(-st.vy/Math.max(.001,descent));
+      jump.time=jump.getClip().duration*THREE.MathUtils.clamp(progress,.18,.94);
+    }
+    const cycle=hero.actions[hero.current];
+    const before=cycle?.time || 0;
     hero.mixer.update(dt);
+    if(stride && cycle && motion.age>.105){
+      // Касание носком примерно на 30% и 80% цикла обеих анимаций.
+      const duration=cycle.getClip().duration;
+      const beat=t=>Math.floor(2*(t/duration-.30));
+      st.footstep=beat(before)!==beat(cycle.time+(cycle.time<before?duration:0));
+    }
     // новая сумка «вырастает» на спине с лёгким пружинением
     if (heroDress && heroDress.grow < 1) {
       heroDress.grow = Math.min(1, heroDress.grow + dt * 3.5);
       const t = heroDress.grow, back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
       heroDress.bag.scale.setScalar(heroDress.scale * Math.max(0.001, back));
     }
-    // на старте и при рекорде — лицом к камере; в забеге — спиной (плавный разворот)
     const h = hero.holder;
     // курьер всегда спиной к камере — как в забеге
     h.rotation.y = 0;
@@ -479,6 +604,7 @@ export function createPlayer(scene) {
       ridePose(hero, hero.ride, st.slideT > 0);
     }
     h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
+    followMotion(dt,speed);
   }
 
   function celebrate() { st.celebrate = true; }
@@ -486,7 +612,7 @@ export function createPlayer(scene) {
   function stumble() { st.stumbleT = STUMBLE_TIME; }
 
   // передать сумку: курьер останавливается и протягивает руку
-  function give() { st.giveT = GIVE_TIME; }
+  function give(left=false) { st.giveT=GIVE_TIME; motion.giveSide=left?-1:1; motion.unloading=true; }
 
   // столкновение: падение, мир останавливается (это делает main)
   function die() {
@@ -510,13 +636,18 @@ export function createPlayer(scene) {
   function reset() {
     Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
       slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
+    resetMotion();
+    st.phase=0;
+    m.root.rotation.set(0,0,0);
     m.body.rotation.set(0, 0, 0);
     if (hero) {
       for (const a of Object.values(hero.actions)) a.stop();
       hero.holder.rotation.set(0, 0, 0);
       hero.holder.position.set(0, 0, 0);
       hero.current = 'run';
-      hero.actions.run?.reset().play();
+      hero.ride=hero.fadeTime=hero.fadeDuration=0;
+      for(const layer of hero.layers) layer.from=layer.weight=layer.name==='run'?1:0;
+      hero.actions.run?.reset().setEffectiveWeight(1).play();
     }
     // снова первая сумка
     if (heroDress && heroDress.pal !== BAGS[0]) {
@@ -525,7 +656,13 @@ export function createPlayer(scene) {
       placeBag(heroDress.bag);
       heroDress.bag.scale.setScalar(heroDress.scale);
       heroDress.spine.add(heroDress.bag);
-      heroDress.grow = 1;
+      heroDress.pal=BAGS[0];
+    }
+    if(heroDress){
+      heroDress.grow=1;
+      heroDress.bag.scale.setScalar(heroDress.scale);
+      heroDress.bag.rotation.set(0,Math.PI,0);
+      placeBag(heroDress.bag);
     }
   }
 
@@ -533,6 +670,7 @@ export function createPlayer(scene) {
   function updateAll(dt, speed) {
     baseUpdate(dt, speed);
     if (hero) updateHero(dt, speed);
+    else st.footstep=Math.floor(st.phase/Math.PI)!==Math.floor((st.phase-dt*speed*.42)/Math.PI);
   }
 
   return { st, act, update: updateAll, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };

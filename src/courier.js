@@ -1,6 +1,7 @@
 // Образ курьера: жёлтая термосумка-короб за спиной, голубая форма.
 // Бренд «ЖЕТКІЗ» («Доставь») выдуманный.
 import * as THREE from 'three';
+import { bake } from './bake.js';
 
 export const COURIER = {
   uniform: 0x1b9fd6,   // цвет свитера (форма)
@@ -82,7 +83,7 @@ function bagTexture(front, pal) {
     g.textBaseline = 'middle';
     g.shadowColor = pal.text === '#ffffff' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)';
     g.shadowBlur = 4;
-    g.fillText(COURIER.brand, 256, 345);
+    g.fillText(COURIER.brand, 256, 345, 420);
   } else {
     ornamentBand(g, 24, 221, 464, 70, pal.gold);
   }
@@ -92,29 +93,59 @@ function bagTexture(front, pal) {
   return (texCache[key] = t);
 }
 
-// Короб 42×44×30 см с крышкой и лямками
-export function makeBag(pal = BAGS[0]) {
-  const back = new THREE.MeshStandardMaterial({ map: bagTexture(true, pal), roughness: 0.6 });
-  const side = new THREE.MeshStandardMaterial({ map: bagTexture(false, pal), roughness: 0.6 });
-  const plain = new THREE.MeshStandardMaterial({ color: pal.bag, roughness: 0.6 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1d2a36, roughness: 0.8 });
-  const g = new THREE.Group();
-  // порядок граней BoxGeometry: +x, -x, +y, -y, +z, -z. Спина персонажа и надпись — +z (к камере)
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.3), [side, side, plain, plain, back, plain]);
-  box.castShadow = true;
-  g.add(box);
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.035, 0.32), plain);
-  lid.position.y = 0.23;
-  g.add(lid);
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 12, Math.PI), dark);
-  handle.position.y = 0.25;
-  g.add(handle);
-  for (const s of [-1, 1]) { // лямки, уходящие на плечи
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.02), dark);
-    strap.position.set(s * 0.13, 0.02, -0.16);
-    g.add(strap);
+// Мягкие углы: проекция крайних рядов вершин на скругление.
+function padded(w,h,d,r){
+  const geo=new THREE.BoxGeometry(w,h,d,4,4,4);
+  const {position,normal}=geo.attributes;
+  const point=new THREE.Vector3(), core=new THREE.Vector3();
+  const limit=new THREE.Vector3(w/2-r,h/2-r,d/2-r);
+  const min=limit.clone().negate();
+  for(let i=0;i<position.count;i++){
+    point.fromBufferAttribute(position,i);
+    core.copy(point).clamp(min,limit);
+    point.sub(core).normalize();
+    normal.setXYZ(i,point.x,point.y,point.z);
+    core.addScaledVector(point,r);
+    position.setXYZ(i,core.x,core.y,core.z);
   }
-  return g;
+  return geo;
+}
+
+// Все заказы одного цвета используют общие геометрию и материалы.
+const packs=new Map();
+export function makeBag(pal=BAGS[0]){
+  if(packs.has(pal.bag)) return packs.get(pal.bag).clone();
+  const g=new THREE.Group();
+  g.userData.courierBag=true;
+  const dark=new THREE.MeshStandardMaterial({color:0x192b40,roughness:.72});
+  const cloth=new THREE.MeshStandardMaterial({color:pal.bag,roughness:.72});
+  const silver=new THREE.MeshStandardMaterial({color:0xe1f3fa,roughness:.33,metalness:.22,emissive:0x364b58});
+  function part(geo,mat,x,y,z){
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.set(x,y,z);
+    g.add(mesh);
+    return mesh;
+  }
+  part(padded(.42,.44,.30,.021),cloth,0,0,0).castShadow=true;
+  part(padded(.436,.024,.316,.008),dark,0,.204,0);
+  part(padded(.44,.043,.32,.014),cloth,0,.233,0);
+  part(padded(.426,.03,.306,.009),dark,0,-.208,0);
+  part(new THREE.TorusGeometry(.055,.011,6,16,Math.PI),dark,0,.252,0);
+  const face=new THREE.MeshStandardMaterial({map:bagTexture(true,pal),roughness:.7});
+  const side=new THREE.MeshStandardMaterial({map:bagTexture(false,pal),roughness:.73});
+  part(new THREE.PlaneGeometry(.386,.377),face,0,0,.151);
+  for(const s of [-1,1]){
+    part(new THREE.PlaneGeometry(.264,.377),side,s*.211,0,0).rotation.y=s*Math.PI/2;
+    part(padded(.05,.36,.04,.009),dark,s*.13,.02,-.157);
+    part(padded(.021,.392,.017,.006),dark,s*.189,0,.149);
+    part(padded(.043,.059,.018,.006),dark,s*.144,.17,.158);
+    part(new THREE.BoxGeometry(.028,.015,.004),silver,s*.144,.169,.168);
+    part(new THREE.BoxGeometry(.016,.075,.004),silver,s*.189,-.10,.159);
+    part(new THREE.BoxGeometry(.004,.025,.244),silver,s*.214,-.115,0);
+  }
+  bake(g,{collapse:true});
+  packs.set(pal.bag,g);
+  return g.clone();
 }
 
 // Переодеть модель Mixamo в курьера

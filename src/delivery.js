@@ -316,9 +316,10 @@ export function createDelivery(scene) {
       const to = new THREE.Vector3();
       person.userData.hands.getWorldPosition(to);
       const p = flight.from.clone().lerp(to, e);
-      p.y += Math.sin(Math.PI * u) * 1.1;            // дуга
+      p.y += Math.sin(Math.PI * u) * (customer ? .09 : .32);
       flight.bag.position.copy(p);
-      flight.bag.rotateY(dt * 6);
+      const facing=new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP,left ? Math.PI/2 : -Math.PI/2);
+      flight.bag.quaternion.slerpQuaternions(flight.fromQ,facing,e);
       if (u >= 1) { // поймал
         person.userData.hands.attach(flight.bag);
         flight.bag.position.set(0, 0, 0);

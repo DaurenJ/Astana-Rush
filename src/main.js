@@ -430,7 +430,7 @@ function updateDelivery(dt) {
       dvHint('');
       if (onWalk) {                            // встал к прилавку — передача сама
         dv.phase = 'hand'; dv.t = 0; dv.passed = false;
-        player.give();
+        player.give(left);
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave';
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
@@ -945,7 +945,7 @@ function step(dt) {
   updateCarSprites(camera);
 }
 let lastHit = null, placeLabel = null, shownLabel = null;
-let lastTick = -1, coinStreak = 0, lastCoin = 0, stepAcc = 0;
+let lastTick = -1, coinStreak = 0, lastCoin = 0;
 
 // шаги в такт бегу/шагу, приземления, сигналы встречных машин, темп музыки
 function sounds(dt, wasAir) {
@@ -957,9 +957,7 @@ function sounds(dt, wasAir) {
   const onScooter = st.scooter > 0;
   audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)));
   if (!onScooter && !st.air && st.slideT <= 0 && speed > 0.5) {
-    const rate = speed < 6.5 ? speed * 1.1 : speed * 0.334; // шагов в секунду (шаг / бег)
-    stepAcc += dt * rate;
-    if (stepAcc >= 1) { stepAcc -= 1; audio.step(speed < 6.5 ? 0.7 : 1); }
+    if (st.footstep && !wasAir && st.giveT<=0 && st.stumbleT<=0) audio.step(speed < 6.5 ? 0.7 : 1);
   }
   for (const o of track.obstacles) {
     if (!o.v || o.honked) continue;

@@ -9,6 +9,7 @@ import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
 import { makeTreeSlot } from './trees.js';
 import { roll } from './vehicleFx.js';
+import { nextCar, makeFleetCar } from './fleet.js';
 import { makeAnyCar } from './props.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 
@@ -539,7 +540,7 @@ export function createWorld(scene) {
   const farLanes = [-1, 0, 1].map((k) => farX + k * CFG.laneWidth * 1.05);
   const traffic = [];
   for (let i = 0; i < 9; i++) {
-    const car = bake(makeAnyCar(), { collapse: true });
+    const car = makeFleetCar(nextCar()) || bake(makeAnyCar(), { collapse: true });
     car.rotation.y = Math.PI;                        // к нам задом
     scene.add(car);
     traffic.push({ obj: car, v: 0 });

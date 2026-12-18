@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
+import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
 import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
@@ -51,15 +52,19 @@ export function createTrack(scene) {
       return g;
     });
   }
+  const specialCars=new Set(['wcar','limo','police','govcar']);
   const take = (type) => {
-    const list = (pools[type] ||= []);
+    const model=type==='car'?nextCar():specialCars.has(type)?type:null;
+    const key=model?'fleet/'+model:type;
+    const list = (pools[key] ||= []);
     if (!list.length) made[type] = (made[type] || 0) + 1;
-    const o = list.pop() || (NO_BAKE.has(type) ? MAKERS[type]() : bake(MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    const o = list.pop() || (model && makeFleetCar(model)) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    o.userData.poolKey=key;
     o.visible = true;
     scene.add(o);
     return o;
   };
-  const give = (type, o) => { for (const c of [...o.children]) if (c.isSprite && c.material === glowMat) c.removeFromParent(); scene.remove(o); if (type !== 'workzone') (pools[type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
+  const give = (type, o) => { for (const c of [...o.children]) if (c.isSprite && c.material === glowMat) c.removeFromParent(); scene.remove(o); if (type !== 'workzone') (pools[o.userData.poolKey || type] ||= []).push(o); else disposeGeometries(o); };   // зона ремонта — одноразовая
 
   const coinPool = [];
   const COIN_MAX = 400;
@@ -111,8 +116,14 @@ export function createTrack(scene) {
     const obj = take(type);
     obj.rotation.y = type === 'bus' || type === 'car' || type === 'truck' ? (oncoming ? 0 : Math.PI) : 0;
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
+    if(obj.userData.fleet && (type==='wcar' || type==='limo')) obj.rotation.y=Math.PI;
     if(obj.userData.vehicle) roll(obj,0);
     const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: obj.userData.p || PROPS[type] };
+    if(obj.userData.fleet && obj.rotation.y===0) {
+      // Встречный транспорт обращён к курьеру капотом.
+      const {len,top}=o.p;
+      o.p={...o.p,top:top.map(([a,b,h])=>[len-b,len-a,h]).reverse()};
+    }
     obstacles.push(o);
     return o;
   }
@@ -325,7 +336,7 @@ export function createTrack(scene) {
       if (![-1, 0, 1].some((l) => l === lane && reserved.some((r) => r.lane === l && r.to > from && r.from < to))) {
         types[lane + 1] = null;                        // в этом ряду полоса — под эвакуатор
         const leadO = addObstacle(lead, lane, from);
-        if (viaCar) addObstacle('car', lane, from + PROPS.car.len + 1.0).p = CAR_BEFORE_BUS;
+        if (viaCar) extendRoof(addObstacle('car', lane, from + PROPS.car.len + 1.0));
         for (let i = 0; i < n; i++) addObstacle('bus', lane, busStart + i * (PROPS.bus.len + 1.4));
         reserved.push({ lane, from: from - 3, to: to + 2 });
         if (viaCar) {
@@ -610,7 +621,12 @@ export function createTrack(scene) {
   // ---------- час пик: машины бампер к бамперу во всех полосах, местами автобусы ----------
   // Стоят. Проход — по крышам: на багажник первой машины прыжком, дальше с крыши на крышу;
   // перед автобусом всегда легковушка вплотную — с её крыши допрыгнуть. Тротуар заставлен (перепрыгивать).
-  const CAR_BEFORE_BUS = { ...PROPS.car, top: [[0, 1.1, 0.98], [1.1, PROPS.car.len, 1.6]] };
+  function extendRoof(o) {
+    const top=o.p.top.slice(0,-1);
+    const last=top.pop();
+    top.push([last[0],o.p.len,last[2]]);
+    o.p={...o.p,top};
+  }
   function tryJam(s) {
     const L = rnd(130, 200);
     if (convoy || (roofRun && s < roofRun.to + 20) || inDelivery(s, 10) || inDelivery(s + L, L + 20)) return 0;
@@ -624,7 +640,7 @@ export function createTrack(scene) {
         const ty = prevCar && Math.random() < 0.16 ? 'bus' : 'car';
         if (ty === 'bus') {
           pos -= 0.6;                                    // вплотную к машине — допрыгнуть с крыши
-          if (lastCar) lastCar.p = CAR_BEFORE_BUS;       // по её крыше можно добежать до самого автобуса
+          if (lastCar) extendRoof(lastCar);       // по её крыше можно добежать до самого автобуса
         }
         const ob = addObstacle(ty, lane, pos, 0);
         lastCar = ty === 'car' ? ob : null;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CFG, avenue, laneX } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
+import { loadFleet } from './fleet.js';
 import { createVehicleFx } from './vehicleFx.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
@@ -97,6 +98,7 @@ THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgres
 let workerGltf = Promise.resolve(null);   // строитель у дорожных работ (см. ниже)
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const fleetReady=loadFleet(ld);
   const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
@@ -124,6 +126,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные
   await Promise.all(PEOPLE_FILES.map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addQuaterniusPerson(n, g)).catch((e) => console.warn(n, e))));
   await Promise.all(Object.keys(MESHY_PEOPLE).map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addMeshyPerson(n, g)).catch((e) => console.warn(n, e))));
+  await fleetReady;
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);

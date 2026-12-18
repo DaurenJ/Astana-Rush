@@ -67,10 +67,16 @@ export function createVehicleFx(scene) {
   let clock=0;
   function draw(obj,night,quality) {
     const fx=obj.userData.vehicle, z=obj.position.z;
+    const fleet=obj.userData.fleet;
+    if(fleet?.far) {
+      const detail=z>-(quality>=2?17:32);
+      fleet.near.visible=detail;
+      fleet.far.visible=!detail;
+    }
     if(!fx || !obj.visible || z>5 || z<-(quality>=2?29:55)) return;
     const front=Math.cos(obj.rotation.y)>0;
     basis.makeRotationY(obj.rotation.y).setPosition(obj.position);
-    if(z>-(quality>=2?12:24)) {
+    if(!fleet && z>-(quality>=2?12:24)) {
       spin.makeRotationX(fx.angle);
       for(const sign of [-1,1]) {
         for(const axle of fx.axles) {
@@ -94,9 +100,13 @@ export function createVehicleFx(scene) {
     }
     if(!front && braking) lamp(0,fx.tailY+0.29,face,0.66,0.13,red);
     if(!front && obj.userData.indicator) lamp(-1.15,1.45,face,0.54,0.48,amber);
+    if(obj.userData.model==='govcar' && front && fx.moving) {
+      const side=Math.sin(clock*12)>0?1:-1;
+      lamp(side*.32,.68,face,.49,.22,side>0?blue:red);
+    }
     if(fx.beacon && fx.moving) {
       const side=Math.sin(clock*10)>0?1:-1;
-      lamp(side*0.4,fx.beacon,0,1.2,0.68,side>0?blue:red);
+      lamp(side*0.4,fx.beacon,fleet?-0.06:0,1.2,0.68,side>0?blue:red);
     }
   }
   return (dt,objects,traffic,night,quality)=>{
@@ -134,6 +144,8 @@ export function roll(obj,meters,brake=false) {
   f.brake=brake;
   f.travel=(f.travel+meters)%10000;
   f.angle=(f.angle+meters/f.radius)%(Math.PI*2);
+  const fleet=obj.userData.fleet;
+  if(fleet?.near.visible) for(const wheel of fleet.wheels) wheel.rotation.x=f.angle;
   obj.position.y=f.moving?0.009*Math.sin(f.travel*1.6):0;
   obj.rotation.x=f.moving?0.002*Math.sin(f.travel*0.9)+(brake?0.006:0):0;
 }

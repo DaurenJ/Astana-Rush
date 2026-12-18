@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Гараж · Astana Rush</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;color:#142c3d;background:linear-gradient(#9fbace,#e8f2f5 70%);height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer{text-align:center;padding:clamp(12px,3vh,32px) 10px}
+header{letter-spacing:.2em;font-weight:900;font-size:13px}
+h1{letter-spacing:-.035em;font-size:clamp(24px,4vh,48px);margin:6px 0 0}
+main{position:relative;min-height:0}
+canvas{display:block;position:absolute;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+nav{display:flex;align-items:center;gap:10px;justify-content:center;margin:13px 0}
+button,a{display:inline-block;padding:12px 20px;border-radius:24px;background:#153145;color:white;font:700 16px system-ui;border:none;cursor:pointer;text-decoration:none}
+a{background:#f3bb42;color:#0e2734}button:disabled{opacity:.4}
+p{margin:4px auto;font-size:14px}
+</style>
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/jsm/","../src/vehicleFx.js":"../src/vehicleFx.js?v=45"}}</script>
+</head>
+<body>
+<header>ASTANA RUSH · ГАРАЖ<h1 id="model">Загрузка…</h1></header>
+<main></main>
+<footer>
+<p id="hint" role="status">Загружаю модели</p>
+<nav><button disabled aria-label="Предыдущая машина">←</button><strong id="count"></strong><button disabled aria-label="Следующая машина">→</button></nav>
+<a href="../?v=45">Начать забег</a>
+</footer>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadFleet,makeFleetCar } from '../src/fleet.js?v=45';
+const models={camry:'Camry 70',sonata:'Sonata',k5:'K5',cobalt:'Cobalt',byd:'BYD Song Plus',tucson:'Tucson',cruiser:'Land Cruiser 300',crossover:'Qala',taxi:'Такси',police:'Патрульная машина',govcar:'Кортеж',wcar:'Свадебный седан',limo:'Лимузин'};
+const el=document.querySelector('main'), buttons=document.querySelectorAll('button');
+const title=document.querySelector('#model'),hint=document.querySelector('#hint');
+async function garage(){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,0.1,60);
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  el.append(renderer.domElement);
+  scene.add(new T.HemisphereLight(0xffffff,0xc8d0dd,1.9));
+  for(const [x,y,z] of [[4,6,5],[-3,4,-5]]){
+    const light=new T.DirectionalLight(0xfff7ed,1.75);
+    light.position.set(x,y,z);
+    scene.add(light);
+  }
+  const shadow=new T.Mesh(new T.CircleGeometry(1,48),new T.MeshBasicMaterial({color:0x344759,transparent:true,opacity:.18}));
+  shadow.rotation.x=-Math.PI/2;
+  shadow.position.y=-.012;
+  scene.add(shadow);
+  await loadFleet(new GLTFLoader(),new URL('../',location.href));
+  const list=Object.keys(models).map(key=>makeFleetCar(key)).filter(Boolean);
+  if(!list.length)throw Error('Нет моделей');
+  const query=new URLSearchParams(location.search);
+  let index=Math.max(0,list.findIndex(c=>c.userData.model===query.get('car')));
+  let car,angle=-.73;
+  function draw(){
+    const w=el.clientWidth,h=el.clientHeight;
+    if(!h||!w)return;
+    const len=car.userData.p.len;
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+    const r=Math.hypot(len/2,1.04);
+    const d=Math.max(r*3.6/camera.aspect, r+4.8);
+    camera.position.set(0,.77+.245*d,d);
+    camera.lookAt(0,.77,0);
+    car.rotation.y=shadow.rotation.y=angle;
+    shadow.rotation.order='YXZ';
+    shadow.scale.set(1.22,len*.57,1);
+    renderer.render(scene,camera);
+  }
+  function show(delta){
+    if(car)scene.remove(car);
+    index=(index+delta+list.length)%list.length;
+    car=list[index]; scene.add(car);
+    title.textContent=models[car.userData.model];
+    document.querySelector('#count').textContent=(index+1)+' / '+list.length;
+    query.set('car',car.userData.model);
+    history.replaceState(null,'','?'+query);
+    draw();
+  }
+  function resize(){renderer.setSize(el.clientWidth,el.clientHeight);draw();}
+  show(0);resize();
+  hint.textContent='Проведи по машине, чтобы повернуть её';
+  buttons.forEach((button,i)=>{button.disabled=false;button.onclick=()=>show(i?1:-1);});
+  addEventListener('keydown',e=>{if(e.key==='ArrowLeft')show(-1);if(e.key==='ArrowRight')show(1);});
+  addEventListener('resize',resize);
+  const canvas=renderer.domElement;
+  let last;
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=e.clientX;};
+  canvas.onpointermove=e=>{
+    if(!canvas.hasPointerCapture(e.pointerId))return;
+    angle+=(e.clientX-last)*.013;last=e.clientX;draw();
+  };
+}
+garage().catch(e=>{console.error(e);title.textContent='Гараж недоступен';hint.textContent='Проверь подключение и поддержку WebGL 2 в браузере.';});
+</script>
+</body>
+</html>

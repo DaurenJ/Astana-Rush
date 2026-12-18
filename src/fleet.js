@@ -1,0 +1,136 @@
+// Mobile GLBs retain the separate wheel pivots. The far meshes are pre-merged.
+import * as THREE from 'three';
+import { gunzipSync } from 'three/addons/libs/fflate.module.js';
+import { equip } from './vehicleFx.js';
+
+// Length, roof height, rear deck length, hood length, front and rear lamp heights.
+// Glass, rails, roof signs and mirrors are cosmetic. The solid body spans ~1.82 m.
+const sizes = {
+  camry:     [4.50,1.44,0.98,1.16,.67,.80],
+  cobalt:    [4.28,1.52,0.90,1.06,.61,.76],
+  taxi:      [4.28,1.52,0.90,1.06,.61,.76],
+  sonata:    [4.50,1.42,0.87,1.14,.62,.81],
+  k5:        [4.50,1.42,0.94,1.14,.62,.81],
+  tucson:    [4.37,1.63,0.33,1.06,.56,.87],
+  cruiser:   [4.50,1.77,0.24,1.07,.85,.89],
+  crossover: [4.39,1.59,0.34,1.08,.75,.85],
+  byd:       [4.50,1.61,0.39,1.12,.76,.86],
+  police:    [4.50,1.44,0.98,1.16,.67,.80],
+  govcar:    [4.50,1.77,0.24,1.07,.85,.89],
+  wcar:      [4.50,1.44,0.98,1.16,.67,.80],
+  limo:      [7.00,1.46,0.98,1.16,.68,.81],
+};
+const colors = {
+  camry: [[207,217,225],0x252934,0xadb4be],
+  cobalt: [[137,151,165],0xf0f0eb,0x434e61],
+  k5: [[97,5,12],0xe3e8ee,0x272d32],
+  sonata: [[7,17,35],0xb6bfcb,0xf5f4ed],
+  cruiser: [[4,5,7],0xf3f3ef],
+  tucson: [[15,49,51],0x9ba2a7],
+  crossover: [[63,81,97],0x2e405b],
+};
+const models = new Map(), distant = new Map();
+const variants = new WeakMap();
+const paint = new THREE.MeshStandardMaterial({
+  vertexColors:true, roughness:0.34, metalness:0.19, side:THREE.DoubleSide,
+});
+const traffic = ['camry','cobalt','k5','sonata','byd','taxi','tucson','cruiser','crossover',
+  'camry','cobalt','taxi','camry','byd','cruiser','sonata'];
+const bag = [];
+export function nextCar() {
+  if(!bag.length) {
+    bag.push(...traffic);
+    for(let i=bag.length-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [bag[i],bag[j]]=[bag[j],bag[i]];
+    }
+  }
+  return bag.pop();
+}
+
+export async function loadFleet(loader,base=location.href) {
+  const q=new URLSearchParams(location.search);
+  if(q.get('carsprites')==='1'||q.get('carart')==='1') return;
+  const abort=new AbortController();
+  const timer=setTimeout(()=>abort.abort(),12000);
+  try {
+    await Promise.all(['distant',...Object.keys(sizes)].map(async key=>{
+      try {
+        const url=new URL('assets/fleet45/'+key+'.glb.bin',base);
+        const res=await fetch(url.href,{signal:abort.signal});
+        if(!res.ok) throw Error('HTTP '+res.status);
+        const data=new Uint8Array(await res.arrayBuffer());
+        const raw=data[0]===31?gunzipSync(data):data;
+        const {scene}=await loader.parseAsync(raw.buffer,'');
+        if(key==='distant') {
+          for(const mesh of scene.children) {
+            if(!mesh.isMesh || !mesh.geometry.attributes.color) continue;
+            if(!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
+            distant.set(mesh.name,mesh.geometry);
+          }
+          return;
+        }
+        const wheels=scene.children.filter(o=>o.name.startsWith('wheel'));
+        const body=scene.children.find(o=>!wheels.includes(o));
+        if(wheels.length!==4 || !body?.geometry?.attributes.color ||
+            wheels.some(o=>!o.isMesh || o.position.y<=0)) throw Error('Invalid vehicle');
+        for(const o of scene.children) {
+          o.material=paint;
+          o.castShadow=o===body;
+          o.geometry.userData.shared=true;
+        }
+        body.geometry.computeBoundingBox();
+        const bounds=body.geometry.boundingBox;
+        const scale=sizes[key][0]/(bounds.max.z-bounds.min.z);
+        models.set(key,{scene,bodyName:body.name,scale,offset:-(bounds.max.z+bounds.min.z)/2});
+      } catch(e) { console.warn('Fleet fallback:',key,e.message); }
+    }));
+  } finally { clearTimeout(timer); }
+}
+
+// Vary body paint only. All instances share positions, normals, indices and wheels.
+function recolor(geo,key,tint) {
+  if(!tint) return geo;
+  let cache=variants.get(geo);
+  if(!cache) variants.set(geo,cache=new Map());
+  if(cache.has(tint)) return cache.get(tint);
+  const result=new THREE.BufferGeometry();
+  result.setIndex(geo.index);
+  for(const [name,a] of Object.entries(geo.attributes)) result.setAttribute(name,a);
+  const color=geo.attributes.color.clone(), a=color.array, base=colors[key][0];
+  const c=new THREE.Color(tint);
+  for(let i=0;i<a.length;i+=color.itemSize) {
+    if(a[i]===base[0] && a[i+1]===base[1] && a[i+2]===base[2])
+      color.setXYZ(i/color.itemSize,c.r,c.g,c.b);
+  }
+  result.setAttribute('color',color);
+  result.userData.shared=true;
+  cache.set(tint,result);
+  return result;
+}
+
+export function makeFleetCar(key) {
+  const asset=models.get(key);
+  if(!asset) return null;
+  const [len,roof,deck,hood,headY,tailY]=sizes[key];
+  const palette=colors[key];
+  const tint=palette && Math.random()<0.48 ? palette[1+Math.floor(Math.random()*(palette.length-1))] : 0;
+  const root=new THREE.Group(), near=asset.scene.clone();
+  const body=near.getObjectByName(asset.bodyName);
+  body.geometry=recolor(body.geometry,key,tint);
+  const wheels=near.children.filter(o=>o!==body);
+  const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),paint):null;
+  root.scale.z=asset.scale;
+  for(const o of [near,far]) if(o) {
+    o.position.z=asset.offset;
+    o.userData.keep=true;
+    root.add(o);
+  }
+  if(far) far.visible=false;
+  root.userData.model=key;
+  root.userData.fleet={near,far,wheels,tint};
+  const top=[[0,deck,roof>1.7?1.10:1.0],[deck,len-hood,roof],[len-hood,len,roof>1.6?1.08:.91]];
+  root.userData.p={len,w:1.82,y0:0,y1:roof,block:true,top};
+  equip(root,len/2,[],wheels[0].position.y,0,.60,headY,tailY,key==='police'?1.62:0);
+  return root;
+}

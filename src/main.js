@@ -271,7 +271,11 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
     player.setHero(g);
     loadDone();
     workerGltf.then(w => {
-      if (w) setWorkerModel({ scene: w.scene, animations: convertClips(g.animations, g.scene, w.scene, ['idle', 'wave']) });
+      if (w) {
+        const clips=convertClips(g.animations,rest,w.scene,['idle','wave']);
+        alignPeopleClips(rest,w.scene,clips);
+        setWorkerModel({scene:w.scene,animations:clips});
+      }
     }).catch(e => console.warn('worker', e));
     police.then(p => {
       if(p){
@@ -540,7 +544,7 @@ function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
   if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
-    const ok = !avenue.yard && st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
+    const ok = (!track.works || d > track.works.to) && !avenue.yard && st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
@@ -830,7 +834,7 @@ function step(dt) {
   {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' }));
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {

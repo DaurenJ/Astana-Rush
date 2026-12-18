@@ -4,7 +4,7 @@
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
 import * as THREE from 'three';
 import { equip, equipCar } from './vehicleFx.js';
-import { toFloat } from './bake.js';
+import { bake, toFloat } from './bake.js';
 import { parkFurniture } from './park.js';
 import { makePed } from './people.js';
 import { makeSpriteCar } from './carsprites.js';
@@ -712,6 +712,13 @@ function makeBarrier() {
     for (let j = 0; j < p.count; j++) if (p.getY(j) > 0) p.setZ(j, p.getZ(j) * 0.45);
     b.geometry.computeVertexNormals();
     g.add(b);
+    const x=b.position.x, trim=i ? red : wht;
+    g.add(box(.93,.12,.5,b.material,x,.06));
+    for(const side of [-1,1]){
+      g.add(box(.07,.47,.38,b.material,x+side*.32,.39));
+      g.add(box(.14,.09,.29,trim,x+side*.31,.77));
+    }
+    g.add(box(.32,.072,.3,mat('barrierSlot',{color:0x372f31}),x,.74));
   }
   return g;
 }
@@ -723,14 +730,17 @@ function makeCones() {
   const stripe = mat('coneStripe', { color: 0xffffff, roughness: 0.5, emissive: 0x333333 });
   const base = mat('coneBase', { color: 0x2b2b2b, roughness: 0.9 });
   for (const x of [-0.62, 0, 0.62]) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.68, 14), orange);
-    c.position.set(x, 0.38, (Math.random() - 0.5) * 0.15);
-    c.castShadow = true;
-    g.add(c);
-    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.1, 14), stripe);
-    r.position.set(x, 0.42, c.position.z);
-    g.add(r);
-    g.add(box(0.4, 0.05, 0.4, base, x, 0.025, c.position.z));
+    const z=x===0?.045:-.035;
+    g.add(box(.41,.055,.41,base,x,.028,z));
+    const levels=[.055,.21,.30,.42,.51,.7];
+    const radius=y=>.209-.26*y;
+    for(let j=1;j<levels.length;j++){
+      const a=levels[j-1], b=levels[j];
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(radius(b),radius(a),b-a,12,1,true),j%2?orange:stripe);
+      band.position.set(x,(a+b)/2,z);
+      band.castShadow=true;
+      g.add(band);
+    }
   }
   return g;
 }
@@ -1311,17 +1321,32 @@ function makeSnowplow() {
   const beaconM = new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7000, emissiveIntensity: 1 });
   const beacons = [box(0.3, 0.22, 0.3, beaconM, -0.8, 2.95, h - 1.1), box(0.3, 0.22, 0.3, beaconM, 0.8, 2.95, h - 1.1)];
   beacons.forEach((b) => inner.add(b));
+  // Рама табло, лоток подачи песка и парные задние фонари.
+  inner.add(box(1.85,1.14,.1,dark,0,2.05,-h-.05));
+  inner.add(box(.64,.42,.32,grey,0,1.18,-h-.12));
+  inner.add(box(.32,.56,.28,dark,0,.77,-h-.26));
+  for(const side of [-1,1]){
+    inner.add(box(.8,.29,.2,dark,side*.81,.79,-h-.08));
+    inner.add(box(.36,.14,.06,taill(),side*.93,.8,-h-.2));
+    inner.add(box(.17,.14,.06,beaconM,side*.59,.8,-h-.2));
+    inner.add(box(.14,1.86,.09,grey,side*1.14,1.86,-h-.05));
+    inner.add(box(.18,.18,.14,beaconM,side*1.1,2.68,-h-.14));
+    inner.add(box(.78,.15,.08,mat('plowTape',{map:stripesTex()}),side*.75,1.18,-h-.1));
+  }
   // пескоразбрасыватель сзади: диск и летящий песок
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 12), grey);
   disc.position.set(0, 0.45, -h - 0.3);
   disc.userData.keep = true;
   inner.add(disc);
   const sandM = mat('sand', { color: 0x6b5a45, roughness: 1 });
-  const grains = [];
-  for (let i = 0; i < 18; i++) { const gr = box(0.07, 0.07, 0.07, sandM, 0, 0.45, -h - 0.3); gr.userData.keep = true; inner.add(gr); grains.push({ m: gr, a: (i / 18) * Math.PI * 2, t: i / 18 }); }
+  const grains = new THREE.InstancedMesh(new THREE.BoxGeometry(.07,.07,.07),sandM,18);
+  grains.frustumCulled=false;
+  grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const grainMatrix=new THREE.Matrix4();
+  inner.add(grains);
   // табло со стрелкой объезда на задней стенке
   const arrowM = new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.6 });
-  const board = box(1.7, 1.0, 0.06, arrowM, 0, 2.05, -h + 0.02);
+  const board = box(1.7, 1.0, 0.06, arrowM, 0, 2.05, -h - 0.12);
   inner.add(board);
   wheels(inner, [-1.1, 1.1], [h - 1.3, -h + 2.0, -h + 0.9], 0.5);
   inner.rotation.y = Math.PI;               // едет от игрока
@@ -1339,6 +1364,7 @@ function makeSnowplow() {
       c.beginPath(); c.moveTo(20, hh / 2); c.lineTo(70, 12); c.lineTo(70, 34); c.lineTo(140, 34); c.lineTo(140, 62); c.lineTo(70, 62); c.lineTo(70, 84); c.closePath(); c.fill();
       c.restore();
     });
+    arrowM.emissiveMap = arrowM.map;
     arrowM.needsUpdate = true;
   };
   g.userData.setArrow(-1);
@@ -1347,10 +1373,11 @@ function makeSnowplow() {
     beacons[0].material.emissiveIntensity = on ? 1.6 : 0.15;
     arrowM.emissiveIntensity = Math.sin(t * 5) > -0.2 ? 0.9 : 0.15;
     disc.rotation.y = t * 20;
-    for (const gr of grains) {
-      const u = (t * 1.6 + gr.t) % 1, a = gr.a + t * 3;
-      gr.m.position.set(Math.cos(a) * (0.4 + u * 2.2), 0.45 + u * 0.6 - u * u * 0.9, -h - 0.3 + Math.sin(a) * 0.3 * u - u * 1.2);
+    for(let i=0;i<grains.count;i++){
+      const phase=i/grains.count, u=(t*1.6+phase)%1, a=phase*Math.PI*2+t*3;
+      grains.setMatrixAt(i,grainMatrix.makeTranslation(Math.cos(a)*(.4+u*2.2),.45+u*.6-u*u*.9,-h-.3+Math.sin(a)*.3*u-u*1.2));
     }
+    grains.instanceMatrix.needsUpdate=true;
   };
   return g;
 }
@@ -1451,20 +1478,25 @@ function kenney(k, width) {
   const g = new THREE.Group(); g.add(o);
   return g;
 }
-export function makeWorkZone(len, armDir) {
+export function makeWorkZone(len, armDir, reach=2.2) {
   const g = new THREE.Group();
   const h = len / 2;
   worksSign ||= canvasTex(256, 128, (c, w, hh) => {
+    c.fillStyle='#fffae7'; c.fillRect(0,0,w,hh);
     for (let x = -hh; x < w; x += 40) { c.fillStyle = '#d8282f'; c.beginPath(); c.moveTo(x, hh); c.lineTo(x + 20, hh); c.lineTo(x + 20 + hh, 0); c.lineTo(x + hh, 0); c.fill(); }
-    c.fillStyle = 'rgba(255,255,255,0.92)'; c.fillRect(14, 30, w - 28, 68);
-    c.fillStyle = '#111'; c.font = '900 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('ЖӨНДЕУ', w / 2, 50); c.font = '700 20px sans-serif'; c.fillText('ЖҰМЫСТАРЫ', w / 2, 80);
+    c.fillStyle='#162433'; c.fillRect(0,18,w,92);
+    c.fillStyle='#ffc328'; c.beginPath(); c.moveTo(44,28); c.lineTo(81,94); c.lineTo(7,94); c.fill();
+    c.fillStyle='#162433'; c.fillRect(40,51,8,22); c.fillRect(40,78,8,8);
+    c.fillStyle='#fff'; c.font='900 32px sans-serif'; c.textAlign='center';
+    c.fillText('ЖОЛ',165,58); c.fillText('ЖӨНДЕУ',165,94,153);
   });
-  fenceTex ||= canvasTex(128, 64, (c, w, hh) => {
-    c.fillStyle = '#ff7a12'; c.fillRect(0, 0, w, hh);
-    c.fillStyle = 'rgba(0,0,0,0.0)';
-    c.clearRect(0, 0, 0, 0);
-    c.fillStyle = '#ffffff'; c.fillRect(0, 26, w, 12);
+  fenceTex ||= canvasTex(128,64,(c,w,hh)=>{
+    c.fillStyle='#e85b16'; c.fillRect(0,0,w,hh);
+    c.fillStyle='#a33815';
+    for(let x=9;x<w;x+=16)c.fillRect(x,28,7,27);
+    c.fillStyle='#fff3ce'; c.fillRect(3,7,122,14);
+    c.fillStyle='#e23520';
+    for(let x=-12;x<w;x+=32){c.beginPath();c.moveTo(x,21);c.lineTo(x+14,21);c.lineTo(x+27,7);c.lineTo(x+13,7);c.fill();}
   });
   // щит поперёк полосы спереди и мигающие фонари
   const front = box(2.1, 1.1, 0.12, new THREE.MeshStandardMaterial({ map: worksSign, roughness: 0.6 }), 0, 0.75, h);
@@ -1473,7 +1505,17 @@ export function makeWorkZone(len, armDir) {
   const lamps = [-0.9, 0.9].map((x) => { const l = box(0.16, 0.16, 0.16, lampM, x, 1.4, h); g.add(l); return l; });
   // заборчики вдоль полосы
   const fenceM = new THREE.MeshStandardMaterial({ map: fenceTex, roughness: 0.6 });
-  for (let z = -h + 1.2; z < h; z += 2.4) for (const sx of [-1, 1]) g.add(box(0.06, 1.0, 2.3, fenceM, sx * 1.02, 0.6, z));
+  const steel=mat('worksSteel',{color:0x54606a,metalness:.46,roughness:.51});
+  const count=Math.ceil(len/2.4), panel=len/count;
+  for(const side of [-1,1]){
+    g.add(box(.1,1.4,.11,steel,side*.9,.7,h-.09));
+    g.add(box(.32,.12,.57,steel,side*.9,.06,h-.23));
+    for(let i=0;i<count;i++){
+      const z=h-(i+.5)*panel;
+      g.add(box(.075,.85,panel-.045,fenceM,side*.99,.55,z));
+      g.add(box(.21,.16,.28,steel,side*.99,.08,z));
+    }
+  }
   // траншея внутри и кучи песка
   const pit = new THREE.Mesh(new THREE.PlaneGeometry(1.4, len * 0.5), mat('pitDark', { color: 0x2a2018, roughness: 1 }));
   pit.rotation.x = -Math.PI / 2; pit.position.set(0, 0.02, -h * 0.3); g.add(pit);
@@ -1483,20 +1525,52 @@ export function makeWorkZone(len, armDir) {
   const yellow = mat('excav', { color: 0xf2b51c, roughness: 0.5 });
   const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
   const ex = new THREE.Group();
-  for (const sx of [-0.55, 0.55]) ex.add(box(0.4, 0.5, 2.6, dark, sx, 0.25, 0));
-  ex.add(box(1.7, 0.7, 2.0, yellow, 0, 0.85, 0));
-  ex.add(box(0.9, 0.9, 0.9, yellow, 0.3, 1.65, 0.4));
-  ex.add(box(0.85, 0.55, 0.05, glass(), 0.3, 1.75, 0.86));
-  const boomLen = 3.2;
-  const boom = box(boomLen, 0.25, 0.3, yellow, armDir * (boomLen / 2), 2.45, -0.2);
-  boom.rotation.z = armDir * 0.08;
-  ex.add(boom);
-  const stick = box(0.22, 1.0, 0.25, yellow, armDir * boomLen, 2.0, -0.2);
-  ex.add(stick);
-  const bucket = box(0.7, 0.45, 0.6, dark, armDir * boomLen, 1.45, -0.2);
-  bucket.userData.keep = true;
+  for(const side of [-1,1]){
+    ex.add(box(.42,.53,2.58,dark,side*.63,.29));
+    for(let i=-4;i<=4;i++)ex.add(box(.45,.57,.09,steel,side*.63,.29,i*.29));
+    ex.add(box(.33,.29,.09,steel,side*.63,.29,1.3));
+  }
+  ex.add(box(1.55,.23,1.92,steel,0,.63));
+  ex.add(box(1.76,.49,2.12,yellow,0,.95));
+  const cab=-armDir*.37;
+  ex.add(box(.9,1.22,1.16,dark,cab,1.78,.34));
+  ex.add(box(.94,.86,1.2,glass(),cab,1.84,.34));
+  ex.add(box(1,.12,1.29,yellow,cab,2.43,.34));
+  for(const side of [-1,1])ex.add(box(.065,1.05,.09,steel,cab+side*.42,1.87,.95));
+  ex.add(box(.17,.15,.17,lampM,cab,2.56,.34));
+  ex.add(box(.69,.48,1.54,yellow,armDir*.49,1.43,-.12));
+  for(let i=0;i<4;i++)ex.add(box(.52,.04,.035,dark,armDir*.49,1.29+i*.09,.66));
+  // Стрела и гидроцилиндр в вертикальной плоскости над полосами.
+  function link(x,y,x2,y2,width,depth,z,m){
+    const part=box(Math.hypot(x2-x,y2-y),width,depth,m,armDir*(x+x2)/2,(y+y2)/2,z);
+    part.rotation.z=Math.atan2(y2-y,armDir*(x2-x));
+    ex.add(part);
+  }
+  link(.4,1.29,1.12,3,.29,.48,0,yellow);
+  link(1.06,3,reach,2.78,.29,.46,0,yellow);
+  link(reach,2.78,reach,2.02,.25,.38,0,yellow);
+  link(.46,1.32,.92,2.1,.13,.13,.31,dark);
+  link(.92,2.1,1.38,2.88,.075,.075,.31,steel);
+  link(1.14,3.15,reach,2.97,.105,.1,.23,steel);
+  for(const [x,y] of [[1.12,3],[reach,2.78],[reach,2.05]]){
+    const pin=new THREE.Mesh(new THREE.CylinderGeometry(.115,.115,.62,12),steel);
+    pin.rotation.x=Math.PI/2; pin.position.set(armDir*x,y,0); ex.add(pin);
+  }
+  const bucket=new THREE.Group();
+  bucket.add(box(1.73,.67,.16,dark,0,-.33,-.48));
+  bucket.add(box(1.76,.12,1.16,steel,0,-.69));
+  for(const side of [-1,1])bucket.add(box(.11,.66,1.12,steel,side*.82,-.33));
+  for(let i=-2;i<=2;i++)bucket.add(box(.19,.13,.32,dark,i*.36,-.73,.62));
+  bucket.add(box(1.64,.48,.07,yellow,0,-.24,.56));
+  for(const side of [-1,1]){
+    const mark=box(.49,.11,.04,dark,side*.2,-.24,.61);
+    mark.rotation.z=side*.54; bucket.add(mark);
+  }
+  bake(bucket,{collapse:true});
+  bucket.userData.keep=true;
+  bucket.position.set(armDir*reach,2.05,0);
   ex.add(bucket);
-  ex.position.z = 0.8;
+  ex.position.z=.8;
   g.add(ex);
   // погрузчик толкает отвалом кучу песка, конусы вдоль забора
   if (KW.loader) { const ld = kenney('loader', 1.75); ld.position.set(0.05, 0, h - 9.6); g.add(ld); }
@@ -1513,7 +1587,7 @@ export function makeWorkZone(len, armDir) {
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   g.userData.tick = (t) => {
     lampM.emissiveIntensity = Math.sin(t * 6) > 0 ? 1.8 : 0.1;
-    bucket.position.y = 1.45 + Math.sin(t * 1.3) * 0.12;
+    bucket.rotation.x = .055 * Math.sin(t * 1.3);
     if (mx) { w1.userData.pose(t); w2.userData.pose(t); }
   };
   return g;
@@ -1521,19 +1595,39 @@ export function makeWorkZone(len, armDir) {
 // траншея поперёк полосы: яма, отвалы земли, столбики с лентой
 function makeTrench() {
   const g = new THREE.Group();
-  const pit = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.6), mat('pitDark', { color: 0x2a2018, roughness: 1 }));
-  pit.rotation.x = -Math.PI / 2; pit.position.y = 0.02; g.add(pit);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(0.0, 1, 4, 1), mat('dirtRim', { color: 0x7a5a3a, roughness: 1 }));
-  const dirt = mat('dirt', { color: 0x8a6a45, roughness: 1 });
-  for (const z of [-1.05, 1.05]) { const m = box(2.0, 0.28, 0.45, dirt, 0, 0.14, z); m.scale.y = 1; g.add(m); }
-  const tapeT = canvasTex(64, 8, (c, w, h) => { for (let x = 0; x < w; x += 16) { c.fillStyle = '#d8282f'; c.fillRect(x, 0, 8, h); c.fillStyle = '#fff'; c.fillRect(x + 8, 0, 8, h); } });
-  const tape = new THREE.MeshBasicMaterial({ map: tapeT });
+  const cut=M.trenchCut ||= canvasTex(192,240,(c,w,h)=>{
+    c.fillStyle='#44352c'; c.fillRect(0,0,w,h);
+    const wall=c.createLinearGradient(0,0,0,110);
+    wall.addColorStop(0,'#a47042'); wall.addColorStop(.42,'#503322'); wall.addColorStop(1,'#17181e');
+    c.fillStyle=wall; c.fillRect(7,6,w-14,h-12);
+    for(let i=0;i<155;i++){
+      c.fillStyle=i%2?'#25180988':'#edbb773a';
+      c.fillRect((i*73)%w,(i*i*31)%94,3+i%9,2+i%4);
+    }
+    for(const y of [104,150]){
+      const pipe=c.createLinearGradient(0,y,0,y+24);
+      pipe.addColorStop(0,'#244457');pipe.addColorStop(.29,'#8db7be');pipe.addColorStop(1,'#0a1c28');
+      c.fillStyle=pipe;c.fillRect(5,y,182,24);
+      for(const x of [32,149]){c.fillStyle='#38424b';c.fillRect(x,y-2,9,28);}
+    }
+  });
+  const pit=new THREE.Mesh(new THREE.PlaneGeometry(1.9,2.4),mat('trenchSurface',{map:cut}));
+  pit.rotation.x=-Math.PI/2; pit.position.y=.024; g.add(pit);
+  const dirt=mat('dirt',{color:0x8a6a45,roughness:1});
+  for(const z of [-1.06,1.06]){
+    for(let i=-4;i<=4;i++){
+      const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.16),dirt);
+      stone.scale.set(1,.76+.17*Math.cos(i*5),1);
+      stone.position.set(i*.205,.09,z+.045*Math.sin(i*7));g.add(stone);
+    }
+  }
+  const tape=mat('trenchTape',{map:stripesTex()});
+  g.add(box(1.92,.16,.08,tape,0,.16,1.18));
   for (const sx of [-1, 1]) {
     g.add(box(0.05, 0.6, 0.05, mat('sgPole', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.6 }), sx * 1.0, 0.3, 1.3));
     g.add(box(0.05, 0.6, 0.05, mat('sgPole', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.6 }), sx * 1.0, 0.3, -1.3));
     g.add(box(0.02, 0.06, 2.6, tape, sx * 1.0, 0.52, 0));
   }
-  void rim;
   return g;
 }
 

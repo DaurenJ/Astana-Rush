@@ -97,7 +97,7 @@ export function createTrack(scene) {
   function reset() {
     clearRows();
     jam = null; nextJam = rnd(900, 1400);
-    works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
+    works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
   }
 
@@ -441,7 +441,10 @@ export function createTrack(scene) {
         nextRow += rnd(32,39) - 6*difficulty(d);
         continue;
       }
-      if (nextRow >= nextWorks) tryWorks(nextRow);
+      if (nextRow >= nextWorks) {
+        const length=tryWorks(nextRow);
+        if(length){ nextRow+=length+18; continue; }
+      }
       if (nextRow >= nextJam) {
         const L = tryJam(nextRow);
         if (L) { nextRow += L + 16; continue; }
@@ -673,7 +676,7 @@ export function createTrack(scene) {
   function tryWorks(s) {
     const len = rnd(45, 70);
     nextWorks = s + 60;
-    if (isWinter() || convoy || (roofRun && s < roofRun.to + 20) || (jam && s < jam.to + 30) || inDelivery(s, 10) || inDelivery(s + len, len + 20)) return;
+    if (isWinter() || convoy || (roofRun && s < roofRun.to + 20) || (jam && s < jam.to + 30) || inDelivery(s, len + CFG.deliveryRoadClear) || inDelivery(s + len, 20)) return;
     const lane = ((Math.random() * 3) | 0) - 1;
     const armLane = lane === 0 ? (Math.random() < 0.5 ? -1 : 1) : 0;
     const third = [-1, 0, 1].find((l) => l !== lane && l !== armLane);
@@ -684,15 +687,23 @@ export function createTrack(scene) {
       if ((o.lane === lane || o.lane === armLane || o.lane === third) && o.s + o.p.len > s - 4 && o.s < s + len + 4 && !(o.v || o.k)) { give(o.type, o.obj); return false; }
       return true;
     });
-    const obj = bake(makeWorkZone(len, armLane > lane ? 1 : -1), { collapse: true });
+    const obj = bake(makeWorkZone(len, armLane > lane ? 1 : -1, Math.abs(laneX(armLane)-laneX(lane))), { collapse: true });
     scene.add(obj);
     obstacles.push({ type: 'workzone', lane, x: laneX(lane), s, v: 0, obj, p: { ...PROPS.workzone, len } });
-    addObstacle('exarm', armLane, mid - 1.6);         // центр хитбокса — под ковшом
-    const tS = s + rnd(8, len - 10);
-    addObstacle('trench', third, tS);
-    reserved.push({ lane, from: s - 3, to: s + len + 3 }, { lane: armLane, from: mid - 7, to: mid + 7 }, { lane: third, from: tS - 4, to: tS + 6 });
+    const bucketS = mid - .8;
+    const jumpS = bucketS + (Math.random()<.5 ? -1 : 1)*Math.min(16,len*.29);
+    addObstacle('exarm', armLane, bucketS - PROPS.exarm.len/2);
+    addObstacle('trench', third, jumpS - PROPS.trench.len/2);
+    for(let j=-2;j<=2;j++){
+      addCoin(armLane,bucketS+j*1.4,.42);
+      addCoin(third,jumpS+j*1.55,.7+CFG.jumpHeight*.92*(1-(j/2)**2));
+    }
+    // Не допускаем встречный транспорт из следующего ряда на участок ремонта.
+    for(const l of [lane,armLane,third]) reserved.push({lane:l,from:s-3,to:s+len+3});
+    lastPass=[armLane+1,third+1];
     works = { from: s - 5, to: s + len + 5, open: third + 1 };
     nextWorks = s + len + rnd(1100, 1700);
+    return len;
   }
 
   // ---------- правительственный кортеж: на скорости навстречу по двум полосам ----------

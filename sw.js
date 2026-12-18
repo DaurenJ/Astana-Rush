@@ -1,21 +1,42 @@
-// Офлайн-режим: всё, что игра однажды загрузила, остаётся в кеше телефона.
-// Код (html/js) — сначала из сети, чтобы обновления приходили сразу; без сети — из кеша.
-// Модели, звуки, картинки — сразу из кеша (быстрый старт), а в фоне тихо обновляются.
-const CACHE = 'astana-rush-v37';
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+// Код и документ сначала проверяем в сети. Модели можно сразу отдать из кеша.
+const CACHE = 'astana-rush-v41';
+const scope = self.registration.scope;
+self.addEventListener('install', e => e.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();
+  // Не удаляем кеши других сайтов и последнюю рабочую версию при обновлении.
+  const older = (await caches.keys()).filter(k => /^astana-rush-v\d+$/.test(k) && k !== CACHE);
+  older.sort((a,b) => Number(b.split('-v')[1]) - Number(a.split('-v')[1]));
+  await Promise.all(older.slice(1).map(k => caches.delete(k)));
 })()));
-self.addEventListener('fetch', (e) => {
+
+self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  const heavy = /\/(assets|lib|icons)\//.test(new URL(req.url).pathname);
+  if (req.method !== 'GET' || !req.url.startsWith(scope) || req.headers.has('range')) return;
+  const heavy = /^(assets|lib|icons)\//.test(req.url.slice(scope.length));
+  const options = { ignoreSearch: req.mode === 'navigate' };
+  // Регистрируем waitUntil синхронно, пока событие активно.
+  const network = fetch(req);
+  const cache = caches.open(CACHE);
+  const hit = cache.then(c => c.match(req, options)).catch(() => undefined);
+  const fresh = network.then(response => {
+    if (response.ok && response.status !== 206) {
+      const copy = response.clone();
+      return cache.then(c => c.put(req, copy));
+    }
+  });
+  e.waitUntil(fresh.catch(() => {}));
   e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const hit = await cache.match(req, { ignoreSearch: !heavy && req.mode === 'navigate' });
-    const net = fetch(req).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; });
-    if (heavy && hit) { e.waitUntil(net.catch(() => {})); return hit; }
-    try { return await net; } catch (err) { if (hit) return hit; throw err; }
+    const cached = await hit;
+    if (heavy && cached) return cached;
+    try {
+      const response = await network;
+      return !response.ok && cached ? cached : response;
+    } catch (err) {
+      if (cached) return cached;
+      const previous = await caches.match(req, options);
+      if (previous) return previous;
+      throw err;
+    }
   })());
 });

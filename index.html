@@ -162,6 +162,18 @@
     @media (prefers-reduced-motion: reduce) { #hint, #place { transition: none; } #timer.low, #bonus.pop, #dvHint.show, #turnSign.show { animation: none; } #bonus.pop { opacity: 1; } }
   </style>
   <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
+  <style>
+    #recovery {position:fixed;inset:0;z-index:999;background:#0f1a2af7;color:white;overflow:auto;text-align:center;font:16px/1.45 system-ui;padding:15vh 20px 20px}
+    #recovery>* {max-width:390px;margin:12px auto}
+    #recovery button {display:block;width:100%;border:0;border-radius:14px;padding:14px;background:#ffc928;color:#14243b;font:inherit;font-weight:700}
+    #recovery button+button {background:#e1ecf5}
+    #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
+  </style>
+  <section id="recovery" hidden role="alert">
+    <strong>ASTANA RUSH · v41</strong><p></p>
+    <button type="button"></button><button type="button"></button>
+    <details><summary></summary><pre></pre></details>
+  </section>
   <div id="loader">
     <div class="lwrap">
       <div class="lt">ASTANA <span>RUSH</span></div>
@@ -194,32 +206,118 @@
     var shown = 0, real = 0, start = performance.now(), done = false;
     // пока грузится код — полоса ползёт сама (до 25%), дальше — по настоящим файлам
     function draw() {
-      if (done) return;
+      if (done || failed) return;
       var t = (performance.now() - start) / 1000, fake = 30 * (1 - Math.exp(-t / 4));
       var want = Math.max(fake, 30 + real * 66);
       shown += (want - shown) * 0.15;
       fill.style.width = shown.toFixed(1) + '%'; pct.textContent = W[0] + Math.floor(shown) + '%';
       requestAnimationFrame(draw);
     }
+    const messages = {
+      ru: ['Не удалось запустить игру', 'WebGL 2 недоступен. Проверь аппаратное ускорение браузера или открой игру в другом браузере.', 'Игра загружается дольше обычного. Можно подождать или повторить запуск.', 'Графика временно недоступна. Ждём восстановления.', 'Игра остановлена из-за ошибки', 'Повторить запуск', 'Снизить качество и перезапустить', 'Подробности'],
+      kk: ['Ойын іске қосылмады', 'WebGL 2 қолжетімсіз. Браузердің аппараттық жеделдетуін тексер немесе басқа браузерді аш.', 'Жүктеу ұзаққа созылды. Күте тұр немесе қайта баста.', 'Графика уақытша қолжетімсіз. Қалпына келуін күтеміз.', 'Қате салдарынан ойын тоқтады', 'Қайта бастау', 'Сапаны төмендетіп, қайта бастау', 'Мәліметтер'],
+      en: ['Could not start the game', 'WebGL 2 is unavailable. Check browser hardware acceleration or try another browser.', 'Loading is taking longer than usual. Wait or retry.', 'Graphics interrupted. Waiting for recovery.', 'Game stopped after an error', 'Restart game', 'Restart at low quality', 'Details']
+    };
+    const msg = messages[L] || messages.ru;
+    const panel = document.getElementById('recovery');
+    const buttons = panel.querySelectorAll('button');
+    buttons[0].textContent = msg[5];
+    buttons[0].onclick = () => location.reload();
+    buttons[1].textContent = msg[6];
+    buttons[1].onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.set('q', '3');
+      location.replace(url.href);
+    };
+    panel.querySelector('summary').textContent = msg[7];
+    let timer, failed = false, lost = false;
+    function notice(kind, error) {
+      panel.querySelector('p').textContent = msg[kind];
+      const g = window.__game;
+      const details = ['Astana Rush v41', 'stage: ' + boot.stage];
+      if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
+      if (error) details.push(String(error.stack || error).slice(0, 1600));
+      panel.querySelector('pre').textContent = details.join('\n');
+      panel.hidden = false;
+    }
+    const boot = window.__boot = {
+      stage: 'modules',
+      get failed() { return failed; },
+      get lost() { return lost; },
+      fail(error, kind = done ? 4 : 0) {
+        if (failed) return;
+        failed = true;
+        clearTimeout(timer);
+        clearInterval(tipT);
+        console.error(error);
+        notice(kind, error);
+        window.__game?.audio.suspend(true);
+      },
+      context(on) {
+        if (failed) return;
+        lost = on;
+        if (on) notice(3);
+        else { panel.hidden = true; watch(); }
+      }
+    };
+    function watch() {
+      clearTimeout(timer);
+      if (!done && !failed) timer = setTimeout(() => {
+        if (!lost && !done && !failed) notice(2);
+      }, 30000);
+    }
+    watch();
     draw();
-    window.__loadProgress = function (k) { real = Math.max(real, Math.min(1, k)); };
+    window.__loadProgress = function (k) { watch(); real = Math.max(real, Math.min(1, k)); };
     window.__loadDone = function () {
-      if (done) return; done = true; clearInterval(tipT);
+      if (done || failed) return; done = true; clearInterval(tipT); clearTimeout(timer); if (!lost) panel.hidden = true;
       fill.style.width = '100%'; pct.textContent = W[1];
       var el = document.getElementById('loader');
       setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); }, 500); }, 250);
     };
-    setTimeout(function () { window.__loadDone(); }, 25000);   // запасной выход: сеть подвисла, но играть можно
   })();
   </script>
-  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/",
-    "./src/i18n.js": "./src/i18n.js?v=40",
-    "./src/config.js": "./src/config.js?v=40",
-    "./src/world.js": "./src/world.js?v=40",
-    "./src/player.js": "./src/player.js?v=40",
-    "./src/delivery.js": "./src/delivery.js?v=40",
-    "./src/events.js": "./src/events.js?v=40",
-    "./src/track.js": "./src/track.js?v=40" } }</script>
+  <script type="importmap">{
+  "imports": {
+    "three": "./lib/three.module.min.js",
+    "three/addons/": "./lib/jsm/",
+    "./src/audio.js": "./src/audio.js?v=41",
+    "./src/bake.js": "./src/bake.js?v=41",
+    "./src/carsprites.js": "./src/carsprites.js?v=41",
+    "./src/city.js": "./src/city.js?v=41",
+    "./src/config.js": "./src/config.js?v=41",
+    "./src/courier.js": "./src/courier.js?v=41",
+    "./src/delivery.js": "./src/delivery.js?v=41",
+    "./src/energy.js": "./src/energy.js?v=41",
+    "./src/events.js": "./src/events.js?v=41",
+    "./src/i18n.js": "./src/i18n.js?v=41",
+    "./src/input.js": "./src/input.js?v=41",
+    "./src/inspector.js": "./src/inspector.js?v=41",
+    "./src/install.js": "./src/install.js?v=41",
+    "./src/landmarks.js": "./src/landmarks.js?v=41",
+    "./src/lbui.js": "./src/lbui.js?v=41",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=41",
+    "./src/lrt.js": "./src/lrt.js?v=41",
+    "./src/main.js": "./src/main.js?v=41",
+    "./src/newyear.js": "./src/newyear.js?v=41",
+    "./src/outfits.js": "./src/outfits.js?v=41",
+    "./src/people.js": "./src/people.js?v=41",
+    "./src/perf.js": "./src/perf.js?v=41",
+    "./src/player.js": "./src/player.js?v=41",
+    "./src/progress.js": "./src/progress.js?v=41",
+    "./src/props.js": "./src/props.js?v=41",
+    "./src/retarget.js": "./src/retarget.js?v=41",
+    "./src/settings.js": "./src/settings.js?v=41",
+    "./src/share.js": "./src/share.js?v=41",
+    "./src/shop.js": "./src/shop.js?v=41",
+    "./src/track.js": "./src/track.js?v=41",
+    "./src/trees.js": "./src/trees.js?v=41",
+    "./src/turns.js": "./src/turns.js?v=41",
+    "./src/tutorial.js": "./src/tutorial.js?v=41",
+    "./src/weather.js": "./src/weather.js?v=41",
+    "./src/world.js": "./src/world.js?v=41"
+  }
+}</script>
 </head>
 <body>
   <div id="game" class="menu">
@@ -254,7 +352,7 @@
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small data-t>начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
-        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 18.12 · v40 · Жаңа жыл</p>
+        <p class="ctrl" style="opacity:.55;font-size:11px;margin-top:2px" data-t>версия 18.12 · v41 · Жаңа жыл</p>
       </div>
     </div>
     <div id="pause" hidden>
@@ -289,7 +387,9 @@
     </div>
     <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
-  <script type="module" src="src/main.js?v=40"></script>
+  <script type="module">
+    import('./src/main.js').catch(error => window.__boot.fail(error));
+  </script>
   <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
     <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">
       <span data-th><b style="font-size:17px">Установить Astana Rush</b><br>Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.</span>

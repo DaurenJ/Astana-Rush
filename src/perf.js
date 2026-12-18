@@ -13,13 +13,16 @@ export const LEVELS = [
 ];
 
 export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
-  // качество всегда максимальное; автоснижение выключено (по просьбе — игра лёгкая).
-  // Для проверки слабых телефонов: ?q=0..3 вручную, ?auto=1 — включить автоснижение.
-  let level = 0;
-  try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + 'Manual'); } catch { /* */ }
-  const auto = params.has('auto');
-  const manual = !auto;
-  if (params.has('q')) level = Math.min(3, Math.max(0, +params.get('q') || 0));
+  // ?q=0..3 фиксирует качество. ?auto=0 сохраняет максимум.
+  const fixed = /^[0-3]$/.test(params.get('q') ?? '');
+  const manual = fixed || params.get('auto') === '0';
+  let level = fixed ? Number(params.get('q')) : 0;
+  if (!manual) {
+    try {
+      const saved = localStorage.getItem(KEY);
+      if (/^[0-3]$/.test(saved ?? '')) level = Number(saved);
+    } catch {}
+  }
   const showFps = params.has('fps');
 
   function apply() {

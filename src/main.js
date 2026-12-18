@@ -42,7 +42,26 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const root = document.getElementById('game');
 
 // ---------- рендер ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const boot = window.__boot;
+boot.stage = 'WebGL 2';
+let renderer;
+try {
+  const low = new URLSearchParams(location.search).get('q') === '3';
+  renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: low ? 'default' : 'high-performance' });
+} catch (error) {
+  boot.fail(error, 1);
+  throw error;
+}
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  boot.context(true);
+  if (window.__game?.state === 'run') setPause(true);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  boot.context(false);
+  if (window.__game) { input.clear(); last = performance.now(); }
+});
+boot.stage = 'models';
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -144,6 +163,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   // рисованные виды машин (assets/cars2d.webp) выключены: на объёмном кузове смотрятся как наклейка
   if (new URLSearchParams(location.search).get('carart') === '1') try { setCarArt(await new THREE.TextureLoader().loadAsync('assets/cars2d.webp')); } catch (e) { console.warn('cars2d', e); }
 }
+boot.stage = 'city';
 const world = createWorld(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
@@ -263,30 +283,29 @@ if (NEW_YEAR) weather.set(true, false);         // меню на Жаңа жыл
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
-const loadDone = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__loadDone?.()));
+boot.stage = 'courier';
+let heroReady = false, ready = false;
+function loadDone() { heroReady = true; boot.stage = 'first frame'; }
 // герой — прежняя модель (hero.glb, Mixamo); инспектор — из Meshy с движениями героя
-let heroMixamo = null, heroMeshy = null, heroKind = null;
-function heroFor(o) {
-  // у образа «Курьер» своя модель из Meshy; остальные образы пока — прежняя модель с перекраской
-  const want = o.id === 'courier' && heroMeshy ? 'meshy' : 'mixamo';
-  if (want === heroKind || !heroMixamo) return;
-  heroKind = want;
-  player.setHero(want === 'meshy' ? heroMeshy : heroMixamo);
-}
 {
   const hl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  Promise.allSettled([hl.loadAsync('assets/hero.glb'), Promise.reject(new Error('курьер — прежняя модель')), hl.loadAsync('assets/models/police.glb')]).then(([h, c, p]) => {
-    if (h.status !== 'fulfilled') { console.warn('hero.glb', h.reason); loadDone(); return; }
-    const g = h.value;
-    heroMixamo = g;
+  // Декоративные модели не задерживают выход в меню.
+  const police = hl.loadAsync('assets/models/police.glb').catch(() => null);
+  hl.loadAsync('assets/hero.glb').then(g => {
     setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
-    workerGltf.then((w) => { if (w) setWorkerModel({ scene: w.scene, animations: convertClips(g.animations, g.scene, w.scene, ['idle', 'wave']) }); });
-    if (c.status === 'fulfilled') heroMeshy = { scene: c.value.scene, animations: convertClips(g.animations, g.scene, c.value.scene), bagBack: 24 };
-    if (p.status === 'fulfilled') inspector.setModel({ scene: p.value.scene, animations: convertClips(g.animations, g.scene, p.value.scene) }, true);
-    else inspector.setModel(g);
-    heroFor(player.outfit);
+    player.setHero(g);
     loadDone();
-  });
+    workerGltf.then(w => {
+      if (w) setWorkerModel({ scene: w.scene, animations: convertClips(g.animations, g.scene, w.scene, ['idle', 'wave']) });
+    }).catch(e => console.warn('worker', e));
+    police.then(p => {
+      if (p) inspector.setModel({ scene: p.scene, animations: convertClips(g.animations, g.scene, p.scene) }, true);
+      else inspector.setModel(g);
+    }).catch(e => console.warn('police', e));
+  }, error => {
+    console.warn('hero.glb', error);
+    loadDone(); // резервный персонаж
+  }).catch(error => boot.fail(error));
 }
 const $ = (id) => document.getElementById(id);
 const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint'), over: $('over'), place: $('place'),
@@ -325,7 +344,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
   applyUpgrades(); progress.runStart();
-  if (player.outfit.id !== progress.outfit) { heroFor(outfitById(progress.outfit)); player.setOutfit(outfitById(progress.outfit)); }
+  if (player.outfit.id !== progress.outfit) { player.setOutfit(outfitById(progress.outfit)); }
   runMissions.length = 0; missionQueue.length = 0; wasOnTop = false; cashT = 0; cashSum = 0;
   guard = 1; updateGuard();
 }
@@ -336,7 +355,7 @@ setupInstall();
 // кнопки «как играть» больше нет: стрелки управления сами показываются в первых забегах
 const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
-const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { heroFor(outfitById(id)); player.setOutfit(outfitById(id)); audio.coin(12); } });
+const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   $('menuWallet').textContent = '👛 ' + money(progress.wallet);
   const left = progress.missions.filter((m) => !m.done).length;
@@ -346,6 +365,10 @@ for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => {
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
 function startGame() {
+  if (!ready || boot.failed || boot.lost) return;
+  try { beginRun(); } catch (error) { boot.fail(error); }
+}
+function beginRun() {
   if (shop.open || settings.open_ || lbui.open_) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
@@ -909,7 +932,7 @@ function step(dt) {
         // смена одежды на бегу: случайный другой образ до конца забега
         const pool = OUTFITS.filter((o) => o.id !== player.outfit.id);
         const o = pool[(Math.random() * pool.length) | 0];
-        heroFor(o); player.setOutfit(o);
+        player.setOutfit(o);
         hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);
         showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
       }
@@ -980,14 +1003,29 @@ function sounds(dt, wasAir) {
 }
 
 function frame(now) {
+  if (boot.failed) return;
+  try {
+    if (!paused && !boot.lost) renderFrame(now);
+  } catch (error) {
+    boot.fail(error);
+    return;
+  }
   requestAnimationFrame(frame);
-  if (paused) return;
+}
+function renderFrame(now) {
   const raw = (now - last) / 1000;
   const dt = Math.min(0.05, raw);
   last = now;
   perf.tick(raw);
+  if (ready) boot.stage = state + '/step';
   if (!gamePaused) step(dt);
+  if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);
+  if (!ready && heroReady && !boot.lost) {
+    ready = true;
+    boot.stage = 'ready';
+    window.__loadDone?.();
+  }
   hud.dist.textContent = Math.floor(player.st.distance) + ' ' + t('м');
   hud.coins.textContent = track.coins * COIN_VALUE;
   if (track.coins !== shownCoins) { shownCoins = track.coins; hud.earn.textContent = runSum(); }

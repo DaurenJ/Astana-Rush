@@ -118,6 +118,7 @@ export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
   const q = makeQ(kind || pick(['man', 'man', 'woman', 'woman', 'youth', 'elder']), anim, t);
   if (q) return q;
   if (!src) return null;
+  if (kind === 'seller') kind = 'man'; // общий people.glb без костюма повара
   kind ||= pick(['man', 'man', 'woman', 'woman', 'youth', 'elder']);
   const root = skClone(src);
   // оставляем только нужный вариант одежды

@@ -8,6 +8,7 @@ import { createTrack, speedAt } from './track.js';
 import { createLandmarks, setLandmarkModels } from './landmarks.js';
 import { createDelivery, setKioskModel } from './delivery.js';
 import { createInspector } from './inspector.js';
+import { createLighting } from './lighting.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
@@ -70,36 +71,6 @@ renderer.toneMappingExposure = 1.05;
 root.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const SKY_TOP = new THREE.Color(0x3f8fe0), SKY_LOW = new THREE.Color(0xcfe8f7);
-scene.background = (() => {
-  const c = document.createElement('canvas');
-  c.width = 2; c.height = 256;
-  const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#' + SKY_TOP.getHexString());
-  gr.addColorStop(0.55, '#8fc6ef');
-  gr.addColorStop(1, '#' + SKY_LOW.getHexString());
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 2, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-})();
-scene.fog = new THREE.Fog(SKY_LOW, CFG.viewDistance * 0.45, CFG.viewDistance);
-const skySummer = scene.background;
-const skyWinter = (() => {
-  const c = document.createElement('canvas');
-  c.width = 2; c.height = 256;
-  const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#8e9eae'); gr.addColorStop(0.6, '#c3cdd6'); gr.addColorStop(1, '#e3e8ec');
-  g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-})();
-// камера видит дальше тумана — для достопримечательностей на горизонте
-
 // свет: небо + солнце сбоку-сверху, тень только у персонажа и близких объектов
 const hemi = new THREE.HemisphereLight(0xdaf0ff, 0x858c7c, 1.15);
 scene.add(hemi);
@@ -114,6 +85,7 @@ let W = 0, H = 0;                               // размер холста
 // FPS (?fps=1) и автокачество для слабых телефонов
 const perf = createPerf({ THREE, renderer, sun, getSize: () => [W, H], isRunning: () => state === 'run' && !gamePaused });
 scene.add(sun, sun.target);
+const lighting = createLighting(scene, sun, hemi, renderer, CFG.viewDistance);
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 
@@ -239,31 +211,19 @@ turns = createTurns({
 let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 const weather = createWeather(scene);
-const gradTex = (stops) => {
-  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
-  const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
-  stops.forEach(([p, col]) => gr.addColorStop(p, col)); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-};
-const skyNight = gradTex([[0, '#08112a'], [0.5, '#1a2a55'], [0.85, '#4a4570'], [1, '#7a5a6a']]);   // засветка от города у горизонта
-const skyNightWinter = gradTex([[0, '#141a26'], [0.6, '#2a3446'], [1, '#3d4a5e']]);
-// атмосфера: лето/зима × день/ночь
+const lightParams = new URLSearchParams(location.search);
+const fixedLight = lightParams.get('light');
+const periods = ['dawn', 'day', 'sunset', 'night'];
+let period = periods.includes(fixedLight) ? fixedLight : 'day';
 weather.onChange((on, night) => {
-  scene.background = night ? (on ? skyNightWinter : skyNight) : on ? skyWinter : skySummer;
-  const fogC = night ? (on ? 0x4a5468 : 0x3a3a5c) : on ? 0xe3e8ec : SKY_LOW;
-  scene.fog.color.set(fogC);
-  hemi.color.set(night ? 0x6f82b0 : on ? 0xe8eef4 : 0xdaf0ff);
-  hemi.groundColor.set(night ? 0x6a5444 : on ? 0xc9d2da : 0x858c7c);   // ночью снизу — тёплый свет фонарей
-  hemi.intensity = night ? 1.15 : 1.15;
-  sun.intensity = night ? 0.6 : on ? 1.3 : 2.2;
-  sun.color.set(night ? 0xa9c0ff : 0xfff1dc);          // ночью — лунный свет
+  const fogC = lighting.set(on, night, period);
   world.setWinter(on);
   setTreesWinter(on);
   world.setNight(night);
   setCityNight(night);
   setVehiclesNight(night);
-  landmarks.setNight(night, night ? fogC : 0xcfe8f7);
-  courierLight.intensity = night ? 9 : 0;
+  landmarks.setNight(night, fogC);
+  courierLight.intensity = night ? 8 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
 });
 const WINTER_CHANCE = 0.33, NIGHT_CHANCE = 0.25;
 // ночью курьера мягко подсвечивает «свет витрин» — чтобы его было видно
@@ -273,13 +233,17 @@ function rollWeather() {
   const q = new URLSearchParams(location.search).get('w');   // ?w=snow / ?w=summer — для проверки
   const on = q ? q === 'snow' : NEW_YEAR || Math.random() < WINTER_CHANCE;   // на Жаңа жыл — всегда зима
   const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
-  const night = qn ? qn === '1' : Math.random() < (NEW_YEAR ? 0.45 : NIGHT_CHANCE);   // гирлянды ночью красивее
+  const night = periods.includes(fixedLight) ? fixedLight === 'night' : qn ? qn === '1' : Math.random() < (NEW_YEAR ? 0.45 : NIGHT_CHANCE);   // гирлянды ночью красивее
+  const chance = Math.random();
+  period = night ? 'night' : periods.includes(fixedLight) ? fixedLight : qn === '0' ? 'day'
+    : chance < 0.2 ? 'dawn' : chance < 0.5 ? 'sunset' : 'day';
   weather.set(on, night);
   if (night && !on) setTimeout(() => showBonus(t('Түнгі Астана 🌙')), 900);
   if (NEW_YEAR) setTimeout(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
   else if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
-if (NEW_YEAR) weather.set(true, false);         // меню на Жаңа жыл — тоже зимнее
+const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
+weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1');
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
@@ -741,8 +705,7 @@ function updateCamera(dt) {
     hud.turnFade.style.opacity = THREE.MathUtils.smoothstep(0.5 - Math.abs(u - 0.5), 0.22, 0.45).toFixed(3);
   }
   // тень следует за персонажем
-  sun.position.set(player.st.x - 6, 12, 4);
-  sun.target.position.set(player.st.x, 0, -3);
+  lighting.follow(player.st.x);
 }
 
 let last = performance.now(), paused = false, hintShown = true;
@@ -969,6 +932,7 @@ function step(dt) {
       }
     }
   }
+  lighting.contacts(player.st, track.obstacles, curb, perf.level);
   updateCamera(dt);
   updateTreeBillboards(camera);
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0);

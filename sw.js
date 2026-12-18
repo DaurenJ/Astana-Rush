@@ -1,11 +1,11 @@
 // Код и документ сначала проверяем в сети. Модели можно сразу отдать из кеша.
-const CACHE = 'astana-rush-v56';
+const CACHE = 'astana-rush-v56.1';
 const scope = self.registration.scope;
 self.addEventListener('install', e => e.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();
   // Не удаляем кеши других сайтов и последнюю рабочую версию при обновлении.
-  const older = (await caches.keys()).filter(k => /^astana-rush-v\d+$/.test(k) && k !== CACHE);
+  const older = (await caches.keys()).filter(k => /^astana-rush-v\d+(?:\.\d+)?$/.test(k) && k !== CACHE);
   older.sort((a,b) => Number(b.split('-v')[1]) - Number(a.split('-v')[1]));
   await Promise.all(older.slice(1).map(k => caches.delete(k)));
 })()));

@@ -5,7 +5,7 @@
 //  • голуби — стая на площади (у Байтерека и не только) взлетает, когда пробегаешь рядом.
 import { t } from './i18n.js';
 import * as THREE from 'three';
-import { bake, disposeGeometries } from './bake.js';
+import { bake } from './bake.js';
 import { CFG, laneX, avenue } from './config.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
@@ -197,9 +197,18 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   const azhe = { obj: null, s: 0, next: rnd(700, 1000), given: false, k: 0 };
   const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, depthWrite: false, transparent: true }));
   bubble.scale.set(3.6, 1.13, 1); bubble.visible = false; scene.add(bubble);
+  // Не освобождаем общие геометрии горожан при каждом проезде.
+  let elderAtBench=null;
+  function hideAzhe(){
+    if(azhe.obj)scene.remove(azhe.obj);
+    azhe.obj=null;
+    bubble.visible=false;
+  }
   function placeAzhe(s) {
-    if (azhe.obj) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); }
-    azhe.obj = makeAzhe();
+    hideAzhe();
+    elderAtBench ||= makeAzhe();
+    azhe.obj=elderAtBench;
+    azhe.obj.userData.plate.visible=true;
     azhe.obj.rotation.y = -Math.PI / 2;                 // лицом к дороге
     scene.add(azhe.obj);
     azhe.s = s; azhe.given = false; azhe.k = 0;
@@ -221,7 +230,10 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     // протягивает тарелку, когда курьер близко по тротуару
     const want = player.st.lane === 2 && ahead < 18 && ahead > -2 && !azhe.given ? 1 : 0;
     azhe.k += (want - azhe.k) * Math.min(1, dt * 5);
-    azhe.obj.userData.offer(azhe.k);
+    if(ahead<50 && ahead>-8){
+      azhe.time=(azhe.time||0)+dt;
+      azhe.obj.userData.offer(azhe.k,azhe.time);
+    }
     if (!azhe.given && Math.abs(ahead) < 1.4 && player.st.lane === 2 && c.state === 'run') {
       azhe.given = true;
       azhe.obj.userData.plate.visible = false;
@@ -229,7 +241,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       audio.coin(6); audio.delivery();
       ui.bonus(t('Әже: «Жеп кет, балам!» Бауырсақ +{0} с', AZHE_TIME));
     }
-    if (ahead < -25) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); azhe.obj = null; bubble.visible = false; azhe.next = c.d + rnd(900, 1500); }
+    if (ahead < -25) { hideAzhe(); azhe.next = c.d + rnd(900, 1500); }
   }
   // не ставим дерево/остановку прямо на скамейку
   function clearAt(side, s, kind) { return side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
@@ -321,7 +333,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
     plow.cars = null; plow.next = rnd(500, 800);
     gov.cars = null; gov.next = rnd(1600, 2400);
-    if (azhe.obj) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); } azhe.obj = null; bubble.visible = false; azhe.next = rnd(700, 1000);
+    hideAzhe(); azhe.next = rnd(700, 1000);
     for (const b of flock.birds) b.m.visible = false;
   }
   function clearConvoys() { wed.cars = plow.cars = gov.cars = null; }

@@ -126,9 +126,12 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   await Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'triumph', 'pyramid'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
-  // горожане Quaternius — параллельно; если какой-то файл не загрузился, остаются остальные
-  await Promise.all(PEOPLE_FILES.map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addQuaterniusPerson(n, g)).catch((e) => console.warn(n, e))));
-  await Promise.all(Object.keys(MESHY_PEOPLE).map((n) => ld.loadAsync('assets/people/' + n + '.glb').then((g) => addMeshyPerson(n, g)).catch((e) => console.warn(n, e))));
+  // Упрощённые модели загружаются только при сбое основного набора.
+  const residents=await Promise.all(Object.keys(MESHY_PEOPLE).map(n=>
+    ld.loadAsync('assets/people/'+n+'.glb').then(g=>addMeshyPerson(n,g))
+      .catch(e=>{console.warn(n,e);return false;})));
+  if(residents.includes(false))await Promise.all(PEOPLE_FILES.map(n=>
+    ld.loadAsync('assets/people/'+n+'.glb').then(g=>addQuaterniusPerson(n,g)).catch(e=>console.warn(n,e))));
   await fleetReady;
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
@@ -169,7 +172,8 @@ function deliveryNear(s, before, after) {
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null;
 const clearZones = (side, s, kind) =>
-  (kind==='building' && deliveryNear(s,13,24))
+  (kind==='stroll' && (deliveryNear(s,12,16) || eventsRef?.clearAt(side,s,'tree')))
+  || (kind==='building' && deliveryNear(s,13,24))
   || ((kind==='tree' || kind==='lamp' || kind==='stop' || kind==='street') && deliveryNear(s,10,13))
   || (kind==='street' && side<0 && avenue.classic && landmarks.lrtAt(s))
   || (kind==='banner' && (deliveryNear(s,28,20)
@@ -876,7 +880,7 @@ function step(dt) {
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.update(dt, speed);
   sounds(dt, wasAir);
-  world.update(dt, speed, player.st.distance);
+  world.update(dt, speed, player.st.distance,perf.level);
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);

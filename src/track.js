@@ -223,13 +223,23 @@ export function createTrack(scene) {
     }
     return guideLane;
   }
-  function sidewalkRow(s,lane,blocked){
+  function strolling(lane,s,d,pace){
+    // Место встречи остаётся у запланированного ряда даже при ускорении курьера.
+    const speed=rnd(1.04,1.55)*(Math.random()<.32 ? -1 : 1);
+    const k=speed/pace, start=s+k*(s-d);
+    const walker=addObstacle('walker',lane,start,speed);
+    walker.k=k;
+    walker.obj.rotation.y=speed<0 ? Math.PI : 0;
+    reserved.push({lane,from:Math.min(start,s)-2,to:Math.max(start,s)+3});
+  }
+  function sidewalkRow(s,lane,blocked,d,pace){
     const k=difficulty(s);
     if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k){
       let kind=avenue.yard ? pick({bench:1,walker:2,planter:1,bins:1,hatch:1}) : pick(WALK_OBST);
       // Оставляем обход к дороге у прохожих и высоких препятствий.
       if(blocked && (kind==='walker'||kind==='meshbox'||kind==='scaffold'))kind='hatch';
-      addObstacle(kind,lane,s);
+      if(kind==='walker')strolling(lane,s,d,pace);
+      else addObstacle(kind,lane,s);
     }else if(!inDelivery(s,CFG.deliveryClearBefore)){
       for(let j=0;j<3;j++)addCoin(lane,s+j*2,.88);
     }
@@ -238,17 +248,17 @@ export function createTrack(scene) {
     rewards(s,open+1);
     for(let j=-2;j<=2;j++)addCoin(open,s+j*2,.88);
   }
-  function yardRow(s,d){
+  function yardRow(s,d,pace){
     const open=nextGuide(0,1),blocked=1-open;
     if(blocked===0){
       const k=.2;
       addObstacle('car',0,s+k*(s-d),1).k=k;
     }else addObstacle(Math.random()<.7?'car':'cones',1,s);
-    sidewalkRow(s,-1,blocked===0);
-    sidewalkRow(s,2,blocked===1);
+    sidewalkRow(s,-1,blocked===0,d,pace);
+    sidewalkRow(s,2,blocked===1,d,pace);
     guideCoins(s,open);
   }
-  function wideRow(s,d){
+  function wideRow(s,d,pace){
     const open=nextGuide(-2,1),density=.51+.22*difficulty(s);
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
@@ -260,8 +270,8 @@ export function createTrack(scene) {
       const car=addObstacle(pick(BLOCKERS),lane,s+k*(s-d),lane<0?1:0);
       car.k=k;
     }
-    sidewalkRow(s,-3,left);
-    sidewalkRow(s,2,right);
+    sidewalkRow(s,-3,left,d,pace);
+    sidewalkRow(s,2,right,d,pace);
     guideCoins(s,open);
   }
 
@@ -315,10 +325,7 @@ export function createTrack(scene) {
       const lane1Busy = convoy || inRoof || obstacles.some((o) => o.lane === 1 && o.p.block && o.s + o.p.len > s - 25 && o.s < s + 25);
       if ((t === 'walker' || t === 'meshbox') && (types[2] && PROPS[types[2]].block || isReserved(1, s) || isReserved(1, s + 15) || lane1Busy)) t = 'bins';
       if (t === 'walker') {
-        const v = rnd(1.1, 1.6);
-        const spawn = d + (s - d) * (speed + v) / speed;
-        reserved.push({ lane: 2, from: s - 2, to: spawn + PROPS.walker.len + 4 });
-        addObstacle(t, 2, spawn, v);
+        strolling(2,s,d,speed);
       } else {
         addObstacle(t, 2, s);
         if (t === 'scaffold') for (let j = -2; j <= 2; j++) addCoin(2, s + 1.2 + j * 1.1, 0.4);
@@ -453,12 +460,12 @@ export function createTrack(scene) {
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
       const pace=Math.max(speedAt(nextRow),speed);
       if (avenue.yard) {
-        yardRow(nextRow, d);
+        yardRow(nextRow, d, pace);
         nextRow += Math.max(rnd(29,36)-4*difficulty(d),pace*1.08);
         continue;
       }
       if (avenue.wide) {
-        wideRow(nextRow, d);
+        wideRow(nextRow, d, pace);
         nextRow += Math.max(rnd(32,39)-6*difficulty(d),pace*1.18);
         continue;
       }
@@ -514,10 +521,12 @@ export function createTrack(scene) {
       o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : 0, z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.type==='walker' && o.obj.userData.ped) {
-        if (o.obj.visible) {
-          o.strideTime=(o.strideTime||0)+dt*slow;
-          const side=THREE.MathUtils.clamp((px-o.x)/2,-1,1);
-          o.obj.userData.ped.street(o.strideTime,o.v,side,-z);
+        o.obj.visible=z>-64 && z<7;
+        if(o.obj.visible){
+          const rate=Math.abs(o.k*speed);
+          o.strideTime=(o.strideTime||0)+dt*rate;
+          const side=THREE.MathUtils.clamp((px-o.x)/2,-1,1)*Math.sign(o.v);
+          o.obj.userData.ped.street(o.strideTime,1,side,-z);
         }
       } else if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;

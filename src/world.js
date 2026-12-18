@@ -4,7 +4,7 @@
 // переиспользуются: уехал за камеру — переставляем далеко вперёд.
 
 import * as THREE from 'three';
-import { setPeopleWinter } from './people.js';
+import { setPeopleWinter, makePed } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
@@ -612,9 +612,60 @@ export function createWorld(scene) {
   }
   traffic.forEach((c, i) => respawnCar(c, -10 - i * 16 - Math.random() * 8));
 
+  // Спокойная прогулка вне игровых полос. Короткие маршруты вдоль квартала
+  // позволяют не заходить в павильоны и не появляться перед самым игроком.
+  const walkers=[];
+  const stops=props.filter(p=>p.kind==='stop');
+  const cast=['girl','woman','youth','man','woman','girl'];
+  for(const [i,kind] of cast.entries()){
+    const obj=makePed({kind,anim:'walk',t:Math.random()*2});
+    if(!obj)continue;
+    obj.visible=false;
+    scene.add(obj);
+    walkers.push({obj,side:i%2?-1:1,offset:14+i*16,center:0,phase:i*3.71,
+      pace:1.08+Math.random()*.42,elapsed:0,allowed:false});
+  }
+  function placeWalker(p,center){
+    p.center=center;
+    const side=p.side;
+    const x=side>0 ? (avenue.classic ? 6.86 : 6.06) :
+      avenue.classic ? -18.55 : avenue.yard ? avenue.yardLeft-2.63 : avenue.left-2.63;
+    p.obj.position.set(x,.15,dNow-center);
+    p.obj.visible=false;
+    p.allowed=!clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
+      !clearFn(side,center+6,'stroll') && !stops.some(stop=>stop.side===side &&
+        stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<10);
+    p.elapsed=1;
+  }
+  function stroll(dt,quality){
+    for(const p of walkers){
+      if(dNow>p.center+14)placeWalker(p,p.center+96);
+      const ahead=p.center-dNow;
+      if(!p.allowed || ahead>(quality>=2?46:68)){
+        p.obj.visible=false;
+        continue;
+      }
+      // Разворот по полукругу у конца маршрута, без мгновенной смены направления.
+      const travel=(passengerTime*p.pace+p.phase)%24;
+      const returning=travel>=12;
+      const leg=travel%12;
+      const turn=THREE.MathUtils.smoothstep(leg,11,12);
+      const direction=returning?-1:1;
+      const z=direction*(leg<11 ? leg-5.5 : 5.5+Math.sin(turn*Math.PI)*.2);
+      const obj=p.obj;
+      obj.position.z=z-ahead;
+      obj.rotation.y=(returning?Math.PI:0)+turn*Math.PI;
+      obj.visible=obj.position.z<7;
+      p.elapsed+=dt;
+      if(!obj.visible || p.elapsed<(ahead>28 ? .1:quality>=2 ? .05:0))continue;
+      p.elapsed=0;
+      obj.userData.ped.street(passengerTime,p.pace,-p.side*direction,-obj.position.z);
+    }
+  }
+
   // ---------- движение ----------
   let nyTime = 0, passengerTime = 0;
-  function update(dt, speed, d = dNow) {
+  function update(dt, speed, d = dNow, quality=0) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
@@ -629,10 +680,22 @@ export function createWorld(scene) {
     for (const p of props) {
       p.obj.position.z += dz;
       if(p.kind==='stop' && p.obj.visible && Math.abs(p.obj.position.z)<55){
-        for(const child of p.obj.children) child.userData.ped?.wait(passengerTime,p.side);
+        for(const child of p.obj.children){
+          const {ped,paceStop}=child.userData;
+          if(!ped)continue;
+          if(paceStop===undefined){ped.wait(passengerTime,p.side);continue;}
+          // Один пассажир прохаживается у торца павильона, остальные ждут автобус.
+          const u=(passengerTime+paceStop)%7, leg=u%3.5;
+          const turn=THREE.MathUtils.smoothstep(leg,2.9,3.5);
+          const along=u<3.5 ? 1 : -1;
+          child.position.x=-4.5+along*(Math.min(leg,2.9)-1.45+.15*Math.sin(turn*Math.PI));
+          child.rotation.y=along*Math.PI/2+Math.PI*turn;
+          ped.street(passengerTime,1,along*.4,8);
+        }
       }
       if (p.obj.position.z > NEAR) { p.obj.position.z -= span(p.spacing); place(p); }
     }
+    stroll(dt,quality);
     plant();
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
@@ -645,6 +708,7 @@ export function createWorld(scene) {
       if(p.districtProp)p.onRecycle(p);
       p.obj.visible = visibleAt(p,d-p.obj.position.z);
     }
+    for(const p of walkers)placeWalker(p,d+p.offset);
     plant();
   }
 

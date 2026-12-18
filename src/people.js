@@ -20,9 +20,10 @@ export function addMeshyPerson(name, gltf) {
   const box = new THREE.Box3().setFromObject(gltf.scene);
   const h = box.max.y - box.min.y;
   const walk = gltf.animations[0];
-  if(!walk) return;
+  if(!walk) return false;
   Q[name] = { scene: gltf.scene, clips: { Walk: walk, Walk_Carry: walk, Idle: walk, SitDown: walk }, k: 1.74 / (h || 1.74), y0: -box.min.y, meshy: true };
   for (const k of MESHY_PEOPLE[name] || []) (M_KIND[k] ||= []).push(name);
+  return true;
 }
 // движения героя (стойка, «отдать заказ») — астанчанам из Meshy: продавщица стоит и протягивает заказ
 export function setHeroClips(hero) {
@@ -61,7 +62,7 @@ const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
 const dyes = {
   man: [[24,99,99],[127,54,40]],
   youth: [[185,78,21],[65,54,157]],
-  woman: [[59,106,121],[140,61,79]]
+  woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105]]
 };
 function coat(q, material, kind, variant) {
   if (!variant || !material.map || !dyes[kind]) return material;
@@ -99,11 +100,28 @@ export function setPeopleWinter(on) { winter=on; }
 const knit = new THREE.TorusGeometry(.149,.045,6,20);
 const parcel = new THREE.BoxGeometry(.235,.275,.144);
 const handle = new THREE.TorusGeometry(.065,.009,4,10,Math.PI);
+const packBody=new THREE.CapsuleGeometry(.144,.135,4,12);
+const packPocket=new THREE.BoxGeometry(.205,.14,.075);
+const packTrim=new THREE.BoxGeometry(.175,.018,.012);
 const yarn=[0xbc4133,0xe3ae40,0x157578,0xe9dfcf,0x384879];
 function dress(g,root,kind,anim) {
   const neck=root.getObjectByName('mixamorigNeck');
   const wrist=root.getObjectByName('mixamorigLeftHand');
   let scarf, bag;
+  const student=kind==='girl'||kind==='youth';
+  const spine=root.getObjectByName('mixamorigSpine2');
+  if(student && spine && anim!=='offer'){
+    const pack=new THREE.Group();
+    const body=new THREE.Mesh(packBody,roleMat('schoolBag',pick([0x264678,0x3d315e,0x187365,0xb53c40])));
+    body.scale.z=.62;
+    const pocket=new THREE.Mesh(packPocket,roleMat('pocket',0x182943));
+    pocket.position.set(0,-.055,-.073);
+    const strip=new THREE.Mesh(packTrim,roleMat('reflector',0xffd365));
+    strip.position.set(0,-.025,-.113);
+    pack.add(body,pocket,strip);
+    pack.position.set(0,-.074,-.178);
+    spine.add(pack);
+  }
   if(neck && kind!=='seller'){
     scarf=new THREE.Mesh(knit,roleMat('knit',pick(yarn)));
     scarf.rotation.x=Math.PI/2;
@@ -112,7 +130,7 @@ function dress(g,root,kind,anim) {
     scarf.visible=winter;
     neck.add(scarf);
   }
-  if(wrist && anim!=='offer' && kind!=='youth' && Math.random()<.48){
+  if(wrist && anim!=='offer' && !student && Math.random()<.48){
     bag=new THREE.Group();
     const paper=new THREE.Mesh(parcel,roleMat('paper',pick([0xd8a861,0x227b76,0x924559])));
     paper.position.y=-.207;
@@ -210,30 +228,43 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
     }
   }
   dressPose(t);
-  return {street,wait,receive};
+  function treat(time,reach,plate){
+    const idle=q.clips.Idle,give=q.clips.Walk_Carry;
+    pose(idle,idle===q.clips.Walk ? t : time+idlePhase,give,
+      (give?.duration||1)*(.29+.25*reach),.58+.42*reach,.18*(1-reach),.07*reach);
+    if(hand && give!==q.clips.Walk){
+      hand.getWorldPosition(plate.position);
+      g.worldToLocal(plate.position);
+      plate.position.y+=.045;
+      plate.position.z+=.08;
+    }else plate.position.set(-.25,.95+.17*reach,.32+.25*reach);
+  }
+  return {street,wait,receive,treat};
 }
 
 function makeQ(kind, anim, t) {
-  const meshy = (M_KIND[kind] || []).filter((n) => Q[n]);
-  const other = (Q_KIND[kind] || Q_KIND.man).filter((n) => Q[n]);
-  const names = meshy.length && (!other.length || anim==='offer' || Math.random()<.84) ? meshy : other;
+  const base=kind==='girl'?'woman':kind;
+  const meshy = (M_KIND[base] || []).filter((n) => Q[n]);
+  const other = (Q_KIND[base] || Q_KIND.man).filter((n) => Q[n]);
+  const names = meshy.length ? meshy : other;
   if (!names.length) return null;
   const q = Q[names[(Math.random() * names.length) | 0]];
   if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
-  const variant = q.meshy ? Math.floor(Math.random()*3) : 0;
+  const variant = q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : Math.floor(Math.random()*3)) : 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
-    if (q.meshy) { o.material=coat(q,o.material,kind,variant); return; }
+    if (q.meshy) { o.material=coat(q,o.material,base,variant); return; }
     const nm = o.material.name;
     let c = Q_FIX[nm];
     if (kind === 'seller' && SELLER_KEEP[nm]) c = SELLER_KEEP[nm];
     if (c === undefined && Q_COL[nm]) c = recol[nm] ??= (kind === 'elder' && nm === 'Hair' ? pick([0x9a9a9a, 0xbdbdbd]) : pick(Q_COL[nm]));
     if (c !== undefined) o.material = roleMat('q' + nm, c);
   });
-  const kk = q.k * (kind === 'seller' ? 1.22 : (kind==='elder' ? .91 : kind==='youth' ? .94 : .97)+Math.random()*.07);   // продавца за высоким прилавком делаем крупнее — видно руки
+  const sizes={elder:.9,girl:.86,youth:.89,woman:.94,man:.99};
+  const kk=q.k*(kind==='seller'?1.22:(sizes[kind]||.96)+Math.random()*.055);
   root.scale.setScalar(kk);
   root.position.y = q.y0 * kk;
   const mixer = new THREE.AnimationMixer(root);
@@ -280,11 +311,12 @@ function roleMat(role, color) {
 
 // kind: 'man' | 'woman' | 'youth' | 'elder' | undefined (случайно); anim: имя анимации
 export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
-  const q = makeQ(kind || pick(['man', 'man', 'woman', 'woman', 'youth', 'elder']), anim, t);
+  kind ||= pick(['man','woman','girl','youth','woman','man','elder']);
+  const q = makeQ(kind,anim,t);
   if (q) return q;
   if (!src) return null;
   if (kind === 'seller') kind = 'man'; // общий people.glb без костюма повара
-  kind ||= pick(['man', 'man', 'woman', 'woman', 'youth', 'elder']);
+  if(kind==='girl')kind='woman';
   const root = skClone(src);
   // оставляем только нужный вариант одежды
   const drop = [];

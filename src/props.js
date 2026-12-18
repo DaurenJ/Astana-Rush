@@ -992,9 +992,7 @@ function makeScaffold() {
 const PED_TOP = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff, 0x8a1f24];
 const PED_SKIN = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
 function makeWalker() {
-  // модель из Blender: идёт (иногда уткнувшись в телефон)
-  const kind = ['man', 'man', 'woman', 'woman', 'youth', 'youth', 'elder'][(Math.random() * 7) | 0];
-  const ped = makePed({ kind, anim: kind === 'youth' && Math.random() < 0.7 ? 'phone' : 'walk', t: Math.random() * 2 });
+  const ped=makePed({anim:'walk',t:Math.random()*2});
   if (ped) {
     // Корень препятствия остаётся на уровне дороги, ступни — на тротуаре.
     ped.children[0].position.y+=.15;
@@ -1643,6 +1641,33 @@ export function makeAzhe() {
   for (const x of [-0.75, 0.75]) g.add(box(0.08, 0.5, 0.5, iron, x, 0.4, 0));
   for (let i = 0; i < 3; i++) g.add(box(1.8, 0.06, 0.13, wood, 0, 0.65, -0.18 + i * 0.15));
   for (let i = 0; i < 2; i++) g.add(box(1.8, 0.12, 0.05, wood, 0, 0.87 + i * 0.16, -0.26));
+  // Та же әже, что на улицах. Она стоит у скамейки и протягивает баурсаки.
+  const elder=makePed({kind:'elder',anim:'offer',t:.35});
+  if(elder){
+    elder.position.set(.12,0,.58);
+    g.add(elder);
+    const plate=new THREE.Group();
+    const rim=mat('azheRim',{color:0x157c93,roughness:.38});
+    const porcelain=mat('azhePlate',{color:0xfff6de,roughness:.4});
+    plate.add(new THREE.Mesh(new THREE.CylinderGeometry(.195,.13,.052,20),porcelain));
+    const edge=new THREE.Mesh(new THREE.TorusGeometry(.19,.011,5,24),rim);
+    edge.rotation.x=Math.PI/2; edge.position.y=.024; plate.add(edge);
+    for(let i=0;i<7;i++){
+      const bread=new THREE.Mesh(new THREE.DodecahedronGeometry(.054),mat('baursak1',{color:0xd99a3e}));
+      bread.position.set(i ? .114*Math.cos(i*Math.PI/3):0,i ? .067:.105,i ? .114*Math.sin(i*Math.PI/3):0);
+      bread.rotation.set(.24,i,.26*i); plate.add(bread);
+    }
+    bake(plate,{collapse:true});
+    plate.position.set(-.24,1,.38);
+    elder.add(plate);
+    g.userData.plate=plate;
+    g.userData.offer=(k,time)=>{
+      const ped=elder.userData.ped;
+      if(ped.treat)ped.treat(time,k,plate);
+      else plate.position.set(-.24,.96+k*.18,.36+.2*k);
+    };
+    return bake(g,{collapse:true});
+  }
   // бабушка сидит
   const dress = mat('azDress', { color: pick(AZHE_DRESS), roughness: 0.8 });
   const cardi = mat('azCardi', { color: 0x6b5848, roughness: 0.9 });

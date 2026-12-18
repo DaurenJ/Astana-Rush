@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CFG, avenue, laneX } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
+import { createVehicleFx } from './vehicleFx.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
 import { createLandmarks, setLandmarkModels } from './landmarks.js';
@@ -137,6 +138,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
 }
 boot.stage = 'city';
 const world = createWorld(scene);
+const vehicleFx=createVehicleFx(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
 const dvPlan = [];
@@ -221,7 +223,7 @@ weather.onChange((on, night) => {
   setTreesWinter(on);
   world.setNight(night);
   setCityNight(night);
-  setVehiclesNight(night);
+  setVehiclesNight(night,period);
   landmarks.setNight(night, fogC);
   courierLight.intensity = night ? 8 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
 });
@@ -932,6 +934,7 @@ function step(dt) {
       }
     }
   }
+  vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   updateCamera(dt);
   updateTreeBillboards(camera);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
+import { roll } from './vehicleFx.js';
 import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
 import { makeOutfitPickup } from './outfits.js';
@@ -110,6 +111,7 @@ export function createTrack(scene) {
     const obj = take(type);
     obj.rotation.y = type === 'bus' || type === 'car' || type === 'truck' ? (oncoming ? 0 : Math.PI) : 0;
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
+    if(obj.userData.vehicle) roll(obj,0);
     const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: obj.userData.p || PROPS[type] };
     obstacles.push(o);
     return o;
@@ -442,13 +444,18 @@ export function createTrack(scene) {
 
     // встречные едут
     if (alive) for (const o of obstacles) {
+      const before=o.s;
       if (o.k) {
-        o.s -= o.k * speed * dt;                 // привязка к скорости игрока
+        // Перед остановкой автобус гасит скорость в пределах зарезервированного участка.
+        const left=o.stopAt===undefined?Infinity:o.stopAt-o.s;
+        const factor=left<6?Math.sqrt(Math.max(0.012,left/6)):1;
+        o.s -= o.k * speed * dt * factor;                 // привязка к скорости игрока
         if (o.stopAt !== undefined && o.s >= o.stopAt) {   // подъехал к остановке — встал
           o.s = o.stopAt; o.k = 0; o.obj.userData.arriving = false; o.obj.userData.setStopped(true);
         }
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
+      if(o.obj.userData.vehicle) roll(o.obj,Math.abs(o.s-before),o.stopAt!==undefined && o.stopAt-o.s<6);
     }
     // встречная моргает дальним: две вспышки фар, когда до игрока 30–50 м
     for (const o of obstacles) {
@@ -468,7 +475,7 @@ export function createTrack(scene) {
     obstacles = obstacles.filter((o) => {
       const z = -(o.s - d) - o.p.len / 2;
       if (z > 14) { give(o.type, o.obj); return false; }
-      o.obj.position.set(o.x, 0, z);
+      o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : 0, z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;

@@ -8,6 +8,7 @@ import { bake } from './bake.js';
 import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
 import { makeTreeSlot } from './trees.js';
+import { roll } from './vehicleFx.js';
 import { makeAnyCar } from './props.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 
@@ -557,6 +558,7 @@ export function createWorld(scene) {
     const dz = speed * dt;
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;
     for (const c of traffic) {
+      if(c.obj.visible) roll(c.obj,c.v*dt);
       c.obj.position.z += (speed - c.v) * dt;        // мир едет на нас, машина — от нас
       if (c.obj.position.z > 20) respawnCar(c, -CFG.viewDistance - Math.random() * 20);
       else if (c.obj.position.z < -CFG.viewDistance - 30) respawnCar(c, 18);
@@ -622,5 +624,5 @@ export function createWorld(scene) {
     setWinter(medMat.map === medSnow);
     refresh(d);
   }
-  return { changeRoad, update, refresh, setWinter, setNight, stopsBetween };
+  return { traffic, changeRoad, update, refresh, setWinter, setNight, stopsBetween };
 }

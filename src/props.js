@@ -3,6 +3,7 @@
 // габариты из PROPS (по ним считаются столкновения).
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
 import * as THREE from 'three';
+import { equip, equipCar } from './vehicleFx.js';
 import { toFloat } from './bake.js';
 import { makePed } from './people.js';
 import { makeSpriteCar } from './carsprites.js';
@@ -66,7 +67,10 @@ const rim = () => mat('rim', { color: 0xb9bec6, roughness: 0.4, metalness: 0.6 }
 const headl = () => mat('headl', { color: 0xfffbe6, emissive: 0xfff2c4, emissiveIntensity: 0.8 });
 const taill = () => mat('taill', { color: 0xc81e1e, emissive: 0xff2a2a, emissiveIntensity: 0.6 });
 // ночью фары и стоп-сигналы горят ярче
-export function setVehiclesNight(on) {
+export function setVehiclesNight(on,period='day') {
+  glassPeriod=on?'night':period;
+  reflectSky();
+  glass().color.set(on?0x253452:period==='sunset'||period==='dawn'?0x987d77:0x517792);
   headl().emissiveIntensity = on ? 3 : 0.8;
   taill().emissiveIntensity = on ? 2.2 : 0.6;
 }
@@ -118,6 +122,23 @@ const pickLivery = () => {
 };
 
 // бок: canvas 1024×256 = 11 м × 2.88 м; frontLeft — перед автобуса слева на холсте
+// Силуэты за тонированными стёклами рисуем один раз на общих текстурах.
+function passenger(c,x,y,size,color) {
+  c.save(); c.translate(x,y); c.scale(size,size);
+  c.fillStyle=color;
+  c.beginPath(); c.ellipse(0,0,10,13,0,0,Math.PI*2); c.fill();
+  c.fillRect(-5,9,10,8);
+  c.beginPath(); c.moveTo(-20,48); c.lineTo(-18,22);
+  c.quadraticCurveTo(-14,10,11,15); c.lineTo(19,23); c.lineTo(21,48); c.fill();
+  c.restore();
+}
+function windowTint(c,x,y,w,h) {
+  const sky=c.createLinearGradient(x,y,x,y+h);
+  sky.addColorStop(0,'#a1d9ff75'); sky.addColorStop(0.46,'#6394bf4a');
+  sky.addColorStop(0.6,'#b6dbed50'); sky.addColorStop(0.64,'#2c536c39');
+  sky.addColorStop(1,'#06131f66');
+  c.fillStyle=sky; c.fillRect(x,y,w,h);
+}
 function busSide(key, frontLeft, doors) {
   const L = LIVERIES[key];
   const H = BUS_Y1 - BUS_Y0;
@@ -128,6 +149,13 @@ function busSide(key, frontLeft, doors) {
     c.fillStyle = L.body; c.fillRect(0, 0, w, h);
     rect(0, BUS_L, BUS_Y0, 0.78, L.skirt);                                // юбка
     rect(0, BUS_L, 1.22, 2.88, L.band);                                   // ленточное остекление
+    for(let i=0;i<14;i++) {
+      const x=X(0.65+i*0.74);
+      if(i%4!==2) passenger(c,x,Y(i%3===0?2.24:2.04),1.24,i%3?'#374857':'#46576a');
+      rect(0.47+i*0.74,0.51+i*0.74,1.35,2.76,'#a8894d');
+    }
+    windowTint(c,0,Y(2.88),w,Y(1.22)-Y(2.88));
+    rect(0,BUS_L,2.55,2.59,'#121820');
     for (let m = 1.6; m < BUS_L - 0.3; m += 1.45) rect(m, m + 0.07, 1.22, 2.88, '#3a454f');  // стойки
     if (L.belt) rect(0, BUS_L, 1.02, 1.22, L.belt);                       // зелёная полоса под окнами
     rect(0, BUS_L, 2.92, BUS_Y1, L.roof);                                 // полоса по крыше
@@ -178,6 +206,10 @@ function busFront(key, route) {
     c.fillStyle = L.front; c.fillRect(0, 0, w, h);
     c.fillStyle = key === 'iveco' ? L.belt : L.roof; c.fillRect(0, 0, w, Y(2.95));    // кромка крыши
     c.fillStyle = '#10151a'; c.fillRect(10, Y(2.95), w - 20, Y(0.98) - Y(2.95));      // лобовое стекло
+    passenger(c,184,Y(1.88),1.3,'#364355');
+    windowTint(c,10,Y(2.56),w-20,Y(0.98)-Y(2.56));
+    c.strokeStyle='#131b26'; c.lineWidth=4;
+    for(const x of [27,138]) {c.beginPath(); c.moveTo(x,Y(1.31)); c.lineTo(x+76,Y(1.02)); c.stroke();}
     c.fillStyle = '#2a3540'; c.fillRect(w / 2 - 1, Y(2.55), 2, Y(0.98) - Y(2.55));     // стык стёкол
     // табло: номер + конечная, янтарные светодиоды
     c.fillStyle = '#050607'; c.fillRect(16, Y(2.9), w - 32, Y(2.58) - Y(2.9));
@@ -202,6 +234,8 @@ function busBack(key, route) {
     c.fillStyle = L.roof; c.fillRect(0, 0, w, Y(2.95));
     c.fillStyle = L.skirt; c.fillRect(0, Y(0.78), w, h);
     c.fillStyle = '#10151a'; c.fillRect(22, Y(2.85), w - 44, Y(1.95) - Y(2.85));     // заднее стекло
+    for(const x of [47,98,187]) passenger(c,x,Y(2.38),0.82,'#384b58');
+    windowTint(c,22,Y(2.85),w-44,Y(1.95)-Y(2.85));
     c.fillStyle = '#050607'; c.fillRect(70, Y(2.82), w - 140, Y(2.6) - Y(2.82));       // номер маршрута
     c.fillStyle = '#ffae22'; c.font = 'bold 20px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(route[0], w / 2, Y(2.71));
@@ -259,6 +293,31 @@ function makeTruck() {
   o.traverse((n) => { if (n.name.startsWith('wheel')) n.scale.multiply(new THREE.Vector3(sy / sx, 1, sy / sz)); });   // колёса остаются круглыми
   const g = new THREE.Group();
   g.add(o);
+  // Позиции осей в исходных моделях k_*.glb относительно центра кузова.
+  const [rear,front,outer]={
+    ambulance:[-0.91,1.01,0.45],fire:[-0.66,0.96,0.55],
+    garbage:[-0.51,1.11,0.45],van:[-0.61,1.01,0.45]
+  }[key];
+  const center=box.min.z+size.z/2;
+  const emergency=key==='ambulance'||key==='fire';
+  equip(g,S.L/2,[(rear-center)*sz,(front-center)*sz],0.3*sy,outer*sx+0.15*sy+0.01,
+    S.W*0.34,0.83,0.88,emergency?S.H+0.04:0);
+  const label={ambulance:'103   ЖЕДЕЛ ЖӘРДЕМ',fire:'101   ӨРТ СӨНДІРУ',garbage:'ASTANA   ТАЗАЛЫҚ',van:'ЖЕТКІЗУ'}[key];
+  const badge=mat('fleet'+key,{map:canvasTex(384,64,(c,w,h)=>{
+    c.fillStyle=emergency?'#ae1d32':key==='garbage'?'#197563':'#215985';
+    c.fillRect(0,0,w,h); c.fillStyle='#fff'; c.font='bold 32px sans-serif';
+    c.textAlign='center'; c.textBaseline='middle'; c.fillText(label,w/2,h/2,w-20);
+  })});
+  for(const side of [-1,1]) {
+    const decal=new THREE.Mesh(new THREE.PlaneGeometry(S.L*0.46,0.43),badge);
+    decal.rotation.y=side*Math.PI/2;
+    decal.position.set(side*(S.W/2+0.008),S.H*0.62,-S.L*0.2);
+    g.add(decal);
+  }
+  if(emergency) {
+    const bar=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.12,0.25),mat('rescueBar',{color:0x2452b2,emissive:0x112654}));
+    bar.position.set(0,S.H+0.04,0); g.add(bar);
+  }
   g.userData.truck = key;
   g.userData.p = { w: S.W, len: S.L, y0: 0, y1: S.H, block: true, top: [[0, S.L, S.H]] };
   return g;
@@ -276,7 +335,19 @@ function makeBus() {
   const fb = BUS_TEX[key + ri] ||= { front: busFront(key, route), back: busBack(key, route) };
   const sm = t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.1 });
   tk.mats ||= [sm(tk.left), sm(tk.right), tk.top, tk.top];
-  const mats = [...tk.mats, fb.fm ||= sm(fb.front), fb.bm ||= sm(fb.back)];
+  // Светятся только символы табло. Маска общая для одинаковых маршрутов.
+  const panel=(map,front)=>{
+    const material=sm(map);
+    material.emissiveMap=canvasTex(256,296,c=>{
+      c.fillStyle='#000'; c.fillRect(0,0,256,296);
+      const [x,y,w,h]=front?[16,31,224,32]:[70,39,116,22];
+      c.drawImage(map.image,x,y,w,h,x,y,w,h);
+    });
+    material.emissive.set(0xffffff);
+    material.emissiveIntensity=1.4;
+    return material;
+  };
+  const mats = [...tk.mats, fb.fm ||= panel(fb.front,true), fb.bm ||= panel(fb.back,false)];
   const H = BUS_Y1 - BUS_Y0;
   const body = new THREE.Mesh(new THREE.BoxGeometry(BUS_W, H, BUS_L), mats);
   body.position.y = BUS_Y0 + H / 2;
@@ -286,9 +357,6 @@ function makeBus() {
   g.add(box(BUS_W - 0.3, 0.12, BUS_L - 0.4, tk.top, 0, BUS_Y1 + 0.06));
   // кондиционер — у края крыши, чтобы по середине можно было бежать
   g.add(box(0.6, 0.3, 3.0, mat('busAC_' + key, { color: key === 'blue' ? 0x3ba7de : 0xe9ecef, roughness: 0.6 }), 0.8, BUS_Y1 + 0.2, -1.2));
-  // свечение табло спереди
-  const glow = mat('busGlow', { color: 0x221400, emissive: 0xffa21c, emissiveIntensity: 0.35, transparent: true, opacity: 0.35 });
-  g.add(box(2.1, 0.28, 0.02, glow, 0, 2.74, BUS_L / 2 + 0.02));
   // фары и задние фонари
   for (const x of [-0.92, 0.92]) {
     g.add(box(0.42, 0.18, 0.06, headl(), x, 0.86, BUS_L / 2 + 0.02));
@@ -301,6 +369,10 @@ function makeBus() {
     g.add(box(0.12, 0.42, 0.08, mirM, s * 1.3, 2.62, BUS_L / 2 + 0.16));
   }
   wheels(g, [-1.1, 1.1], AXLES, 0.5);
+  equip(g,BUS_L/2,AXLES,0.5,1.28,0.92,0.86,1.0);
+  const plate=plateMat();
+  g.add(box(0.65,0.16,0.03,plate,0,0.52,BUS_L/2+0.01));
+  g.add(box(0.71,0.16,0.03,plate,0,0.58,-BUS_L/2-0.01));
   // на остановке: открытые двери (справа по ходу — сторона −X), поворотник, наклон к бордюру
   const doorM = mat('busDoorOpen', { color: 0x0d1115, roughness: 0.9 });
   const doors = [];
@@ -314,12 +386,15 @@ function makeBus() {
   blinkers.forEach((b) => g.add(b));
   let stopped = false;
   g.userData.setStopped = (on) => {
-    stopped = on;
+    stopped = g.userData.stopped = on;
+    g.userData.indicator=false;
+    blinkM.emissiveIntensity=0;
     doors.forEach((d) => { d.visible = on; });
-    g.rotation.z = 0;
+    g.rotation.z = on ? 0.012 : 0;
   };
   g.userData.tick = (t) => {
-    blinkM.emissiveIntensity = stopped || g.userData.arriving ? (Math.sin(t * 8) > 0 ? 1.4 : 0) : 0;
+    g.userData.indicator=(stopped || g.userData.arriving) && Math.sin(t*8)>0;
+    blinkM.emissiveIntensity=g.userData.indicator?1.4:0;
   };
   g.userData.livery = key;
   return g;
@@ -331,19 +406,29 @@ function makeBus() {
 // капот/багажник ≈ 0.98, крыша ≈ 1.6 — по ним бегает курьер.
 const CAR_MODELS = {
   // Toyota Camry — самая «астанинская» машина
-  camry:  { w: 0.30, L: 4.45, W: 1.82, H: 1.58, bot: 0.28, belt: 0.98, nose: 0.7, tail: 0.96, ws: 1.08, wsTop: 0.0, rwTop: -0.82, rw: -1.68, r: 0.35, round: 0.07, camry: true,
+  camry:  { w: 0.20, L: 4.45, W: 1.82, H: 1.58, bot: 0.28, belt: 0.98, nose: 0.7, tail: 0.96, ws: 1.08, wsTop: 0.0, rwTop: -0.82, rw: -1.68, r: 0.35, round: 0.07, camry: true,
             colors: [0xf4f4f2, 0xf4f4f2, 0x16181b, 0x16181b, 0xb9bfc6, 0x6f747b, 0xe9e4d8], grille: 'dark' },
   // Chevrolet Cobalt / Hyundai Accent — компактный седан
-  cobalt: { w: 0.22, L: 4.3, W: 1.74, H: 1.58, bot: 0.3, belt: 1.0, nose: 0.8, tail: 0.97, ws: 0.78, wsTop: -0.02, rwTop: -0.92, rw: -1.45, r: 0.32, round: 0.04,
+  cobalt: { w: 0.15, L: 4.3, W: 1.74, H: 1.58, bot: 0.3, belt: 1.0, nose: 0.8, tail: 0.97, ws: 0.78, wsTop: -0.02, rwTop: -0.92, rw: -1.45, r: 0.32, round: 0.04,
             colors: [0xf4f4f2, 0xf4f4f2, 0xc2c6cb, 0xd9ccb2, 0x7a1c22, 0x5d6168], grille: 'dark' },
   // Toyota Land Cruiser / Lexus LX — большой рамный внедорожник
-  cruiser:{ w: 0.20, L: 4.5, W: 1.85, H: 1.62, bot: 0.4, belt: 1.02, nose: 0.98, tail: 1.02, ws: 1.2, wsTop: 0.62, rwTop: -2.08, rw: -2.18, r: 0.39,
+  cruiser:{ w: 0.14, L: 4.5, W: 1.85, H: 1.62, bot: 0.4, belt: 1.02, nose: 0.98, tail: 1.02, ws: 1.2, wsTop: 0.62, rwTop: -2.08, rw: -2.18, r: 0.39,
             colors: [0x111316, 0x111316, 0x111316, 0xf2f2ef, 0xe8e4da, 0x6b7076], grille: 'chrome', rails: true },
   // Hyundai Tucson / Kia Sportage — кроссовер
-  tucson: { w: 0.20, L: 4.45, W: 1.84, H: 1.6, bot: 0.36, belt: 1.0, nose: 0.86, tail: 1.0, ws: 1.12, wsTop: 0.36, rwTop: -1.82, rw: -2.08, r: 0.37,
+  tucson: { w: 0.13, L: 4.45, W: 1.84, H: 1.6, bot: 0.36, belt: 1.0, nose: 0.86, tail: 1.0, ws: 1.12, wsTop: 0.36, rwTop: -1.82, rw: -2.08, r: 0.37,
             colors: [0xf4f4f2, 0x8d939a, 0x16181b, 0x1f3a5c, 0x4a4f55], grille: 'dark' },
+  // Новые профили в пределах прежнего объёма для столкновений.
+  sonata:{w:0.09,L:4.46,W:1.80,H:1.49,bot:0.29,belt:0.94,nose:0.78,tail:0.99,
+    ws:1.12,wsTop:0.09,rwTop:-0.68,rw:-1.82,r:0.34,round:0.055,
+    colors:[0xf6f5ef,0xb7c0ca,0x334862,0x35383f],bar:'front'},
+  k5:{w:0.09,L:4.45,W:1.81,H:1.48,bot:0.31,belt:0.99,nose:0.81,tail:1.01,
+    ws:1.04,wsTop:0.14,rwTop:-0.88,rw:-1.7,r:0.35,round:0.035,
+    colors:[0xe8ebed,0x323840,0x652331,0xf9f7f5],bar:'rear'},
+  crossover:{w:0.10,L:4.39,W:1.84,H:1.60,bot:0.37,belt:1.01,nose:0.98,tail:1.02,
+    ws:1.17,wsTop:0.52,rwTop:-1.49,rw:-2.04,r:0.38,round:0.04,rails:true,
+    colors:[0x3b6468,0xedeae6,0x2d3f54,0xb4b7b4],bar:'both'},
   // такси — Cobalt с шашечками
-  taxi:   { w: 0.08, base: 'cobalt', colors: [0xf6c21c, 0xf4f4f2], taxi: true },
+  taxi:   { w: 0.10, base: 'cobalt', colors: [0xf6c21c, 0xf4f4f2], taxi: true },
 };
 const CAR_GEO = {};
 const pickCar = () => { let r = Math.random(); for (const k in CAR_MODELS) if ((r -= CAR_MODELS[k].w) < 0) return k; return 'camry'; };
@@ -387,7 +472,7 @@ function plateTex() {
       c.fillStyle = '#fec50c'; c.beginPath(); c.arc(23, 18, 5, 0, 7); c.fill();
       c.fillStyle = '#111'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText('KZ', 23, 41);
-      c.font = 'bold 36px sans-serif'; c.fillText(num, 128, 30);
+      c.font = 'bold 36px sans-serif'; c.fillText(num, 124, 30, 154);
       c.fillRect(206, 6, 3, h - 12);
       c.font = 'bold 30px sans-serif'; c.fillText('01', 230, 30);
     }));
@@ -406,6 +491,33 @@ const repaint = (g, m) => g.traverse((o) => { if (o.material?.userData?.paint) o
 // модели кузовов из Blender (assets/cars.glb, tools/blender/cars.py): части по ролям материалов
 const CAR_GLB = {};
 let carTexMat = null;   // материал с палитрой Kenney (одна текстура на все машины)
+// Первая полоса палитры cars.glb — стекло. Сохраняем остальную раскраску
+// и меняем только эту полосу при смене освещения.
+let windowStrip, glassPeriod='day';
+function reflectSky() {
+  if(!windowStrip) return;
+  const {ctx,tex}=windowStrip;
+  const colors=glassPeriod==='night'?['#384b74','#223251','#6e7191','#101a30']:
+    glassPeriod==='sunset'||glassPeriod==='dawn'?['#5b7397','#b6a2ad','#ffd39d','#29384d']:
+    ['#325175','#72a1c2','#d0e5eb','#233e58'];
+  const g=ctx.createLinearGradient(0,0,0,512);
+  [0,0.48,0.61,0.68].forEach((k,i)=>g.addColorStop(k,colors[i]));
+  ctx.fillStyle=g; ctx.fillRect(0,0,62,512);
+  ctx.fillStyle='#10263f7a';
+  for(let i=0;i<12;i++) ctx.fillRect(i*6,310-((i*41)%69),6,88);
+  ctx.fillStyle='#ffffff38'; ctx.fillRect(0,125,62,17);
+  tex.needsUpdate=true;
+}
+function carPalette(source) {
+  if(!source.map?.image) return source;
+  const material=source.clone();
+  const tex=canvasTex(512,512,c=>c.drawImage(source.map.image,0,0,512,512));
+  tex.flipY=false;
+  windowStrip={ctx:tex.image.getContext('2d'),tex};
+  material.map=tex;
+  reflectSky();
+  return material;
+}
 export function setCarModels(gltf) {
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
@@ -414,7 +526,16 @@ export function setCarModels(gltf) {
     if (!CAR_MODELS[p.name]) return;
     const g = toFloat(o.geometry.clone());
     g.applyMatrix4(o.matrixWorld);   // в узле — масштаб квантования; сами машины стоят в начале координат
-    if (o.material.name === 'colormap') carTexMat ||= o.material;
+    if (o.material.name === 'colormap') {
+      carTexMat ||= carPalette(o.material);
+      const {position,uv}=g.attributes;
+      const top={camry:1.49,cobalt:1.27,cruiser:1.59,tucson:1.47,taxi:1.49}[p.name];
+      if(windowStrip && top && uv) for(let i=0;i<position.count;i++) {
+        if(Math.abs(uv.getX(i)-0.094)>0.006) continue;
+        const v=(top-position.getY(i))/(top-0.98);
+        uv.setXY(i,0.06+position.getX(i)*0.055+position.getZ(i)*0.004,0.06+v*0.88);
+      }
+    }
     (CAR_GLB[p.name] ||= []).push({ geo: g, role: o.material.name });
   });
 }
@@ -530,27 +651,49 @@ function makeCar(kind = pickCar()) {
   g.add(box(m.W - 0.04, 0.12, 0.08, dark, 0, m.bot + 0.06, -h + 0.02));
   if (m.rails) for (const s of [-1, 1]) g.add(box(0.05, 0.05, m.wsTop - m.rwTop - 0.3, dark, s * (m.W / 2 - 0.2), m.H + 0.03, (m.wsTop + m.rwTop) / 2));
   wheels(g, [-(m.W / 2 - 0.06), m.W / 2 - 0.06], [-(h - 0.92), h - 0.98], m.r);
-  return finishCar(g, m, kind, false);
+  finishCar(g,m,kind,false);
+  if(m.bar) {
+    // Вписываем в игровой объём вместе с зеркалами и бамперами.
+    const b=new THREE.Box3().setFromObject(g);
+    g.scale.set(PROPS.car.w/(2*Math.max(-b.min.x,b.max.x)),
+      Math.min(1,PROPS.car.y1/b.max.y),PROPS.car.len/(2*Math.max(-b.min.z,b.max.z)));
+    const fx=g.userData.vehicle;
+    fx.half*=g.scale.z; fx.side*=g.scale.x; fx.lampX*=g.scale.x;
+    fx.axles=fx.axles.map(z=>z*g.scale.z);
+    fx.headY*=g.scale.y; fx.tailY*=g.scale.y;
+    fx.radius*=g.scale.y; fx.scale.multiplyScalar(g.scale.y);
+  }
+  return g;
 }
 // номера, такси — общие для обоих вариантов кузова
 function finishCar(g, m, kind, glb, ownTaxi = false) {
+  equipCar(g,m,kind,glb);
   const h = m.L / 2;
+  if(m.bar) {
+    if(m.bar!=='rear') g.add(box(1.57,0.037,0.035,headl(),0,m.nose-0.036,h+0.015));
+    if(m.bar!=='front') g.add(box(1.56,0.042,0.035,taill(),0,m.tail-0.084,-h-0.05));
+    const trim=mat('sportTrim',{color:0x1b2531,roughness:0.4});
+    for(const side of [-1,1]) {
+      g.add(box(0.05,0.095,2.08,trim,side*m.W/2,m.bot+0.05,0));
+      for(const z of [-0.8,0.29]) g.add(box(0.045,0.045,0.24,trim,side*(m.W/2+0.038),m.belt-0.13,z));
+    }
+  }
   const pm = plateMat();   // один номер спереди и сзади
   const fr = box(0.52, 0.11, 0.02, pm, 0, m.bot + 0.24, h + (glb ? 0.0 : 0.07));
   g.add(fr);
   const rear = box(0.52, 0.11, 0.02, pm, 0, m.tail - 0.34, -h - (glb ? 0.0 : 0.07));
   g.userData.plates = [fr, rear];
   rear.rotation.y = Math.PI; g.add(rear);
-  if (m.taxi && !ownTaxi) {
+  if (m.taxi) {
     taxiTex ||= canvasTex(128, 32, (c, w, hh) => {
       for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#f6c21c'; c.fillRect(i * 8, j * 8, 8, 8); }
       c.fillStyle = '#f6c21c'; c.fillRect(0, 16, w, 16);
       c.fillStyle = '#111'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('TAXI', w / 2, 24);
     });
-    const tm = mat('taxiSign', { map: taxiTex, emissive: 0x332600, roughness: 0.5 });
-    g.add(box(0.62, 0.18, 0.24, tm, 0, m.H + 0.09, (m.wsTop + m.rwTop) / 2));
+    const tm = mat('taxiSign', { map: taxiTex, emissiveMap:taxiTex, emissive:0x685419, roughness: 0.5 });
+    if(!ownTaxi) g.add(box(0.62, 0.18, 0.24, tm, 0, m.H + 0.09, (m.wsTop + m.rwTop) / 2));
     // шашечки по борту
-    for (const s of [-1, 1]) g.add(box(0.02, 0.07, 1.8, mat('checker', { map: taxiTex, roughness: 0.5 }), s * (m.W / 2 + 0.005), m.belt - 0.12, -0.3));
+    for (const s of [-1,1]) g.add(box(0.018,0.24,1.42,tm,s*(ownTaxi?0.818:m.W/2+0.04),0.825,-0.13));
   }
   g.userData.model = kind;
   return g;
@@ -1259,7 +1402,7 @@ function makePolice() {
   const m = CAR_MODELS.camry;
   policeTex ||= canvasTex(256, 40, (c, w, h) => {
     c.fillStyle = '#1f4fa8'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#ffffff'; c.font = '900 26px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ПОЛИЦИЯ', w / 2, h / 2 + 1);
+    c.fillStyle = '#ffffff'; c.font = '900 26px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('POLISIA   102', w / 2, h / 2 + 1);
   });
   const stripe = new THREE.MeshStandardMaterial({ map: policeTex, roughness: 0.5 });
   for (const sx of [-1, 1]) {

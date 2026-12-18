@@ -132,21 +132,20 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   function onScooter(d) { if (cam.s - d > 120 || cam.s < d) placeCam(d + rnd(70, 95)); }
 
   // ---------- той: свадебный кортеж ----------
-  const wed = { next: rnd(1100, 1600), cars: null, rainT: 0, hornT: 0, cheered: false };
+  const wed = { next: rnd(1100, 1600), cars: null, rainT: 0, honked: false, cheered: false };
   function updateWedding(dt, c) {
     if (!wed.cars) {
       if (c.state === 'run' && c.d > wed.next && c.allowConvoy && c.calm && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
         && !deliveryNear(c.d + 250, 260, 60)) {
         wed.cars = track.spawnConvoy(c.d, c.speed);
-        wed.cheered = false; wed.hornT = 0; wed.rainT = 0;
+        wed.cheered = false; wed.honked = false; wed.rainT = 0;
       } else if (c.d > wed.next) wed.next = c.d + 80;
       return;
     }
     const near = wed.cars.reduce((m, o) => Math.min(m, Math.abs(o.s + o.p.len / 2 - c.d)), 1e9);
     const lead = wed.cars.reduce((m, o) => Math.max(m, o.s), -1e9);
     // сигналят, когда близко
-    wed.hornT -= dt;
-    if (near < 70 && wed.hornT <= 0) { audio.weddingHorn(); wed.hornT = rnd(1.4, 2.2); }
+    if (near < 48 && !wed.honked) { wed.honked = true; audio.weddingHorn(); }
     // обгоняешь рядом по свободной полосе — из окон бросают «шашу»
     const lane = player.st.lane;
     if (near < 10 && (lane === -1 || lane === 2) && c.state === 'run') {

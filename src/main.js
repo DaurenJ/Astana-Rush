@@ -19,6 +19,7 @@ import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards,
 import { setCityNight, setCityModels, setLampModel } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps, setTruckModels } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
+import { createRunFx } from './runFx.js';
 import { createEnergyFx } from './energy.js';
 import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
@@ -186,6 +187,7 @@ const inspector = createInspector(scene);
 const rail = new THREE.Group();
 scene.add(rail);
 const lrt = createLRT(rail);
+const runFx = createRunFx(scene,camera);
 const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD ENERGY
 if (lrtModel) lrt.setTrainModel(lrtModel);
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
@@ -325,6 +327,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
+  runFx.reset();
   applyUpgrades(); progress.runStart();
   if (player.outfit.id !== progress.outfit) { player.setOutfit(outfitById(progress.outfit)); }
   runMissions.length = 0; missionQueue.length = 0; wasOnTop = false; cashT = 0; cashSum = 0;
@@ -756,7 +759,10 @@ function step(dt) {
     if (state !== 'run' || dv.phase === 'hand' || dv.phase === 'corner') continue; // у прилавка — передаёт сам
     const was = { air: player.st.air, slide: player.st.slideT > 0, lane: player.st.lane };
     player.act(a);
-    if (!was.air && player.st.air) audio.jump();
+    if (!was.air && player.st.air) {
+      audio.jump();
+      runFx.burst(player.st,'jump',weather.winter);
+    }
     else if (!was.slide && player.st.slideT > 0) audio.slide();
     else if (was.lane !== player.st.lane) audio.lane();
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
@@ -840,7 +846,6 @@ function step(dt) {
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
       jamWarned = jam.from;
       showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗'));
-      audio.horn(true);
     }
   }
   track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow, player.st.x);
@@ -850,6 +855,7 @@ function step(dt) {
     lastHit = window.__game?.god || ghostT > 0 ? null : track.hit(hb.x, hb.y, hb.h, player.st.distance);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
+    if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
     if (side) {
       player.bounce();
       audio.bonk();
@@ -889,6 +895,7 @@ function step(dt) {
       if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
     } else {
       const pw = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);
+      if (pw) runFx.burst(player.st,pw);
       if (pw === 'baursak') {
         timeLeft += BAURSAK_TIME;
         audio.coin(8); audio.delivery();
@@ -955,6 +962,8 @@ function step(dt) {
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   updateCamera(dt);
+  const moving = state === 'run' && dv.phase === 'idle';
+  runFx.update(dt,moving ? speed : 0,moving ? scooterK : 0,perf.level);
   updateTreeBillboards(camera);
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0);
   updateCarSprites(camera);
@@ -967,7 +976,10 @@ function sounds(dt, wasAir) {
   const st = player.st;
   if (state !== 'run') { audio.ride(false); return; }
   audio.setTempo(speed);
-  if (wasAir && !st.air) audio.land();
+  if (wasAir && !st.air) {
+    audio.land();
+    runFx.burst(st,'land',weather.winter);
+  }
   // на самокате — гул мотора вместо шагов
   const onScooter = st.scooter > 0;
   audio.ride(onScooter, Math.min(1, Math.max(0, (speed - 10) / 18)));
@@ -975,13 +987,15 @@ function sounds(dt, wasAir) {
     if (st.footstep && !wasAir && st.giveT<=0 && st.stumbleT<=0) audio.step(speed < 6.5 ? 0.7 : 1);
   }
   for (const o of track.obstacles) {
-    if (!o.v || o.honked) continue;
+    if (!(o.v > 0) || o.honked || (o.type!=='car' && o.type!=='bus' && o.type!=='truck')) continue;
     const ahead = o.s - st.distance;
-    // встречная в нашей полосе — сигналит заранее; в соседней — иногда, когда проезжает рядом
-    if ((o.lane === st.lane && ahead < 30 && ahead > 3) || (Math.abs(o.lane - st.lane) === 1 && ahead < 8 && ahead > 0 && Math.random() < 0.35)) {
-      o.honked = true;
-      audio.horn(o.type === 'bus' || o.type === 'truck');
-    } else if (ahead < 0) o.honked = true;
+    if (ahead > 24) continue;
+    // Одно решение на машину, независимо от частоты кадров.
+    o.honked = true;
+    if (ahead > 6 && o.lane === st.lane && Math.abs(st.x-o.x)<.95 &&
+        st.y < o.p.y1 && dv.phase==='idle' && !tut.active && Math.random()<.45) {
+      audio.horn(o.type !== 'car');
+    }
   }
 }
 

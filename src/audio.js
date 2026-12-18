@@ -7,6 +7,12 @@
 const KEY = 'astanaRush.sound';
 // фоновая музыка выключена — остаются только звуки (поставить true, чтобы вернуть домбру)
 const MUSIC = false;
+let nextHorn = 0;
+function allowHorn(){
+  if (!ctx || ctx.currentTime < nextHorn) return false;
+  nextHorn = ctx.currentTime + 10;
+  return true;
+}
 let ctx = null, master, musicBus, sfxBus, comp;
 let enabled = true;
 try { enabled = localStorage.getItem(KEY) !== 'off'; } catch { /* */ }
@@ -143,8 +149,8 @@ function tick() {
 const SFX = ['energyDrink', 'energyJump', 'scooterLoop', 'step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
   'flutter', 'weddingHorn', 'siren', 'whistle', 'scooterOn', 'scooterOff', 'bonk', 'crash', 'delivery', 'tick', 'timeUp', 'record', 'click'];
 // громкость каждого звука в общем миксе (шаги — фоном, сигналы — заметно)
-const GAIN = { energyDrink: 0.75, energyJump: 0.6, scooterLoop: 0.24, step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.6, hornBus: 0.65,
-  sms: 0.55, wind: 0.55, shutter: 0.5, flutter: 0.55, weddingHorn: 0.55, siren: 0.4, whistle: 0.5, scooterOn: 0.55, scooterOff: 0.5,
+const GAIN = { energyDrink: 0.75, energyJump: 0.6, scooterLoop: 0.24, step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.36, hornBus: 0.4,
+  sms: 0.55, wind: 0.55, shutter: 0.5, flutter: 0.55, weddingHorn: 0.32, siren: 0.4, whistle: 0.5, scooterOn: 0.55, scooterOff: 0.5,
   bonk: 0.6, crash: 0.7, delivery: 0.7, tick: 0.35, timeUp: 0.6, record: 0.7, click: 0.4 };
 const bufs = {};
 function loadSfx() {
@@ -273,11 +279,10 @@ export const audio = {
     noise(ctx.currentTime, 0.12, { vol: 0.06, freq: 900, to: 1800, q: 0.9 });
   },
   horn(big = false) {
-    if (!ctx) return;
+    if (!allowHorn()) return;
     if (sample(big ? 'hornBus' : 'horn', 1, vary(0.04))) return;
-    const t = ctx.currentTime, base = big ? 196 : 370, len = big ? 0.55 : 0.32;
-    for (const [f, d] of [[base, 0], [base * 1.26, 0]]) tone(f, t + d, len, { type: 'square', vol: big ? 0.06 : 0.05, attack: 0.02 });
-    if (!big) for (const [f] of [[base], [base * 1.26]]) tone(f, t + 0.4, 0.22, { type: 'square', vol: 0.045, attack: 0.02 });
+    const t = ctx.currentTime, base = big ? 196 : 370;
+    for (const f of [base, base * 1.26]) tone(f, t, big ? .35 : .22, { type:'square', vol:.03, attack:.02 });
   },
   // SMS на телефон: два коротких «дзынь»
   sms() {
@@ -315,10 +320,10 @@ export const audio = {
   },
   // той: кортеж сигналит «та-та-та»
   weddingHorn() {
-    if (!ctx) return;
+    if (!allowHorn()) return;
     if (sample('weddingHorn')) return;
     const t = ctx.currentTime;
-    for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.045, attack: 0.01 });
+    for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.026, attack: 0.01 });
   },
   // сирена кортежа: «вой» вверх-вниз
   siren(dur = 4) {

@@ -179,7 +179,7 @@ export function createPlayer(scene) {
 
   const st = {
     lane: 0, x: 0, fromX: 0, laneT: 1,   // полосы
-    y: 0, vy: 0, air: false, dropping: false, slideAfterLand: false,
+    y: 0, vy: 0, air: false, edgeTime: 0, dropping: false, slideAfterLand: false,
     slideT: 0,                           // > 0 — идёт подкат
     dead: false,
     giveT: 0, stumbleT: 0,               // идёт передача сумки / спотыкание
@@ -206,7 +206,9 @@ export function createPlayer(scene) {
       const to = Math.max(avenue.wide ? -3 : -1, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
       if (to !== st.lane) { st.prevLane = st.lane; st.fromX = st.x; st.lane = to; st.laneT = 0; }
     } else if (a === 'jump') {
-      if (!st.air) {
+      if (!st.air || st.edgeTime>0) {
+        st.edgeTime=0;
+        st.slideAfterLand=false;
         st.slideT = 0;
         // NOMAD ENERGY: очень высокий прыжок (×1.75 скорости ≈ ×3 высоты); обычный прыжок не меняется
         const hi = st.energy > 0;
@@ -216,6 +218,7 @@ export function createPlayer(scene) {
       }
     } else if (a === 'slide') {
       if (st.air) { // в воздухе — резко вниз и подкат сразу после приземления
+        st.edgeTime=0;
         st.dropping = true;
         st.vy = Math.min(st.vy, -v0 * 0.8);
         st.slideAfterLand = true;
@@ -244,20 +247,23 @@ export function createPlayer(scene) {
     const target = laneX(st.lane);
     st.x = st.fromX + (target - st.fromX) * e;
 
+    st.edgeTime=Math.max(0,st.edgeTime-dt);
     // опора: если под ногами стало ниже (сбежал с крыши) — падаем,
     // если чуть выше (с багажника на крышу) — заскакиваем сам
     if (!st.air) {
-      if (st.ground < st.y - 0.2) { st.air = true; st.vy = 0; motion.launch=v0; }   // с бордюра (0.15) просто сходит
+      if (st.ground < st.y - 0.2) { st.air = true; st.vy = 0; st.edgeTime=CFG.edgeGrace; motion.launch=v0; }   // с бордюра (0.15) просто сходит
       else st.y = st.ground;
     }
     // прыжок и падение
     if (st.air) {
-      st.vy -= g * (st.dropping ? CFG.fastDrop : 1) * dt;
-      st.y += st.vy * dt;
+      // Точное смещение за кадр при постоянном ускорении.
+      const gravity=g*(st.dropping ? CFG.fastDrop : 1);
+      st.y += (st.vy - .5*gravity*dt)*dt;
+      st.vy -= gravity*dt;
       if (st.y <= st.ground && st.vy <= 0) {
         motion.age=0;
         motion.impact=THREE.MathUtils.clamp(-st.vy/v0,.18,1.25);
-        st.y = st.ground; st.vy = 0; st.air = false; st.dropping = false;
+        st.y = st.ground; st.vy = 0; st.air = false; st.edgeTime=0; st.dropping = false;
         if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
       }
     }
@@ -631,10 +637,11 @@ export function createPlayer(scene) {
     st.stumbleT = STUMBLE_TIME;
     st.fromX = st.x;
     st.lane = st.prevLane ?? 0;
+    st.prevLane=st.lane;
     st.laneT = 0;
   }
   function reset() {
-    Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, dropping: false,
+    Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
       slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     resetMotion();
     st.phase=0;

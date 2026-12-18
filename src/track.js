@@ -19,7 +19,7 @@ const pick = (weights) => {
 };
 
 // Сложность и скорость от пройденного пути — плавно, без скачков
-export const difficulty = (s) => Math.min(1, s / 4000);
+export const difficulty = s => THREE.MathUtils.smoothstep(s, 140, 4600);
 export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp));
 
 const BLOCKERS = { car: 3, bus: 2 };
@@ -72,6 +72,7 @@ export function createTrack(scene) {
   const coinMesh = makeCoinMesh(COIN_MAX);
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
+  let guideLane=null;
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
@@ -84,6 +85,7 @@ export function createTrack(scene) {
     for (const c of coins) { coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
+    guideLane=null;
     jam = works = lastPass = null;
     lastRowS = -1e9;
   }
@@ -211,41 +213,56 @@ export function createTrack(scene) {
 
   }
 
-  // Plan encounters in distance coordinates. Vehicles sharing a lane have
-  // identical relative speeds, so they retain their separation.
-  function yardRow(s, d) {
-    const open = Math.random() < 0.5 ? 0 : 1;
-    const blocked = 1 - open;
-    // Встречные легковушки слева, припаркованные машины справа.
-    if (blocked === 0) {
-      const k = 0.2;
-      addObstacle('car', 0, s + k*(s-d), 1).k = k;
-    } else {
-      addObstacle(Math.random() < 0.7 ? 'car' : 'cones', 1, s);
+  // Ведущая дорожка из монет: между рядами достаточно одного свайпа.
+  function nextGuide(min,max){
+    if(guideLane===null)guideLane=THREE.MathUtils.clamp(0,min,max);
+    else if(Math.random()<.58){
+      if(guideLane===min)guideLane++;
+      else if(guideLane===max)guideLane--;
+      else guideLane+=Math.random()<.5?-1:1;
     }
-    for (const l of [-1,2]) {
-      if (!inDelivery(s, 95) && Math.random() < 0.54)
-        addObstacle(pick({bench:1, walker:2, planter:1, bins:1, hatch:1}), l, s);
-      else for (let j=0;j<4;j++) addCoin(l,s+j*2,0.88);
-    }
-    rewards(s,open+1);
-    for (let j=0;j<5;j++) addCoin(open,s+j*2,0.88);
+    return guideLane;
   }
-
-  function wideRow(s, d) {
-    const open = Math.floor(Math.random()*4) - 2;
-    for (const l of [-2,-1,0,1]) {
-      if (l === open || Math.random() > 0.56 + 0.2*difficulty(s)) continue;
-      const k = l < 0 ? 0.48 : -0.28;
-      const car = addObstacle(pick(BLOCKERS), l, s + k*(s-d), l < 0 ? 1 : 0);
-      car.k = k;
+  function sidewalkRow(s,lane,blocked){
+    const k=difficulty(s);
+    if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k){
+      let kind=avenue.yard ? pick({bench:1,walker:2,planter:1,bins:1,hatch:1}) : pick(WALK_OBST);
+      // Оставляем обход к дороге у прохожих и высоких препятствий.
+      if(blocked && (kind==='walker'||kind==='meshbox'||kind==='scaffold'))kind='hatch';
+      addObstacle(kind,lane,s);
+    }else if(!inDelivery(s,CFG.deliveryClearBefore)){
+      for(let j=0;j<3;j++)addCoin(lane,s+j*2,.88);
     }
-    for (const l of [-3,2]) {
-      if (!inDelivery(s, 95) && Math.random() < 0.55) addObstacle(pick(WALK_OBST), l, s);
-      else for (let j=0;j<4;j++) addCoin(l,s+j*2,0.88);
-    }
+  }
+  function guideCoins(s,open){
     rewards(s,open+1);
-    for (let j=0;j<5;j++) addCoin(open,s+j*2,0.88);
+    for(let j=-2;j<=2;j++)addCoin(open,s+j*2,.88);
+  }
+  function yardRow(s,d){
+    const open=nextGuide(0,1),blocked=1-open;
+    if(blocked===0){
+      const k=.2;
+      addObstacle('car',0,s+k*(s-d),1).k=k;
+    }else addObstacle(Math.random()<.7?'car':'cones',1,s);
+    sidewalkRow(s,-1,blocked===0);
+    sidewalkRow(s,2,blocked===1);
+    guideCoins(s,open);
+  }
+  function wideRow(s,d){
+    const open=nextGuide(-2,1),density=.51+.22*difficulty(s);
+    let left=false,right=false;
+    for(const lane of [-2,-1,0,1]){
+      if(lane===open || Math.random()>density)continue;
+      if(lane===-2)left=true;
+      if(lane===1)right=true;
+      // Для каждого направления один коэффициент, чтобы машины не догоняли друг друга.
+      const k=lane<0 ? .48:-.28;
+      const car=addObstacle(pick(BLOCKERS),lane,s+k*(s-d),lane<0?1:0);
+      car.k=k;
+    }
+    sidewalkRow(s,-3,left);
+    sidewalkRow(s,2,right);
+    guideCoins(s,open);
   }
 
   function genRow(s, d, speed) {
@@ -278,7 +295,7 @@ export function createTrack(scene) {
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
       if (stopBus && lane === 1) continue;             // тут встанет автобус у остановки
       if (i === open) {
-        if (Math.random() < 0.2 + 0.4 * k) types[i] = pick(ACTIONS);
+        if (s>160 && !forced && Math.random() < .16+.31*k) types[i] = pick(ACTIONS);
       } else if (Math.random() > emptyChance) {
         types[i] = Math.random() < 0.6 ? pick(BLOCKERS) : pick(ACTIONS);
       }
@@ -368,7 +385,7 @@ export function createTrack(scene) {
       let v = 0;
       // Машины и автобусы едут. Скорость — доля от скорости игрока (o.k), поэтому
       // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
-      const moving = t === 'car' || t === 'bus';
+      const moving = s>=115 && (t==='car'||t==='bus');
       const sameLen = d + (s - d) * (1 - (t === 'bus' ? 0.22 : 0.3));
       // попутной нужен свободный путь в полосе; если занят — пусть едет навстречу
       const oncoming = moving && (Math.random() < 0.3 + 0.25 * k || !sameWayOk(lane, sameLen, s + PROPS[t].len));
@@ -395,6 +412,8 @@ export function createTrack(scene) {
       longest = Math.max(longest, v ? 0 : PROPS[t].len);
     }
 
+    // Монеты и бонус показывают объезд, если в ряду начинается колонна на крыше.
+    if(roofRun && roofRun.from===s)open=roofRun.open;
     rewards(s, open);
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
     const oLane = open - 1, ot = types[open];
@@ -431,14 +450,16 @@ export function createTrack(scene) {
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
     while (!quiet && nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
+      // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
+      const pace=Math.max(speedAt(nextRow),speed);
       if (avenue.yard) {
         yardRow(nextRow, d);
-        nextRow += rnd(29,36) - 4*difficulty(d);
+        nextRow += Math.max(rnd(29,36)-4*difficulty(d),pace*1.08);
         continue;
       }
       if (avenue.wide) {
         wideRow(nextRow, d);
-        nextRow += rnd(32,39) - 6*difficulty(d);
+        nextRow += Math.max(rnd(32,39)-6*difficulty(d),pace*1.18);
         continue;
       }
       if (nextRow >= nextWorks) {
@@ -450,9 +471,9 @@ export function createTrack(scene) {
         if (L) { nextRow += L + 16; continue; }
         nextJam = nextRow + 60;
       }
-      const longest = genRow(nextRow, d, speed);
+      const longest = genRow(nextRow, d, pace);
       const k = difficulty(nextRow);
-      const gap = Math.max(THREE.MathUtils.lerp(30, 16, k) + rnd(0, 7), longest + 12);
+      const gap = Math.max(THREE.MathUtils.lerp(31, 19, k) + rnd(0, 6), longest + 12, pace*1.04);
       if (Math.random() < 0.7) genChainCoins(nextRow + longest + 3, nextRow + gap - 4);
       nextRow += gap;
     }
@@ -579,12 +600,20 @@ export function createTrack(scene) {
   }
 
   // Пересечение игрока с препятствиями. Возвращает препятствие или null.
-  function hit(px, py, ph, d) {
+  function hit(px, py, ph, d, fromD=d, fromX=px, fromY=py) {
     for (const o of obstacles) {
       const p = o.p;
-      if (o.s > d + 0.3 || o.s + p.len < d - 0.3) continue;
-      if (Math.abs(o.x - px) > p.w / 2 + 0.2) continue;
-      if (py >= p.y1 || py + ph <= p.y0) continue;
+      if (o.s > d + .3) continue;
+      let x=px,y=py;
+      if(o.s+p.len<d-.3){
+        // На самокате за один длинный кадр можно пересечь тонкий шлагбаум целиком.
+        if(o.v || o.k || fromD>=o.s-.3 || d<=fromD)continue;
+        const u=(o.s+p.len/2-fromD)/(d-fromD);
+        x=fromX+(px-fromX)*u;
+        y=fromY+(py-fromY)*u;
+      }
+      if (Math.abs(o.x - x) > p.w / 2 + 0.2) continue;
+      if (y >= p.y1 || y + ph <= p.y0) continue;
       if (p.top) { // на машину можно запрыгнуть: удар только если ниже крыши
         const top = topOver(p, d - 0.3 - o.s, d + 0.3 - o.s);
         if (py + stepUp(py) >= top) continue;
@@ -639,7 +668,7 @@ export function createTrack(scene) {
   }
   function tryJam(s) {
     const L = rnd(130, 200);
-    if (convoy || (roofRun && s < roofRun.to + 20) || inDelivery(s, 10) || inDelivery(s + L, L + 20)) return 0;
+    if (convoy || (roofRun && s < roofRun.to + 20) || inDelivery(s,L+CFG.deliveryClearBefore)) return 0;
     if ([-1, 0, 1, 2].some((l) => reserved.some((r) => r.lane === l && r.to > s - 5 && r.from < s + L + 5))) return 0;
     const best = ((Math.random() * 3) | 0) - 1;      // в этой полосе — монеты по крышам
     for (const lane of [-1, 0, 1]) {
@@ -665,7 +694,7 @@ export function createTrack(scene) {
     }
     // тротуар: урны, скамейки, штендеры — перепрыгивать
     const JUMPS = ['bins', 'bench', 'stand', 'planter', 'flowerbin'];
-    for (let u = s + rnd(6, 10); u < s + L; u += rnd(11, 16)) addObstacle(JUMPS[(Math.random() * JUMPS.length) | 0], 2, u);
+    for (let u = s + rnd(6, 10); u < s + L; u += Math.max(rnd(14,19),speedAt(u)*1.02)) addObstacle(JUMPS[(Math.random() * JUMPS.length) | 0], 2, u);
     reserved.push({ lane: 2, from: s - 3, to: s + L + 4 });
     jam = { from: s, to: s + L };
     nextJam = s + L + rnd(1600, 2600);

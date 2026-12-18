@@ -378,6 +378,7 @@ $('start').addEventListener('click', startGame);
 function setPause(on) {
   if (state !== 'run' && on) return;
   gamePaused = on;
+  input.clear();
   audio.suspend(on);
   $('pause').hidden = !on;
   if (on) settings.render();
@@ -455,7 +456,7 @@ function dvHint(target,left,ready,ahead){
   if(cueText.textContent!==title)cueText.textContent=title;
   if(cueMeters.textContent!==meters){
     cueMeters.textContent=meters;
-    cueBar.style.transform='scaleX('+THREE.MathUtils.clamp(1-ahead/95,0,1)+')';
+    cueBar.style.transform='scaleX('+THREE.MathUtils.clamp(1-ahead/dv.notice,0,1)+')';
   }
   cue.classList.toggle('ready',ready);
 }
@@ -468,7 +469,10 @@ function updateDelivery(dt) {
   const left = !!dv.left;
   const direct = directOrder(dv.k);
   const onWalk = player.st.lane === (left ? (avenue.yard ? -1 : -3) : WALK);
-  if (dv.phase === 'idle' && ahead < 95 && state === 'run') dv.phase = 'approach';
+  if(dv.phase==='idle' && state==='run'){
+    dv.notice=Math.max(95,Math.min(145,speed*(avenue.wide?5.2:4.4)));
+    if(ahead<dv.notice)dv.phase='approach';
+  }
   if (dv.phase === 'approach') {
     dvHint(direct?'Клиент':'Прилавок',left,onWalk,ahead);
     if (ahead <= 1.2) {
@@ -479,7 +483,7 @@ function updateDelivery(dt) {
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave'; dv.switched = false;
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
-        dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.7));   // опоздание — клиент платит меньше
+        dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.8));   // опоздание — клиент платит меньше
         showBonus(t(direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
         audio.bonk();
         updateEarn();
@@ -496,13 +500,16 @@ function updateDelivery(dt) {
       delivery.handover(player.swapBag(BAGS[dv.bag]));
       audio.delivery();
       dv.count++;
-      timeLeft += CFG.deliveryTime;
+      // На быстрых участках путь до следующего заказа занимает меньше времени.
+      const travel=CFG.deliveryEvery/speedAt(d+CFG.deliveryEvery/2);
+      const seconds=Math.min(CFG.deliveryTime,Math.round(.8*travel));
+      timeLeft += seconds;
       // оплата за заказ в тенге + иногда чаевые
       const pay = dv.price;
       const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
       if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; setTimeout(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
-      showBonus(t('+{0} · Жеткізілді! +{1} с', money(pay), CFG.deliveryTime));
+      showBonus(t('+{0} · Жеткізілді! +{1} с', money(pay), seconds));
       if (tip) setTimeout(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
       hud.deliv.textContent = dv.count;
       setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
@@ -802,9 +809,10 @@ function selectRoad(d, mode) {
 }
 
 function step(dt) {
-  for (let a; (a = input.next());) {
-    if (state !== 'run' || dv.phase === 'hand' || (dv.phase === 'corner' && dv.t < CORNER_TIME*.82)) continue; // у прилавка — передаёт сам
-    const was = { air: player.st.air, slide: player.st.slideT > 0, lane: player.st.lane };
+  const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
+  if(locked)input.clear();
+  for(let a; !locked && (a=input.next(player.st));){
+    const was = { air: player.st.air && player.st.edgeTime<=0, slide: player.st.slideT > 0, lane: player.st.lane };
     player.act(a);
     if (!was.air && player.st.air) {
       audio.jump();
@@ -815,6 +823,7 @@ function step(dt) {
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
   }
 
+  input.tick(dt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
     speed = 0;
@@ -850,7 +859,7 @@ function step(dt) {
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / GUARD_TIME); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
-    else timeLeft -= dt;
+    else if(dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
     const sec = Math.ceil(timeLeft);
@@ -864,6 +873,7 @@ function step(dt) {
   const curb = player.st.x > CFG.roadHalf + 0.25 || (avenue.wide && player.st.x < avenue.left) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
   player.setGround(Math.max(curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
+  const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.update(dt, speed);
   sounds(dt, wasAir);
   world.update(dt, speed, player.st.distance);
@@ -887,7 +897,7 @@ function step(dt) {
   {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' }));
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
@@ -895,15 +905,16 @@ function step(dt) {
       showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗'));
     }
   }
-  track.update(dt, player.st.distance, Math.max(speed, 1), state === 'run', dv.slow, player.st.x);
+  track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x);
 
   if (state === 'run') {
     const hb = player.hitbox();
-    lastHit = window.__game?.god || ghostT > 0 ? null : track.hit(hb.x, hb.y, hb.h, player.st.distance);
+    lastHit = window.__game?.god || ghostT > 0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
     if (side) {
+      input.clear();
       player.bounce();
       audio.bonk();
       shake = 0.5;

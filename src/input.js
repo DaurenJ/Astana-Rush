@@ -1,45 +1,83 @@
-// Управление: свайпы одним пальцем и клавиатура.
-// Возвращает очередь действий: 'left' | 'right' | 'jump' | 'slide'.
+// Один жест — одно действие. Горизонтальные команды не задерживают прыжки.
 import { CFG } from './config.js';
 
 export function createInput(el) {
   const queue = [];
-  const push = (a) => { if (queue.length < 3) queue.push(a); };
+  const lateral = a => a === 'left' || a === 'right';
+  let sx=0, sy=0, id=null, fired=false, jumpLeft=0;
 
-  // ---------- клавиатура ----------
-  const KEYS = {
-    ArrowLeft: 'left', KeyA: 'left',
-    ArrowRight: 'right', KeyD: 'right',
-    ArrowUp: 'jump', KeyW: 'jump', Space: 'jump',
-    ArrowDown: 'slide', KeyS: 'slide',
+  function clear(){
+    queue.length=0;
+    jumpLeft=0;
+    id=null;
+  }
+  function push(a){
+    if (a==='slide') jumpLeft=0;
+    // Разворот отменяет ещё не начатые шаги в прежнюю сторону.
+    if (lateral(a)) {
+      for(let i=queue.length-1;i>=0;i--)
+        if(lateral(queue[i]) && queue[i]!==a) queue.splice(i,1);
+    }
+    if(queue.length<3)queue.push(a);
+  }
+  const keys = {
+    ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
+    ArrowUp:'jump',KeyW:'jump',Space:'jump',ArrowDown:'slide',KeyS:'slide'
   };
-  addEventListener('keydown', (e) => {
-    const a = KEYS[e.code];
-    if (!a) return;
+  addEventListener('keydown',e=>{
+    const a=keys[e.code];
+    if(!a || e.target.closest?.('input,textarea,select,[contenteditable=true]') ||
+       (e.code==='Space' && e.target.closest?.('button')))return;
     e.preventDefault();
-    if (!e.repeat) push(a);
+    if(!e.repeat)push(a);
   });
 
-  // ---------- свайпы ----------
-  // Действие срабатывает сразу, как только палец прошёл swipeMin пикселей,
-  // не дожидаясь отпускания — так управление ощущается без задержки.
-  let sx = 0, sy = 0, id = null, fired = false;
-  el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;   // кнопки работают как обычно
-    id = e.pointerId; sx = e.clientX; sy = e.clientY; fired = false;
+  let threshold=CFG.swipeMin;
+  el.addEventListener('pointerdown',e=>{
+    if(id!==null || !e.isPrimary || e.button!==0 || e.target.closest('button,input,textarea,select'))return;
+    id=e.pointerId; sx=e.clientX; sy=e.clientY; fired=false;
+    threshold=Math.max(16,Math.min(CFG.swipeMin,el.clientWidth*.056));
+    el.setPointerCapture?.(id);
     e.preventDefault();
   });
-  el.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== id || fired) return;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.hypot(dx, dy) < CFG.swipeMin) return;
-    fired = true;
-    if (Math.abs(dx) > Math.abs(dy)) push(dx < 0 ? 'left' : 'right');
-    else push(dy < 0 ? 'jump' : 'slide');
+  function read(e,final=false){
+    if(id!==e.pointerId || fired)return;
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    const x=Math.abs(dx),y=Math.abs(dy),major=Math.max(x,y);
+    if(major<threshold)return;
+    // Диагональному жесту даём немного больше пути, чтобы определить направление.
+    if(!final && major<1.45*threshold && major<1.22*Math.min(x,y))return;
+    fired=true;
+    push(x>y ? (dx<0?'left':'right') : (dy<0?'jump':'slide'));
+  }
+  el.addEventListener('pointermove',e=>read(e));
+  el.addEventListener('pointerup',e=>{
+    if(id!==e.pointerId)return;
+    read(e,true);
+    id=null;
   });
-  const end = (e) => { if (e.pointerId === id) id = null; };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
+  const cancel=e=>{if(id===e.pointerId)id=null;};
+  el.addEventListener('pointercancel',cancel);
+  el.addEventListener('lostpointercapture',cancel);
+  addEventListener('blur',clear);
 
-  return { next: () => queue.shift(), clear: () => { queue.length = 0; } };
+  function next(st){
+    if(jumpLeft>0 && !st.air){jumpLeft=0;return 'jump';}
+    for(let i=0;i<queue.length;i++){
+      const a=queue[i];
+      if(lateral(a) && st.laneT<1){
+        const dir=a==='left'?-1:1;
+        if((st.lane-st.prevLane)*dir>=0)continue;
+      }
+      queue.splice(i,1);
+      if(a==='jump' && st.air && st.edgeTime<=0){
+        if(st.vy<0)jumpLeft=CFG.jumpBuffer;
+        i--;
+        continue;
+      }
+      if(a==='slide')jumpLeft=0;
+      return a;
+    }
+  }
+  return {next,clear,tick(dt){jumpLeft=Math.max(0,jumpLeft-dt);}};
 }

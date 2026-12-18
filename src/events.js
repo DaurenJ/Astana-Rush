@@ -86,7 +86,11 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       wind.pushT = rnd(2.2, 2.9);                         // реже: 1–2 толчка за порыв
       const lane = player.st.lane, to = lane + wind.dir;
       // не сносит под машину: в соседней полосе впереди должно быть свободно
-      const busyTo = track.obstacles.some((o) => o.lane === to && o.p.block && o.s + o.p.len > c.d - 2 && o.s < c.d + 22);
+      const busyTo = track.obstacles.some(o=>{
+        if(o.lane!==to || o.s+o.p.len<c.d-2)return false;
+        const closing=c.speed+(o.k!==undefined ? o.k*c.speed : o.v||0);
+        return o.s<c.d+Math.max(24,1.15*closing);
+      });
       if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus(t('Ветер сносит!')); }
     }
     if (wind.t > 5.2) {

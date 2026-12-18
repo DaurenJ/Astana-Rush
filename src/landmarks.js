@@ -676,6 +676,7 @@ const POOLS = {
 const BRIDGE = { river:true };
 const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
+const BANK_CLEARANCE = 5; // от кромки воды до ближайшей части здания
 const LRT_STATIONS = [['БӘЙТЕРЕК', 'Байтерек'], ['МИНИСТРЛІКТЕР ҮЙІ', 'Дом министерств'], ['ҰЛТТЫҚ МУЗЕЙ', 'Национальный музей'],
   ['МЫҢЖЫЛДЫҚ АЛЛЕЯСЫ', 'Аллея тысячелетия'], ['EXPO', 'EXPO'], ['ӘУЕЖАЙ', 'Аэропорт']];
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -906,14 +907,16 @@ export function createLandmarks(scene) {
 
   // Зоны, где нужен простор: возле достопримечательности (с её стороны)
   // и на всём участке реки (с обеих сторон) — там не ставим дома и деревья.
-  function clear(side, s, kind) {
+  function clear(side, s, kind, footprint) {
+    const from=s+(footprint?.from ?? 0), to=s+(footprint?.to ?? 0);
+    const edge=RIVER_HALF+(kind==='building' ? BANK_CLEARANCE : 0);
     for (const it of plan) {
       const c = it.s;
-      if (c < s - 300 || c > s + 300) continue;
       if (it.river) {
-        if (Math.abs(s - c) < RIVER_HALF) return true;
+        if (from <= c+edge && to >= c-edge) return true;
         continue;
       }
+      if (c < s - 300 || c > s + 300) continue;
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;
       if (kind === 'tree' && side === it.side && s > c - 40 && s < c + 40) return true;
     }

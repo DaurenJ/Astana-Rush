@@ -301,7 +301,7 @@ export function createWorld(scene) {
       }
       return true;
     }
-    return !clearFn(p.side,s,p.kind);
+    return !clearFn(p.side,s,p.kind,p.footprint);
   }
   function place(p) {
     const s = dNow - p.obj.position.z;
@@ -505,9 +505,12 @@ export function createWorld(scene) {
     p.current = b;
     // фасадом к дороге
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    const depth = new THREE.Box3().setFromObject(b).getSize(new THREE.Vector3());
     b.position.set(0, 0, (Math.random() - 0.5) * 3);
-    p.halfDepth=depth.x/2;
+    // До добавления в группу координаты учитывают поворот фасада и сдвиг дома.
+    // Вперёд по маршруту идёт -Z, поэтому границы меняются местами.
+    const bounds = new THREE.Box3().setFromObject(b);
+    p.footprint={from:-bounds.max.z,to:-bounds.min.z};
+    p.halfDepth=(bounds.max.x-bounds.min.x)/2;
     p.gap=Math.random()*2;
     positionBuilding(p);
     p.obj.add(b);

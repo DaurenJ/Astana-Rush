@@ -171,7 +171,7 @@ function deliveryNear(s, before, after) {
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
 let turns = null, eventsRef = null;
-const clearZones = (side, s, kind) =>
+const clearZones = (side, s, kind, footprint) =>
   (kind==='stroll' && (deliveryNear(s,12,16) || eventsRef?.clearAt(side,s,'tree')))
   || (kind==='building' && deliveryNear(s,13,24))
   || ((kind==='tree' || kind==='lamp' || kind==='stop' || kind==='street') && deliveryNear(s,10,13))
@@ -180,7 +180,7 @@ const clearZones = (side, s, kind) =>
   || (side<0 && avenue.classic && landmarks.lrtAt(s))
   || Math.abs(s-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery-60)<13))
   || (avenue.yard && (kind === 'cross' || kind === 'mlamp' || kind === 'stop' || (kind === 'tree' && nearShop(s))))
-  || (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree' && nearShop(s)))) || landmarks.clear(side, s, kind) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
+  || (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree' && nearShop(s)))) || landmarks.clear(side, s, kind, footprint) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
   || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);

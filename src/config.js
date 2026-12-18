@@ -5,7 +5,8 @@ export const CFG = {
   lanes: [-1, 0, 1, 2],    // индексы полос: три по дороге и 2 — тротуар у домов
   roadHalf: 3.5,           // половина ширины проезжей части, м
   sidewalk: 5.0,           // ширина правого тротуара, м
-  walkLaneX: 5.5,          // где бежит курьер по тротуару (полоса 2) — ближе к домам и прилавкам
+  walkOffset: 1.1,         // от края проезжей части до центра беговой полосы
+  get walkLaneX() { return this.roadHalf + this.walkOffset; },
   viewDistance: 140,       // как далеко видно, м
   // проспект: слева от нашей проезжей части — разделитель и встречная сторона
   median: 6,               // ширина зелёного разделителя, м
@@ -59,7 +60,7 @@ export const avenue = { mode: 'classic',
   yardLeft: -1.5, yardCenter: 1, width: 2.8, left: -7.7, center: -2.1 };
 // Двор: два тротуара и две полосы по 2,5 м.
 export const laneX = l => avenue.yard
-  ? (l < 0 ? avenue.yardLeft - 1.1 : l >= 2 ? CFG.roadHalf + 1.1 : avenue.yardCenter + (l - 0.5)*2.5)
+  ? (l < 0 ? avenue.yardLeft - CFG.walkOffset : l >= 2 ? CFG.walkLaneX : avenue.yardCenter + (l - 0.5)*2.5)
   : avenue.wide
-  ? (l === -3 ? avenue.left - 1.1 : l === 2 ? CFG.roadHalf + 1.1 : CFG.roadHalf + (l - 1.5) * avenue.width)
+  ? (l === -3 ? avenue.left - CFG.walkOffset : l === 2 ? CFG.walkLaneX : CFG.roadHalf + (l - 1.5) * avenue.width)
   : (l >= 2 ? CFG.walkLaneX : l * CFG.laneWidth);

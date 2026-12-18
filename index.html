@@ -212,7 +212,13 @@
     setTimeout(function () { window.__loadDone(); }, 25000);   // запасной выход: сеть подвисла, но играть можно
   })();
   </script>
-  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/" } }</script>
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/",
+    "./src/config.js": "./src/config.js?v=38",
+    "./src/world.js": "./src/world.js?v=38",
+    "./src/player.js": "./src/player.js?v=38",
+    "./src/delivery.js": "./src/delivery.js?v=38",
+    "./src/events.js": "./src/events.js?v=38",
+    "./src/track.js": "./src/track.js?v=38" } }</script>
 </head>
 <body>
   <div id="game" class="menu">
@@ -282,7 +288,7 @@
     </div>
     <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js?v=38"></script>
   <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
     <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">
       <span data-th><b style="font-size:17px">Установить Astana Rush</b><br>Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.</span>

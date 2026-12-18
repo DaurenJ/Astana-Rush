@@ -2,7 +2,7 @@
 // продавец, на прилавке ждёт новый заказ. Курьер сам перебегает на тротуар
 // (полоса 2): у прилавка он отдаёт сумку и забирает новую. Пробежал мимо — −10 с.
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG, laneX as centerX } from './config.js';
 import { disposeGeometries } from './bake.js';
 import { makePed } from './people.js';
 
@@ -222,11 +222,12 @@ export function createDelivery(scene) {
   root.add(ring);
   // дорожка из стрелок на тротуаре перед точкой — подсказывает перестроиться
   const guideM = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false });
+  const guides = [];
   for (let i = 1; i <= 6; i++) {
     const c = new THREE.Mesh(new THREE.CircleGeometry(0.35, 3), guideM);
     c.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     c.position.set(laneX, 0.17, i * 6);
-    root.add(c);
+    guides.push(c); root.add(c);
   }
 
   let color = null, held = null, flight = null, time = 0, missed = false;
@@ -273,12 +274,20 @@ export function createDelivery(scene) {
   function miss() { missed = true; }
 
   // s — позиция точки на маршруте, d — дистанция игрока
-  function update(dt, s, d, pal, next = pal) {
+  function update(dt, s, d, pal, next = pal, left = false) {
     time += dt;
     setColor(pal, next);
     const ahead = s - d;
     root.visible = ahead < CFG.viewDistance && ahead > -30;
     root.position.z = -ahead;
+    root.rotation.y = left ? Math.PI : 0;
+    root.position.x = left ? centerX(-3) + laneX : centerX(2) - laneX;
+    sign.rotation.y = left ? Math.PI + 0.35 : -0.35;
+    sign.position.z = signPole.position.z = (left ? -1 : 1) * (kioskL/2 - 0.3);
+    guides.forEach((g,i) => {
+      g.position.z = (left ? -6 : 6)*(i+1);
+      g.rotation.z = (left ? -1 : 1)*Math.PI/2;
+    });
     const pulse = 1 + 0.12 * Math.sin(time * 6);
     ring.scale.setScalar(pulse);
     ring.visible = arrow.visible = !missed && !held && !flight;

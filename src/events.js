@@ -6,7 +6,7 @@
 import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake, disposeGeometries } from './bake.js';
-import { CFG, laneX } from './config.js';
+import { CFG, laneX, avenue } from './config.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -87,7 +87,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       const lane = player.st.lane, to = lane + wind.dir;
       // не сносит под машину: в соседней полосе впереди должно быть свободно
       const busyTo = track.obstacles.some((o) => o.lane === to && o.p.block && o.s + o.p.len > c.d - 2 && o.s < c.d + 22);
-      if (to >= -1 && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus(t('Ветер сносит!')); }
+      if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus(t('Ветер сносит!')); }
     }
     if (wind.t > 5.2) {
       wind.phase = 'off'; wind.next = c.d + rnd(1800, 2700);
@@ -134,7 +134,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   const wed = { next: rnd(1100, 1600), cars: null, rainT: 0, hornT: 0, cheered: false };
   function updateWedding(dt, c) {
     if (!wed.cars) {
-      if (c.state === 'run' && c.d > wed.next && c.calm && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
+      if (c.state === 'run' && c.d > wed.next && c.allowConvoy && c.calm && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
         && !deliveryNear(c.d + 250, 260, 60)) {
         wed.cars = track.spawnConvoy(c.d, c.speed);
         wed.cheered = false; wed.hornT = 0; wed.rainT = 0;
@@ -162,7 +162,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   function updatePlows(dt, c) {
     if (!isWinter()) { plow.cars = null; return; }
     if (!plow.cars) {
-      if (c.state === 'run' && c.d > plow.next && c.calm && !wed.cars && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
+      if (c.state === 'run' && c.d > plow.next && c.allowConvoy && c.calm && !wed.cars && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
         && !deliveryNear(c.d + 250, 260, 60)) {
         const leftFree = Math.random() < 0.5;                 // свободна левая полоса или правая
         const [a, b] = leftFree ? [1, 0] : [-1, 0];
@@ -235,7 +235,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   function updateGov(dt, c) {
     if (!gov.cars) {
       const jam = track.jam, jamNear = jam && c.d > jam.from - 300 && c.d < jam.to + 50;
-      if (c.state === 'run' && c.d > gov.next && c.calm && !wed.cars && !plow.cars && !jamNear) {
+      if (c.state === 'run' && c.d > gov.next && c.allowConvoy && c.calm && !wed.cars && !plow.cars && !jamNear) {
         if (landmarks.nearRiver(c.d + 120) || deliveryNear(c.d + 120, 150, 60)) { gov.next = c.d + 80; return; }
         // занимает две полосы; свободна левая или правая
         const leftFree = Math.random() < 0.5;
@@ -320,5 +320,6 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (azhe.obj) { scene.remove(azhe.obj); disposeGeometries(azhe.obj); } azhe.obj = null; bubble.visible = false; azhe.next = rnd(700, 1000);
     for (const b of flock.birds) b.m.visible = false;
   }
-  return { update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe } };
+  function clearConvoys() { wed.cars = plow.cars = gov.cars = null; }
+  return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe } };
 }

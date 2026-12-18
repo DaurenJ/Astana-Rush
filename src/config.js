@@ -50,4 +50,9 @@ export const CFG = {
 };
 
 // x центра полосы: 3 полосы дороги через laneWidth, полоса 2 — тротуар
-export const laneX = (l) => (l >= 2 ? CFG.walkLaneX : l * CFG.laneWidth);
+export const SECTION = 700;
+export const wideAt = d => Math.floor(d / SECTION) % 2 === 1;
+export const avenue = { wide: false, width: 2.8, left: -7.7, center: -2.1 };
+export const laneX = l => avenue.wide
+  ? (l === -3 ? avenue.left - 1.1 : l === 2 ? CFG.roadHalf + 1.1 : CFG.roadHalf + (l - 1.5) * avenue.width)
+  : (l >= 2 ? CFG.walkLaneX : l * CFG.laneWidth);

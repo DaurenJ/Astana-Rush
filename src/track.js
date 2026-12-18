@@ -2,7 +2,7 @@
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
-import { CFG, laneX } from './config.js';
+import { CFG, laneX, avenue, SECTION } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
@@ -72,11 +72,23 @@ export function createTrack(scene) {
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
-  function reset() {
+  function clearRows() {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
+    jam = works = lastPass = null;
+    lastRowS = -1e9;
+  }
+  function changeRoad(d) {
+    clearRows();
+    nextRow = d + 50;
+    nextWorks = Math.max(nextWorks, d + 120);
+    nextJam = Math.max(nextJam, d + 210);
+    nextRoofRun = Math.max(nextRoofRun, d + 90);
+  }
+  function reset() {
+    clearRows();
     jam = null; nextJam = rnd(900, 1400);
     works = null; nextWorks = rnd(600, 900); nextRoofRun = rnd(350, 550);
     nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
@@ -122,11 +134,87 @@ export function createTrack(scene) {
   function addCoinRaw(lane, s, y) {
     const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
-    coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 ? 0.15 : 0), obj, taken: 0 });
+    coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 || lane === -3 ? 0.15 : 0), obj, taken: 0 });
   }
 
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
   // машины/автобуса (её можно пройти, максимум прыжком или подкатом).
+  function rewards(s, open) {
+    // самокат — перед рядом в свободной полосе (предыдущий ряд кончился ≥12 м назад)
+    if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
+      const obj = powerPool.scooter.pop() || makeScooterPickup();
+      scene.add(obj);
+      powers.push({ type: 'scooter', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      nextPower = s + rnd(650, 1100);
+    } else if (s >= nextBaursak && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // тарелка бауырсаков: чаще на тротуаре, иначе в открытой полосе
+      const lane = Math.random() < 0.5 && !isReserved(2, s - 6) ? 2 : (!isReserved(open - 1, s - 6) ? open - 1 : 2);
+      const obj = powerPool.baursak.pop() || makeBaursakPickup();
+      scene.add(obj);
+      powers.push({ type: 'baursak', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      nextBaursak = s + rnd(480, 800);
+    } else if (s >= nextEnergy && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // банка NOMAD ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
+      const free = [open - 1, -1, 0, 1].filter((l) => !isReserved(l, s - 6));
+      if (free.length) {
+        const lane = free[0];
+        const obj = powerPool.energy.pop() || makeEnergyPickup();
+        scene.add(obj);
+        powers.push({ type: 'energy', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      }
+      nextEnergy = s + rnd(700, 1150);
+    } else if (s >= nextCash && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // карточка «Кэшбэк» — в свободной полосе проезжей части
+      const free = [open - 1, 0, -1, 1].filter((l) => !isReserved(l, s - 6));
+      if (free.length) {
+        const obj = powerPool.cashback.pop() || makeCashbackPickup();
+        scene.add(obj);
+        powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
+      }
+      nextCash = s + rnd(600, 1000);
+    } else if (s >= nextOutfit && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // футболка (как в GTA Vice City) — смена одежды на бегу
+      const free = [open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
+      if (free.length) {
+        const obj = powerPool.outfit.pop() || makeOutfitPickup();
+        obj.userData.tint.color.setHSL(Math.random(), 0.75, 0.55);
+        scene.add(obj);
+        powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
+      }
+      nextOutfit = s + rnd(800, 1300);
+    } else if (NEW_YEAR && s >= nextGift && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+      // Жаңа жыл: подарок — чаще на тротуаре или в свободной полосе
+      const free = [2, open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
+      if (free.length) {
+        const lane = free[Math.random() < 0.5 ? 0 : Math.min(1, free.length - 1)];
+        const obj = powerPool.gift.pop() || makeGiftPickup();
+        scene.add(obj);
+        powers.push({ type: 'gift', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      }
+      nextGift = s + rnd(320, 560);
+    }
+
+  }
+
+  // Plan encounters in distance coordinates. Vehicles sharing a lane have
+  // identical relative speeds, so they retain their separation.
+  function wideRow(s, d) {
+    const open = Math.floor(Math.random()*4) - 2;
+    for (const l of [-2,-1,0,1]) {
+      if (l === open || Math.random() > 0.56 + 0.2*difficulty(s)) continue;
+      const k = l < 0 ? 0.48 : -0.28;
+      const car = addObstacle(pick(BLOCKERS), l, s + k*(s-d), l < 0 ? 1 : 0);
+      car.k = k;
+    }
+    for (const l of [-3,2]) {
+      if (!inDelivery(s, 95) && Math.random() < 0.55) addObstacle(pick(WALK_OBST), l, s);
+      else for (let j=0;j<4;j++) addCoin(l,s+j*2,0.88);
+    }
+    rewards(s,open+1);
+    for (let j=0;j<5;j++) addCoin(open,s+j*2,0.88);
+  }
+
   function genRow(s, d, speed) {
     const k = difficulty(s);
     const types = [null, null, null];
@@ -274,61 +362,7 @@ export function createTrack(scene) {
       longest = Math.max(longest, v ? 0 : PROPS[t].len);
     }
 
-    // самокат — перед рядом в свободной полосе (предыдущий ряд кончился ≥12 м назад)
-    if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
-      const obj = powerPool.scooter.pop() || makeScooterPickup();
-      scene.add(obj);
-      powers.push({ type: 'scooter', lane, x: laneX(lane), s: s - 6, obj, taken: false });
-      nextPower = s + rnd(650, 1100);
-    } else if (s >= nextBaursak && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // тарелка бауырсаков: чаще на тротуаре, иначе в открытой полосе
-      const lane = Math.random() < 0.5 && !isReserved(2, s - 6) ? 2 : (!isReserved(open - 1, s - 6) ? open - 1 : 2);
-      const obj = powerPool.baursak.pop() || makeBaursakPickup();
-      scene.add(obj);
-      powers.push({ type: 'baursak', lane, x: laneX(lane), s: s - 6, obj, taken: false });
-      nextBaursak = s + rnd(480, 800);
-    } else if (s >= nextEnergy && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // банка NOMAD ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
-      const free = [open - 1, -1, 0, 1].filter((l) => !isReserved(l, s - 6));
-      if (free.length) {
-        const lane = free[0];
-        const obj = powerPool.energy.pop() || makeEnergyPickup();
-        scene.add(obj);
-        powers.push({ type: 'energy', lane, x: laneX(lane), s: s - 6, obj, taken: false });
-      }
-      nextEnergy = s + rnd(700, 1150);
-    } else if (s >= nextCash && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // карточка «Кэшбэк» — в свободной полосе проезжей части
-      const free = [open - 1, 0, -1, 1].filter((l) => !isReserved(l, s - 6));
-      if (free.length) {
-        const obj = powerPool.cashback.pop() || makeCashbackPickup();
-        scene.add(obj);
-        powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
-      }
-      nextCash = s + rnd(600, 1000);
-    } else if (s >= nextOutfit && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // футболка (как в GTA Vice City) — смена одежды на бегу
-      const free = [open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
-      if (free.length) {
-        const obj = powerPool.outfit.pop() || makeOutfitPickup();
-        obj.userData.tint.color.setHSL(Math.random(), 0.75, 0.55);
-        scene.add(obj);
-        powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
-      }
-      nextOutfit = s + rnd(800, 1300);
-    } else if (NEW_YEAR && s >= nextGift && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // Жаңа жыл: подарок — чаще на тротуаре или в свободной полосе
-      const free = [2, open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
-      if (free.length) {
-        const lane = free[Math.random() < 0.5 ? 0 : Math.min(1, free.length - 1)];
-        const obj = powerPool.gift.pop() || makeGiftPickup();
-        scene.add(obj);
-        powers.push({ type: 'gift', lane, x: laneX(lane), s: s - 6, obj, taken: false });
-      }
-      nextGift = s + rnd(320, 560);
-    }
-
+    rewards(s, open);
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
     const oLane = open - 1, ot = types[open];
     if (ot && !isReserved(oLane, s)) {
@@ -364,6 +398,12 @@ export function createTrack(scene) {
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
     while (!quiet && nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
+      if (nextRow >= (Math.floor(d / SECTION)+1)*SECTION - 32) break;
+      if (avenue.wide) {
+        wideRow(nextRow, d);
+        nextRow += rnd(32,39) - 6*difficulty(d);
+        continue;
+      }
       if (nextRow >= nextWorks) tryWorks(nextRow);
       if (nextRow >= nextJam) {
         const L = tryJam(nextRow);
@@ -647,5 +687,6 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
+

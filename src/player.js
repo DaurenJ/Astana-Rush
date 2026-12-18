@@ -2,7 +2,7 @@
 // + анимации (бег, прыжок, подкат). Позже модель заменим на настоящую,
 // а логику движения оставим.
 import * as THREE from 'three';
-import { CFG, laneX } from './config.js';
+import { CFG, laneX, avenue } from './config.js';
 import { makeScooter } from './props.js';
 import { dressCourier, makeBag, BAGS } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS } from './outfits.js';
@@ -196,7 +196,7 @@ export function createPlayer(scene) {
   function act(a) {
     if (st.dead) return;
     if (a === 'left' || a === 'right') {
-      const to = Math.max(-1, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
+      const to = Math.max(avenue.wide ? -3 : -1, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
       if (to !== st.lane) { st.prevLane = st.lane; st.fromX = st.x; st.lane = to; st.laneT = 0; }
     } else if (a === 'jump') {
       if (!st.air) {

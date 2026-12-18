@@ -5,7 +5,7 @@
 // Временные «дома»-коробки дают глубину; на этапе 3 их заменит Астана.
 import * as THREE from 'three';
 import { bake } from './bake.js';
-import { CFG } from './config.js';
+import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
 import { makeTreeSlot } from './trees.js';
 import { makeAnyCar } from './props.js';
@@ -28,7 +28,7 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
 
 // асфальт с разметкой: текстура на 12 м дороги
 const ROAD_TILE = 12;
-function roadTexture() {
+function roadTexture(wide = false) {
   return canvasTex(512, 1024, (g, w, h) => {
     g.fillStyle = '#41444b';
     g.fillRect(0, 0, w, h);
@@ -44,6 +44,13 @@ function roadTexture() {
       g.beginPath();
       g.ellipse(Math.random() * w, Math.random() * h, 20 + Math.random() * 60, 30 + Math.random() * 90, 0, 0, 7);
       g.fill();
+    }
+    if (wide) {
+      g.fillStyle = '#f2f2ee';
+      for (const x of [0.018, 0.49, 0.51, 0.982]) g.fillRect(x*w-4, 0, 8, h);
+      for (const x of [0.25, 0.75]) for (let m=0; m<ROAD_TILE; m+=6)
+        g.fillRect(x*w-5, m*h/ROAD_TILE, 10, 3*h/ROAD_TILE);
+      return;
     }
     const mx = (x) => (x / (CFG.roadHalf * 2) + 0.5) * w; // метры → пиксели
     const my = (m) => m / ROAD_TILE * h;
@@ -106,7 +113,7 @@ export function createWorld(scene) {
   const curbAt = (x) => {
     const c = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, len), curbMat);
     c.position.set(x, 0.075, NEAR - len / 2);
-    scene.add(c);
+    scene.add(c); return c;
   };
   // справа — тротуар
   strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, 0.15, walkMat);
@@ -126,7 +133,7 @@ export function createWorld(scene) {
   medTex.repeat.set(1, len / MED_TILE);
   const medL = CFG.roadHalf, medR = CFG.roadHalf + CFG.median;
   const medMat = new THREE.MeshStandardMaterial({ map: medTex, roughness: 1 });
-  strip(CFG.median, -(medL + medR) / 2, 0.15, medMat);
+  const median = strip(CFG.median, -(medL + medR) / 2, 0.15, medMat);
   // зимний вариант разделителя: снег, из-под него торчат сухие стебли
   const medSnow = canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#eef3f7'; g.fillRect(0, 0, w, h);
@@ -134,21 +141,34 @@ export function createWorld(scene) {
     for (let i = 0; i < 70; i++) { g.fillStyle = 'rgba(110,90,70,0.6)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 5); }
   });
   medSnow.repeat.set(1, len / MED_TILE);
-  curbAt(-(medL + 0.05)); curbAt(-(medR - 0.05));
+  const edges = [curbAt(-(medL + 0.05)), curbAt(-(medR - 0.05))];
   scrollers.push({ tex: medTex, tile: MED_TILE }, { tex: medSnow, tile: MED_TILE });
 
   // вторая проезжая часть (по ней едет поток) и тротуар за ней
   const farTex = roadTexture();
   farTex.repeat.set(1, len / ROAD_TILE);
   const farX = -(medR + CFG.farRoad / 2);
-  strip(CFG.farRoad, farX, 0.005, new THREE.MeshStandardMaterial({ map: farTex, roughness: 0.92 }));
+  const farRoad = strip(CFG.farRoad, farX, 0.005, new THREE.MeshStandardMaterial({ map: farTex, roughness: 0.92 }));
   scrollers.push({ tex: farTex, tile: ROAD_TILE });
   const farWalkTex = walkTex.clone();
   farWalkTex.needsUpdate = true;
   farWalkTex.repeat.set(CFG.farWalk / WALK_TILE, len / WALK_TILE);
   const farWalkX = -(medR + CFG.farRoad + CFG.farWalk / 2);
   strip(CFG.farWalk, farWalkX, 0.15, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }));
-  curbAt(-(medR + CFG.farRoad + 0.05));
+  edges.push(curbAt(-(medR + CFG.farRoad + 0.05)));
+  const wideTex = roadTexture(true);
+  wideTex.repeat.set(1, len / ROAD_TILE);
+  scrollers.push({ tex: wideTex, tile: ROAD_TILE });
+  const wideWalk = walkTex.clone();
+  wideWalk.repeat.x = (medR + CFG.farRoad + avenue.left) / WALK_TILE;
+  scrollers.push({ tex: wideWalk, tile: WALK_TILE });
+  const wideParts = [
+    strip(4 * avenue.width, avenue.center, 0, new THREE.MeshStandardMaterial({map:wideTex, roughness:0.92})),
+    strip(medR + CFG.farRoad + avenue.left, (avenue.left - medR - CFG.farRoad)/2, 0.15,
+      new THREE.MeshStandardMaterial({map:wideWalk, roughness:0.95})),
+    curbAt(avenue.left - 0.05)
+  ];
+  for (const part of wideParts) part.visible = false;
   scrollers.push({ tex: farWalkTex, tile: WALK_TILE });
   const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
@@ -440,7 +460,7 @@ export function createWorld(scene) {
     lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);
     medMat.map = on ? medSnow : medTex;
     medMat.needsUpdate = true;
-    for (const d of drifts) d.visible = on;
+    drifts.forEach((d,i) => d.visible = on && (!avenue.wide || i === 0));
   }
 
   // остановки справа: s = 115 + 300·n (если на этом месте их не убрали)
@@ -451,5 +471,12 @@ export function createWorld(scene) {
     return out;
   }
 
-  return { update, refresh, setWinter, setNight, stopsBetween };
+  function changeRoad(d) {
+    for (const part of wideParts) part.visible = avenue.wide;
+    for (const part of [road, median, farRoad, ...edges]) part.visible = !avenue.wide;
+    for (const c of traffic) c.obj.visible = !avenue.wide;
+    setWinter(medMat.map === medSnow);
+    refresh(d);
+  }
+  return { changeRoad, update, refresh, setWinter, setNight, stopsBetween };
 }

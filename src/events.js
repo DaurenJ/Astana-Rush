@@ -6,7 +6,7 @@
 import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
-import { CFG, laneX, avenue } from './config.js';
+import { CFG, laneX, avenue, bayOffset } from './config.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -116,7 +116,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (avenue.yard) { cam.obj.visible = false; return; }
     const ahead = cam.s - c.d;
     cam.obj.visible = ahead < CFG.viewDistance + 30 && ahead > -20;
-    cam.obj.position.set(CFG.roadHalf + 0.35, 0, -ahead);
+    cam.obj.position.set(CFG.roadHalf + bayOffset(1,cam.s) + 0.35, 0, -ahead);
     if (cam.flashT > 0) { cam.flashT -= dt; if (cam.flashT <= 0) for (const l of camLights) l.material = lensM; }
     // проезжаем под камерой
     if (cam.prev > 0 && ahead <= 0 && c.state === 'run') {
@@ -217,7 +217,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (!azhe.obj) {
       if (c.state === 'run' && c.d > azhe.next) {
         let s = c.d + 160;
-        if (deliveryNear(s, 40, 40) || landmarks.nearRiver(s)) { azhe.next = c.d + 60; return; }
+        if (bayOffset(1,s) || deliveryNear(s, 40, 40) || landmarks.nearRiver(s)) { azhe.next = c.d + 60; return; }
         placeAzhe(s);
       }
       return;

@@ -244,7 +244,7 @@ export function createPlayer(scene) {
     // смена полосы: плавное ускорение и торможение
     st.laneT = Math.min(1, st.laneT + dt / CFG.laneTime);
     const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
-    const target = laneX(st.lane);
+    const target = laneX(st.lane,st.distance);
     st.x = st.fromX + (target - st.fromX) * e;
 
     st.edgeTime=Math.max(0,st.edgeTime-dt);

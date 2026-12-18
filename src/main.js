@@ -1,6 +1,6 @@
 // Astana Rush — этап 1: дорога, персонаж, бег, полосы, прыжок, подкат, камера.
 import * as THREE from 'three';
-import { CFG, avenue, laneX } from './config.js';
+import { CFG, avenue, laneX, bayOffset } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
@@ -591,7 +591,7 @@ function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
   if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
-    const ok = (!track.works || d > track.works.to) && !avenue.yard && st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
+    const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= -2 && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
@@ -874,7 +874,7 @@ function step(dt) {
     if (state === 'dead' && deadT > 1.4) gameOver();
   }
 
-  const curb = player.st.x > CFG.roadHalf + 0.25 || (avenue.wide && player.st.x < avenue.left) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
+  const curb = player.st.x > CFG.roadHalf + bayOffset(1,player.st.distance) + 0.25 || (avenue.wide && player.st.x < avenue.left-bayOffset(-1,player.st.distance)) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
   player.setGround(Math.max(curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;

@@ -59,8 +59,19 @@ export const avenue = { mode: 'classic',
   get classic() { return this.mode === 'classic'; },
   yardLeft: -1.5, yardCenter: 1, width: 2.8, left: -7.7, center: -2.1 };
 // Двор: два тротуара и две полосы по 2,5 м.
-export const laneX = l => avenue.yard
+export const laneX = (l,s) => avenue.yard
   ? (l < 0 ? avenue.yardLeft - CFG.walkOffset : l >= 2 ? CFG.walkLaneX : avenue.yardCenter + (l - 0.5)*2.5)
   : avenue.wide
-  ? (l === -3 ? avenue.left - CFG.walkOffset : l === 2 ? CFG.walkLaneX : CFG.roadHalf + (l - 1.5) * avenue.width)
-  : (l >= 2 ? CFG.walkLaneX : l * CFG.laneWidth);
+  ? (l === -3 ? avenue.left - CFG.walkOffset - bayOffset(-1,s) : l === 2 ? CFG.walkLaneX + bayOffset(1,s) : CFG.roadHalf + (l - 1.5) * avenue.width)
+  : (l >= 2 ? CFG.walkLaneX + bayOffset(1,s) : l * CFG.laneWidth);
+
+// Единая граница асфальта для бордюра, автобуса и беговой дорожки.
+export const BAY={width:2.9, flat:12, end:28, right:Infinity, left:Infinity};
+export function bayWidth(delta){
+  const t=Math.min(1,Math.max(0,(BAY.end-Math.abs(delta))/(BAY.end-BAY.flat)));
+  return BAY.width*t*t*(3-2*t);
+}
+export function bayOffset(side,s){
+  if(avenue.yard || s===undefined)return 0;
+  return bayWidth(s-(side>0?BAY.right:BAY.left));
+}

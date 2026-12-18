@@ -2,7 +2,7 @@
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
-import { CFG, laneX, avenue } from './config.js';
+import { CFG, laneX, avenue, BAY, bayOffset } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
@@ -84,7 +84,7 @@ export function createTrack(scene) {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
-    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9;
+    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9; servedLeft=-Infinity;
     guideLane=null;
     jam = works = lastPass = null;
     lastRowS = -1e9;
@@ -108,7 +108,7 @@ export function createTrack(scene) {
   let deliveryNear = () => false;               // задаёт main: где прилавки
   let underLrt = () => false;                    // задаёт main: где эстакада LRT
   let stopsBetween = () => [];                   // задаёт main: где остановки справа
-  let lastStopBus = -1e9, stopWin = null;
+  let lastStopBus = -1e9, servedLeft=-Infinity, stopWin = null;
   let jam = null, nextJam = 0;                      // час пик: пробка во всех полосах
   let works = null, nextWorks = 0, isWinter = () => false;   // летний ремонт дорог
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
@@ -121,7 +121,7 @@ export function createTrack(scene) {
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
     if(obj.userData.fleet && (type==='wcar' || type==='limo')) obj.rotation.y=Math.PI;
     if(obj.userData.vehicle) roll(obj,0);
-    const o = { type, lane, x: laneX(lane), s, v: oncoming, obj, p: obj.userData.p || PROPS[type] };
+    const o = { type, lane, x: laneX(lane,s), s, v: oncoming, obj, p: obj.userData.p || PROPS[type] };
     if(obj.userData.fleet && obj.rotation.y===0) {
       // Встречный транспорт обращён к курьеру капотом.
       const {len,top}=o.p;
@@ -150,7 +150,7 @@ export function createTrack(scene) {
   function addCoinRaw(lane, s, y) {
     const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
-    coins.push({ lane, x: laneX(lane), s, y: y + (lane === 2 || lane === -3 || (avenue.yard && lane === -1) ? 0.15 : 0), obj, taken: 0 });
+    coins.push({ lane, x: laneX(lane,s), s, y: y + (lane === 2 || lane === -3 || (avenue.yard && lane === -1) ? 0.15 : 0), obj, taken: 0 });
   }
 
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
@@ -161,14 +161,14 @@ export function createTrack(scene) {
       const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
       const obj = powerPool.scooter.pop() || makeScooterPickup();
       scene.add(obj);
-      powers.push({ type: 'scooter', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      powers.push({ type: 'scooter', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextPower = s + rnd(650, 1100);
     } else if (s >= nextBaursak && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // тарелка бауырсаков: чаще на тротуаре, иначе в открытой полосе
       const lane = Math.random() < 0.5 && !isReserved(2, s - 6) ? 2 : (!isReserved(open - 1, s - 6) ? open - 1 : 2);
       const obj = powerPool.baursak.pop() || makeBaursakPickup();
       scene.add(obj);
-      powers.push({ type: 'baursak', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+      powers.push({ type: 'baursak', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextBaursak = s + rnd(480, 800);
     } else if (s >= nextEnergy && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // банка NOMAD ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
@@ -177,7 +177,7 @@ export function createTrack(scene) {
         const lane = free[0];
         const obj = powerPool.energy.pop() || makeEnergyPickup();
         scene.add(obj);
-        powers.push({ type: 'energy', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+        powers.push({ type: 'energy', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       }
       nextEnergy = s + rnd(700, 1150);
     } else if (s >= nextCash && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
@@ -186,7 +186,7 @@ export function createTrack(scene) {
       if (free.length) {
         const obj = powerPool.cashback.pop() || makeCashbackPickup();
         scene.add(obj);
-        powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
+        powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0],s-6), s: s - 6, obj, taken: false });
       }
       nextCash = s + rnd(600, 1000);
     } else if (s >= nextOutfit && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
@@ -196,7 +196,7 @@ export function createTrack(scene) {
         const obj = powerPool.outfit.pop() || makeOutfitPickup();
         obj.userData.tint.color.setHSL(Math.random(), 0.75, 0.55);
         scene.add(obj);
-        powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0]), s: s - 6, obj, taken: false });
+        powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0],s-6), s: s - 6, obj, taken: false });
       }
       nextOutfit = s + rnd(800, 1300);
     } else if (NEW_YEAR && s >= nextGift && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
@@ -206,7 +206,7 @@ export function createTrack(scene) {
         const lane = free[Math.random() < 0.5 ? 0 : Math.min(1, free.length - 1)];
         const obj = powerPool.gift.pop() || makeGiftPickup();
         scene.add(obj);
-        powers.push({ type: 'gift', lane, x: laneX(lane), s: s - 6, obj, taken: false });
+        powers.push({ type: 'gift', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       }
       nextGift = s + rnd(320, 560);
     }
@@ -233,6 +233,10 @@ export function createTrack(scene) {
     reserved.push({lane,from:Math.min(start,s)-2,to:Math.max(start,s)+3});
   }
   function sidewalkRow(s,lane,blocked,d,pace){
+    if(bayOffset(lane===2?1:-1,s)>0){
+      for(let i=-2;i<=2;i++)addCoin(lane,s+2*i,.88);
+      return;
+    }
     const k=difficulty(s);
     if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k){
       let kind=avenue.yard ? pick({bench:1,walker:2,planter:1,bins:1,hatch:1}) : pick(WALK_OBST);
@@ -258,6 +262,21 @@ export function createTrack(scene) {
     sidewalkRow(s,2,blocked===1,d,pace);
     guideCoins(s,open);
   }
+  // На широких улицах автобусы у павильонов стоят носом по ходу потока.
+
+  function wideBuses(d){
+    for(const side of [-1,1]){
+      const stop=side>0?BAY.right:BAY.left;
+      if(stop-d>CFG.viewDistance || stop<d+25 || stop===(side>0?lastStopBus:servedLeft))continue;
+      if(side>0)lastStopBus=stop;
+      else servedLeft=stop;
+      if(Math.random()>.62)continue;
+      const bus=addObstacle('bus',side>0?1:-2,stop-(side>0?8:3),0,true);
+      bus.x=(side>0?CFG.roadHalf:avenue.left)+side*BAY.width/2;
+      bus.obj.rotation.y=side>0?Math.PI:0;
+      bus.obj.userData.setStopped(true);
+    }
+  }
   function wideRow(s,d,pace){
     const open=nextGuide(-2,1),density=.51+.22*difficulty(s);
     let left=false,right=false;
@@ -280,12 +299,12 @@ export function createTrack(scene) {
     const types = [null, null, null];
     // пока рядом кортеж — свободна левая полоса (максимум перепрыгнуть)
     const inRoof = roofRun && s > roofRun.from - 25 && s < roofRun.to + 5;
-    // автобус на остановке: если в этом ряду остановка справа — автобус в правой полосе подъезжает и стоит
-    const stopS = (!convoy && !inRoof && !inDelivery(s, 40)) ? stopsBetween(s - 2, s + 14)[0] : undefined;
+    // На подъезде к карману оставляем место для перестроения автобуса.
+    const stopS = (!convoy && !inRoof && !inDelivery(s, 40)) ? stopsBetween(s - 18, s + 18)[0] : undefined;
     // у ремонта автобус к остановке не подъезжает: свободной там остаётся только полоса с траншеей,
     // и если она правая — автобус перекрыл бы последний выход
     const nearWorks = works && stopS !== undefined && stopS + 3 > works.from - 30 && stopS - 8 < works.to + 10;
-    const stopBus = stopS !== undefined && stopS !== lastStopBus && !nearWorks && Math.random() < 0.7 && !isReserved(1, stopS - 8) && !isReserved(1, stopS + 3);
+    const stopBus = stopS !== undefined && stopS !== lastStopBus && !nearWorks && (stopS===115 || Math.random()<.7) && !isReserved(1, stopS - 8) && !isReserved(1, stopS + 3);
     let open = convoy && s > convoy.from && s < convoy.to ? convoy.open : inRoof ? roofRun.open
       : works && s > works.from && s < works.to ? works.open : (Math.random() * 3) | 0;
     if ((stopBus || (stopWin && s > stopWin.from && s < stopWin.to)) && open === 2) open = 1;   // правая полоса занята автобусом у остановки
@@ -312,12 +331,14 @@ export function createTrack(scene) {
     }
     // совсем пустой ряд в начале — нормально, но не подряд
     const alt = (open + 1) % 3;
-    if (types.every((t) => !t) && !isReserved(alt - 1, s)) types[alt] = pick(BLOCKERS);
+    if (!stopBus && types.every((t) => !t) && !isReserved(alt - 1, s)) types[alt] = pick(BLOCKERS);
 
     lastPass = [0, 1, 2].filter((i) => (!types[i] || types[i] in ACTIONS) && !isReserved(i - 1, s) && !(stopBus && i === 2));
     lastRowS = s;
     // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
-    if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k) {
+    if (bayOffset(1,s)>0) {
+      for(let i=-2;i<=2;i++)addCoin(2,s+i*2,.88);
+    } else if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k) {
       let t = pick(WALK_OBST);
       // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
       // прохожего и сетчатый бокс обойти можно только по дороге — ставим, если правая полоса дороги свободна
@@ -337,11 +358,12 @@ export function createTrack(scene) {
       lastStopBus = stopS;
       stopWin = { from: stopS - 8 - 3, to: stopS - 8 + PROPS.bus.len + 3 };
       const at = stopS - 8;                            // передняя дверь — у навеса
-      const from = at - 34;
+      const from = at - 24;
       const clearPath = !obstacles.some((o) => o.lane === 1 && o.s + o.p.len > from - 2 && o.s < at + PROPS.bus.len);
       const o = addObstacle('bus', 1, clearPath ? from : at, 0, true);
-      if (clearPath) { o.k = -0.3; o.stopAt = at; o.obj.userData.arriving = true; o.obj.userData.setStopped(false); }
-      else o.obj.userData.setStopped(true);
+      o.bayAt=at;
+      if (clearPath) { o.k = -.36; o.stopAt = at; o.obj.userData.arriving = true; o.obj.userData.setStopped(false); }
+      else { o.x=CFG.roadHalf+BAY.width/2; o.obj.userData.setStopped(true); }
       dropCoins(1, from - 1, at + PROPS.bus.len);
       reserved.push({ lane: 1, from: from - 2, to: at + PROPS.bus.len + 2 });
     }
@@ -439,7 +461,7 @@ export function createTrack(scene) {
   }
 
   function genChainCoins(fromS, toS) {
-    const lane = Math.random() < 0.22 ? 2 : ((Math.random() * 3) | 0) - 1;
+    const lane = Math.random() < 0.22 && !bayOffset(1,fromS) && !bayOffset(1,toS) ? 2 : ((Math.random() * 3) | 0) - 1;
     if (lane === 2 && (inDelivery(fromS, CFG.deliveryClearBefore) || inDelivery(toS, CFG.deliveryClearBefore))) return;
     const n = Math.min(10, Math.floor((toS - fromS) / 2.4));
     if (n < 4) return;
@@ -452,6 +474,7 @@ export function createTrack(scene) {
   // встречные машины замедляются так же, чтобы встретиться там, где задумано
   function update(dt, d, speed, alive, slow = 1, px = 0) {
     time += dt;
+    if(avenue.wide && !quiet)wideBuses(d);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
@@ -498,6 +521,14 @@ export function createTrack(scene) {
         }
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
+      if(o.bayAt!==undefined){
+        // Задняя ось проходит начало отгона до полного смещения к бордюру.
+        const u=THREE.MathUtils.clamp((o.s-o.bayAt+20)/18,0,1);
+        const dx=CFG.roadHalf+BAY.width/2-laneX(1);
+        o.x=laneX(1)+dx*u*u*(3-2*u);
+        o.obj.rotation.y=Math.PI-Math.atan(dx*6*u*(1-u)/18);
+      }
+      if(o.type==='walker')o.x=laneX(o.lane,o.s+o.p.len/2);
       if(o.obj.userData.vehicle) roll(o.obj,Math.abs(o.s-before),o.stopAt!==undefined && o.stopAt-o.s<6);
     }
     // встречная моргает дальним: две вспышки фар, когда до игрока 30–50 м
@@ -565,7 +596,7 @@ export function createTrack(scene) {
     powers = powers.filter((p) => {
       const z = -(p.s - d);
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); return false; }
-      p.obj.position.set(p.x, p.lane === 2 ? 0.15 : 0, z);
+      p.obj.position.set(p.x, p.lane === 2 || p.lane===-3 ? 0.15 : 0, z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
       p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;

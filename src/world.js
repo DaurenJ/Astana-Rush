@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
 import { bake } from './bake.js';
-import { CFG, avenue } from './config.js';
+import { CFG, avenue, BAY, bayWidth } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
 import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
@@ -163,25 +163,63 @@ export function createWorld(scene) {
   },1,len/WALK_TILE);
   scrollers.push({tex:curbTex,tile:WALK_TILE});
   const curbMat = new THREE.MeshStandardMaterial({ map:curbTex, roughness:0.9 });
+  // Подгибаем существующее покрытие и бордюр. Узлы через метр,
+  // профиль вычисляется один раз на поперечное сечение всех сеток.
+  const flexible=[];
+  const profiles=[new Float32Array(len+1),new Float32Array(len+1)];
+  function bendable(obj,side){
+    const geo=obj.geometry, pos=geo.attributes.position;
+    geo.applyQuaternion(obj.quaternion);
+    obj.quaternion.identity();
+    const base=new Float32Array(pos.count), row=new Uint16Array(pos.count);
+    for(let i=0;i<pos.count;i++){
+      base[i]=pos.getX(i);
+      row[i]=Math.round(len/2-pos.getZ(i));
+    }
+    pos.setUsage(THREE.DynamicDrawUsage);
+    obj.frustumCulled=false;
+    flexible.push({obj,side,pos,base,row,bent:false});
+    return obj;
+  }
+  function bendWalks(){
+    for(const side of [-1,1]){
+      const profile=profiles[side>0?1:0];
+      const center=side>0?BAY.right:BAY.left;
+      const active=center-dNow<CFG.viewDistance+BAY.end && center-dNow> -NEAR-BAY.end;
+      if(active)for(let i=0;i<=len;i++)profile[i]=side*bayWidth(dNow-NEAR+i-center);
+      for(const item of flexible){
+        if(item.side!==side || !item.obj.visible || (!active && !item.bent))continue;
+        const {pos,base,row}=item;
+        for(let i=0;i<pos.count;i++)pos.setX(i,base[i]+(active?profile[row[i]]:0));
+        pos.needsUpdate=true;
+        item.bent=active;
+      }
+    }
+  }
   const curbGeo=new THREE.BoxGeometry(0.22,0.17,len);
   const {position,uv}=curbGeo.attributes;
   for(let i=0;i<position.count;i++) uv.setY(i,0.5-position.getZ(i)/len);
-  const strip = (w, x, y, mat) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), mat);
+  const strip = (w, x, y, mat, side=0) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len,1,side?len:1), mat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y, NEAR - len / 2);
     m.receiveShadow = true;
     scene.add(m);
-    return m;
+    return side?bendable(m,side):m;
   };
-  const curbAt = (x) => {
-    const c = new THREE.Mesh(curbGeo, curbMat);
+  const curbAt = (x,side=0) => {
+    const geo=side?new THREE.BoxGeometry(.22,.17,len,1,1,len):curbGeo;
+    if(side){
+      const {position,uv}=geo.attributes;
+      for(let i=0;i<position.count;i++)uv.setY(i,.5-position.getZ(i)/len);
+    }
+    const c = new THREE.Mesh(geo, curbMat);
     c.position.set(x, 0.075, NEAR - len / 2);
-    c.receiveShadow=true; scene.add(c); return c;
+    c.receiveShadow=true; scene.add(c); return side?bendable(c,side):c;
   };
   // справа — тротуар
-  strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, 0.15, walkMat);
-  curbAt(CFG.roadHalf + 0.05);
+  strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, 0.15, walkMat,1);
+  curbAt(CFG.roadHalf + 0.05,1);
   scrollers.push({ tex: walkTex, tile: WALK_TILE });
 
   // слева — разделитель с газоном и красными цветами по краям, как на Мәңгілік Ел
@@ -224,8 +262,8 @@ export function createWorld(scene) {
   farWalkTex.needsUpdate = true;
   farWalkTex.repeat.set(CFG.farWalk / WALK_TILE, len / WALK_TILE);
   const farWalkX = -(medR + CFG.farRoad + CFG.farWalk / 2);
-  edges.push(strip(CFG.farWalk, farWalkX, 0.15, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 })));
-  edges.push(curbAt(-(medR + CFG.farRoad + 0.05)));
+  edges.push(strip(CFG.farWalk, farWalkX, 0.15, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }),-1));
+  edges.push(curbAt(-(medR + CFG.farRoad + 0.05),-1));
   const yardTex = roadTexture(false, true);
   yardTex.repeat.set(1, len / ROAD_TILE);
   scrollers.push({tex:yardTex, tile:ROAD_TILE});
@@ -244,8 +282,8 @@ export function createWorld(scene) {
   const wideParts = [
     strip(4 * avenue.width, avenue.center, 0, new THREE.MeshStandardMaterial({map:wideTex, roughness:0.92})),
     strip(medR + CFG.farRoad + avenue.left, (avenue.left - medR - CFG.farRoad)/2, 0.15,
-      new THREE.MeshStandardMaterial({map:wideWalk, roughness:0.95})),
-    curbAt(avenue.left - 0.05)
+      new THREE.MeshStandardMaterial({map:wideWalk, roughness:0.95}),-1),
+    curbAt(avenue.left - 0.05,-1)
   ];
   for (const part of wideParts) part.visible = false;
   scrollers.push({ tex: farWalkTex, tile: WALK_TILE });
@@ -283,7 +321,21 @@ export function createWorld(scene) {
     props.push(p);
     return p;
   }
+  function stopAllowed(side,s){
+    if(avenue.yard)return false;
+    if(avenue.classic && Math.abs(s-60-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery)<BAY.end+5)return false;
+    return !clearFn(side,s,'stop') && !clearFn(side,s-BAY.end,'stop') && !clearFn(side,s+BAY.end,'stop');
+  }
+  function nearestStop(side,s){
+    const first=side>0?115:40;
+    return first+Math.round((s-first)/span(150))*span(150);
+  }
   function visibleAt(p,s) {
+    if(p.kind==='stop')return stopAllowed(p.side,s);
+    if(!avenue.yard && (p.side>0 || avenue.wide || p.obj.userData.farRow)){
+      const station=nearestStop(p.side,s);
+      if(Math.abs(s-station)<BAY.end+3 && stopAllowed(p.side,station))return false;
+    }
     if(p.kind==='court' && !avenue.yard)return false;
     if(p.kind==='tree' && (p.signSlot || (avenue.yard && p.courtSlot)))return false;
     if(p.kind==='court' || p.kind==='street'){
@@ -303,10 +355,18 @@ export function createWorld(scene) {
     }
     return !clearFn(p.side,s,p.kind,p.footprint);
   }
+  function syncStop(p,s){
+    const edge=p.side>0?CFG.roadHalf:avenue.wide?avenue.left:-(medR+CFG.farRoad);
+    p.obj.position.x=edge+p.side*(BAY.width+2.85);
+    p.apron.position.set(edge,0,p.obj.position.z);
+    p.apron.visible=p.obj.visible;
+    BAY[p.side>0?'right':'left']=p.obj.visible?s:Infinity;
+  }
   function place(p) {
     const s = dNow - p.obj.position.z;
     if (p.onRecycle) p.onRecycle(p);
     p.obj.visible = visibleAt(p,s);
+    if(p.apron)syncStop(p,s);
   }
 
   // фонари через 24 м, на каждом втором — флаг Казахстана
@@ -474,12 +534,38 @@ export function createWorld(scene) {
   const {update:plant,season:setBordersWinter}=createBorders(scene,rows);
   plant();
 
-  // остановки «АЯЛДАМА» — изредка, по очереди с разных сторон
-  for (const s of [-1, 1]) {
-    const stop = makeBusStop();
-    stop.position.x = s > 0 ? CFG.roadHalf + CFG.sidewalk - 1.4 : -(leftEdge - 1.4);
-    stop.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
-    addProp(stop, -40 - (s > 0 ? 75 : 0), span(150), s, 'stop');
+  // Остановка: тёмный асфальт, выцветшая жёлтая разметка и прерывистая граница.
+  const apronMap=canvasTex(256,2048,(g,w,h)=>{
+    g.fillStyle='#505660';g.fillRect(0,0,w,h);
+    const shade=g.createLinearGradient(0,0,w,0);
+    for(const [p,c] of [[0,'#10162400'],[.35,'#10162435'],[.56,'#10162408'],[.78,'#10162436'],[1,'#10162479']])
+      shade.addColorStop(p,c);
+    g.fillStyle=shade;g.fillRect(0,0,w,h);
+    const x=m=>(m+.52)/(BAY.width+.68)*w;
+    const y=m=>(.5+m/(2*BAY.end))*h;
+    g.strokeStyle='#f2c54a';g.lineWidth=7;g.lineJoin='round';g.lineCap='round';
+    g.beginPath();
+    for(let i=0;i<=10;i++){
+      const px=x(i%2 ? .72:BAY.width-.19),py=y(-11+2.2*i);
+      if(i)g.lineTo(px,py);else g.moveTo(px,py);
+    }
+    g.stroke();
+    g.fillStyle='#eeeada';
+    for(let i=-27;i<28;i+=3)g.fillRect(x(-.24),y(i),x(.12)-x(0),y(1.55)-y(0));
+    grain(g,w,h,33);
+  });
+  const apronMaterial=new THREE.MeshStandardMaterial({map:apronMap,roughness:.96});
+  const apronGeo=new THREE.PlaneGeometry(BAY.width+.68,BAY.end*2);
+  apronGeo.rotateX(-Math.PI/2);
+  apronGeo.translate((BAY.width-.36)/2,.014,0);
+  for(const side of [-1,1]){
+    const stop=makeBusStop();
+    stop.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+    const p=addProp(stop,side>0?-115:-40,span(150),side,'stop');
+    p.apron=new THREE.Mesh(apronGeo,apronMaterial);
+    p.apron.scale.x=side;
+    p.apron.receiveShadow=true;
+    scene.add(p.apron);
   }
 
   // дома: у каждого района свой набор (левый берег — новая Астана, правый — старый город);
@@ -637,7 +723,7 @@ export function createWorld(scene) {
     p.obj.visible=false;
     p.allowed=!clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
       !clearFn(side,center+6,'stroll') && !stops.some(stop=>stop.side===side &&
-        stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<10);
+        stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<BAY.end+7);
     p.elapsed=1;
   }
   function stroll(dt,quality){
@@ -696,8 +782,10 @@ export function createWorld(scene) {
           ped.street(passengerTime,1,along*.4,8);
         }
       }
-      if (p.obj.position.z > NEAR) { p.obj.position.z -= span(p.spacing); place(p); }
+      if (p.obj.position.z > NEAR+(p.apron?BAY.end:0)) { p.obj.position.z -= span(p.spacing); place(p); }
+      if(p.apron)p.apron.position.z=p.obj.position.z;
     }
+    bendWalks();
     stroll(dt,quality);
     plant();
   }
@@ -708,9 +796,18 @@ export function createWorld(scene) {
     dNow = d;
     for (const p of buildingProps) keepBuildings ? positionBuilding(p) : setBuilding(p);   // дома того района, где окажемся
     for (const p of props) {
+      // На новом забеге совмещаем павильон и разметку с координатами маршрута.
+      if(p.apron || p.kind==='cross'){
+        const first=p.apron ? (p.side>0?115:40) : 60;
+        const period=span(p.spacing);
+        const n=Math.ceil((d-NEAR-(p.apron?BAY.end:0)-first)/period);
+        p.obj.position.z=d-(first+n*period);
+      }
       if(p.districtProp)p.onRecycle(p);
       p.obj.visible = visibleAt(p,d-p.obj.position.z);
+      if(p.apron)syncStop(p,d-p.obj.position.z);
     }
+    bendWalks();
     for(const p of walkers)placeWalker(p,d+p.offset);
     plant();
   }
@@ -719,12 +816,13 @@ export function createWorld(scene) {
   const driftMat = new THREE.MeshStandardMaterial({ color: 0xf2f6f9, roughness: 0.95 });
   const drifts = [];
   for (const [x, y] of [[CFG.roadHalf + 0.35, 0.15], [-(medL + 0.35), 0.15], [-(medR - 0.35), 0.15], [-(medR + CFG.farRoad + 0.35), 0.15]]) {
-    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, len, 6, 1, false, 0, Math.PI), driftMat);
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, len, 6, (drifts.length===0||drifts.length===3)?len:1, false, 0, Math.PI), driftMat);
     d.rotation.x = -Math.PI / 2;
     d.rotation.y = Math.PI / 2;
     d.position.set(x, y - 0.12, NEAR - len / 2);
     d.visible = false;
     scene.add(d);
+    if(drifts.length===0||drifts.length===3)bendable(d,x>0?1:-1);
     drifts.push(d);
   }
   function setNight(on) {
@@ -741,12 +839,9 @@ export function createWorld(scene) {
     drifts.forEach((d,i) => d.visible = on && (avenue.classic || i === 0));
   }
 
-  // остановки справа: s = 115 + 300·n (если на этом месте их не убрали)
-  const STOP0 = 115, STOP_EVERY = span(150);
-  function stopsBetween(a, b) {
-    const out = [];
-    for (let s = STOP0 + Math.ceil((a - STOP0) / STOP_EVERY) * STOP_EVERY; s <= b; s += STOP_EVERY) if (!clearFn(1, s, 'stop')) out.push(s);
-    return out;
+  // В пределах видимости находится максимум одна остановка с каждой стороны.
+  function stopsBetween(a,b){
+    return BAY.right>=a && BAY.right<=b ? [BAY.right] : [];
   }
 
   function changeRoad(d) {

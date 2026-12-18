@@ -1005,8 +1005,8 @@ function makeWalker() {
   const kind = ['man', 'man', 'woman', 'woman', 'youth', 'youth', 'elder'][(Math.random() * 7) | 0];
   const ped = makePed({ kind, anim: kind === 'youth' && Math.random() < 0.7 ? 'phone' : 'walk', t: Math.random() * 2 });
   if (ped) {
-    const sp = 0.9 + Math.random() * 0.25;        // у каждого свой темп
-    ped.userData.tick = (t) => ped.userData.ped.setTime(t * sp);
+    // Корень препятствия остаётся на уровне дороги, ступни — на тротуаре.
+    ped.children[0].position.y+=.15;
     return ped;
   }
   const g = new THREE.Group();

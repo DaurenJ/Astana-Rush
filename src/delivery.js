@@ -253,7 +253,10 @@ export function createDelivery(scene) {
     if (flight) { flight.bag.removeFromParent(); flight = null; }
     if (held) { held.removeFromParent(); held = null; }
     root.remove(person);
-    if (!person.userData.ped) {          // у старого человечка свои геометрии и материалы; у модели — общие
+    if(person.userData.ped) {
+      // SkeletonUtils создаёт отдельные скелеты. Текстуры одежды общие.
+      person.traverse(o=>{ if(o.isSkinnedMesh) o.skeleton.dispose(); });
+    } else {          // у старого человечка свои геометрии и материалы; у модели — общие
       disposeGeometries(person);
       person.traverse((o) => { if (o.material) o.material.dispose(); });
     }
@@ -299,6 +302,14 @@ export function createDelivery(scene) {
     guideM.opacity = missed ? 0 : 0.35 + 0.25 * Math.abs(Math.sin(time * 5));
     arrow.position.set(counterX + 0.2, 2.25 + 0.18 * Math.abs(Math.sin(time * 4)), 0);
     arrow.rotation.y = time * 2;
+    if(root.visible && ahead<55 && person.userData.ped?.receive){
+      const progress=held ? 1 : flight ? Math.min(1, (flight.t+dt/.45)) : -1;
+      // В локальных координатах поворот к приближающемуся курьеру зеркален.
+      const side=left ? -1 : 1;
+      const facing=customer ? .72 : .32;
+      person.children[0].rotation.y=-Math.PI/2+side*facing*THREE.MathUtils.smoothstep(ahead,1,9);
+      person.userData.ped.receive(time,ahead,side,progress,missed,person.userData.hands);
+    }
     if (flight) {
       flight.t = Math.min(1, flight.t + dt / 0.45);
       const u = flight.t, e = u * u * (3 - 2 * u);
@@ -310,7 +321,7 @@ export function createDelivery(scene) {
       flight.bag.rotateY(dt * 6);
       if (u >= 1) { // поймал
         person.userData.hands.attach(flight.bag);
-        flight.bag.position.set(0, -0.05, 0);
+        flight.bag.position.set(0, 0, 0);
         flight.bag.rotation.set(0, -Math.PI / 2, 0);
         held = flight.bag;
         flight = null;

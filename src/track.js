@@ -488,7 +488,13 @@ export function createTrack(scene) {
       if (z > 14) { give(o.type, o.obj); return false; }
       o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : 0, z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
-      if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
+      if (o.type==='walker' && o.obj.userData.ped) {
+        if (o.obj.visible) {
+          o.strideTime=(o.strideTime||0)+dt*slow;
+          const side=THREE.MathUtils.clamp((px-o.x)/2,-1,1);
+          o.obj.userData.ped.street(o.strideTime,o.v,side,-z);
+        }
+      } else if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
     // карточка «Кэшбэк»: собирает монеты со всех полос — но только там, где курьер бежит:

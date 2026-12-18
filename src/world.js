@@ -4,6 +4,7 @@
 // переиспользуются: уехал за камеру — переставляем далеко вперёд.
 
 import * as THREE from 'three';
+import { setPeopleWinter } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue } from './config.js';
 import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
@@ -552,8 +553,9 @@ export function createWorld(scene) {
   traffic.forEach((c, i) => respawnCar(c, -10 - i * 16 - Math.random() * 8));
 
   // ---------- движение ----------
-  let nyTime = 0;
+  let nyTime = 0, passengerTime = 0;
   function update(dt, speed, d = dNow) {
+    passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
     const dz = speed * dt;
@@ -566,6 +568,9 @@ export function createWorld(scene) {
     }
     for (const p of props) {
       p.obj.position.z += dz;
+      if(p.kind==='stop' && p.obj.visible && Math.abs(p.obj.position.z)<55){
+        for(const child of p.obj.children) child.userData.ped?.wait(passengerTime,p.side);
+      }
       if (p.obj.position.z > NEAR) { p.obj.position.z -= span(p.spacing); place(p); }
     }
     plant();
@@ -598,6 +603,7 @@ export function createWorld(scene) {
     lampMat.emissiveIntensity = on ? 3.2 : 0.4;
   }
   function setWinter(on) {
+    setPeopleWinter(on);
     beds.visible=!on;
     plant();
     lawn.material.color.copy(on ? new THREE.Color(0xeef3f6) : lawnSummer);

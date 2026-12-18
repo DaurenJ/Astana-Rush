@@ -20,15 +20,44 @@ export function addMeshyPerson(name, gltf) {
   const box = new THREE.Box3().setFromObject(gltf.scene);
   const h = box.max.y - box.min.y;
   const walk = gltf.animations[0];
+  if(!walk) return;
   Q[name] = { scene: gltf.scene, clips: { Walk: walk, Walk_Carry: walk, Idle: walk, SitDown: walk }, k: 1.74 / (h || 1.74), y0: -box.min.y, meshy: true };
   for (const k of MESHY_PEOPLE[name] || []) (M_KIND[k] ||= []).push(name);
 }
 // движения героя (стойка, «отдать заказ») — астанчанам из Meshy: продавщица стоит и протягивает заказ
+// Риги имеют разные оси скручивания конечностей. Сохраняем направление
+// движущейся кости, переводя вращение из базиса героя в базис горожанина.
+function alignPeopleClips(hero,scene,clips){
+  const axes=new Map();
+  const up=new THREE.Vector3(0,1,0);
+  scene.traverse(b=>{
+    if(!b.isBone) return;
+    const src=hero.getObjectByName(b.name.replace('mixamorig','mixamorig9'));
+    if(!src) return;
+    const from=src.getWorldQuaternion(new THREE.Quaternion());
+    const to=b.getWorldQuaternion(new THREE.Quaternion());
+    const align=new THREE.Quaternion().setFromUnitVectors(
+      up.clone().applyQuaternion(to),up.clone().applyQuaternion(from));
+    axes.set(b.name,from.invert().multiply(align).multiply(to).normalize());
+  });
+  const q=new THREE.Quaternion();
+  for(const clip of clips) for(const tr of clip.tracks){
+    if(!tr.name.endsWith('.quaternion')) continue;
+    const name=tr.name.split('.')[0], right=axes.get(name);
+    if(!right) continue;
+    const parent=scene.getObjectByName(name).parent;
+    const left=(axes.get(parent.name)||new THREE.Quaternion()).clone().invert();
+    for(let i=0;i<tr.values.length;i+=4)
+      q.fromArray(tr.values,i).premultiply(left).multiply(right).normalize().toArray(tr.values,i);
+  }
+}
 export function setHeroClips(hero) {
   for (const q of Object.values(Q)) {
     if (!q.meshy) continue;
-    const c = Object.fromEntries(convertClips(hero.animations, hero.scene, q.scene, ['idle', 'give']).map((x) => [x.name, x]));
+    const c = Object.fromEntries(convertClips(hero.animations, hero.scene, q.scene, ['idle', 'give', 'wave']).map((x) => [x.name, x]));
+    alignPeopleClips(hero.scene,q.scene,Object.values(c));
     if (c.idle) { q.clips.Idle = c.idle; q.clips.SitDown = c.idle; }
+    if (c.wave) q.clips.Wave = c.wave;
     if (c.give) q.clips.Walk_Carry = c.give;
   }
 }
@@ -53,24 +82,184 @@ const Q_COL = {   // перекрашиваем одежду и кожу, что
 const Q_FIX = { Face: 0x2a2220, Belt: 0x4a392c, Clothes: 0xf2f2ee, DarkClothes: 0x9a9a9a, Band: 0x83382b, Hat: 0xf4f3e8,
   Black: 0x46806e, Brown: 0x1f3436, Moustache: 0x3a2a1a };
 const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
+// Варианты ткани на исходных текстурах. Маски специфичны для пяти m_*.glb.
+// Не меняем лицо, волосы, орнамент на платье әже и форму продавца.
+const dyes = {
+  man: [[24,99,99],[127,54,40]],
+  youth: [[185,78,21],[65,54,157]],
+  woman: [[59,106,121],[140,61,79]]
+};
+function coat(q, material, kind, variant) {
+  if (!variant || !material.map || !dyes[kind]) return material;
+  const cache = q.variants ||= [];
+  if (cache[variant]) return cache[variant];
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 384;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(material.map.image,0,0,384,384);
+    const data = ctx.getImageData(0,0,384,384), pixels = data.data;
+    const dye = dyes[kind][variant-1];
+    for (let i=0; i<pixels.length; i+=4) {
+      const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
+      const cloth = kind==='woman' ? r>85 && r>=g && r-g<39 && g-b>=0 && g-b<38 && r-b<56
+        : b-r>22 && b-g>12 && (kind==='man' ? b>85 && b<150 : b>104);
+      if (!cloth) continue;
+      const brightness = kind==='woman' ? g/158 : kind==='man' ? b/74 : b/200;
+      for(let j=0;j<3;j++) pixels[i+j]=dye[j]*brightness;
+    }
+    ctx.putImageData(data,0,0);
+    const m=material.clone();
+    m.map=new THREE.CanvasTexture(canvas);
+    m.map.colorSpace=material.map.colorSpace;
+    m.map.flipY=material.map.flipY;
+    return cache[variant]=m;
+  } catch {
+    // Недоступен Canvas или чтение пикселей — сохраняем авторскую текстуру.
+    return cache[variant]=material;
+  }
+}
+
+let winter=false;
+export function setPeopleWinter(on) { winter=on; }
+const knit = new THREE.TorusGeometry(.149,.045,6,20);
+const parcel = new THREE.BoxGeometry(.235,.275,.144);
+const handle = new THREE.TorusGeometry(.065,.009,4,10,Math.PI);
+const yarn=[0xbc4133,0xe3ae40,0x157578,0xe9dfcf,0x384879];
+function dress(g,root,kind,anim) {
+  const neck=root.getObjectByName('mixamorigNeck');
+  const wrist=root.getObjectByName('mixamorigLeftHand');
+  let scarf, bag;
+  if(neck && kind!=='seller'){
+    scarf=new THREE.Mesh(knit,roleMat('knit',pick(yarn)));
+    scarf.rotation.x=Math.PI/2;
+    scarf.scale.set(1,.91,1.26);
+    scarf.position.set(0,.012,.015);
+    scarf.visible=winter;
+    neck.add(scarf);
+  }
+  if(wrist && anim!=='offer' && kind!=='youth' && Math.random()<.48){
+    bag=new THREE.Group();
+    const paper=new THREE.Mesh(parcel,roleMat('paper',pick([0xd8a861,0x227b76,0x924559])));
+    paper.position.y=-.207;
+    const loop=new THREE.Mesh(handle,roleMat('cord',0x603f29));
+    loop.position.y=-.07;
+    bag.add(paper,loop);
+    g.add(bag);
+  }
+  return (phase)=>{
+    if(scarf) scarf.visible=winter;
+    if(bag){
+      wrist.getWorldPosition(bag.position);
+      g.worldToLocal(bag.position);
+      bag.position.x+=.065;
+      bag.position.y-=.048;
+      bag.rotation.x=.13*Math.sin(phase*5);
+    }
+  };
+}
+
+// Переключаем позы уже созданных людей, даже если герой загрузился после остановок.
+function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
+  const dressPose=dress(g,root,kind,anim);
+  const head=root.getObjectByName('mixamorigHead');
+  const hand=root.getObjectByName('mixamorigRightHand');
+  const idlePhase=t+Math.random()*5;
+  const lookSide=Math.random()<.5 ? -1 : 1;
+  const baseHead=new THREE.Quaternion();
+  let current=initial, secondary, adjusted=false;
+  function pose(primary,seconds,extra,extraTime=0,weight=0,look=0,nod=0){
+    if(adjusted) head.quaternion.copy(baseHead);
+    if(primary!==current){
+      mixer.stopAllAction();
+      current=primary;
+      secondary=null;
+      mixer.clipAction(current).play();
+    }
+    const a=mixer.clipAction(current);
+    a.time=seconds%(current.duration||1);
+    if(!extra || extra===current) weight=0;
+    if(secondary && secondary.getClip()!==extra){ secondary.stop(); secondary=null; }
+    if(weight>0){
+      secondary ||= mixer.clipAction(extra).play();
+      secondary.time=extraTime;
+    }
+    a.setEffectiveWeight(1-weight);
+    if(secondary) secondary.setEffectiveWeight(weight);
+    mixer.update(0);
+    if(head){
+      baseHead.copy(head.quaternion);
+      head.rotateY(look);
+      head.rotateX(nod);
+      adjusted=true;
+    }
+    dressPose(seconds);
+  }
+  const smooth=THREE.MathUtils.smoothstep;
+  function street(time,velocity,side,ahead){
+    const walking=velocity>0;
+    const clip=walking ? q.clips.Walk : q.clips.Idle;
+    const seconds=walking ? t+time*velocity/1.4 : idlePhase+time*.87;
+    const near=smooth(ahead,-2,2)*(1-smooth(ahead,3,13));
+    const glance=side*near*.58+Math.sin(time*1.4+idlePhase)*.12;
+    pose(clip,clip===q.clips.Walk && !walking ? t : seconds,null,0,0,glance);
+  }
+  function wait(time,side){
+    const idle=q.clips.Idle;
+    const phase=time+idlePhase;
+    pose(idle,idle===q.clips.Walk ? t : phase,null,0,0,
+      side*.45*Math.sin(phase*.94)+lookSide*.16,.08*Math.sin(phase*1.52));
+  }
+  function receive(time,ahead,side,progress,missed,anchor){
+    const idle=q.clips.Idle, wave=q.clips.Wave, give=q.clips.Walk_Carry || q.clips.Idle;
+    const reach=progress>=0 || missed ? 0 : 1-smooth(ahead,2,9);
+    const turn=side*.68*smooth(ahead,1,10);
+    const seconds=idle===q.clips.Walk ? .22 : time+idlePhase;
+    if(progress>=0 || reach>0){
+      // Рука остаётся вытянутой до касания, затем слегка сгибается.
+      const p=Math.max(0,progress);
+      pose(idle,seconds,give,give.duration*(.24+.41*p),progress>=0?1:reach,turn,
+        .15*Math.sin(Math.PI*smooth(p,.7,1)));
+    } else {
+      const weight=missed?0:smooth(ahead,9,16)*(1-smooth(ahead,30,40));
+      pose(idle,seconds,wave,.85+1.5*smooth(35-ahead,0,26),weight,turn*.5);
+    }
+    if(hand && give!==q.clips.Walk){
+      hand.getWorldPosition(anchor.position);
+      g.worldToLocal(anchor.position);
+      anchor.position.x-=.075;
+      // Покупатель берёт короб за ручку. У продавца короб опирается на прилавок.
+      if(kind==='seller'){
+        anchor.position.y=1.36;
+        anchor.position.x-=.105;
+      } else anchor.position.y-=.28;
+    }
+  }
+  dressPose(t);
+  return {street,wait,receive};
+}
+
 function makeQ(kind, anim, t) {
   const meshy = (M_KIND[kind] || []).filter((n) => Q[n]);
-  const names = meshy.length && (kind === 'seller' || Math.random() < 0.85) ? meshy : (Q_KIND[kind] || Q_KIND.man).filter((n) => Q[n]);
+  const other = (Q_KIND[kind] || Q_KIND.man).filter((n) => Q[n]);
+  const names = meshy.length && (!other.length || anim==='offer' || Math.random()<.84) ? meshy : other;
   if (!names.length) return null;
   const q = Q[names[(Math.random() * names.length) | 0]];
+  if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
+  const variant = q.meshy ? Math.floor(Math.random()*3) : 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
-    if (q.meshy) return;                                  // у астанчан из Meshy своя текстура
+    if (q.meshy) { o.material=coat(q,o.material,kind,variant); return; }
     const nm = o.material.name;
     let c = Q_FIX[nm];
     if (kind === 'seller' && SELLER_KEEP[nm]) c = SELLER_KEEP[nm];
     if (c === undefined && Q_COL[nm]) c = recol[nm] ??= (kind === 'elder' && nm === 'Hair' ? pick([0x9a9a9a, 0xbdbdbd]) : pick(Q_COL[nm]));
     if (c !== undefined) o.material = roleMat('q' + nm, c);
   });
-  const kk = q.k * (kind === 'seller' ? 1.22 : 1);   // продавца за высоким прилавком делаем крупнее — видно руки
+  const kk = q.k * (kind === 'seller' ? 1.22 : (kind==='elder' ? .91 : kind==='youth' ? .94 : .97)+Math.random()*.07);   // продавца за высоким прилавком делаем крупнее — видно руки
   root.scale.setScalar(kk);
   root.position.y = q.y0 * kk;
   const mixer = new THREE.AnimationMixer(root);
@@ -81,6 +270,8 @@ function makeQ(kind, anim, t) {
   const g = new THREE.Group();
   g.add(root);
   g.userData.ped = { kind, mixer, dur, setTime: (tt) => mixer.setTime(((tt % dur) + dur) % dur) };
+  g.userData.keep=true;
+  Object.assign(g.userData.ped,animateCitizen(g,root,q,kind,anim,t,mixer,clip));
   return g;
 }
 export function setPeopleModel(gltf) {
@@ -147,5 +338,8 @@ export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
   const g = new THREE.Group();
   g.add(root);
   g.userData.ped = { kind, mixer, dur, setTime: (tt) => mixer.setTime(((tt % dur) + dur) % dur) };
+  g.userData.keep=true;
+  g.userData.ped.wait = time => g.userData.ped.setTime(time+t);
+  g.userData.ped.street = (time,v) => g.userData.ped.setTime(v ? time*v/1.4+t : t);
   return g;
 }

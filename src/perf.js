@@ -1,6 +1,7 @@
 // Плавность на телефоне: счётчик FPS (по ссылке ?fps=1) и автокачество.
 // Если игра в забеге несколько секунд подряд идёт медленнее ~45 кадров/с,
 // качество снижается на ступень: чётче/мягче тени → меньше пикселей → без теней.
+// После 20 стабильных секунд пробуем повысить качество в следующем забеге.
 // Ступень запоминается на телефоне; ?q=0..3 задаёт её вручную.
 const KEY = 'astanaRush.quality';
 const params = new URLSearchParams(location.search);
@@ -32,8 +33,8 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.shadowMap.type = L.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     sun.castShadow = L.shadow > 0;            // без теней шейдеры пересоберутся сами
-    if (L.shadow && sun.shadow.mapSize.x !== L.shadow) {
-      sun.shadow.mapSize.set(L.shadow, L.shadow);
+    if (!L.shadow || sun.shadow.mapSize.x !== L.shadow) {
+      if (L.shadow) sun.shadow.mapSize.set(L.shadow, L.shadow);
       sun.shadow.map?.dispose(); sun.shadow.map = null;
     }
   }
@@ -48,9 +49,20 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
   }
 
   let frames = 0, acc = 0, slow = 0, worst = 0, fps = 60;
+  let stable = 0, retry = false, downgraded = false;
+  function changeLevel(next) {
+    level = next;
+    apply();
+    try { localStorage.setItem(KEY, String(level)); } catch {}
+  }
   let running = false, stalls = 0, peak = 0;
   return {
-    beginRun() { frames = acc = slow = worst = stalls = peak = 0; },
+    beginRun() {
+      // Переключение теней может потребовать пересборки шейдеров.
+      if (retry && !manual && level > 0) changeLevel(level - 1);
+      retry = downgraded = false;
+      frames = acc = slow = worst = stalls = peak = stable = 0;
+    },
     get level() { return level; },
     get manual() { return manual; },
     get fps() { return fps; },
@@ -59,7 +71,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
       const active = isRunning();
       if (active !== running) {
         running = active;
-        frames = acc = slow = worst = 0;
+        frames = acc = slow = worst = stable = 0;
       }
       if (rawDt <= 0 || document.hidden) return;
       if (active && showFps) {
@@ -71,19 +83,25 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
       if (acc < 1) return;
       fps = frames / acc;
       // автокачество: только в забеге, 3 медленные секунды подряд
-      if (!manual && active && level < 3) {
+      if (!manual && active) {
         slow = fps < 45 ? slow + 1 : 0;
-        if (slow >= 3) {
-          level++; slow = 0; apply();
-          try { localStorage.setItem(KEY, String(level)); } catch { /* */ }
+        stable = fps >= 58 && worst < .04 ? stable + 1 : 0;
+        if (slow >= 3 && level < 3) {
+          changeLevel(level + 1);
+          downgraded = true;
+          slow = stable = 0;
         }
-      } else slow = 0;
+        // Не возвращаем тяжёлый режим, если в этом забеге уже была просадка.
+        if (fps < 52) retry = false;
+        if (!downgraded && stable >= 20 && level > 0) retry = true;
+      }
       if (box) {
         const i = renderer.info.render, [w, h] = getSize(), pr = renderer.getPixelRatio();
         box.textContent = `${fps.toFixed(0)} FPS  худший ${(worst * 1000).toFixed(0)} мс\n` +
           `за забег ≥50 мс: ${stalls}  пик ${Math.round(peak * 1000)} мс\n` +
           `качество: ${LEVELS[level].name}${manual ? '' : ' (авто)'}\n` +
-          `${Math.round(w * pr)}×${Math.round(h * pr)}  вызовов ${i.calls}  треуг. ${(i.triangles / 1000).toFixed(0)}k`;
+          `${Math.round(w * pr)}×${Math.round(h * pr)}  вызовов ${i.calls}  треуг. ${(i.triangles / 1000).toFixed(0)}k\n` +
+          `геометрии: ${renderer.info.memory.geometries}  текстуры: ${renderer.info.memory.textures}`;
       }
       frames = 0; acc = 0; worst = 0;
     },

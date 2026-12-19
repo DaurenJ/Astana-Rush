@@ -377,7 +377,7 @@ function beginRun() {
   state = 'run'; runT = 0;
   newRunProgress();
   rollWeather();
-  dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
+  assignOrder(-1); updateEarn();    // первый заказ уже в сумке
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
   input.clear();
@@ -461,7 +461,7 @@ function dvHint(target,left,ready,ahead){
   cue.classList.toggle('show',!!target);
   if(!target){if(cueText.textContent)cueText.textContent='';return;}
   const arrow=ready?'✓':left?'←':'→';
-  let title=t(target)+' · '+t(ready?'На месте':'На тротуар');
+  let title=dv.item.icon+' '+t(dv.item.name)+' · '+t(target)+' · '+t(ready?'На месте':'На тротуар');
   if(rivalRace && !rivalRace.won){
     title=(rivalRace.robot?'🤖 ':'🛵 ')+t(ready?'Держись здесь':'На тротуар')+' '+Math.floor(rivalRace.meters)+'/'+raceGoal+' '+t('м');
   }
@@ -512,11 +512,11 @@ function advanceRace(ahead,onWalk){
     r.lost=true;
     dv.phase='leave';dv.switched=false;
     dvHint('');
-    showBonus(t(r.robot?'🤖 Робот забрал заказ. Без штрафа!':'🛵 Соперник забрал заказ. Без штрафа!'));
+    showBonus(dv.streak ? (r.robot?'🤖 ':'🛵 ')+t('Заказ перехвачен · серия прервана') : t(r.robot?'🤖 Робот забрал заказ. Без штрафа!':'🛵 Соперник забрал заказ. Без штрафа!'));
     // До следующей точки далеко: сохраняем обычную прибавку времени,
     // но заказ, деньги и прогресс задания не начисляем.
     timeLeft+=deliverySeconds(player.st.distance);
-    dv.price=orderPrice(dv.k);updateEarn();
+    dv.streak=0;assignOrder(dv.k);updateEarn();
   }
 }
 function deliverySeconds(d){
@@ -546,7 +546,7 @@ function updateDelivery(dt) {
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave'; dv.switched = false;
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
-        dv.price = Math.max(500 * MONEY_K, round50(dv.price * 0.8));   // опоздание — клиент платит меньше
+        missOrder();   // опоздание — клиент платит меньше
         showBonus(t(direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
         audio.bonk();
         updateEarn();
@@ -565,20 +565,20 @@ function updateDelivery(dt) {
         delivery.handover(player.swapBag(BAGS[dv.bag]));
       }
       audio.delivery();
-      dv.count++;
+
       // На быстрых участках путь до следующего заказа занимает меньше времени.
-      const seconds=deliverySeconds(d);
+      const seconds=recordDelivery(d);
       timeLeft += seconds;
       // оплата за заказ в тенге + иногда чаевые
       const pay = dv.price;
       const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
       if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; setTimeout(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
-      showBonus(t('+{0} · Жеткізілді! +{1} с', money(pay), seconds));
+      const badge=dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
+      showBonus(dv.item.icon+' '+badge+t('+{0} · Жеткізілді! +{1} с', money(pay), seconds));
       if (tip) setTimeout(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
-      hud.deliv.textContent = dv.count;
       setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
-      dv.price = orderPrice(dv.k); updateEarn(true);               // новый заказ с прилавка — своя цена
+      assignOrder(dv.k); updateEarn(true);               // новый заказ с прилавка — своя цена
     }
     if (dv.t >= GIVE_TIME) {
       dv.phase = 'corner';
@@ -598,6 +598,10 @@ function updateDelivery(dt) {
   if (dv.phase === 'leave' && ahead < -28) {
     rivalRace=null;
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
+    if(dv.tier!=='normal' && state==='run'){
+      const detail=dv.tier==='vip' ? t('VIP ×2 · +5 с') : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
+      showBonus(dv.item.icon+' '+t(dv.item.name)+' · '+detail);
+    }
     dv.left = !avenue.classic && (dv.count % 2 === 1);
     delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k));
   }
@@ -697,9 +701,69 @@ function orderPrice(k) {
   if (weather.winter) p *= 1.25;               // зимний коэффициент
   return MONEY_K * Math.min(2400, Math.max(700, round50(p)));
 }
+// Сумма в панели уже включает все известные надбавки. Чаевые считаются отдельно.
+const cargo = [
+  { icon:'🍕', name:'Пицца', seconds:0, rate:1.1 },
+  { icon:'☕', name:'Кофе', seconds:3, rate:1 },
+  { icon:'💐', name:'Цветы', seconds:0, rate:1.15 },
+  { icon:'📦', name:'Посылка', seconds:2, rate:1.05 }
+];
+function assignOrder(k) {
+  if(k<0) Object.assign(dv,{streak:0,bestStreak:0,expressDone:0,vipDone:0});
+  const n=k+1;
+  dv.item=cargo[n%cargo.length];
+  dv.tier=['normal','express','vip','normal','express'][n%5];
+  dv.base=orderPrice(k);
+  dv.remaining=0;
+  if(dv.tier==='express'){
+    const from=deliveryS(k), to=deliveryS(n);
+    // Учитываем фактический маршрут, включая объезд реки и замедление у клиента.
+    dv.remaining=Math.ceil((to-from)/speedAt((from+to)/2)+3);
+  }
+  quoteOrder();
+}
+function quoteOrder(){
+  dv.multiplier=1+Math.min(5,dv.streak)/10;
+  const tierRate=dv.tier==='vip'?2:dv.tier==='express'?1.5:1;
+  dv.price=round50(dv.base*dv.multiplier*tierRate);
+}
+function missOrder(){
+  dv.streak=0;
+  dv.tier='normal';
+  dv.remaining=0;
+  dv.base=Math.max(500*MONEY_K,round50(dv.base*.8));
+  quoteOrder();
+}
+function tickExpress(dt){
+  if(dv.tier!=='express'||state!=='run'||tut.active||
+     (dv.phase!=='idle'&&dv.phase!=='approach'))return;
+  const before=Math.ceil(dv.remaining);
+  dv.remaining=Math.max(0,dv.remaining-dt);
+  if(!dv.remaining){
+    dv.tier='normal';
+    quoteOrder();
+    showBonus(t('Срок вышел · обычная оплата'),true);
+  }
+  if(before!==Math.ceil(dv.remaining)) renderOrder();
+}
+function renderOrder(){
+  const tier=dv.tier==='vip'?'VIP ':dv.tier==='express'?'⏱'+Math.ceil(dv.remaining)+' ':'';
+  hud.order.textContent=dv.item.icon+' '+tier+money(dv.price)+(dv.surge?' ⚡':'');
+  hud.order.dataset.tier=dv.tier;
+  hud.order.title=t(dv.item.name)+' · '+money(dv.price);
+  hud.deliv.textContent=String(dv.count)+(dv.streak?' ×'+dv.multiplier.toFixed(1):'');
+}
+function recordDelivery(d){
+  dv.count++;
+  dv.streak++;
+  dv.bestStreak=Math.max(dv.bestStreak,dv.streak);
+  if(dv.tier==='vip')dv.vipDone++;
+  if(dv.tier==='express')dv.expressDone++;
+  return deliverySeconds(d)+dv.item.seconds+(dv.tier==='vip'?5:0);
+}
 function updateEarn(pop = false) {
   hud.earn.textContent = runSum();
-  hud.order.textContent = t('заказ {0}', money(dv.price)) + (dv.surge ? ' ⚡' : '');
+  renderOrder();
   if (pop) { hud.earnBox.classList.remove('pop'); void hud.earnBox.offsetWidth; hud.earnBox.classList.add('pop'); }
 }
 
@@ -707,6 +771,8 @@ function gameOver() {
   state = 'over';
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
+  const summary=$('orderSummary');
+  if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
@@ -785,7 +851,7 @@ function restart() {
   turns.reset(); hud.turnSign.classList.remove('show');
   hud.sms.classList.remove('show');
   rollWeather();
-  dv.price = orderPrice(-1); updateEarn();    // первый заказ уже в сумке
+  assignOrder(-1); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   guard = 1; updateGuard(); player.object.visible = true;
   player.st.energy = 0; energyFx.reset();
@@ -920,6 +986,7 @@ function step(dt) {
   }
 
   input.tick(dt);
+  tickExpress(dt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
     speed = 0;

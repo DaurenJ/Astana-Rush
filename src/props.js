@@ -375,10 +375,10 @@ function makeRefuseTruck(S) {
   return g;
 }
 
-// Hyundai H350, жёлтая скорая Астаны. Продольный профиль с вырезами под колёса.
-function makeAmbulance(S){
+// Общий кузов высокого фургона. Отдельное оснащение для доставки и скорой.
+function makeHighVan(S,delivery=false){
   const g=new THREE.Group();
-  const paint=mat('medYellow',{color:0xffe529,roughness:.38});
+  const paint=delivery?mat('vanWhite',{color:0xf6f7fa}):mat('medYellow',{color:0xffe529,roughness:.38});
   const trim=mat('medTrim',{color:0x20242d,roughness:.6});
   const red=mat('medRed',{color:0xde1531});
   const plum=mat('medPlum',{color:0x851449});
@@ -409,17 +409,25 @@ function makeAmbulance(S){
   const body=new THREE.Mesh(shell,paint);body.castShadow=true;g.add(body);
   part(1.64,.36,5.16,trim,0,.5,0);
   wheels(g,[-.88,.88],axles,.395);
-  const digits=print('med103',256,120,c=>{
+  const logo=delivery && print('rushVanLogo',768,224,c=>{
+    c.fillStyle='#007868';c.fillRect(0,0,768,224);
+    c.fillStyle='#ffda57';c.beginPath();c.moveTo(30,122);c.lineTo(125,30);c.lineTo(98,95);
+    c.lineTo(161,95);c.lineTo(63,195);c.lineTo(89,122);c.fill();
+    c.font='italic 900 82px sans-serif';c.fillStyle='#fff';c.fillText('ASTANA RUSH',180,108,563);
+    c.font='bold 52px sans-serif';c.fillStyle='#a9ffed';c.fillText('ЖЕТКІЗУ',183,180);
+  });
+  const teal=mat('rushVanTeal',{color:0x007868});
+  const digits=!delivery && print('med103',256,120,c=>{
     c.fillStyle='#d41128';c.font='900 135px Arial,sans-serif';c.textAlign='center';c.fillText('103',128,109,246);
   });
-  const stripe=print('medStripe',768,52,c=>{
+  const stripe=!delivery && print('medStripe',768,52,c=>{
     c.fillStyle='#df1725';c.fillRect(0,0,768,52);
     c.fillStyle='white';c.font='bold 38px sans-serif';c.textAlign='center';c.fillText('МЕДИЦИНАЛЫҚ ЖЕДЕЛ ЖӘРДЕМ',384,40,725);
   });
-  const rearMark=print('medRear',512,84,c=>{
+  const rearMark=!delivery && print('medRear',512,84,c=>{
     c.fillStyle='#c81029';c.font='900 76px sans-serif';c.textAlign='center';c.fillText('AMBULANCE',256,70,505);
   });
-  const safety=print('medSafety',512,84,c=>{
+  const safety=!delivery && print('medSafety',512,84,c=>{
     c.fillStyle='#fff';c.fillRect(0,0,512,84);c.fillStyle='#db1427';c.transform(1,0,-.46,1,0,0);
     for(let x=0;x<570;x+=36)c.fillRect(x,0,18,84);
   });
@@ -433,17 +441,25 @@ function makeAmbulance(S){
   });
   for(const s of [-1,1]){
     const angle=s*Math.PI/2;
-    decal(.97,.45,digits,s*1.027,1.78,-1.77,angle);
-    part(.014,.122,5.36,red,s*1.026,1.23,-.1);
-    decal(2.02,.136,stripe,s*1.037,1.23,-.86,angle);
-    part(.018,.082,4.19,red,s*1.024,2.225,-.61);
+    if(!delivery){
+      decal(.97,.45,digits,s*1.027,1.78,-1.77,angle);
+      part(.014,.122,5.36,red,s*1.026,1.23,-.1);
+      decal(2.02,.136,stripe,s*1.037,1.23,-.86,angle);
+      part(.018,.082,4.19,red,s*1.024,2.225,-.61);
+    }else{
+      part(.012,1.108,3.61,teal,s*1.026,1.695,-.9);
+      decal(3.5,1.02,logo,s*1.037,1.695,-.9,angle);
+      part(.016,.089,5.31,amber,s*1.028,1.074,-.12);
+    }
     const sidePane=new THREE.Mesh(new THREE.PlaneGeometry(1.27,.82),cabGlass);
     sidePane.rotation.y=angle;sidePane.scale.x=-s;sidePane.position.set(s*1.031,1.72,1.68);g.add(sidePane);
     part(.015,.21,3.2,trim,s*1.023,.6,.13);
-    for(let i=0;i<9;i++){
-      const z=-2.44+i*.59;
-      if(i%2 && axles.some(a=>Math.abs(a-z)<.69))continue;
-      part(.022,.216,.59,plum,s*1.025,i%2?.813:1.029,z);
+    if(!delivery){
+      for(let i=0;i<9;i++){
+        const z=-2.44+i*.59;
+        if(i%2 && axles.some(a=>Math.abs(a-z)<.69))continue;
+        part(.022,.216,.59,plum,s*1.025,i%2?.813:1.029,z);
+      }
     }
     for(const z of axles){
       const arch=new THREE.Mesh(new THREE.TorusGeometry(.446,.028,6,20,Math.PI),paint);
@@ -451,26 +467,36 @@ function makeAmbulance(S){
     }
     for(const z of [-1.98,1.08])part(.025,.046,.19,trim,s*1.05,1.265,z);
     for(const z of [-.99,.89])part(.025,.048,.13,amber,s*1.05,.58,z);
-    part(.16,.05,.08,trim,s*1.066,1.41,2.12);
-    part(.119,.292,.158,trim,s*1.123,1.52,2.12);
-    for(const z of [-2.5,1.19])part(.046,.088,.182,blue,s*1.04,2.32,z);
+    part(.16,.05,.08,trim,s*(delivery?1.012:1.066),1.41,2.12);
+    part(.119,.292,.158,trim,s*(delivery?1.039:1.123),1.52,2.12);
+    if(!delivery){
+      for(const z of [-2.5,1.19])part(.046,.088,.182,blue,s*1.04,2.32,z);
+    }
     // Створки, петли, фонари и задние маячки.
     part(.89,1.74,.052,paint,s*.454,1.49,-2.91);
-    part(.89,.776,.04,trim,s*.454,1.786,-2.943);
-    part(.758,.635,.038,glass(),s*.454,1.79,-2.968);
+    if(!delivery){
+      part(.89,.776,.04,trim,s*.454,1.786,-2.943);
+      part(.758,.635,.038,glass(),s*.454,1.79,-2.968);
+    }
     part(.165,.608,.105,taill(),s*.984,1.079,-2.874);
     part(.17,.126,.11,rim(),s*.984,.918,-2.882);
     for(const y of [.71,1.75])part(.1,.065,.071,paint,s*.89,y,-2.949);
     part(.216,.061,.054,trim,s*.16,1.097,-2.961);
     part(.17,.09,.06,taill(),s*.855,.464,-2.957);
-    part(.172,.105,.186,blue,s*.635,2.556,-2.57);
+    if(!delivery){
+      part(.172,.105,.186,blue,s*.635,2.556,-2.57);
+    }
     part(.325,.19,.09,headl(),s*.798,.945,2.922);
     part(.135,.07,.068,amber,s*.896,.806,2.926);
   }
   part(.022,1.85,.03,trim,0,1.47,-2.936);
-  decal(.74,.306,digits,0,2.316,-2.966,Math.PI);
-  decal(1.14,.187,rearMark,0,1.267,-2.972,Math.PI);
-  decal(1.794,.236,safety,0,.703,-2.983,Math.PI);
+  if(!delivery){
+    decal(.74,.306,digits,0,2.316,-2.966,Math.PI);
+    decal(1.14,.187,rearMark,0,1.267,-2.972,Math.PI);
+    decal(1.794,.236,safety,0,.703,-2.983,Math.PI);
+  }else{
+    decal(1.72,.502,logo,0,1.764,-2.966,Math.PI);
+  }
   decal(.561,.128,plate,.466,.957,-2.973,Math.PI);
   part(2.116,.253,.284,trim,0,.448,-2.842);
   part(1.76,.046,.175,rim(),0,.344,-2.908);
@@ -482,76 +508,109 @@ function makeAmbulance(S){
   part(1.173,.428,.065,trim,0,.924,2.929);
   for(let i=0;i<4;i++)part(1.02,.023,.024,rim(),0,.77+i*.095,2.969);
   decal(.56,.128,plate,0,.563,2.986,0);
-  part(1.23,.066,.263,trim,0,2.542,1.01);
-  part(1.18,.075,.254,blue,0,2.6,1.01);
-  part(.67,.077,.26,rim(),0,2.601,1.01);
-  part(.8,.076,.661,paint,0,2.55,-.912);
-  equip(g,S.L/2,axles,.395,1.052,.889,.94,1.1,2.59);
-  g.userData.truck='ambulance';
+  if(!delivery){
+    part(1.23,.066,.263,trim,0,2.542,1.01);
+    part(1.18,.075,.254,blue,0,2.6,1.01);
+    part(.67,.077,.26,rim(),0,2.601,1.01);
+    part(.8,.076,.661,paint,0,2.55,-.912);
+  }
+  equip(g,S.L/2,axles,.395,1.052,.889,.94,1.1,delivery?0:2.59);
+  g.userData.truck=delivery?'van':'ambulance';
   g.userData.p={w:S.W,len:S.L,y0:0,y1:S.H,block:true,top:[[0,S.L,S.H]]};
   return g;
 }
 
-// Спецмашины: Iveco, Hyundai и модели Kenney Car Kit (CC0)
-// появляются вместо части автобусов (не на остановках); габариты и крыша — у каждой свои (userData.p)
-const TRUCKS = {garbage:{build:makeRefuseTruck},ambulance:{build:makeAmbulance}};
+// Пожарная автоцистерна. Кабина с наклонным стеклом, три секции оборудования.
+function makeFireEngine(S){
+  const g=new THREE.Group(), paint=mat('fireRed',{color:0xdf2028,roughness:.35});
+  const white=mat('fireWhite',{color:0xfafafa}),trim=mat('fireTrim',{color:0x18212e});
+  const blue=mat('fireBlue',{color:0x124ecb,emissive:0x123dbb});
+  const gold=mat('fireGold',{color:0xffcd38}),plate=plateMat(), axles=[-2.86,-1.65,3.17];
+  function part(w,h,d,m,x,y,z,tilt=0){
+    const o=box(w,h,d,m,x,y,z);o.rotation.x=tilt;g.add(o);return o;
+  }
+  function panel(w,h,m,x,y,z,a=0){
+    const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);
+    o.position.set(x,y,z);o.rotation.y=a;g.add(o);
+  }
+  const sign=M.fireSign ||= new THREE.MeshStandardMaterial({map:canvasTex(512,96,c=>{
+    c.fillStyle='#b8141a';c.fillRect(0,0,512,96);c.fillStyle='#fff';
+    c.textAlign='center';c.font='900 62px sans-serif';c.fillText('101   АСТАНА',256,71,478);
+  })});
+  const shutter=M.fireDoor ||= new THREE.MeshStandardMaterial({map:canvasTex(256,256,c=>{
+    c.fillStyle='#bdc6cd';c.fillRect(0,0,256,256);
+    for(let y=0;y<256;y+=16){
+      c.fillStyle='#7b8996';c.fillRect(0,y,256,3);
+      c.fillStyle='#e5edf1';c.fillRect(0,y+3,256,2);
+    }
+    c.fillStyle='#303c48';c.fillRect(95,223,66,12);
+  })});
+  wheels(g,[-.88,.88],axles,.49);
+  part(1.44,.52,8.49,trim,0,.72,0);
+  part(2.08,1.79,5.93,paint,0,1.94,-1.39);
+  part(2.03,.52,2.61,paint,0,1.31,2.99);
+  part(2.01,1.26,2.35,white,0,2.185,2.89);
+  part(2.06,.14,2.48,paint,0,2.83,2.91);
+  part(1.96,.95,.14,trim,0,2.21,4.114,-.15);
+  part(1.84,.83,.046,glass(),0,2.22,4.211,-.15);
+  part(1.94,.13,.2,paint,0,2.715,4.08);
+  part(1.05,.53,.16,trim,0,1.12,4.29);
+  for(let j=0;j<4;j++)part(.94,.028,.04,rim(),0,.946+.11*j,4.379);
+  for(const s of [-1,1]){
+    const a=s*Math.PI/2;
+    for(const z of [2.3,3.49]){
+      part(.044,.91,1.055,trim,s*1.01,2.18,z);
+      part(.025,.8,.95,glass(),s*1.036,2.18,z);
+      part(.025,.059,.22,trim,s*1.024,1.63,z-.31);
+    }
+    part(.11,.07,.32,trim,s*1.03,1.9,4.16);
+    part(.084,.42,.18,trim,s*1.052,2.064,4.295);
+    part(.46,.26,1.4,paint,s*.78,.95,2.36);
+    part(.48,.42,.64,paint,s*.77,.87,4.04);
+    part(.39,.18,.065,headl(),s*.771,.952,4.386);
+    part(.33,.047,.06,gold,s*.77,.816,4.387);
+    part(.15,.104,5.88,white,s*.976,1.124,-1.38);
+    for(const z of [-3.31,-1.396,.52]){
+      part(.025,1.276,1.811,trim,s*1.044,1.88,z);
+      panel(1.72,1.19,shutter,s*1.062,1.88,z,a);
+    }
+    part(.03,.38,1.71,rim(),s*1.028,.744,.353);
+    part(.06,.086,5.85,rim(),s*.944,2.884,-1.395);
+    part(.062,.118,5.71,rim(),s*.362,2.984,-1.388);
+    part(.53,.148,.29,blue,s*.558,2.998,3.74);
+    part(.192,.145,.16,blue,s*.88,2.91,-4.274);
+    part(.191,.42,.083,taill(),s*.889,1.012,-4.388);
+    part(.194,.067,.084,gold,s*.889,1.11,-4.398);
+    panel(1.44,.27,sign,s*1.047,2.675,.54,a);
+  }
+  for(let i=0;i<15;i++)part(.69,.045,.055,rim(),0,2.975,-4+i*.37);
+  part(1.66,.057,.34,trim,0,2.919,3.74);
+  part(2.09,.285,.346,trim,0,.61,4.311);
+  part(2.09,.24,.218,trim,0,.622,-4.37);
+  panel(1.42,1.258,shutter,0,1.815,-4.365,Math.PI);
+  panel(1.589,.298,sign,0,2.642,-4.369,Math.PI);
+  panel(1.28,.24,sign,0,1.475,4.322);
+  panel(.61,.14,plate,0,.608,4.49);
+  panel(.61,.14,plate,0,.624,-4.487,Math.PI);
+  equip(g,S.L/2,axles,.49,1.057,.771,.952,1.012,3);
+  g.userData.truck='fire';
+  g.userData.p={w:S.W,len:S.L,y0:0,y1:S.H,block:true,top:[[0,S.L,S.H]]};
+  return g;
+}
+
+const TRUCKS = {garbage:makeRefuseTruck,ambulance:makeHighVan,fire:makeFireEngine,van:S=>makeHighVan(S,true)};
 const TRUCK_SPEC = {
   garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 3 },
-  fire:      { L: 9.0, W: 2.4, H: 3.1, w: 2 },
+  fire:      { L: 9.0, W: 2.19, H: 3.1, w: 2 },
   ambulance: { L: 6.0, W: 2.2, H: 2.55, w: 2 },
-  van:       { L: 6.0, W: 2.2, H: 2.5, w: 3 },
+  van:       { L: 6.0, W: 2.2, H: 2.52, w: 3 },
 };
-export function setTruckModels(models) {
-  for (const [k, scene] of Object.entries(models)) {
-    if(k!=='fire' && k!=='van')continue;
-    scene.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(scene);
-    TRUCKS[k] = { scene, box, size: box.getSize(new THREE.Vector3()) };
-  }
-}
-export const hasTrucks = () => Object.keys(TRUCKS).length > 0;
+export const hasTrucks = () => true;
 function makeTruck(localOnly=false) {
-  const keys = Object.keys(TRUCKS).filter(k=>!localOnly || TRUCKS[k].build);
-  if (!keys.length) return null;
+  const keys = localOnly ? ['garbage','ambulance'] : Object.keys(TRUCKS);
   let r = Math.random() * keys.reduce((a, k) => a + TRUCK_SPEC[k].w, 0), key = keys[0];
   for (const k of keys) if ((r -= TRUCK_SPEC[k].w) < 0) { key = k; break; }
-  const { scene, box, size } = TRUCKS[key], S = TRUCK_SPEC[key];
-  if (TRUCKS[key].build) return TRUCKS[key].build(S);
-  const sx = S.W / size.x, sy = S.H / size.y, sz = S.L / size.z;
-  const o = scene.clone(true);
-  o.scale.set(sx, sy, sz);
-  o.position.set(-(box.min.x + size.x / 2) * sx, -box.min.y * sy, -(box.min.z + size.z / 2) * sz);
-  o.traverse((n) => { if (n.name.startsWith('wheel')) n.scale.multiply(new THREE.Vector3(sy / sx, 1, sy / sz)); });   // колёса остаются круглыми
-  const g = new THREE.Group();
-  g.add(o);
-  // Позиции осей в исходных моделях k_*.glb относительно центра кузова.
-  const [rear,front,outer]={
-    fire:[-0.66,0.96,0.55],
-    van:[-0.61,1.01,0.45]
-  }[key];
-  const center=box.min.z+size.z/2;
-  const emergency=key==='fire';
-  equip(g,S.L/2,[(rear-center)*sz,(front-center)*sz],0.3*sy,outer*sx+0.15*sy+0.01,
-    S.W*0.34,0.83,0.88,emergency?S.H+0.04:0);
-  const label={fire:'101   ӨРТ СӨНДІРУ',van:'ЖЕТКІЗУ'}[key];
-  const badge=mat('fleet'+key,{map:canvasTex(384,64,(c,w,h)=>{
-    c.fillStyle=emergency?'#ae1d32':'#215985';
-    c.fillRect(0,0,w,h); c.fillStyle='#fff'; c.font='bold 32px sans-serif';
-    c.textAlign='center'; c.textBaseline='middle'; c.fillText(label,w/2,h/2,w-20);
-  })});
-  for(const side of [-1,1]) {
-    const decal=new THREE.Mesh(new THREE.PlaneGeometry(S.L*0.46,0.43),badge);
-    decal.rotation.y=side*Math.PI/2;
-    decal.position.set(side*(S.W/2+0.008),S.H*0.62,-S.L*0.2);
-    g.add(decal);
-  }
-  if(emergency) {
-    const bar=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.12,0.25),mat('rescueBar',{color:0x2452b2,emissive:0x112654}));
-    bar.position.set(0,S.H+0.04,0); g.add(bar);
-  }
-  g.userData.truck = key;
-  g.userData.p = { w: S.W, len: S.L, y0: 0, y1: S.H, block: true, top: [[0, S.L, S.H]] };
-  return g;
+  return TRUCKS[key](TRUCK_SPEC[key]);
 }
 
 function makeBus() {

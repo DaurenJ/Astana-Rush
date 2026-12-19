@@ -120,6 +120,8 @@ export function createVehicleFx(scene) {
       const side=Math.sin(clock*10)>0?1:-1;
       if(obj.userData.truck==='ambulance'){
         lamp(side*(front?.46:.635),fx.beacon,front?1.16:-2.69,.86,.54,blue);
+      }else if(obj.userData.truck==='fire'){
+        lamp(side*(front?.558:.88),front?fx.beacon:2.91,front?3.91:-4.37,.92,.55,blue);
       }else lamp(side*0.4,fx.beacon,fleet?-0.06:0,1.2,0.68,side>0?blue:red);
     }
   }
@@ -162,3 +164,4 @@ export function roll(obj,meters,brake=false) {
   obj.position.y=f.moving?0.009*Math.sin(f.travel*1.6):0;
   obj.rotation.x=f.moving?0.002*Math.sin(f.travel*0.9)+(brake?0.006:0):0;
 }
+

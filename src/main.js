@@ -18,7 +18,7 @@ import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
-import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps, setTruckModels } from './props.js';
+import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createRunFx } from './runFx.js';
 import { createEnergyFx } from './energy.js';
@@ -111,7 +111,6 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   const cityReady = Promise.all([
     models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
     models(['loader','cone'], setWorkProps, 'k_'),
-    models(['fire','van'], setTruckModels, 'k_'),
     ld.loadAsync('assets/models/kiosk.glb').then(g => setKioskModel(g.scene)).catch(e => console.warn('kiosk', e))
   ]);
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится

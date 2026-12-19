@@ -6,6 +6,9 @@ const html = readFileSync('index.html', 'utf8');
 const map = JSON.parse(html.match(/<script type="importmap">([\s\S]+?)<\/script>/)[1]).imports;
 const version = map['./src/main.js'].split('?')[1];
 assert.match(version, /^v=\d+(?:\.\d+)?$/);
+assert(html.includes('v'+version.slice(2)), 'loading/version label');
+assert(readFileSync('sw.js','utf8').includes("astana-rush-v"+version.slice(2)), 'bump service worker cache with release');
+assert(html.includes('./src/interface.css?'+version),'stylesheet version');
 for (const file of readdirSync('src').filter(f => f.endsWith('.js'))) {
   const url = './src/' + file;
   assert.equal(map[url], url + '?' + version);

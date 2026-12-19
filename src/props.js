@@ -1263,12 +1263,94 @@ export function makeScooter() {
   fork.userData.keep=true;g.add(fork);
   return bake(g,{collapse:true});
 }
-// подбираемый самокат: крутится над землёй в светящемся кольце
-export function makeScooterPickup() {
+// Городской прокатный велосипед. Вилка, колёса и педали движутся независимо.
+export function makeCityBike(){
+  const g=new THREE.Group(), fork=new THREE.Group();
+  fork.name='steeringFork';fork.position.z=-.61;
+  const metal=mat('bikeSilver',{color:0xc6d5dc,metalness:.48,roughness:.39});
+  const dark=mat('bikeGraphite',{color:0x222931});
+  const cyan=mat('bikeAqua',{color:0x00bfcf}), gold=mat('bikeGold',{color:0xffce37});
+  const orange=mat('bikeReflector',{color:0xff9206,emissive:0x753500});
+  function rod(parent,m,r,a,b){
+    const start=new THREE.Vector3(...a), end=new THREE.Vector3(...b);
+    const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,start.distanceTo(end),8),m);
+    o.position.lerpVectors(start,end,.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),end.sub(start).normalize());
+    parent.add(o);return o;
+  }
+  function wheel(parent,z){
+    const hub=new THREE.Group();hub.position.set(0,.35,z);
+    for(const [r,t,m] of [[.324,.026,tyre()],[.297,.014,metal]]){
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(r,t,7,32),m);
+      ring.rotation.y=Math.PI/2;hub.add(ring);
+    }
+    for(let i=0;i<18;i++){
+      const angle=i*Math.PI/9, y=Math.cos(angle), z=Math.sin(angle);
+      rod(hub,metal,.003,[i%2?.028:-.028,0,0],[0,y*.295,z*.295]);
+      if(i%9===0)hub.add(box(.017,.042,.104,orange,0,y*.236,z*.236));
+    }
+    rod(hub,dark,.042,[-.055,0,0],[.055,0,0]);
+    bake(hub,{collapse:true});hub.userData.keep=true;parent.add(hub);
+    const fender=new THREE.Mesh(new THREE.CylinderGeometry(.37,.37,.08,22,1,true,.28,2.58),
+      mat('bikeFender',{color:0x313943,side:THREE.DoubleSide}));
+    fender.rotation.z=Math.PI/2;fender.position.copy(hub.position);parent.add(fender);
+    return hub;
+  }
+  const front=wheel(fork,0),rear=wheel(g,.55);
+  for(const side of [-1,1]){
+    const x=side*.062;
+    rod(g,metal,.018,[x,.35,.55],[x,.31,-.04]);
+    rod(g,metal,.016,[x,.35,.55],[x,.71,.08]);
+    rod(fork,metal,.022,[x,.35,0],[x,.77,.108]);
+    // Жёлтые щитки над задним колесом.
+    const shield=new THREE.Mesh(new THREE.RingGeometry(.125,.354,24,1,.33,2.41),
+      mat('bikeSkirt',{color:0xffcd46,side:THREE.DoubleSide}));
+    shield.rotation.y=Math.PI/2;shield.position.set(side*.051,.35,.55);g.add(shield);
+    rod(g,cyan,.022,[x,.36,.46],[x,.335,-.04]);
+    rod(fork,metal,.016,[0,1.066,.15],[side*.27,1.125,.222]);
+    const grip=rod(fork,tyre(),.024,[side*.197,1.125,.222],[side*.335,1.125,.222]);
+    grip.name=side<0?'leftGrip':'rightGrip';grip.userData.keep=true;
+  }
+  rod(g,metal,.033,[0,.31,-.04],[0,.87,.105]);
+  const curve=new THREE.CatmullRomCurve3([[0,.34,.13],[0,.37,-.205],[0,.69,-.33],[0,.81,-.51]].map(p=>new THREE.Vector3(...p)));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve,14,.045,8,false),metal));
+  rod(g,gold,.048,[0,.46,-.264],[0,.607,-.297]);
+  const saddle=new THREE.Mesh(new THREE.SphereGeometry(1,14,8),tyre());
+  saddle.scale.set(.114,.053,.143);saddle.position.set(0,.877,.097);g.add(saddle);
+  g.add(box(.091,.062,.047,taill(),0,.599,.836));
+  rod(fork,metal,.035,[0,.724,.09],[0,1.087,.158]);
+  fork.add(box(.34,.04,.26,dark,0,.835,-.071),box(.349,.197,.027,cyan,0,.943,-.198));
+  for(const s of [-1,1]){
+    fork.add(box(.02,.206,.262,cyan,.17*s,.945,-.07));
+    for(const z of [-.2,.059])rod(fork,dark,.016,[.17*s,.835,z],[.18*s,1.074,z]);
+    rod(fork,dark,.016,[.18*s,1.074,-.2],[.18*s,1.074,.059]);
+    rod(fork,dark,.016,[-.18,1.074,s<0?-.2:.059],[.18,1.074,s<0?-.2:.059]);
+  }
+  fork.add(box(.081,.047,.044,headl(),0,.795,-.17));
+  bake(fork,{collapse:true});fork.userData.keep=true;g.add(fork);
+  rod(g,dark,.104,[-.061,.312,-.04],[.074,.312,-.04]);
+  const crank=new THREE.Group();crank.position.set(0,.312,-.04);
+  const pedals=[-1,1].map(s=>{
+    rod(crank,metal,.015,[s*.085,0,0],[s*.085,s*.156,0]);
+    const pedal=box(.108,.027,.076,dark,s*.126,s*.156,0);
+    crank.add(pedal);return pedal;
+  });
+  crank.userData.keep=true;g.add(crank);
+  g.userData.pedals=pedals;
+  g.userData.roll=(meters,dt)=>{
+    front.rotation.x=rear.rotation.x=(rear.rotation.x-meters/.35)%(2*Math.PI);
+    crank.rotation.x=(crank.rotation.x-Math.min(meters*1.38,dt*9.8))%(2*Math.PI);
+    for(const pedal of pedals)pedal.rotation.x=-crank.rotation.x;
+  };
+  return bake(g,{collapse:true});
+}
+
+// Подбираемый транспорт в светящемся кольце
+export function makeRidePickup(bike) {
   const g = new THREE.Group();
-  const sc = makeScooter();
+  const sc = bike ? makeCityBike() : makeScooter();
   sc.position.y = 0.35;
-  sc.scale.setScalar(1.15);
+  sc.scale.setScalar(bike ? .94 : 1.15);
   g.add(sc);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0x7dffb0 }));
   ring.rotation.x = Math.PI / 2;

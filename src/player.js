@@ -3,7 +3,7 @@
 // а логику движения оставим.
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
-import { makeScooter } from './props.js';
+import { makeScooter, makeCityBike } from './props.js';
 import { dressCourier, makeBag, BAGS } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS } from './outfits.js';
 
@@ -172,15 +172,21 @@ function mix(a, b, w) {
 export function createPlayer(scene) {
   const m = buildModel();
   scene.add(m.root);
-  // самокат под ногами (показывается, пока st.scooter > 0)
-  const scooter = makeScooter();
-  scooter.visible = false;
-  // Общий поворот ездока и деки, независимо от камеры на перекрёстках.
   const rideFrame=new THREE.Group();
   m.root.add(rideFrame);
-  rideFrame.add(m.body,scooter);
-  const fork=scooter.getObjectByName('steeringFork');
-  const leftGrip=fork.getObjectByName('leftGrip'), rightGrip=fork.getObjectByName('rightGrip');
+  const scooter=makeScooter(), bike=makeCityBike();
+  rideFrame.add(m.body,scooter,bike);
+  let ride, fork, leftGrip, rightGrip;
+  function selectRide(cycling,blue=false){
+    scooter.visible=bike.visible=false;
+    st.cycling=cycling;
+    ride=cycling?bike:scooter;
+    if(!cycling)scooter.userData.setBlue(blue);
+    fork=ride.getObjectByName('steeringFork');
+    leftGrip=fork.getObjectByName('leftGrip');
+    rightGrip=fork.getObjectByName('rightGrip');
+    straighten();
+  }
   const handL=new THREE.Vector3(), handR=new THREE.Vector3();
   function straighten(){
     rideFrame.rotation.set(0,0,0);
@@ -205,8 +211,7 @@ export function createPlayer(scene) {
 
   const motion={};
   function resetMotion(){
-    straighten();
-    scooter.visible=false;
+    selectRide(false);
     Object.assign(motion,{steer:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
@@ -245,7 +250,7 @@ export function createPlayer(scene) {
     st.footstep=false;
     motion.age+=dt;
     if(st.air) motion.impact=0;
-    scooter.visible = st.scooter > 0 && !st.dead;
+    ride.visible = st.scooter > 0 && !st.dead;
     if (st.dead) { straighten(); motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
@@ -300,7 +305,7 @@ export function createPlayer(scene) {
       const ahead=st.distance+Math.min(1.4,speed*.065);
       const before=laneX(st.lane,ahead-2), after=laneX(st.lane,ahead+2);
       const angle=Math.atan((after-before)/4);
-      if(scooter.visible){
+      if(ride.visible){
         // Дека следует касательной. Руль и наклон зависят от изменения
         // направления, поэтому к концу каждого изгиба колёса выравниваются.
         const weight=e*(1-Math.abs(targetLean));
@@ -309,8 +314,8 @@ export function createPlayer(scene) {
         curve=THREE.MathUtils.clamp(curvature*16,-1,1)*weight;
       }else bend=THREE.MathUtils.clamp(angle*2.65,-.7,.7);
     }
-    if(scooter.visible){
-      scooter.userData.roll(speed*dt);
+    if(ride.visible){
+      ride.userData.roll(speed*dt,dt);
       const k=1-Math.exp(-dt*22);
       rideFrame.rotation.y+=(-heading-rideFrame.rotation.y)*k;
       rideFrame.rotation.z+=(-curve*.135-rideFrame.rotation.z)*k;
@@ -328,7 +333,7 @@ export function createPlayer(scene) {
     m.root.position.set(st.x, st.y, 0);
     // при смене полосы корпус слегка наклоняется в сторону движения
     const laneVel=motion.steer;
-    m.root.rotation.z=-laneVel*(hero && !scooter.visible ? .074 : .18);
+    m.root.rotation.z=-laneVel*(hero && !ride.visible ? .074 : .18);
     m.root.rotation.y=hero ? 0 : -laneVel*.15;
     if(hero) return;
     let p=runPose(st.phase);
@@ -438,6 +443,8 @@ export function createPlayer(scene) {
   const RIDE = {
     feet: [[-0.07, 0.27, -0.16], [0.08, 0.27, 0.24]],     // щиколотки: левая нога впереди, правая сзади
   };
+  const footBefore=new THREE.Quaternion(), footDelta=new THREE.Quaternion();
+  const ankle=new THREE.Vector3();
   function ridePose(hero, w, crouch) {
     const r = hero.rig;
     if (!r) return;
@@ -451,9 +458,19 @@ export function createPlayer(scene) {
     // руки на руль: локти вниз и в стороны
     twoBone(r.LeftArm, r.LeftForeArm, r.LeftHand, leftGrip.getWorldPosition(handL), toW([-1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
     twoBone(r.RightArm, r.RightForeArm, r.RightHand, rightGrip.getWorldPosition(handR), toW([1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
-    // ноги на деку: колени вперёд
-    twoBone(r.LeftUpLeg, r.LeftLeg, r.LeftFoot, toW(RIDE.feet[0]), toW([-0.2, 0.5, -1]).sub(toW([0, 0.5, 0])), w);
-    twoBone(r.RightUpLeg, r.RightLeg, r.RightFoot, toW(RIDE.feet[1]), toW([0.2, 0.5, -1]).sub(toW([0, 0.5, 0])), w);
+    // Для велосипеда цели IK следуют за педалями, подошва остаётся горизонтальной.
+    for(let i=0;i<2;i++){
+      const up=i?r.RightUpLeg:r.LeftUpLeg, leg=i?r.RightLeg:r.LeftLeg, foot=i?r.RightFoot:r.LeftFoot;
+      if(st.cycling){
+        bike.userData.pedals[i].localToWorld(ankle.set(0,.105,.046));
+        foot[0].getWorldQuaternion(footBefore);
+      }else root.localToWorld(ankle.fromArray(RIDE.feet[i]));
+      twoBone(up,leg,foot,ankle,toW([i?.2:-.2,.5,-1]).sub(toW([0,.5,0])),w);
+      if(st.cycling){
+        foot[0].getWorldQuaternion(footDelta).invert().premultiply(footBefore);
+        applyWorld(foot,footDelta,w);
+      }
+    }
   }
 
   function setHero(gltf) {
@@ -637,15 +654,15 @@ export function createPlayer(scene) {
     if (st.dead && !hero.actions.fall) { h.rotation.x = Math.min(1.4, h.rotation.x + dt * 5); return; }
     h.rotation.x = hero.actions.slide ? 0 : st.wSlide * 0.9;
     h.position.y = hero.actions.slide ? 0 : -st.wSlide * 0.35;
-    // на самокате: встал на деку, присел (подкат — ниже), руки на руле
-    const riding = scooter.visible && st.stumbleT <= 0 && st.giveT <= 0;
+    // Посадка и опора на руль
+    const riding = ride.visible && st.stumbleT <= 0 && st.giveT <= 0;
     hero.ride += ((riding ? 1 : 0) - hero.ride) * Math.min(1, dt * 10);
     if (hero.ride > 0.01) {
-      h.rotation.x = 0; h.position.z = 0;
-      h.position.y = hero.ride * (st.slideT > 0 ? -0.12 : 0.08);
+      h.rotation.x=0;
+      h.position.z=st.cycling ? hero.ride*.095 : 0;
+      h.position.y=hero.ride*(st.cycling ? -.035 : st.slideT>0 ? -.12 : .08);
       ridePose(hero, hero.ride, st.slideT > 0);
-    }
-    h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
+    }else h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
     followMotion(dt,speed);
   }
 
@@ -745,5 +762,5 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, setScooterBlue:scooter.userData.setBlue, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }

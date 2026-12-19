@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const colors = {
-  scooter:0x45eaff, energy:0xc5ff39, cashback:0x43ffb0,
+  bike:0x00d6cd, scooter:0x45eaff, energy:0xc5ff39, cashback:0x43ffb0,
   baursak:0xffbd39, gift:0xff486d, outfit:0xbd8aff
 };
 

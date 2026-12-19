@@ -569,7 +569,7 @@ function applyUpgrades() {
 // значок действующих усилений (самокат, энергетик) — один на все
 function powerHud() {
   const parts = [];
-  if (player.st.scooter > 0) parts.push('🛴 ' + Math.ceil(player.st.scooter));
+  if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   hud.power.textContent = parts.join('   ');
@@ -948,7 +948,7 @@ function step(dt) {
       player.st.scooter = 0; ghostT = 1.2; lastHit = null;
       player.stumble(); audio.bonk(); audio.scooterOff();
       hud.power.classList.remove('show');
-      showBonus(t('Самокат разбит!'), true);
+      showBonus(t(player.st.cycling?'Велосипед сломан!':'Самокат разбит!'), true);
       shake = 0.7;
       if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
     } else if (lastHit && guard >= 1) {
@@ -978,12 +978,12 @@ function step(dt) {
         showBonus(t('Бауырсақ! +{0} с', BAURSAK_TIME));
         missionDone(progress.report('baursak', 1));
       }
-      if (pw === 'scooter') {
+      if (pw === 'scooter' || pw === 'bike') {
         events.onScooter(player.st.distance);
-        player.setScooterBlue(pickup.obj.userData.spin.userData.blue);
+        player.selectRide(pw==='bike',pickup.obj.userData.spin.userData.blue);
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
-        showBonus(t('Самокат! Быстрее на {0} с', SCOOTER_TIME));
+        showBonus(t(player.st.cycling?'Велосипед! Быстрее на {0} с':'Самокат! Быстрее на {0} с', SCOOTER_TIME));
         powerHud();
         missionDone(progress.report('scooter', 1));
       }

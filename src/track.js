@@ -6,7 +6,7 @@ import { CFG, laneX, avenue, BAY, bayOffset } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
-import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeScooterPickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
+import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup } from './energy.js';
 import { makeOutfitPickup } from './outfits.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
@@ -76,8 +76,8 @@ export function createTrack(scene) {
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
-  let blueScooter=false;
-  const powerPool = { scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
+  let blueScooter=false, nextBike=true;
+  const powerPool = { bike: [], scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -160,11 +160,15 @@ export function createTrack(scene) {
     // самокат — перед рядом в свободной полосе (предыдущий ряд кончился ≥12 м назад)
     if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
-      const obj = powerPool.scooter.pop() || makeScooterPickup();
-      obj.userData.spin.userData.setBlue(blueScooter);
-      blueScooter=!blueScooter;
+      const type=nextBike?'bike':'scooter';
+      const obj=powerPool[type].pop() || makeRidePickup(nextBike);
+      if(!nextBike){
+        obj.userData.spin.userData.setBlue(blueScooter);
+        blueScooter=!blueScooter;
+      }
+      nextBike=!nextBike;
       scene.add(obj);
-      powers.push({ type: 'scooter', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
+      powers.push({ type, lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextPower = s + rnd(650, 1100);
     } else if (s >= nextBaursak && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // тарелка бауырсаков: чаще на тротуаре, иначе в открытой полосе

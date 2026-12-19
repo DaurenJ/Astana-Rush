@@ -106,7 +106,9 @@ export function createVehicleFx(scene) {
     }
     if(fx.beacon && fx.moving) {
       const side=Math.sin(clock*10)>0?1:-1;
-      lamp(side*0.4,fx.beacon,fleet?-0.06:0,1.2,0.68,side>0?blue:red);
+      if(obj.userData.truck==='ambulance'){
+        lamp(side*(front?.46:.635),fx.beacon,front?1.16:-2.69,.86,.54,blue);
+      }else lamp(side*0.4,fx.beacon,fleet?-0.06:0,1.2,0.68,side>0?blue:red);
     }
   }
   return (dt,objects,traffic,night,quality)=>{

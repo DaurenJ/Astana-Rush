@@ -3,10 +3,10 @@
 // (полоса 2): у прилавка он отдаёт сумку и забирает новую. Пробежал мимо — −10 с.
 import * as THREE from 'three';
 import { CFG, avenue, laneX as centerX } from './config.js';
-import { disposeGeometries } from './bake.js';
+import { bake, disposeGeometries } from './bake.js';
 import { createVenues } from './venues.js';
 export { setKioskModel } from './venues.js';
-import { makeTakeaway, makeSnack } from './courier.js';
+import { makeTakeaway, makeSnack, makeBag, BAGS } from './courier.js';
 import { makePed } from './people.js';
 
 const SKINS = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
@@ -78,7 +78,152 @@ function signTexture(color) {
   return t;
 }
 
+// Соперник движется рядом с игровой полосой и не участвует в столкновениях.
+function makeRival(){
+  const g=new THREE.Group(),dark=mat(0x202534),red=mat(0xe13a28),metal=mat(0x93aabd);
+  const light=mat(0xfff5ce),jacket=mat(0x482578),pants=mat(0x243244);
+  function oval(m,x,y,z,w,h,d){
+    const o=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),m);
+    o.position.set(x,y,z);o.scale.set(w,h,d);g.add(o);return o;
+  }
+  function rod(m,r,a,b){
+    const v=new THREE.Vector3(...a),end=new THREE.Vector3(...b);
+    const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,v.distanceTo(end),8),m);
+    o.position.lerpVectors(v,end,.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),end.sub(v).normalize());g.add(o);
+  }
+  const wheels=[];
+  for(const z of [-.59,.59]){
+    const hub=new THREE.Group();hub.position.set(0,.253,z);
+    const tyre=new THREE.Mesh(new THREE.TorusGeometry(.196,.057,7,20),dark);
+    tyre.rotation.y=Math.PI/2;hub.add(tyre);
+    for(let i=0;i<5;i++){
+      const spoke=new THREE.Mesh(new THREE.BoxGeometry(.055,.28,.022),metal);
+      spoke.rotation.x=i*Math.PI/5;hub.add(spoke);
+    }
+    bake(hub,{collapse:true});hub.userData.keep=true;g.add(hub);wheels.push(hub);
+  }
+  oval(red,0,.486,.394,.263,.227,.483);
+  oval(dark,0,.694,.237,.227,.077,.405);
+  oval(red,0,.656,-.495,.242,.384,.136).rotation.x=.26;
+  oval(red,0,.487,-.585,.115,.071,.283);
+  rod(dark,.105,[0,.285,-.46],[0,.285,.21]);
+  rod(metal,.034,[0,.255,-.59],[0,1.045,-.414]);
+  rod(dark,.032,[-.351,1.049,-.405],[.351,1.049,-.405]);
+  oval(light,0,1.046,-.493,.116,.085,.056);
+  oval(new THREE.MeshStandardMaterial({color:0xff2211,emissive:0xff1600}),0,.543,.832,.133,.055,.045);
+  for(const s of [-1,1]){
+    rod(metal,.012,[s*.218,1.05,-.409],[s*.344,1.233,-.43]);
+    oval(dark,s*.344,1.23,-.43,.062,.045,.024);
+    rod(pants,.089,[s*.114,.793,.118],[s*.19,.638,-.243]);
+    rod(pants,.071,[s*.19,.638,-.243],[s*.153,.394,-.076]);
+    oval(light,s*.153,.376,-.15,.075,.051,.134);
+    rod(jacket,.068,[s*.178,1.273,-.014],[s*.267,1.033,-.137]);
+    rod(jacket,.055,[s*.267,1.033,-.137],[s*.286,1.047,-.378]);
+    oval(dark,s*.286,1.047,-.397,.058,.055,.077);
+  }
+  oval(jacket,0,1.046,.049,.228,.342,.162).rotation.x=-.22;
+  oval(red,0,1.53,-.074,.193,.217,.207);
+  oval(dark,0,1.526,-.164,.197,.127,.167);
+  oval(light,0,1.54,-.056,.042,.214,.2);
+  const bag=makeBag(BAGS[3]);
+  bag.position.set(0,1.091,.328);bag.rotation.x=-.14;g.add(bag);
+  const rack=new THREE.Mesh(new THREE.BoxGeometry(.43,.043,.394),dark);
+  rack.position.set(0,.78,.748);g.add(rack);
+  bake(g,{collapse:true});
+  g.userData.wheels=wheels;
+  return g;
+}
+
+function makeRover(){
+  const g=new THREE.Group(),wheels=[];
+  const shell=mat(0xf6f7ed),dark=mat(0x152635),aqua=mat(0x00b7c1),gold=mat(0xffb72a);
+  const led=new THREE.MeshStandardMaterial({color:0x46ffff,emissive:0x1ac9e6});
+  function box(m,x,y,z,w,h,d,parent=g){
+    const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+    o.position.set(x,y,z);parent.add(o);return o;
+  }
+  box(dark,0,.211,0,.51,.155,.798);
+  box(aqua,0,.31,0,.637,.126,.871);
+  for(const s of [-1,1]){
+    box(shell,s*.299,.5,0,.061,.36,.842);
+    box(shell,0,.5,s*.408,.591,.36,.068);
+    box(dark,0,.539,s*.446,.49,.169,.023);
+    for(const x of [-.106,.106])box(led,x,.548,s*.46,.045,.078,.012);
+    for(const z of [-.308,0,.308]){
+      const wheel=new THREE.Group();
+      wheel.position.set(s*.318,.136,z);
+      for(const [r,w,m] of [[.136,.087,dark],[.083,.093,shell],[.052,.096,aqua]]){
+        const disk=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,16),m);
+        disk.rotation.z=Math.PI/2;wheel.add(disk);
+      }
+      box(dark,s*.05,0,0,.012,.02,.095,wheel);
+      bake(wheel,{collapse:true});wheel.userData.keep=true;g.add(wheel);wheels.push(wheel);
+    }
+  }
+  // Мачта с флажком заметна над припаркованными автомобилями.
+  box(dark,-.315,1.017,.368,.022,1.016,.022);
+  box(gold,-.226,1.416,.368,.204,.127,.016);
+  box(led,-.315,1.535,.368,.048,.046,.048);
+  const lid=new THREE.Group();
+  lid.position.set(0,.689,-.44);
+  box(aqua,0,0,.44,.672,.061,.888,lid);
+  box(shell,0,.039,.44,.617,.027,.81,lid);
+  box(dark,0,.067,.72,.17,.024,.042,lid);
+  bake(lid,{collapse:true});lid.userData.keep=true;g.add(lid);
+  bake(g,{collapse:true});
+  g.userData={wheels,lid};
+  return g;
+}
+
 export function createDelivery(scene) {
+  const rider=makeRival(),rover=makeRover();
+  rider.visible=rover.visible=false;
+  scene.add(rider,rover);
+  const boxStart=new THREE.Vector3(),rackPoint=new THREE.Vector3();
+  let pickupTime=-1,lastZ=0,lastAhead=0;
+  function racePose(dt,left,ahead,race){
+    if(!race || ahead>85 || race.won && race.lead< -6){
+      rider.visible=rover.visible=false;
+      return;
+    }
+    const {robot,lost,lead,won}=race;
+    const rival=robot?rover:rider;
+    const side=left?-1:1;
+    const trackX=centerX(left?(avenue.yard?-1:-3):2);
+    if(lost && pickupTime<0){
+      pickupTime=0;
+      nextBag.getWorldPosition(boxStart);
+      boxStart.z+=ahead;
+      scene.attach(nextBag);
+      missed=true;
+    }
+    if(lost)pickupTime+=dt;
+    const exit=Math.max(0,pickupTime-.48);
+    const z=lost ? -ahead-.32-12*exit*exit : -lead;
+    const pullIn=won?0:THREE.MathUtils.smoothstep(20-ahead,0,8)*(1-THREE.MathUtils.smoothstep(exit,0,.54));
+    const x=trackX+side*(-.79+.99*pullIn);
+    if(rival.visible){
+      const roll=(z-lastZ+ahead-lastAhead)/(robot ? .136 : .253);
+      for(const wheel of rival.userData.wheels)wheel.rotation.x+=roll;
+    }
+    lastZ=z;lastAhead=ahead;
+    rival.visible=true;
+    rival.position.set(x,.15,z);
+    rival.rotation.y=side*(lost ? .17*Math.sin(Math.min(1,exit/.54)*Math.PI):-.14*Math.sin(pullIn*Math.PI));
+    if(robot){
+      const open=won?0:THREE.MathUtils.smoothstep(18-ahead,0,6);
+      rover.userData.lid.rotation.x=-1.58*open*(1-THREE.MathUtils.smoothstep(pickupTime,.31,.48));
+    }
+    if(lost){
+      const u=Math.min(1,pickupTime/.31);
+      rackPoint.set(x,robot ? .51 : .95,z+(robot ? 0 : .748));
+      nextBag.position.copy(boxStart);nextBag.position.z-=ahead;
+      nextBag.position.lerp(rackPoint,u*u*(3-2*u));
+      nextBag.position.y+=.38*Math.sin(Math.PI*u);
+      if(robot)nextBag.scale.setScalar(1-.55*u);
+    }
+  }
   const root = new THREE.Group();
   scene.add(root);
   const laneX = CFG.walkLaneX;
@@ -173,6 +318,11 @@ export function createDelivery(scene) {
 
   // новая точка: другое заведение и продавец, новый заказ на прилавке
   function renew(district = 'left', direct = false) {
+    rider.visible=rover.visible=false;pickupTime=-1;
+    nextBag.scale.setScalar(1);
+    root.add(nextBag);
+    nextBag.position.set(counterX+.1,1.28,-.9);
+    nextBag.rotation.set(0,0,0);
     customer = direct;
     departed = false;
     kiosk.visible = sign.visible = signPole.visible = !customer;
@@ -206,6 +356,7 @@ export function createDelivery(scene) {
 
   // s — позиция точки на маршруте, d — дистанция игрока
   function update(dt, s, d, pal, next = pal, left = false) {
+    playerDistanceDelta=d-lastDistance;lastDistance=d;
     time += dt;
     setColor(pal, next);
     const ahead = s - d;
@@ -256,5 +407,5 @@ export function createDelivery(scene) {
     }
   }
 
-  return { update, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
+  return { update, racePose, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
 }

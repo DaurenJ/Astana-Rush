@@ -454,7 +454,10 @@ function dvHint(target,left,ready,ahead){
   cue.classList.toggle('show',!!target);
   if(!target){cueText.textContent='';return;}
   const arrow=ready?'✓':left?'←':'→';
-  const title=t(target)+' · '+t(ready?'На месте':'На тротуар');
+  let title=t(target)+' · '+t(ready?'На месте':'На тротуар');
+  if(rivalRace && !rivalRace.won){
+    title=(rivalRace.robot?'🤖 ':'🛵 ')+t(ready?'Держись здесь':'На тротуар')+' '+Math.floor(rivalRace.meters)+'/'+raceGoal+' '+t('м');
+  }
   const meters=Math.max(0,Math.ceil(ahead))+' '+t('м');
   if(cueArrow.textContent!==arrow)cueArrow.textContent=arrow;
   if(cueText.textContent!==title)cueText.textContent=title;
@@ -469,6 +472,50 @@ const cornerPivot = new THREE.Vector3();
 const orderView=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-.4);
 const directOrder = k => k % 4 === 1 || k % 4 === 2;
 const WALK = 2; // полоса-тротуар у домов
+// Редкая гонка до прилавка. Считаем путь, чтобы ускорения не сокращали шанс победы.
+const rivalDemo=new URLSearchParams(location.search).get('rival');
+const raceGoal=18;
+let rivalRace=null,skipRestaurant=false;
+function startRace(ahead){
+  const demo=dv.k===0 && ['scooter','robot'].includes(rivalDemo);
+  const active=!skipRestaurant && (demo || Math.random()<.21);
+  skipRestaurant=active;
+  if(!active)return;
+  const robot=demo ? rivalDemo==='robot' : Math.random()<.4;
+  rivalRace={robot,previous:ahead,meters:0,lead:-5,lost:false,won:false};
+  showBonus(t(robot?'🤖 Робот спешит за заказом!':'🛵 Соперник! Беги по тротуару к заказу'));
+}
+function advanceRace(ahead,onWalk){
+  const r=rivalRace;
+  if(!r || r.lost)return;
+  const distance=Math.max(0,Math.min(85,r.previous)-Math.max(20,ahead));
+  r.previous=ahead;
+  if(onWalk && player.st.laneT>=.8)r.meters=Math.min(raceGoal,r.meters+distance);
+  if(r.meters>=raceGoal && ahead<=33 && !r.won){
+    r.won=true;
+    showBonus(t('Финишный рывок! К прилавку'));
+  }
+  const pass=THREE.MathUtils.smoothstep(85-ahead,0,r.robot?29:23);
+  const finish=THREE.MathUtils.smoothstep(20-ahead,0,8);
+  const catchup=THREE.MathUtils.smoothstep(62-ahead,0,35);
+  r.lead=-5+pass*17-catchup*Math.min(9,r.meters*.5);
+  if(r.won)r.lead-=7*THREE.MathUtils.smoothstep(33-ahead,0,14);
+  r.lead+=(r.won?-6:12.32-r.lead)*finish;
+  if(!r.won && ahead<=12){
+    r.lost=true;
+    dv.phase='leave';dv.switched=false;
+    dvHint('');
+    showBonus(t(r.robot?'🤖 Робот забрал заказ. Без штрафа!':'🛵 Соперник забрал заказ. Без штрафа!'));
+    // До следующей точки далеко: сохраняем обычную прибавку времени,
+    // но заказ, деньги и прогресс задания не начисляем.
+    timeLeft+=deliverySeconds(player.st.distance);
+    dv.price=orderPrice(dv.k);updateEarn();
+  }
+}
+function deliverySeconds(d){
+  const travel=CFG.deliveryEvery/speedAt(d+CFG.deliveryEvery/2);
+  return Math.min(CFG.deliveryTime,Math.round(.8*travel));
+}
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
   const left = !!dv.left;
@@ -476,8 +523,12 @@ function updateDelivery(dt) {
   const onWalk = player.st.lane === (left ? (avenue.yard ? -1 : -3) : WALK);
   if(dv.phase==='idle' && state==='run'){
     dv.notice=Math.max(95,Math.min(145,speed*(avenue.wide?5.2:4.4)));
-    if(ahead<dv.notice)dv.phase='approach';
+    if(ahead<dv.notice){
+      dv.phase='approach';
+      if(!direct)startRace(ahead);
+    }
   }
+  if(dv.phase==='approach' && state==='run')advanceRace(ahead,onWalk);
   if (dv.phase === 'approach') {
     dvHint(direct?'Клиент':'Прилавок',left,onWalk,ahead);
     if (ahead <= 1.2) {
@@ -509,8 +560,7 @@ function updateDelivery(dt) {
       audio.delivery();
       dv.count++;
       // На быстрых участках путь до следующего заказа занимает меньше времени.
-      const travel=CFG.deliveryEvery/speedAt(d+CFG.deliveryEvery/2);
-      const seconds=Math.min(CFG.deliveryTime,Math.round(.8*travel));
+      const seconds=deliverySeconds(d);
       timeLeft += seconds;
       // оплата за заказ в тенге + иногда чаевые
       const pay = dv.price;
@@ -539,6 +589,7 @@ function updateDelivery(dt) {
     if (dv.t >= CORNER_TIME) dv.phase = 'leave';
   }
   if (dv.phase === 'leave' && ahead < -28) {
+    rivalRace=null;
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
     dv.left = !avenue.classic && (dv.count % 2 === 1);
     delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k));
@@ -552,6 +603,7 @@ function updateDelivery(dt) {
   const walkLane = left ? (avenue.yard ? -1 : -3) : WALK;
   corner.approach(entering,left ? -1 : 1,laneX(walkLane),ahead);
   delivery.update(dt, deliveryS(dv.k), d, BAGS[dv.mark], BAGS[(dv.mark + 1) % BAGS.length], left);
+  delivery.racePose(dt,left,ahead,(dv.phase==='approach' || rivalRace?.lost) ? rivalRace : null);
 }
 
 // ---------- инспектор ----------
@@ -699,6 +751,7 @@ function restart() {
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
   newRunProgress();
   tut.stop(); track.quiet = false;
+  rivalRace=null;skipRestaurant=false;
   delivery.renew(landmarks.districtAt(deliveryS(0)));
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);

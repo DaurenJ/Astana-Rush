@@ -1,6 +1,6 @@
 // Инспектор: видит, что курьер бежит по проезжей части, свистит, машет «стоп»
-// и выходит на дорогу в его полосу. Поймал — забирает время (−8 с), курьер спотыкается.
-// Уйти можно: сменить полосу, перепрыгнуть его или бежать по тротуару (там можно).
+// и бросается за ним вдогонку. Поймал — забирает время (−8 с), курьер спотыкается.
+// Уйти можно: сменить полосу, прыгнуть во время рывка или бежать по тротуару (там можно).
 // Основная модель — police.glb. Резервная — курьер в форме инспектора,
 // фуражка и полосатый жезл; анимации — общие (wave, run, give, idle).
 import * as THREE from 'three';
@@ -181,7 +181,7 @@ export function createInspector(scene) {
     if(!mixer || avenue.yard) return false;
     const left=avenue.wide && lane<0;
     const x=left ? avenue.left-.9 : CFG.roadHalf+.9;
-    Object.assign(st,{phase:'warn',s,x,caught:false,left,lock:null,age:0,previous:null});
+    Object.assign(st,{phase:'warn',s,x,caught:false,left,lock:null,age:0,elapsed:0});
     root.visible=true;
     st.holder.rotation.y=left ? .54 : -.54;
     mixer.stopAllAction();
@@ -200,67 +200,90 @@ export function createInspector(scene) {
     signal+=((raised?1:0)-signal)*(1-Math.exp(-dt*16));
     const sweep=st.phase==='warn' ? .22*Math.sin(st.age*5) : 0;
     axis.set(-.76+signal*(.45+sweep),-.52+1.5*signal,.44-.3*signal).normalize();
+    if(st.phase==='chase' && st.lock!==null)axis.set(-.38,.1,.93).normalize();
     if(st.phase==='ticket') axis.set(-.96,.32,.02).normalize();
     axis.applyQuaternion(st.holder.quaternion);
     baton.parent.getWorldQuaternion(orientation).invert();
     baton.quaternion.setFromUnitVectors(up,axis).premultiply(orientation);
   }
 
-  // В конце манёвра инспектор фиксирует цель. Игрок может уйти с полосы
-  // за оставшиеся полсекунды, уйти на тротуар или перепрыгнуть инспектора.
+  // Сначала инспектор выходит сбоку. После разворота он преследует игрока
+  // две секунды, а перед рывком фиксирует полосу и больше не меняет цель.
+  const WINDUP=1.52, FINISH=2.04;
   function update(dt,p){
-    if(st.phase==='off') return null;
+    if(st.phase==='off')return null;
+    if(!p.alive){hide();return null;}
     let ev=null;
     st.age+=dt;
     let ahead=st.s-p.d;
-    const closing=Math.max(11,p.speed||11)+2.6;
-    const first=avenue.wide ? -2 : -1;
+    const first=avenue.wide?-2:-1;
     const sidewalk=p.lane<first || p.lane>1;
-    if(st.phase==='warn' && p.alive && ahead<Math.max(34,closing*1.98)){
-      st.phase='chase'; ev='whistle'; play('run',.14);
+    const side=st.left?-1:1;
+    const turnAt=Math.max(5,p.speed*.42);
+    let face=-side*.54;
+    const startX=st.x;
+    if(st.phase==='warn' && ahead<Math.max(31,p.speed*1.85)){
+      if(sidewalk){hide();return null;}
+      st.phase='intercept';ev='whistle';play('run',.14);
     }
-    let face=st.left ? .54 : -.54;
-    if(st.phase==='chase' && p.alive){
-      const target=laneX(THREE.MathUtils.clamp(p.lane,first,1));
-      if(st.lock===null && ahead<=closing*.57){
-        st.lock=target;
-      }
-      const dx=(st.lock??target)-st.x;
-      const reach=Math.max(3.4,Math.min(4.8,Math.abs(dx)*closing/Math.max(1,ahead-.48*closing)));
-      const dxStep=THREE.MathUtils.clamp(dx,-reach*dt,reach*dt);
-      st.x+=dxStep;
-      const planted=st.lock!==null && Math.abs(st.lock-st.x)<.01;
-      if(planted) play('wave',.135);
-      const forward=planted ? 0 : 2.6;
-      st.s-=forward*dt;
+    if(st.phase==='intercept'){
+      const target=THREE.MathUtils.clamp(p.x+side*1.18,laneX(first)-.56,laneX(1)+.56);
+      st.x+=THREE.MathUtils.clamp(target-st.x,-4.7*dt,4.7*dt);
+      st.s-=2.1*dt;
       ahead=st.s-p.d;
-      face=planted ? 0 : Math.atan2(dxStep,Math.max(.00001,dt*forward))*.7;
-      if(actions.run) actions.run.timeScale=.81+Math.abs(dxStep)/Math.max(dt,.001)*.095;
-      // Проверяем и отрезок между кадрами, чтобы пропуск кадра не менял результат.
-      const prev=st.previous;
-      const crossed=prev && prev.ahead>0 && ahead<=0;
-      const u=crossed ? prev.ahead/(prev.ahead-ahead) : 1;
-      const offset=crossed ? THREE.MathUtils.lerp(prev.offset,p.x-st.x,u) : p.x-st.x;
-      const height=crossed ? THREE.MathUtils.lerp(prev.height,p.y,u) : p.y;
-      if(!sidewalk && (crossed || Math.abs(ahead)<.7) && Math.abs(offset)<.75 && height<1.05){
-        st.phase='ticket';st.caught=true;ev='caught';play('give',.1);
-      } else if(ahead< -1.5){st.phase='missed';play('idle',.2);}
+      const turn=1-THREE.MathUtils.smoothstep(ahead,0,turnAt);
+      face=THREE.MathUtils.lerp(Math.atan2(st.x-startX,2.1*dt),-side*Math.PI,turn);
+      if(ahead<=0){
+        st.phase='chase';st.elapsed=0;
+        st.followX=p.x;
+        st.flank=st.x>=p.x?1:-1;
+      }
     }
-    if(st.phase==='ticket') face=0;
-    if(st.phase==='missed') face=p.x<st.x ? -2.65 : 2.65;
-    if(ahead< -40){hide();return ev;}
-    st.holder.rotation.y+=(face-st.holder.rotation.y)*(1-Math.exp(-dt*10));
+    if(st.phase==='chase'){
+      st.elapsed+=dt;
+      const t=st.elapsed;
+      if(sidewalk || !p.clear){
+        st.phase='missed';
+      }else{
+        st.followX+=(p.x-st.followX)*(1-Math.exp(-dt*4.7));
+        if(t>=WINDUP && st.lock===null){
+          st.lock=laneX(p.lane);
+          ev='dash';
+        }
+        const dash=THREE.MathUtils.smoothstep(t,WINDUP,FINISH);
+        const target=st.lock??(st.followX+st.flank*.67);
+        const step=dt*(st.lock===null?4.3:5.2);
+        st.x+=THREE.MathUtils.clamp(target-st.x,-step,step);
+        // Держимся за плечом курьера, не перекрывая обзор с камеры.
+        const gap=1.62*THREE.MathUtils.smoothstep(t,0,.38)-.34*t/FINISH-.64*dash;
+        st.s=p.d-gap;
+        ahead=-gap;
+        face=-side*Math.PI-Math.atan2(st.x-startX,Math.max(.001,dt*p.speed));
+        if(t>=FINISH){
+          if(Math.abs(p.x-st.x)<.77 && p.y<1.05){
+            st.phase='ticket';st.caught=true;ev='caught';play('give',.075);
+          }else st.phase='missed';
+        }
+      }
+    }
+    if(current==='run' && actions.run){
+      actions.run.timeScale=st.phase==='intercept'?1.03:st.lock===null?1.24:1.53;
+    }
+    if(st.phase==='missed'||st.phase==='ticket'){
+      face=-side*Math.PI;
+      if(st.phase==='missed' && ahead< -5)play('idle',.25);
+    }
+    if(ahead< -12){hide();return ev;}
+    const delta=face-st.holder.rotation.y;
+    st.holder.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*14));
     const curb=st.x>CFG.roadHalf || avenue.wide && st.x<avenue.left;
     root.position.set(st.x,curb ? .15 : 0,-ahead);
     if(current==='wave'){
-      // Используем только часть клипа с поднятым предплечьем.
       actions.wave.paused=true;
-      actions.wave.time=st.phase==='warn' ? 1.58+.62*Math.sin(st.age*3) : 1.42;
+      actions.wave.time=1.58+.62*Math.sin(st.age*3);
     }
     mixer.update(dt);
     gesture(dt);
-    st.previous=st.previous||{};
-    st.previous.ahead=ahead;st.previous.offset=p.x-st.x;st.previous.height=p.y;
     return ev;
   }
 

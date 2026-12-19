@@ -651,8 +651,10 @@ function updateInspector(dt) {
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
-  const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run' });
-  if (ev === 'whistle') { audio.whistle(); showBonus(t('Инспектор! Смени полосу или прыгни')); }
+  const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
+    clear:dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
+  if (ev === 'whistle') { audio.whistle(); showBonus(t('Погоня! Уходи на тротуар')); }
+  if (ev === 'dash') showBonus(t('Рывок! Смени полосу или прыгни'));
   if (ev === 'caught' && state === 'run') {
     timeLeft = Math.max(0.5, timeLeft - FINE);
     player.stumble();

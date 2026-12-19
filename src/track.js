@@ -294,7 +294,7 @@ export function createTrack(scene) {
   function planMerge(o,d,meet,source){
     if(o.type!=='car' || !o.k || o.merge || meet-d<98 || (!firstMerge && Math.random()>.64))return;
     const front=o.k>0;
-    const finish=front?39:26;
+    const finish=front?46:32;
     const travel=(o.s-d-finish)/(1+o.k);
     if(travel<=0)return;
     // Коэффициенты движения заданы на метр пути курьера. Проверяем весь
@@ -311,11 +311,12 @@ export function createTrack(scene) {
       const endGap=gap+(o.k-(other.k||0))*travel;
       if(Math.min(gap,endGap)<o.p.len+4 && Math.max(gap,endGap)>-other.p.len-4)return;
     }
-    const start=finish+(front?32:25);
-    if(o.s-d<start+10)return;
+    const start=finish+(front?40:29);
+    const warning=front?42:21;
+    if(o.s-d<start+warning)return;
     const from=laneX(source),dx=laneX(o.lane)-from;
     firstMerge=false;
-    o.merge={source,from,dx,start,finish,signalTime:0};
+    o.merge={source,from,dx,start,finish,warning,signalTime:0};
     o.x=from;
   }
 
@@ -329,14 +330,14 @@ export function createTrack(scene) {
       o.merge=null;
       return;
     }
-    if(ahead>m.start+(front?23:13))return;
+    if(ahead>m.start+m.warning)return;
     m.signalTime+=dt;
     const direction=Math.sign(m.dx)*(front?1:-1);
-    o.obj.userData.turnSignal=m.signalTime%.58<.33?direction:0;
+    o.obj.userData.turnSignal=m.signalTime%.52<.34?direction:0;
     const t=THREE.MathUtils.clamp((m.start-ahead)/(m.start-m.finish),0,1);
-    o.x=m.from+m.dx*t*t*(3-2*t);
+    o.x=m.from+m.dx*t*t*t*(10-15*t+6*t*t);
     // Ограничиваем угол кузова, чтобы не задевать край соседней полосы.
-    o.obj.rotation.y=base+direction*.145*4*t*(1-t);
+    o.obj.rotation.y=base+direction*.145*16*t*t*(1-t)*(1-t);
   }
 
   function wideRow(s,d,pace){
@@ -569,12 +570,12 @@ export function createTrack(scene) {
       const pace=Math.max(speedAt(nextRow),speed);
       if (avenue.yard) {
         yardRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(29,36)-4*difficulty(d),pace*1.08);
+        nextRow += Math.max(rnd(29,36)-4*difficulty(d),pace*1.18);
         continue;
       }
       if (avenue.wide) {
         wideRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(32,39)-6*difficulty(d),pace*1.18);
+        nextRow += Math.max(rnd(32,39)-6*difficulty(d),pace*1.25);
         continue;
       }
       if (nextRow >= nextWorks) {
@@ -588,7 +589,7 @@ export function createTrack(scene) {
       }
       const longest = genRow(nextRow, d, pace);
       const k = difficulty(nextRow);
-      const gap = Math.max(THREE.MathUtils.lerp(31, 19, k) + rnd(0, 6), longest + 12, pace*1.04);
+      const gap = Math.max(THREE.MathUtils.lerp(31, 19, k) + rnd(0, 6), longest + 12, pace*1.17);
       if (Math.random() < 0.7) genChainCoins(nextRow + longest + 3, nextRow + gap - 4);
       nextRow += gap;
     }
@@ -838,9 +839,9 @@ export function createTrack(scene) {
     }
     // тротуар: урны, скамейки, штендеры — перепрыгивать
     const JUMPS = ['bins', 'bench', 'stand', 'planter', 'flowerbin'];
-    for (let u = s + rnd(6, 10); u < s + L; u += Math.max(rnd(14,19),speedAt(u)*1.02)) addObstacle(JUMPS[(Math.random() * JUMPS.length) | 0], 2, u);
+    for (let u = s + rnd(13, 18); u < s + L - 12; u += Math.max(rnd(18,23),speedAt(u)*1.35)) addObstacle(JUMPS[(Math.random() * JUMPS.length) | 0], 2, u);
     reserved.push({ lane: 2, from: s - 3, to: s + L + 4 });
-    jam = { from: s, to: s + L };
+    jam = { from: s, to: s + L, roofLane:best };
     nextJam = s + L + rnd(1600, 2600);
     return L;
   }

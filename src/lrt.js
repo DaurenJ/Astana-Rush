@@ -131,6 +131,12 @@ export function createLRT(scene) {
   train.visible = false;
   scene.add(train);
 
+  let roofY=DECK_Y+4.25, service=null;
+  // Подводим поезд к участку с трамплином заранее, пока он за горизонтом.
+  function prepare(s){
+    const seg=segs(s).find(g=>g.from<=s && g.to>s);
+    if(seg)service={seg,s,dir:Math.random()<.5?-1:1};
+  }
   let segs = () => [];
   const tr = { seg: null, s: 0, v: 0, lane: 1.2 };
 
@@ -194,13 +200,24 @@ export function createLRT(scene) {
     };
     if (g && tr.seg !== g) { tr.seg = g; respawn(); }
     if (tr.seg && g) {
-      tr.s += tr.v * dt;
+      if(service?.seg===g && !service.ready){
+        service.ready=true;
+        tr.v=service.dir<0 ? -6 : 4;
+        tr.s=service.s+99+(tr.v>0 ? TRAIN_LEN : 0);
+      }
+      const waiting=service?.seg===g && d<service.s+66;
+      if(!waiting)tr.s += tr.v * dt;
       clampHead();                                     // доехал до конца эстакады — стоит в тупике
-      const lo = tr.v < 0 ? tr.s : tr.s - TRAIN_LEN, hi = lo + TRAIN_LEN;
-      if (hi < d - 60 || (tr.v > 0 && lo > d + 240)) respawn();
+      let lo = tr.v < 0 ? tr.s : tr.s - TRAIN_LEN, hi = lo + TRAIN_LEN;
+      if (hi < d - 60 || (!waiting && tr.v > 0 && lo > d + 240)){
+        respawn();
+        lo=tr.v<0?tr.s:tr.s-TRAIN_LEN;hi=lo+TRAIN_LEN;
+      }
+      tr.lo=lo; tr.hi=hi;
+      tr.speed=waiting?0:tr.v;
       // полотно рисуется только рядом (d-40 … d+200): за этими пределами поезд не показываем
-      train.visible = lo > d - 40 && hi < d + CFG.viewDistance + 60;
-      // навстречу — по дальней колее, попутно — по ближней
+      train.visible = hi >= d-40 && lo <= d+CFG.viewDistance+12;
+      // Оба направления обслуживают дальний путь, ближний открыт для обхода.
       train.position.set(X - 1.7, 0, -(tr.s - d));
       train.rotation.y = tr.v < 0 ? 0 : Math.PI;
     } else { train.visible = false; tr.seg = null; }
@@ -216,12 +233,17 @@ export function createLRT(scene) {
     const geo = (o) => { const g = toFloat(o.geometry.clone()); g.applyMatrix4(o.matrixWorld); return g; };
     const head = geo(part.head), mid = geo(part.mid), m = part.head.material;
     head.computeBoundingBox();
+    mid.computeBoundingBox();
+    const high=Math.max(head.boundingBox.max.y,mid.boundingBox.max.y);
+    const scaleY=high>4.1 ? 4.1/high : 1;
+    roofY=DECK_Y+.92+high*scaleY;
     const L = head.boundingBox.max.z - head.boundingBox.min.z, G = 0.35;
     while (train.children.length) train.remove(train.children[0]);
     const seq = ['head', 'mid', 'mid', 'mid', 'tail'];
     seq.forEach((k, i) => {
       const o = new THREE.Mesh(k === 'mid' ? mid : head, m);
       o.position.set(0, DECK_Y + 0.92, -L / 2 - i * (L + G));
+      o.scale.y=scaleY;
       if (k === 'tail') o.rotation.y = Math.PI;
       train.add(o);
     });
@@ -229,12 +251,12 @@ export function createLRT(scene) {
     bake(train);
   }
 
-  // Ближняя колея свободна. Оставляем место на спуск перед башней станции.
+  // Проходимая часть эстакады. Оставляем место на спуск перед башней станции.
   function runway(s){
     const g=segs(s).find(seg=>s>=seg.from && s<seg.to);
     if(!g || Math.abs(g.station-s)<60)return 0;
     return s<g.station ? g.station-60 : g.to;
   }
-  return { runway, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
+  return { runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
 }
 

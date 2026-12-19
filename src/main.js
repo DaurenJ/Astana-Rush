@@ -186,7 +186,7 @@ const clearZones = (side, s, kind, footprint) =>
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
-track.setLrtCheck(s=>landmarks.lrtAt(s),s=>Math.min(lrt.runway(s),deliveryS(dv.k)-105));
+track.setLrtCheck(s=>landmarks.lrtAt(s),s=>Math.min(lrt.runway(s),deliveryS(dv.k)-105),s=>lrt.prepare(s));
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
@@ -954,7 +954,8 @@ function updateCamera(dt) {
   landingDip*=Math.exp(-dt*14);
   const k = 1 - Math.exp(-dt * 10);
   shake = Math.max(0, shake - dt * 2.5);
-  camX += (player.st.x * CFG.camFollowX - camX) * k;
+  const onRails=player.st.railX!=null;
+  camX += (player.st.x * (onRails?1:CFG.camFollowX) - camX) * k;
   // как в Subway Surfers: камера поднимается вместе с поверхностью (крыша машины, автобуса),
   // а прыжок отрабатывает лишь слегка — путь впереди всегда виден сверху
   // вниз камера идёт, только когда курьер действительно спустился и стоит ниже хотя бы 0.35 с:
@@ -969,7 +970,7 @@ function updateCamera(dt) {
   camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
-  camera.lookAt(camX * 0.6 + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
+  camera.lookAt(onRails ? camX : camX * 0.6 + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
   if(bankView)camera.rotateZ(-bankView*.013);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
@@ -1031,7 +1032,18 @@ function selectRoad(d, mode) {
 }
 
 // Прыжок начинается на автобусе. Пересекаем бортик только после набора высоты.
-let railUntil=0, railGrace=0;
+let railUntil=0, railGrace=0, roofJump=false, aboard=false, trainHint=false;
+function switchTrack(x){
+  const st=player.st;
+  if(st.railX===x)return;
+  st.railX=x;
+  st.fromX=st.x;
+  st.laneT=0;
+}
+function trainGap(){
+  if(!lrt.train.visible || lrt.tr.hi<player.st.distance-1)return Infinity;
+  return lrt.tr.lo-player.st.distance;
+}
 function leaveRail(){
   const st=player.st;
   railUntil=0;
@@ -1043,13 +1055,33 @@ function leaveRail(){
 function railInput(a){
   const st=player.st;
   if(railUntil){
-    if(a==='right')leaveRail();
+    if(st.railX==null)return true;
+    if(a==='jump'){
+      if(!st.air){
+        roofJump=st.energy>0 && !aboard;
+        return false;
+      }
+    }else if(a==='right'){
+      roofJump=false;
+      if(st.railX===lrt.farX)switchTrack(lrt.runnerX);
+      else if(st.laneT===1)leaveRail();
+    }else if(a==='left'){
+      const clear=trainGap()>Math.max(5,(speed-lrt.tr.speed)*.38);
+      if((clear || st.y>=lrt.roofY) && railUntil-st.distance>speed*.55)switchTrack(lrt.farX);
+      else if(!st.air)showBonus(t('LRT · ↑ Прыжок с энергией'));
+    }else if(a==='slide' && st.air){
+      roofJump=false;
+      return false;
+    }
     return true;
   }
   if(a==='jump' && avenue.classic && st.lane===-1 && !st.air && st.energy>0 && st.y>=3.15 &&
     track.obstacles.some(o=>o.type==='bus' && Math.abs(st.x-o.x)<1.25 && st.distance>=o.s && st.distance<=o.s+o.p.len)){
     const end=Math.min(lrt.runway(st.distance),deliveryS(dv.k)-105);
-    if(end>st.distance+55)railUntil=end;
+    if(end>st.distance+55){
+      railUntil=end;
+      roofJump=aboard=trainHint=false;
+    }
   }
   return false;
 }
@@ -1058,15 +1090,34 @@ function railFloor(dt){
   if(!railUntil)return 0;
   const st=player.st;
   if(st.distance>=railUntil || !avenue.classic){leaveRail();return 0;}
+  // На выходе сначала переходим на ближнюю колею, потом спрыгиваем на дорогу.
+  if(st.railX===lrt.farX && railUntil-st.distance<speed*.42)switchTrack(lrt.runnerX);
   if(st.railX==null){
     if(!st.air){railUntil=0;return 0;}
     if(st.y<lrt.runnerY)return 0;
-    st.railX=lrt.runnerX;
-    st.fromX=st.x;
-    st.laneT=0;
-    showBonus(t('LRT · → Спуск на дорогу'));
+    switchTrack(lrt.runnerX);
+    showBonus(t('LRT · ← → Смена пути'));
   }
-  return lrt.runnerY;
+  const gap=trainGap(), closing=Math.max(2,speed-(lrt.tr.speed||0));
+  const overTrain=gap<=0 && st.distance<=lrt.tr.hi;
+  if(!trainHint && gap>0 && gap<closing*.73 && !st.air && st.energy>0){
+    trainHint=true;
+    showBonus(t('⚡ LRT · ↑ На крышу поезда'));
+  }
+  // Сначала набираем высоту и лишь затем пересекаем боковую стенку.
+  if(!st.air)roofJump=false;
+  if(roofJump && railUntil-st.distance>speed*.55 && st.y>=lrt.roofY && gap<=closing*.65+2 && lrt.tr.hi-st.distance>closing*.16){
+    switchTrack(lrt.farX);
+    roofJump=false;
+  }
+  const onRoof=overTrain && Math.abs(st.x-lrt.farX)<1.38 && st.y>=lrt.roofY-.01;
+  if(onRoof && !aboard && st.vy<=0)showBonus(t('LRT · На крыше! → На пути'));
+  aboard=onRoof && st.vy<=0;
+  if(st.railX===lrt.farX && gap<closing*.24+.8 && st.y<lrt.roofY-.01 &&
+     !(roofJump && st.vy>0 && gap>closing*.22)){
+    switchTrack(lrt.runnerX);
+  }
+  return onRoof ? lrt.roofY : lrt.runnerY;
 }
 
 function step(dt) {
@@ -1086,7 +1137,7 @@ function step(dt) {
   }
 
   if(state==='run' && avenue.classic && !railUntil){
-    const ramp=track._powers.find(p=>p.y && !p.hinted && p.s-player.st.distance<65 && p.s>player.st.distance+20);
+    const ramp=track._powers.find(p=>p.y && !p.rail && !p.hinted && p.s-player.st.distance<65 && p.s>player.st.distance+20);
     if(ramp){ramp.hinted=true;showBonus(t('LRT · ← На трамплин слева'));}
   }
   input.tick(dt);
@@ -1246,7 +1297,7 @@ function step(dt) {
         player.st.energy = ENERGY_TIME;
         energyFx.pickup();
         audio.energyDrink();
-        showBonus(pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
+        showBonus(pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
         powerHud();
         missionDone(progress.report('energy', 1));
       }

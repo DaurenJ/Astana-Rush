@@ -257,7 +257,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.43</strong><p></p>
+    <strong>ASTANA RUSH · v56.44</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -321,7 +321,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.43', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.44', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -434,6 +434,11 @@
 #game #word .next{color:white;box-shadow:inset 0 0 0 2px #ffce57}
 #game #power.show ~ #word,#game:has(#over:not([hidden])) #word{display:none}
 </style>
+<style>
+#menu .menuContact{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:12px;line-height:1.2}
+#menu .menuContact a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#b6fff4;font-size:clamp(13px,3.7cqw,15px);font-weight:600;text-underline-offset:3px;pointer-events:auto;touch-action:manipulation;user-select:text;-webkit-user-select:text}
+#menu .menuContact a:focus-visible{outline:2px solid #ffe27a;outline-offset:2px}
+</style>
 </head>
 <body>
   <div id="game" class="menu">
@@ -480,7 +485,10 @@
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small lang="ru">Начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
-        <p class="ctrl version">v56.43</p>
+        <div class="menuContact">
+          <a href="mailto:astanarush@gmail.com" dir="ltr"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</a>
+          <span class="version">v56.44</span>
+        </div>
       </div>
     </div>
     <div id="pause" hidden>

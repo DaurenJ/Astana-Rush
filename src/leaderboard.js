@@ -118,7 +118,7 @@ export const leaderboard = {
     if (!S.name || S.declined || !S.best) return null;
     const w = S.week;
     const needAll = !S.sent || S.best.dist > S.sent.dist || S.best.earn > S.sent.earn || (S.nameChanged && S.sent);
-    const needWeek = w && (!S.weekSent || S.weekSent.id !== w.id || w.dist > S.weekSent.dist || w.earn > S.weekSent.earn);
+    const needWeek = w && (!S.weekSent || S.weekSent.id !== w.id || w.dist > S.weekSent.dist || w.earn > S.weekSent.earn || S.nameChanged);
     if (!needAll && !needWeek) return null;
     // сервер принимает не чаще раза в 20 с — иначе отправим после следующего забега
     if (S.lastSend && Date.now() - S.lastSend < 21000) return null;
@@ -142,11 +142,11 @@ export const leaderboard = {
     const field = kind === 'earn' ? 'earn' : 'dist';
     const rows = await query(parent, field);
     let me = null;
-    const mine = kind === 'week' ? (S.week?.id === weekId() ? S.week : null) : S.best;
+    const mine = kind === 'week' ? (S.weekSent?.id === weekId() ? S.weekSent : null) : S.sent;
     const sentMine = kind === 'week' ? S.weekSent?.id === weekId() : !!S.sent;
     if (S.uid && sentMine && mine && !rows.some((r) => r.uid === S.uid)) {
       me = { uid: S.uid, name: S.name, dist: mine.dist, earn: mine.earn, rank: await rankOf(parent, field, mine[field]).catch(() => null) };
     }
-    return { rows, me, field };
+    return { rows, me, field, week: weekId() };
   },
 };

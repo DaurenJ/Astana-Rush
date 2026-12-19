@@ -237,8 +237,9 @@ const lightParams = new URLSearchParams(location.search);
 const fixedLight = lightParams.get('light');
 const periods = ['dawn', 'day', 'sunset', 'night'];
 let period = periods.includes(fixedLight) ? fixedLight : 'day';
-weather.onChange((on, night) => {
+weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
+  world.setRain?.(rain);
   world.setWinter(on);
   setTreesWinter(on);
   world.setNight(night,period,on);
@@ -260,13 +261,14 @@ function rollWeather() {
   const chance = Math.random();
   period = night ? 'night' : periods.includes(fixedLight) ? fixedLight : qn === '0' ? 'day'
     : chance < 0.2 ? 'dawn' : chance < 0.5 ? 'sunset' : 'day';
-  weather.set(on, night);
+  const rain=q ? q==='rain' : !on && Math.random()<.24;
+  weather.set(on, night, rain);
   if (night && !on) setTimeout(() => showBonus(t('Түнгі Астана 🌙')), 900);
   if (NEW_YEAR) setTimeout(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
   else if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
 const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
-weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1');
+weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain');
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр
@@ -340,6 +342,8 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
+  speedView=bankView=landingDip=0;
+  jamWarned=-1;
   perf.beginRun();
   hud.best.style.color='';
   hud.best.textContent=best+' '+t('м');
@@ -914,7 +918,14 @@ addEventListener('resize', resize);
 resize();
 
 let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0;
+let speedView=0, bankView=0, landingDip=0;
 function updateCamera(dt) {
+  const dynamic=state==='run' && !corner.reduced.matches && dv.phase==='idle' && !turnYaw;
+  const fast=dynamic ? THREE.MathUtils.smoothstep(speed,11,31) : 0;
+  speedView+=(fast-speedView)*(1-Math.exp(-dt*3));
+  const lateral=dynamic?THREE.MathUtils.clamp(player.st.x*CFG.camFollowX-camX,-1,1):0;
+  bankView+=(lateral-bankView)*(1-Math.exp(-dt*11));
+  landingDip*=Math.exp(-dt*14);
   const k = 1 - Math.exp(-dt * 10);
   shake = Math.max(0, shake - dt * 2.5);
   camX += (player.st.x * CFG.camFollowX - camX) * k;
@@ -930,9 +941,10 @@ function updateCamera(dt) {
   const jumpY = Math.max(0, player.st.y - player.st.ground);
   const onRoof = Math.min(1, camGround / 3);
   camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
-  const sh = shake * shake * 0.35;
-  camera.position.set(camX + (Math.random() - 0.5) * sh, camY + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2);
+  const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
+  camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
   camera.lookAt(camX * 0.6 + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
+  if(bankView)camera.rotateZ(-bankView*.013);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
   const turning=dv.phase==='corner';
@@ -1068,7 +1080,7 @@ function step(dt) {
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
-  weather.update(dt, speed, player.st.x);
+  weather.update(dt, speed, player.st.x,perf.level);
   courierLight.intensity=courierBase+world.syncStreetLights(player.st.x,perf.level)*3.2;
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
@@ -1091,7 +1103,8 @@ function step(dt) {
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
       jamWarned = jam.from;
-      showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗'));
+      const route=['↖','↑','↗'][jam.roofLane+1] || '↑';
+      showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x);
@@ -1226,6 +1239,7 @@ function sounds(dt, wasAir) {
   if (state !== 'run') { audio.ride(false); return; }
   audio.setTempo(speed);
   if (wasAir && !st.air) {
+    if(!corner.reduced.matches) landingDip=.063;
     audio.land();
     runFx.burst(st,'land',weather.winter);
   }
@@ -1267,7 +1281,7 @@ function renderFrame(now) {
   perf.tick(raw);
   if (ready) boot.stage = state + '/step';
   if (!gamePaused) step(dt);
-  audio.ambient?.(state === 'run' && !gamePaused, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance));
+  audio.ambient?.(state === 'run' && !gamePaused, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance),weather.rain,avenue.yard,!!(track.jam && player.st.distance>=track.jam.from-40 && player.st.distance<=track.jam.to));
   if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);
   if (!ready && heroReady && !boot.lost) {

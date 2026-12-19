@@ -29,7 +29,7 @@ import { BAGS } from './courier.js';
 import { progress } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
-import { createPerf } from './perf.js';
+import { createPerf, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
 import { t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById } from './outfits.js';
@@ -104,18 +104,18 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   const fleetReady=loadFleet(ld);
   const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
-  // остальные достопримечательности из Meshy (если файл есть — заменяет самодельную модель)
-  // дома из Meshy
-  await Promise.all(['b_lornament', 'b_lglass', 'b_rpanel', 'b_rbrick'].map((n) =>
-    ld.loadAsync('assets/models/' + n + '.glb').then((g) => setCityModels({ [n.replace(/^b_/, '')]: g.scene })).catch((e) => console.warn(n, e))));
-  // погрузчик и конусы для дорожных работ (Kenney)
-  await Promise.all(['loader', 'cone'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setWorkProps({ [n]: g.scene })).catch((e) => console.warn(n, e))));
-  // спецмашины в потоке (Kenney)
-  await Promise.all(['fire', 'van'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setTruckModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
+  // Небольшие независимые наборы загружаются вместе с домами.
+  const models = (names, set, prefix = '') => Promise.all(names.map(n =>
+    ld.loadAsync('assets/models/' + prefix + n + '.glb')
+      .then(g => set({ [n]: g.scene })).catch(e => console.warn(n, e))));
+  await Promise.all([
+    models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
+    models(['loader','cone'], setWorkProps, 'k_'),
+    models(['fire','van'], setTruckModels, 'k_'),
+    ld.loadAsync('assets/models/kiosk.glb').then(g => setKioskModel(g.scene)).catch(e => console.warn('kiosk', e))
+  ]);
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
   workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
-  // павильон доставки из Meshy
-  await ld.loadAsync('assets/models/kiosk.glb').then((g) => setKioskModel(g.scene)).catch((e) => console.warn('kiosk', e));
   // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
   {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];
@@ -194,6 +194,7 @@ const input = createInput(root);
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const rail = new THREE.Group();
+skipHiddenTransforms(rail);
 scene.add(rail);
 const lrt = createLRT(rail);
 const runFx = createRunFx(scene,camera);
@@ -337,6 +338,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
+  perf.beginRun();
   runFx.reset();
   applyUpgrades(); progress.runStart();
   if (player.outfit.id !== progress.outfit) { player.setOutfit(outfitById(progress.outfit)); }
@@ -452,7 +454,7 @@ const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
 function dvHint(target,left,ready,ahead){
   cue.classList.toggle('show',!!target);
-  if(!target){cueText.textContent='';return;}
+  if(!target){if(cueText.textContent)cueText.textContent='';return;}
   const arrow=ready?'✓':left?'←':'→';
   let title=t(target)+' · '+t(ready?'На месте':'На тротуар');
   if(rivalRace && !rivalRace.won){
@@ -624,7 +626,8 @@ function powerHud() {
   if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
-  hud.power.textContent = parts.join('   ');
+  const powerText = parts.join('   ');
+  if (hud.power.textContent !== powerText) hud.power.textContent = powerText;
   const ending = [player.st.scooter, player.st.energy, cashT].some((t) => t > 0 && t < 2);
   hud.power.classList.toggle('ending', ending);
   hud.power.classList.toggle('show', parts.length > 0);
@@ -640,7 +643,8 @@ let guard = 1;                                  // 1 — готово, мень�
 function updateGuard() {
   const ready = guard >= 1;
   hud.guard.classList.toggle('ready', ready);
-  hud.guard.textContent = ready ? t('🛡 право на ошибку') : t('🛡 {0} с', Math.ceil((1 - guard) * GUARD_TIME));
+  const label = ready ? t('🛡 право на ошибку') : t('🛡 {0} с', Math.ceil((1 - guard) * GUARD_TIME));
+  if (hud.guard.textContent !== label) hud.guard.textContent = label;
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
@@ -677,7 +681,7 @@ updateMenuWallet();
 const MONEY_K = 5;                             // все суммы в тенге — в 5 раз крупнее
 const COIN_VALUE = 5;                          // монета на дороге — 5 ₸
 // на экране — одна сумма за забег: заказы + монеты (ровно столько попадёт в кошелёк)
-let shownCoins = -1;
+let shownCoins = -1, shownDistance = -1;
 const runSum = () => (Math.max(0, dv.earned) + track.coins * COIN_VALUE).toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f');
 function orderPrice(k) {
   const from = k < 0 ? 0 : deliveryS(k), to = deliveryS(k + 1);
@@ -1144,7 +1148,9 @@ function frame(now) {
 }
 function renderFrame(now) {
   const raw = (now - last) / 1000;
-  const dt = Math.min(0.05, raw);
+  // DOM-меню работает независимо, за ним на паузе статичная сцена.
+  if (gamePaused && raw < .2) return;
+  const dt = Math.max(0, Math.min(0.05, raw));
   last = now;
   perf.tick(raw);
   if (ready) boot.stage = state + '/step';
@@ -1156,9 +1162,16 @@ function renderFrame(now) {
     boot.stage = 'ready';
     window.__loadDone?.();
   }
-  hud.dist.textContent = Math.floor(player.st.distance) + ' ' + t('м');
-  hud.coins.textContent = track.coins * COIN_VALUE;
-  if (track.coins !== shownCoins) { shownCoins = track.coins; hud.earn.textContent = runSum(); }
+  const meters = Math.floor(player.st.distance);
+  if (meters !== shownDistance) {
+    shownDistance = meters;
+    hud.dist.textContent = meters + ' ' + t('м');
+  }
+  if (track.coins !== shownCoins) {
+    shownCoins = track.coins;
+    hud.coins.textContent = shownCoins * COIN_VALUE;
+    hud.earn.textContent = runSum();
+  }
   const sec = Math.ceil(timeLeft);
   if(displaySeconds!==sec){
     displaySeconds=sec;

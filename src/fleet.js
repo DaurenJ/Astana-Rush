@@ -1,3 +1,4 @@
+import { skipHiddenTransforms } from './perf.js';
 // Mobile GLBs retain the separate wheel pivots. The far meshes are pre-merged.
 import * as THREE from 'three';
 import { gunzipSync } from 'three/addons/libs/fflate.module.js';
@@ -122,6 +123,7 @@ export function makeFleetCar(key) {
   const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),paint):null;
   root.scale.z=asset.scale;
   for(const o of [near,far]) if(o) {
+    if (far && o === near) skipHiddenTransforms(o);
     o.position.z=asset.offset;
     o.userData.keep=true;
     root.add(o);

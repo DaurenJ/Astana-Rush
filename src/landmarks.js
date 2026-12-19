@@ -1,3 +1,4 @@
+import { skipHiddenTransforms } from './perf.js';
 import { lightFacades } from './facadeLights.js';
 // Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
@@ -785,6 +786,7 @@ export function createLandmarks(scene) {
   for (const r of [...POOLS.left, ...POOLS.right]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
     const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
+    skipHiddenTransforms(obj);
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
     scene.add(obj);
@@ -974,6 +976,7 @@ export function createLandmarks(scene) {
     }
   }
   water.visible = false;
+  skipHiddenTransforms(water);
   scene.add(water);
   let waterS = null;
 

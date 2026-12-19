@@ -1,3 +1,4 @@
+import { uploadInstances } from './perf.js';
 // Свет степного неба. Один купол с текстурой, без полноэкранных фильтров.
 import * as THREE from 'three';
 
@@ -123,7 +124,7 @@ function makeContacts(scene) {
       if(!o.obj.visible || z>8 || z<-(quality>=2?32:62) || !vehicles.has(o.type)) continue;
       add(o.x,0,z,o.p.w*1.48,o.p.len*1.23);
     }
-    batch.instanceMatrix.needsUpdate=true;
+    uploadInstances(batch);
   };
 }
 

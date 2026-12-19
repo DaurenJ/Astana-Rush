@@ -291,17 +291,23 @@ export function makeTreeSlot() {
   const g = new THREE.Group();
   // если загрузились деревья из Meshy — сажаем их (без запекания: общая геометрия на все деревья)
   const list = MX.spruce ? MX_SPECIES : SPECIES;
-  const variants = list.map(([f, w]) => { const t0 = f(); const t = t0.userData.noBake ? t0 : bake(t0); t.visible = false; t.userData.w = w; g.add(t); return t; });
+  const variants = list.map(([f, w]) => { const t0 = f(); const t = t0.userData.noBake ? t0 : bake(t0); t.userData.w = w; return t; });
   // подстриженный куст у основания (не у всех)
   const shrub = blob(0.55, mat('shrub', { color: 0x4d8f3c, flatShading: true }), 1);
   shrub.scale.set(1.4, 0.6, 1);
   shrub.position.set(0, 0.32, rnd(2.5, 4));
   g.add(shrub);
+  let current = null;
   g.userData.shuffle = () => {
     let t = Math.random() * 100;
     let pick = variants[0];
     for (const v of variants) { if ((t -= v.userData.w) <= 0) { pick = v; break; } }
-    for (const v of variants) v.visible = v === pick;
+    // В граф сцены попадает только выбранный вид дерева.
+    if (pick !== current) {
+      if (current) g.remove(current);
+      g.add(pick);
+      current = pick;
+    }
     pick.rotation.y = Math.random() * Math.PI * 2;
     pick.scale.setScalar(rnd(0.85, 1.12));
     shrub.visible = Math.random() < 0.5;

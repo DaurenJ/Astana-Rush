@@ -27,9 +27,9 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
 
   function apply() {
     const L = LEVELS[level];
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, L.pr));
-    const [w, h] = getSize();
-    if (w) renderer.setSize(w, h);
+    // setPixelRatio уже меняет размер буфера. Не сбрасываем canvas повторно.
+    const ratio = Math.min(devicePixelRatio || 1, L.pr);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.shadowMap.type = L.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     sun.castShadow = L.shadow > 0;            // без теней шейдеры пересоберутся сами
     if (L.shadow && sun.shadow.mapSize.x !== L.shadow) {
@@ -47,19 +47,31 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
     document.body.appendChild(box);
   }
 
-  let frames = 0, acc = 0, slow = 0, worst = 0, shown = 0, fps = 60;
+  let frames = 0, acc = 0, slow = 0, worst = 0, fps = 60;
+  let running = false, stalls = 0, peak = 0;
   return {
+    beginRun() { frames = acc = slow = worst = stalls = peak = 0; },
     get level() { return level; },
     get manual() { return manual; },
     get fps() { return fps; },
     // вызывать каждый кадр с настоящим (не обрезанным) временем кадра в секундах
     tick(rawDt) {
+      const active = isRunning();
+      if (active !== running) {
+        running = active;
+        frames = acc = slow = worst = 0;
+      }
+      if (rawDt <= 0 || document.hidden) return;
+      if (active && showFps) {
+        if (rawDt >= .05) stalls++;
+        peak = Math.max(peak, rawDt);
+      }
       if (rawDt > 0.5) return;                // вкладка спала — не считаем
       frames++; acc += rawDt; worst = Math.max(worst, rawDt);
       if (acc < 1) return;
       fps = frames / acc;
       // автокачество: только в забеге, 3 медленные секунды подряд
-      if (!manual && isRunning() && level < 3) {
+      if (!manual && active && level < 3) {
         slow = fps < 45 ? slow + 1 : 0;
         if (slow >= 3) {
           level++; slow = 0; apply();
@@ -69,10 +81,36 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
       if (box) {
         const i = renderer.info.render, [w, h] = getSize(), pr = renderer.getPixelRatio();
         box.textContent = `${fps.toFixed(0)} FPS  худший ${(worst * 1000).toFixed(0)} мс\n` +
+          `за забег ≥50 мс: ${stalls}  пик ${Math.round(peak * 1000)} мс\n` +
           `качество: ${LEVELS[level].name}${manual ? '' : ' (авто)'}\n` +
           `${Math.round(w * pr)}×${Math.round(h * pr)}  вызовов ${i.calls}  треуг. ${(i.triangles / 1000).toFixed(0)}k`;
       }
-      frames = 0; acc = 0; worst = 0; shown++;
+      frames = 0; acc = 0; worst = 0;
     },
   };
+}
+
+
+// Three.js обходит и невидимые ветви при обновлении матриц. Только для
+// независимых групп сцены, без костей или источников света для других объектов.
+export function skipHiddenTransforms(root) {
+  const update = root.updateMatrixWorld;
+  root.updateMatrixWorld = function(force) {
+    if (this.visible) update.call(this, force);
+    else this.matrixWorldNeedsUpdate = true;
+  };
+}
+
+// Загружаем только заполненную часть буфера. Перед новой записью сбрасываем
+// диапазон прошлого кадра, даже если группа тогда не попала в кадр.
+function uploadPrefix(attribute, count) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
+export function uploadInstances(batch) {
+  if (!batch.count) return;
+  uploadPrefix(batch.instanceMatrix, batch.count);
+  if (batch.instanceColor) uploadPrefix(batch.instanceColor, batch.count);
 }

@@ -1,3 +1,4 @@
+import { skipHiddenTransforms, uploadInstances } from './perf.js';
 import { lightFacades } from './facadeLights.js';
 // Мир: бесконечная дорога в три полосы, тротуары и придорожные объекты.
 // Персонаж стоит на месте (z = 0, бежит в сторону -Z), а мир едет навстречу.
@@ -316,6 +317,7 @@ export function createWorld(scene) {
   const span = (spacing) => Math.ceil(len / spacing) * spacing;
   function addProp(obj, z, spacing, side, kind, onRecycle) {
     if (kind !== 'building' && kind !== 'tree' && !obj.userData.noBake) bake(obj);   // фонари, остановки, переходы — одним мешем на материал
+    if(obj.isGroup) skipHiddenTransforms(obj);
     obj.position.z = z;
     scene.add(obj);
     const p = { obj, spacing, side, kind, onRecycle };
@@ -497,8 +499,7 @@ export function createWorld(scene) {
     }
     for(const batch of [poolsFX,halosFX]){
       batch.count=count;
-      batch.instanceMatrix.needsUpdate=true;
-      if(batch.instanceColor)batch.instanceColor.needsUpdate=true;
+      uploadInstances(batch);
     }
     return lampStrength*closest*closest*(3-2*closest);
   }
@@ -597,6 +598,7 @@ export function createWorld(scene) {
   gracia.rotation.y=-Math.PI/2;
   gracia.position.x=CFG.roadHalf+CFG.sidewalk+6;
   gracia.visible=false;
+  skipHiddenTransforms(gracia);
   scene.add(gracia);
   function showGracia(){
     gracia.position.z=dNow-graciaS;
@@ -608,7 +610,9 @@ export function createWorld(scene) {
   let districtAt = () => 'left';
   const pools = { left: [], right: [] };
   const bakeB = (b) => lightFacades(b.userData.noBake ? b : bake(b), b.userData.facadeStyle);   // дома из Meshy не запекаем: геометрия общая
-  for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(bakeB(makeBuilding(k)));
+  // На обе стороны улицы плюс шесть запасных моделей в каждом районе.
+  const poolSize = 2 * Math.ceil(len / 26) + 6;
+  for (let i = 0; i < poolSize; i++) for (const k of ['left', 'right']) pools[k].push(bakeB(makeBuilding(k)));
   const takeBuilding = (dist) => {
     const pool = pools[dist];
     if (!pool.length) { const b = bakeB(makeBuilding(dist)); b.userData.district = dist; return b; }
@@ -626,11 +630,12 @@ export function createWorld(scene) {
     p.current = b;
     // фасадом к дороге
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    b.position.set(0, 0, (Math.random() - 0.5) * 3);
-    // До добавления в группу координаты учитывают поворот фасада и сдвиг дома.
-    // Вперёд по маршруту идёт -Z, поэтому границы меняются местами.
-    const bounds = new THREE.Box3().setFromObject(b);
-    p.footprint={from:-bounds.max.z,to:-bounds.min.z};
+    // Размеры статичной модели вычисляем один раз для каждой стороны.
+    b.position.set(0, 0, 0);
+    const bySide = b.userData.streetBounds ||= {};
+    const bounds = bySide[p.side] ||= new THREE.Box3().setFromObject(b);
+    const shift = b.position.z = (Math.random() - 0.5) * 3;
+    p.footprint={from:-bounds.max.z-shift,to:-bounds.min.z-shift};
     p.halfDepth=(bounds.max.x-bounds.min.x)/2;
     p.gap=Math.random()*2;
     positionBuilding(p);
@@ -761,6 +766,7 @@ export function createWorld(scene) {
       }
     }
   }
+  for (const p of walkers) skipHiddenTransforms(p.obj);
   function placeWalker(p,center){
     p.center=center;
     const side=p.side;
@@ -816,7 +822,10 @@ export function createWorld(scene) {
     }
     for (const p of props) {
       p.obj.position.z += dz;
-      if(p.kind==='stop' && p.obj.visible && Math.abs(p.obj.position.z)<55){
+      // Дальние пассажиры получают позу по абсолютному времени, без замедления шага.
+      if(p.kind==='stop' && p.obj.visible && Math.abs(p.obj.position.z)<55 &&
+         (Math.abs(p.obj.position.z)<20 || passengerTime >= (p.nextPose || 0))){
+        p.nextPose=passengerTime+(quality>=2 ? .1 : .066);
         for(const child of p.obj.children){
           const {ped,paceStop}=child.userData;
           if(!ped)continue;
@@ -833,9 +842,8 @@ export function createWorld(scene) {
       if (p.obj.position.z > NEAR+(p.apron?BAY.end:0)) { p.obj.position.z -= span(p.spacing); place(p); }
       if(p.apron)p.apron.position.z=p.obj.position.z;
     }
-    bendWalks();
+    if (dz !== 0) { bendWalks(); plant(); }
     stroll(dt,quality);
-    plant();
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
   function refresh(d, fn = clearFn, districtFn = null, keepBuildings = false) {

@@ -1,3 +1,4 @@
+import { skipHiddenTransforms, uploadInstances } from './perf.js';
 // Трасса: бесконечная генерация препятствий и монет, встречные машины,
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
@@ -60,6 +61,7 @@ export function createTrack(scene) {
     if (!list.length) made[type] = (made[type] || 0) + 1;
     const o = list.pop() || (model && makeFleetCar(model)) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
     if(o.userData.setSeason) o.userData.setSeason(isWinter());
+    if (!o.userData.poolKey && o.isGroup) skipHiddenTransforms(o);
     o.userData.poolKey=key;
     o.visible = true;
     o.userData.turnSignal=0;
@@ -71,6 +73,7 @@ export function createTrack(scene) {
   const coinPool = [];
   const COIN_MAX = 400;
   const coinMesh = makeCoinMesh(COIN_MAX);
+  coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let guideLane=null;
@@ -642,7 +645,7 @@ export function createTrack(scene) {
           const side=THREE.MathUtils.clamp((px-o.x)/2,-1,1)*Math.sign(o.v);
           o.obj.userData.ped.street(o.strideTime,1,side,-z);
         }
-      } else if (o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
+      } else if (o.obj.visible && o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
       return true;
     });
     // карточка «Кэшбэк»: собирает монеты со всех полос — но только там, где курьер бежит:
@@ -658,6 +661,7 @@ export function createTrack(scene) {
         c.y += (magnetY - c.y) * k;
       }
     }
+    let ci = 0;
     coins = coins.filter((c) => {
       const z = -(c.s - d);
       if (z > 8 || c.taken > 0.25) { coinPool.push(c.obj); return false; }
@@ -668,13 +672,15 @@ export function createTrack(scene) {
       } else {
         c.obj.position.set(c.x, c.y + Math.sin(time * 4 + c.s) * 0.06, z);
       }
-      c.obj.rotation.y = time * 4 + c.s * 0.3;
+      if (z >= -CFG.viewDistance && ci < COIN_MAX) {
+        c.obj.rotation.y = time * 4 + c.s * 0.3;
+        c.obj.updateMatrix();
+        coinMesh.setMatrixAt(ci++, c.obj.matrix);
+      }
       return true;
     });
-    let ci = 0;
-    for (const c of coins) { if (ci >= COIN_MAX) break; c.obj.updateMatrix(); coinMesh.setMatrixAt(ci++, c.obj.matrix); }
     coinMesh.count = ci;
-    coinMesh.instanceMatrix.needsUpdate = true;
+    uploadInstances(coinMesh);
     reserved = reserved.filter((r) => r.to > d - 20);
     powers = powers.filter((p) => {
       const z = -(p.s - d);

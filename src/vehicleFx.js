@@ -1,3 +1,4 @@
+import { uploadInstances } from './perf.js';
 // Общие для всего потока диски, огни и пятна света. Локальный перед машины — +Z.
 import * as THREE from 'three';
 
@@ -127,10 +128,9 @@ export function createVehicleFx(scene) {
     wheels.count=lights.count=beams.count=0;
     for(const o of objects) draw(o.obj,night,quality);
     for(const c of traffic) draw(c.obj,night,quality);
-    for(const mesh of [wheels,lights,beams]) {
-      mesh.instanceMatrix.needsUpdate=true;
-      if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
-    }
+    uploadInstances(wheels);
+    uploadInstances(lights);
+    uploadInstances(beams);
   };
 }
 

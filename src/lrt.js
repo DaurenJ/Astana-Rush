@@ -1,3 +1,4 @@
+import { skipHiddenTransforms, uploadInstances } from './perf.js';
 // LRT «Tarlan Astana»: эстакада над разделителем проспекта на левом берегу,
 // синий беспилотный поезд с орнаментом и застеклённые станции.
 // Участки эстакады задаёт маршрут (landmarks.lrtSegments): начало и конец в метрах.
@@ -44,8 +45,20 @@ export function createLRT(scene) {
     g.children[0].castShadow = true;   // тень только от опоры — полотно не затемняет дорогу
     return g;
   }
-  const pool = [];
-  const used = new Map();   // s пролёта → объект
+  // Все пролёты одинаковые. Храним единственную геометрию каждого элемента
+  // и передаём смещения видимых копий одним буфером на элемент.
+  const spanModel = bake(makeSpan());
+  const matrix = new THREE.Matrix4(), want = new Set();
+  const spanBatches = spanModel.children.map(part => {
+    part.updateMatrix();
+    const batch = new THREE.InstancedMesh(part.geometry, part.material, Math.ceil((CFG.viewDistance + 100) / SPAN) + 2);
+    batch.count = 0;
+    batch.frustumCulled = false;
+    batch.castShadow = part.castShadow;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(batch);
+    return { batch, local: part.matrix };
+  });
 
   // станция: стеклянный павильон на эстакаде и башня с эскалатором вниз
   const glass = new THREE.MeshStandardMaterial({ color: 0x9cc6e0, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.55 });
@@ -73,6 +86,7 @@ export function createLRT(scene) {
   }
   bake(station);
   station.visible = false;
+  skipHiddenTransforms(station);
   scene.add(station);
 
   // поезд: три вагона, синий с орнаментом, тёмная лента окон, белая крыша
@@ -120,25 +134,29 @@ export function createLRT(scene) {
   let segs = () => [];
   const tr = { seg: null, s: 0, v: 0, lane: 1.2 };
 
-  function segAt(s) { return segs(s).find((g) => s >= g.from - 160 && s <= g.to + 20) || null; }
+  function segAt(s, segments) { return segments.find((g) => s >= g.from - 160 && s <= g.to + 20) || null; }
 
   function update(dt, d) {
     // пролёты в зоне видимости
-    const want = new Set();
-    for (const g of segs(d)) {
+    want.clear();
+    const segments = segs(d);
+    for (const g of segments) {
       if (g.to < d - 40 || g.from > d + CFG.viewDistance + 60) continue;
       const k0 = Math.max(0, Math.floor((d - 40 - g.from) / SPAN)), k1 = Math.floor((Math.min(g.to, d + CFG.viewDistance + 60) - g.from) / SPAN);
       for (let k = k0; k <= k1; k++) want.add(g.from + k * SPAN);
     }
-    for (const [s, o] of used) if (!want.has(s)) { o.visible = false; pool.push(o); used.delete(s); }
-    for (const s of want) {
-      let o = used.get(s);
-      if (!o) { o = pool.pop() || bake(makeSpan()); if (!o.parent) scene.add(o); o.visible = true; used.set(s, o); }
-      o.position.set(X, 0, -(s - d));
+    for (const {batch, local} of spanBatches) {
+      batch.count = 0;
+      batch.visible = want.size > 0;
+      for (const s of want) {
+        matrix.makeTranslation(X, 0, d - s).multiply(local);
+        batch.setMatrixAt(batch.count++, matrix);
+      }
+      uploadInstances(batch);
     }
 
     // станция — посередине участка
-    const g = segAt(d);
+    const g = segAt(d, segments);
     let label = null;
     if (g) {
       const ahead = g.station - d;

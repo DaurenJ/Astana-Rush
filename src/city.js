@@ -41,7 +41,7 @@ const MAT = {};
 const mat = (key, opts) => (MAT[key] ||= new THREE.MeshStandardMaterial(opts));
 // ночью окна горят вразнобой: свой «свет окон» на каждый фасад, клетка — одно окно
 const FACADES = [];
-let litBase = null;
+let litBase = null, litSource = null;
 function litTexture(rx, ry) {
   litBase ||= (() => {
     const c = document.createElement('canvas');
@@ -54,7 +54,8 @@ function litTexture(rx, ry) {
     }
     return c;
   })();
-  const t = new THREE.CanvasTexture(litBase);
+  // Разные сдвиги окон, один общий источник текстуры на GPU.
+  const t = (litSource ||= new THREE.CanvasTexture(litBase)).clone();
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx / 8, ry / 8);
@@ -74,6 +75,7 @@ function facadeMat(key, tex, rx, ry, color = 0xffffff, extra = {}) {
 }
 let nightOn = false;
 function applyNight(m, on) {
+  m.userData.lightsOn = on;
   if (on) {
     m.userData.dayE ||= { c: m.emissive.clone(), i: m.emissiveIntensity, map: m.emissiveMap };
     m.emissiveMap = m.userData.litMap ||= litTexture(m.userData.lit.rx, m.userData.lit.ry);
@@ -88,7 +90,7 @@ export function setCityNight(on) {
   for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.16 : 0);
   nightOn = on;
   if (retail) retail.emissiveIntensity = on ? 0.88 : 0.18;
-  for (const m of FACADES) applyNight(m, on);
+  for (const m of FACADES) if (!!m.userData.lightsOn !== on) applyNight(m, on);
   for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : 0xd9dde2); }
 }
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => {

@@ -48,6 +48,9 @@ const css = `
 :is(#shop,#missions) .careerRow {display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #deebf3;padding:7px 2px;font-size:var(--body)}
 :is(#shop,#missions) .careerRow :last-child {text-align:right}
 :is(#shop,#missions) .careerRule {color:#395775;font-size:var(--caption);text-align:center}
+#shop .careerSection {margin:7px 0;border:1px solid #d8e7f2;border-radius:12px;padding:0 10px}
+#shop .careerSection summary {padding:13px 0;cursor:pointer;font-weight:800;color:#123957}
+#shop .careerSection .careerRow {font-size:var(--caption)}
 #toMenu { width: 100%; min-height: 46px; margin-top: 8px; border: 0; border-radius: 14px; background: #eef2f6; color: #0d3a63; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
 `;
 
@@ -61,6 +64,30 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
 
   let tab = 'up';
   for (const b of shop.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.tab; renderShop(); };
+  function careerSections(list){
+    const badges=progress.medals||[], runs=progress.history||[];
+    const labels={meters:'Дистанция',deliveries:'Доставки',chain:'Лучшая серия',express:'Срочные',vip:'VIP'};
+    const section=(title,count)=>{
+      const d=el('<details class="careerSection"><summary>'+t(title)+' · '+count+'</summary></details>');
+      list.appendChild(d);
+      return d;
+    };
+    const award=section('Медали',badges.filter(b=>b.done).length+'/'+badges.length);
+    for(const b of badges){
+      const row=el('<div class="mis"><p>'+b.icon+' '+th(b.name)+'</p><div class="row"><span>'+t(labels[b.key])+'</span><b></b></div></div>');
+      row.querySelector('b').textContent=(b.done?'✓ ':'')+b.have+' / '+b.goal+(b.key==='meters'?' '+t('м'):'');
+      award.appendChild(row);
+    }
+    const history=section('История',runs.length+'/10');
+    history.appendChild(el('<p class="careerRule">'+th(runs.length?'Дистанция · доставки · заработок без наград':'Заверши первый забег')+'</p>'));
+    for(const r of runs){
+      const date=new Date(r.date);
+      const row=el('<div class="careerRow"><span></span><b></b></div>');
+      row.firstChild.textContent=date.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+      row.lastChild.textContent=(r.record?'🏆 ':'')+r.meters+' '+t('м')+' · 📦 '+r.deliveries+' · '+progress.fmt(r.gain);
+      history.appendChild(row);
+    }
+  }
   function renderCareer(list){
     const c=progress.career;
     const fmt=n=>n.toLocaleString('ru-RU');
@@ -72,6 +99,7 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
       '<div>LVL '+(c.level+1)+' · +'+progress.fmt(1000*(c.level+1))+'</div>'+
       (c.nextTitle?'<small>LVL '+c.nextTitle[0]+' → '+t(c.nextTitle[1])+'</small>':'');
     list.appendChild(head);
+    careerSections(list);
     const rows=[
       ['Забеги',fmt(c.runs)],['Дистанция',fmt(c.meters)+' '+t('м')],
       ['Доставки',fmt(c.deliveries)],['Срочные',fmt(c.express)],['VIP',fmt(c.vip)],

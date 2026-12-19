@@ -952,19 +952,24 @@ function updateCamera(dt) {
   const dynamic=state==='run' && !corner.reduced.matches && dv.phase==='idle' && !turnYaw;
   const fast=dynamic ? THREE.MathUtils.smoothstep(speed,11,31) : 0;
   speedView+=(fast-speedView)*(1-Math.exp(-dt*3));
-  const lateral=dynamic?THREE.MathUtils.clamp(player.st.x*CFG.camFollowX-camX,-1,1):0;
+  // Один непрерывный профиль слежения от асфальта до дальнего тротуара.
+  const follow=avenue.classic ? THREE.MathUtils.smoothstep(-player.st.x,CFG.laneWidth,CFG.roadHalf+CFG.median/2) : 0;
+  const followX=player.st.x*(CFG.camFollowX+(1-CFG.camFollowX)*follow);
+  const lateral=dynamic?THREE.MathUtils.clamp(followX-camX,-1,1):0;
   bankView+=(lateral-bankView)*(1-Math.exp(-dt*11));
   landingDip*=Math.exp(-dt*14);
   const k = 1 - Math.exp(-dt * 10);
   shake = Math.max(0, shake - dt * 2.5);
-  const onRails=player.st.railX!=null || (avenue.classic && player.st.x<-3);
-  camX += (player.st.x * (onRails?1:CFG.camFollowX) - camX) * k;
+  camX += (followX-camX)*k;
+  // Поворачиваем взгляд вслед за самой камерой, без переключения на границе полосы.
+  const centerView=avenue.classic ? THREE.MathUtils.smoothstep(-camX,0,CFG.roadHalf+CFG.median/2) : 0;
   // как в Subway Surfers: камера поднимается вместе с поверхностью (крыша машины, автобуса),
   // а прыжок отрабатывает лишь слегка — путь впереди всегда виден сверху
   // вниз камера идёт, только когда курьер действительно спустился и стоит ниже хотя бы 0.35 с:
   // короткие провалы (щель между машинами, капот, прыжок) её не дёргают
   const gr = player.st.ground;
-  if (gr >= camTarget - 0.1) { camTarget = Math.max(camTarget, gr); lowT = 0; if (gr > camTarget) camTarget = gr; }
+  if(avenue.classic && player.st.x<0 && gr<=.15 && camTarget<=.15){camTarget=gr;lowT=0;}
+  else if (gr >= camTarget - 0.1) { camTarget = Math.max(camTarget, gr); lowT = 0; if (gr > camTarget) camTarget = gr; }
   else if (!player.st.air) { lowT += dt; if (lowT > 0.35) { camTarget = gr; lowT = 0; } }
   if (gr > camTarget) camTarget = gr;
   camGround += (camTarget - camGround) * (1 - Math.exp(-dt * (camTarget > camGround ? 4 : 2.5)));
@@ -973,7 +978,7 @@ function updateCamera(dt) {
   camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
-  camera.lookAt(onRails ? camX : camX * 0.6 + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
+  camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
   if(bankView)camera.rotateZ(-bankView*.013);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
@@ -1159,6 +1164,11 @@ function crossMedian(){
   audio.lane();
 }
 
+function medianHeight(x){
+  const edge=Math.min(-x-CFG.roadHalf,x+CFG.roadHalf+CFG.median);
+  return .15*THREE.MathUtils.smoothstep(edge,-.95,.95);
+}
+
 function step(dt) {
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked){input.clear();crossingRequest=null;}
@@ -1229,10 +1239,10 @@ function step(dt) {
   }
 
   const xStreet=player.st.x;
-  const raised=avenue.classic && (xStreet<-CFG.roadHalf-CFG.median-CFG.farRoad ||
-    (xStreet<-CFG.roadHalf && xStreet>-CFG.roadHalf-CFG.median));
+  const raised=avenue.classic && xStreet<-CFG.roadHalf-CFG.median-CFG.farRoad;
+  const medianY=avenue.classic ? medianHeight(xStreet) : 0;
   const curb = raised || player.st.x > CFG.roadHalf + bayOffset(1,player.st.distance) + 0.25 || (avenue.wide && player.st.x < avenue.left-bayOffset(-1,player.st.distance)) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
-  player.setGround(Math.max(railFloor(dt),curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
+  player.setGround(Math.max(railFloor(dt),curb,medianY, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.st.underDeck=avenue.classic && !railUntil && !railGrace &&

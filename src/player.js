@@ -259,7 +259,11 @@ export function createPlayer(scene) {
     }
 
     // смена полосы: плавное ускорение и торможение
-    st.laneT = Math.min(1, st.laneT + dt / (st.railX!=null ? .29 : CFG.laneTime));
+    // На обоих въездах на разделитель шаг длиннее. Сохраняем скорость обычной смены полосы.
+    const acrossCurb=avenue.classic && st.railX==null && Math.abs(st.prevLane-st.lane)===1 &&
+      (Math.min(st.prevLane,st.lane)===-2 || Math.min(st.prevLane,st.lane)===-4);
+    const laneTime=acrossCurb ? CFG.laneTime*Math.abs(laneX(st.prevLane)-laneX(st.lane))/CFG.laneWidth : CFG.laneTime;
+    st.laneT = Math.min(1, st.laneT + dt / (st.railX!=null ? .29 : laneTime));
     const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
     const target = st.railX ?? laneX(st.lane,st.distance);
     st.x = st.fromX + (target - st.fromX) * e;

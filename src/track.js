@@ -631,10 +631,12 @@ export function createTrack(scene) {
       if (f.t > 0.55) { f.done = true; for (const g of f.glow) g.removeFromParent(); }
     }
 
+    // Уплотняем списки на месте, сохраняя порядок для столкновений.
     // расстановка и уборка
-    obstacles = obstacles.filter((o) => {
+    let oWrite = 0;
+    for (const o of obstacles) {
       const z = -(o.s - d) - o.p.len / 2;
-      if (z > 14) { give(o.type, o.obj); return false; }
+      if (z > 14) { give(o.type, o.obj); continue; }
       o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : 0, z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.type==='walker' && o.obj.userData.ped) {
@@ -646,8 +648,10 @@ export function createTrack(scene) {
           o.obj.userData.ped.street(o.strideTime,1,side,-z);
         }
       } else if (o.obj.visible && o.obj.userData.tick) o.obj.userData.tick(time + o.s * 0.1);
-      return true;
-    });
+      if (obstacles[oWrite] !== o) obstacles[oWrite] = o;
+      oWrite++;
+    }
+    if (obstacles.length !== oWrite) obstacles.length = oWrite;
     // карточка «Кэшбэк»: собирает монеты со всех полос — но только там, где курьер бежит:
     // монета с соседней полосы прилетает сбоку, когда он с ней поравнялся (вперёд не тянем)
     if (magnetT > 0) {
@@ -662,9 +666,10 @@ export function createTrack(scene) {
       }
     }
     let ci = 0;
-    coins = coins.filter((c) => {
+    let cWrite = 0;
+    for (const c of coins) {
       const z = -(c.s - d);
-      if (z > 8 || c.taken > 0.25) { coinPool.push(c.obj); return false; }
+      if (z > 8 || c.taken > 0.25) { coinPool.push(c.obj); continue; }
       if (c.taken) { // монета взлетает и тает
         c.taken += dt;
         c.obj.position.y += dt * 6;
@@ -677,20 +682,30 @@ export function createTrack(scene) {
         c.obj.updateMatrix();
         coinMesh.setMatrixAt(ci++, c.obj.matrix);
       }
-      return true;
-    });
+      if (coins[cWrite] !== c) coins[cWrite] = c;
+      cWrite++;
+    }
+    if (coins.length !== cWrite) coins.length = cWrite;
     coinMesh.count = ci;
     uploadInstances(coinMesh);
-    reserved = reserved.filter((r) => r.to > d - 20);
-    powers = powers.filter((p) => {
+    let rWrite = 0;
+    for (const r of reserved) if (r.to > d - 20) {
+      if (reserved[rWrite] !== r) reserved[rWrite] = r;
+      rWrite++;
+    }
+    if (reserved.length !== rWrite) reserved.length = rWrite;
+    let pWrite = 0;
+    for (const p of powers) {
       const z = -(p.s - d);
-      if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); return false; }
+      if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); continue; }
       p.obj.position.set(p.x, p.lane === 2 || p.lane===-3 ? 0.15 : 0, z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
       p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
-      return true;
-    });
+      if (powers[pWrite] !== p) powers[pWrite] = p;
+      pWrite++;
+    }
+    if (powers.length !== pWrite) powers.length = pWrite;
   }
 
   // Высота крыши машины на участке [u0, u1] от её ближнего края

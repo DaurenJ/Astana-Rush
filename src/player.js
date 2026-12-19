@@ -310,6 +310,7 @@ export function createPlayer(scene) {
       }else bend=THREE.MathUtils.clamp(angle*2.65,-.7,.7);
     }
     if(scooter.visible){
+      scooter.userData.roll(speed*dt);
       const k=1-Math.exp(-dt*22);
       rideFrame.rotation.y+=(-heading-rideFrame.rotation.y)*k;
       rideFrame.rotation.z+=(-curve*.135-rideFrame.rotation.z)*k;
@@ -744,5 +745,5 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, setScooterBlue:scooter.userData.setBlue, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }

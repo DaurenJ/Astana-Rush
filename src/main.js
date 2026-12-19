@@ -969,7 +969,8 @@ function step(dt) {
       shake = 1;
       if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
     } else {
-      const pw = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);
+      const pickup = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);
+      const pw = pickup?.type;
       if (pw) runFx.burst(player.st,pw);
       if (pw === 'baursak') {
         timeLeft += BAURSAK_TIME;
@@ -979,6 +980,7 @@ function step(dt) {
       }
       if (pw === 'scooter') {
         events.onScooter(player.st.distance);
+        player.setScooterBlue(pickup.obj.userData.spin.userData.blue);
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
         showBonus(t('Самокат! Быстрее на {0} с', SCOOTER_TIME));

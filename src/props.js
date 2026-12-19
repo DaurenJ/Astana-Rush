@@ -1193,32 +1193,75 @@ const makePlanter=()=>parkFurniture('planter');
 
 // ---------- электросамокат (как прокатные в Астане) ----------
 export function makeScooter() {
-  const g = new THREE.Group();
-  const frame = mat('scooterFrame', { color: 0x1fa64a, roughness: 0.4, metalness: 0.3 });
-  const dark = mat('scooterDark', { color: 0x202326, roughness: 0.6 });
-  g.add(box(0.2, 0.07, 0.95, frame, 0, 0.13, 0));                         // дека
-  g.add(box(0.14, 0.02, 0.8, mat('grip', { color: 0x111214, roughness: 1 }), 0, 0.17, 0.02));
-  // Вилка и руль поворачиваются вокруг оси над передним колесом.
-  const fork=new THREE.Group();
+  const g=new THREE.Group(), fork=new THREE.Group();
   fork.name='steeringFork';
-  fork.position.z=-.5;
-  g.add(fork);
-  const stem=box(.07,1.02,.07,frame,0,.66,.04);
-  stem.rotation.x=.06;
-  fork.add(stem,box(.6,.05,.05,dark,0,1.16,.08));
-  for(const sign of [-1,1]){
-    const grip=box(.1,.07,.07,mat('gripH',{color:0x111214}),sign*.27,1.16,.08);
-    grip.name=sign<0?'leftGrip':'rightGrip';
-    fork.add(grip,box(.022,.17,.05,dark,sign*.045,.18,0));
+  fork.position.z=-.54;
+  const dark=mat('rentalTrim',{color:0x242a32,roughness:.68});
+  const alloy=mat('rentalAlloy',{color:0x485360,roughness:.46,metalness:.35});
+  // Своя окраска у каждого экземпляра, включая повторно используемые бонусы.
+  const paint=new THREE.MeshStandardMaterial({color:0xffcc09,roughness:.38});
+  const deck=new THREE.MeshStandardMaterial({color:0x485360,roughness:.48});
+  paint.userData.live=deck.userData.live=true;
+  g.userData.setBlue=blue=>{
+    g.userData.blue=blue;
+    paint.color.setHex(blue?0x119ff5:0xffcc09);
+    deck.color.setHex(blue?0x1266ce:0x485360);
+  };
+  function tube(parent,m,r,h,x,y,z,angle=0){
+    const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,12),m);
+    o.position.set(x,y,z);o.rotation.z=angle;parent.add(o);return o;
   }
-  fork.add(box(.12,.06,.04,headl(),0,1,-.02));
-  const wheel=new THREE.CylinderGeometry(.11,.11,.06,14);
-  wheel.rotateZ(Math.PI/2);
-  const front=new THREE.Mesh(wheel,tyre()), rear=new THREE.Mesh(wheel,tyre());
-  front.position.y=.11;rear.position.set(0,.11,.45);
-  fork.add(front);g.add(rear);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
+  // Широкая батарейная дека, накладка с поперечными канавками и задний фонарь.
+  g.add(box(.212,.083,.77,deck,0,.128,-.038),box(.19,.016,.72,dark,0,.176,-.038));
+  for(let i=0;i<12;i++)g.add(box(.168,.004,.008,alloy,0,.185,-.33+i*.054));
+  for(const side of [-1,1]){
+    g.add(box(.012,.022,.61,paint,.106*side,.14,-.046));
+    g.add(box(.036,.062,.225,deck,.081*side,.129,.387));
+    fork.add(box(.032,.178,.057,alloy,side*.064,.204,0));
+  }
+  const neck=box(.114,.29,.111,deck,0,.244,-.445);
+  neck.rotation.x=-.57;g.add(neck);
+  g.add(box(.113,.068,.06,dark,0,.21,.596),box(.095,.045,.017,taill(),0,.213,.633));
+  // Нижняя муфта, цветная стойка и складной замок.
+  for(const [m,r,h,y] of [[alloy,.055,.245,.344],[paint,.042,.604,.756],[dark,.047,.109,1.105]]){
+    tube(fork,m,r,h,0,y,(y-.13)*.078).rotation.x=.078;
+  }
+  fork.add(box(.108,.082,.087,dark,0,.425,.023),box(.055,.053,.023,paint,0,.418,.074));
+  tube(fork,dark,.024,.634,0,1.16,.08,Math.PI/2);
+  for(const side of [-1,1]){
+    const grip=tube(fork,tyre(),.034,.133,side*.27,1.16,.08,Math.PI/2);
+    grip.name=side<0?'leftGrip':'rightGrip';
+    grip.userData.keep=true;
+    tube(fork,paint,.035,.017,side*.197,1.16,.08,Math.PI/2);
+    fork.add(box(.111,.015,.019,alloy,side*.226,1.142,.014));
+    fork.add(box(.02,.018,.069,alloy,side*.174,1.145,.045));
+  }
+  fork.add(box(.139,.087,.124,dark,0,1.184,.084));
+  fork.add(box(.105,.009,.076,mat('rentalScreen',{color:0x143b43,emissive:0x075143}),0,1.231,.084));
+  fork.add(box(.086,.043,.02,headl(),0,1.17,.014));
+  // Крылья остаются неподвижны относительно вилки и деки.
+  function wheel(parent,z){
+    const axle=new THREE.Group();
+    axle.position.set(0,.13,z);
+    const rubber=new THREE.Mesh(new THREE.TorusGeometry(.098,.032,8,24),tyre());
+    rubber.rotation.y=Math.PI/2;axle.add(rubber);
+    tube(axle,alloy,.081,.068,0,0,0,Math.PI/2);
+    tube(axle,dark,.055,.074,0,0,0,Math.PI/2);
+    tube(axle,rim(),.022,.079,0,0,0,Math.PI/2);
+    for(const side of [-1,1])axle.add(box(.006,.034,.015,paint,side*.036,.061,0));
+    const guard=new THREE.Mesh(new THREE.CylinderGeometry(.149,.149,.104,20,1,true,Math.PI/2-1.27,2.54),
+      mat('rentalGuard',{color:0x313943,side:THREE.DoubleSide}));
+    guard.rotation.z=Math.PI/2;guard.position.set(0,.13,z);parent.add(guard);
+    bake(axle,{collapse:true});
+    axle.userData.keep=true;parent.add(axle);return axle;
+  }
+  const front=wheel(fork,0), rear=wheel(g,.49);
+  g.userData.roll=meters=>{
+    front.rotation.x=rear.rotation.x=(rear.rotation.x-meters/.13)%(2*Math.PI);
+  };
+  bake(fork,{collapse:true});
+  fork.userData.keep=true;g.add(fork);
+  return bake(g,{collapse:true});
 }
 // подбираемый самокат: крутится над землёй в светящемся кольце
 export function makeScooterPickup() {

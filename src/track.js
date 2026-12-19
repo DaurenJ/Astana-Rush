@@ -76,6 +76,7 @@ export function createTrack(scene) {
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  let blueScooter=false;
   const powerPool = { scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
@@ -160,6 +161,8 @@ export function createTrack(scene) {
     if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
       const obj = powerPool.scooter.pop() || makeScooterPickup();
+      obj.userData.spin.userData.setBlue(blueScooter);
+      blueScooter=!blueScooter;
       scene.add(obj);
       powers.push({ type: 'scooter', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextPower = s + rnd(650, 1100);
@@ -668,7 +671,7 @@ export function createTrack(scene) {
     for (const p of powers) {
       if (p.taken || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > 1.6) continue;
       p.taken = true;
-      return p.type;
+      return p;
     }
     return null;
   }

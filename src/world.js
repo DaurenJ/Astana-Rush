@@ -1,3 +1,4 @@
+import { lightFacades } from './facadeLights.js';
 // Мир: бесконечная дорога в три полосы, тротуары и придорожные объекты.
 // Персонаж стоит на месте (z = 0, бежит в сторону -Z), а мир едет навстречу.
 // Дорога и тротуар — длинные полосы с прокруткой текстуры, объекты по бокам
@@ -591,7 +592,7 @@ export function createWorld(scene) {
   }
 
   // Собственный участок под широкую дугу. Соседние дома остаются в пуле.
-  const graciaS=270, gracia=bake(makeGracia());
+  const graciaS=270, gracia=lightFacades(bake(makeGracia()), 'gracia');
   let graciaAllowed=false;
   gracia.rotation.y=-Math.PI/2;
   gracia.position.x=CFG.roadHalf+CFG.sidewalk+6;
@@ -606,7 +607,7 @@ export function createWorld(scene) {
   // при каждом повторе берётся новый дом того района, где он окажется
   let districtAt = () => 'left';
   const pools = { left: [], right: [] };
-  const bakeB = (b) => (b.userData.noBake ? b : bake(b));   // дома из Meshy не запекаем: геометрия общая
+  const bakeB = (b) => lightFacades(b.userData.noBake ? b : bake(b), b.userData.facadeStyle);   // дома из Meshy не запекаем: геометрия общая
   for (let i = 0; i < 30; i++) for (const k of ['left', 'right']) pools[k].push(bakeB(makeBuilding(k)));
   const takeBuilding = (dist) => {
     const pool = pools[dist];

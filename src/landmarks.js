@@ -1,3 +1,4 @@
+import { lightFacades } from './facadeLights.js';
 // Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
 // остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
@@ -782,7 +783,8 @@ export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
   for (const r of [...POOLS.left, ...POOLS.right]) {
-    const obj = bake(r.make());
+    const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
+    const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге
     scene.add(obj);

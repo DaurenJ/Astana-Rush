@@ -1,3 +1,4 @@
+import { setFacadeNight } from './facadeLights.js';
 // Городская застройка в духе Астаны: жилые комплексы с коронами и шпилями,
 // стеклянные башни, золотая «зажигалка», дома с бирюзовыми куполами,
 // первые этажи с вывесками на казахском; флаги на фонарях, остановки.
@@ -83,6 +84,7 @@ function applyNight(m, on) {
   m.needsUpdate = true;
 }
 export function setCityNight(on) {
+  setFacadeNight(on);
   for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.16 : 0);
   nightOn = on;
   if (retail) retail.emissiveIntensity = on ? 0.88 : 0.18;
@@ -704,9 +706,10 @@ const ARCHETYPES = {
 export function makeBuilding(district = 'left') {
   const A = ARCHETYPES[district];
   let t = Math.random() * A.reduce((a, [, w]) => a + w, 0);
-  let g = null;
-  for (const [f, w] of A) if ((t -= w) <= 0) { g = f===midRise ? midRise(district) : f(); break; }
+  let g = null, coolStyle = false;
+  for (const [f, w] of A) if ((t -= w) <= 0) { coolStyle = [lGlass, tealOffice, blueBandTower, midRise].includes(f); g = f===midRise ? midRise(district) : f(); break; }
   g ||= midRise(district);
+  g.userData.facadeStyle = district === 'left' && coolStyle ? 'cool' : 'warm';
   if (!g.userData.noBake && Math.random() < 0.7) addLed(g);   // у домов из Meshy своя форма — контур не ставим
   return g;
 }

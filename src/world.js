@@ -472,8 +472,10 @@ export function createWorld(scene) {
   const lampMatrix=new THREE.Matrix4();
   const cool=new THREE.Color(0xd6e8ff),warm=new THREE.Color(0xffce8d);
   let lampStrength=0;
-  function syncStreetLights(px=0){
+  function syncStreetLights(px=0,quality=0){
     if(!lampStrength)return 0;
+    // На слабых устройствах ограничиваем только дальние прозрачные ореолы и пятна.
+    const reach=quality===3 ? 68 : quality===2 ? 98 : CFG.viewDistance;
     let closest=0,count=0;
     function emit(x,y,z,walk){
       const color=walk?warm:cool;
@@ -489,7 +491,7 @@ export function createWorld(scene) {
     }
     for(const {obj,side,median} of streetLights){
       const {x,y,z}=obj.position;
-      if(!obj.visible || z>15 || z< -CFG.viewDistance)continue;
+      if(!obj.visible || z>15 || z< -reach)continue;
       if(median){
         emit(x-4.65,y+9.5,z,false);
         emit(x+4.65,y+9.5,z,false);
@@ -776,6 +778,7 @@ export function createWorld(scene) {
   const carCount=farLanes.length*4;
   for (let i = 0; i < carCount; i++) {
     const car = makeFleetCar(nextCar()) || bake(makeAnyCar(), { collapse: true });
+    if (car.isGroup) skipHiddenTransforms(car);
     car.rotation.y = Math.PI;                        // к нам задом
     scene.add(car);
     const lane=i%farLanes.length;

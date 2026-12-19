@@ -359,10 +359,15 @@ function updateMenuWallet() {
   const level = document.createElement('small');
   level.className = 'levelTag';
   level.textContent = 'LVL ' + progress.courierLevel;
+  const profile=$('menuProfile');
+  if(profile) profile.title=t(progress.career.title);
   $('menuWallet').replaceChildren(money(progress.wallet), ' ', level);
   const left = progress.missions.filter((m) => !m.done).length;
   for (const id of ['menuMis', 'oMis']) { const d = $(id).querySelector('.dot'); d.textContent = left; d.hidden = !left; }
 }
+$('menuProfile')?.addEventListener('click',e=>{
+  e.stopPropagation();audio.unlock();audio.click();shop.openShop('profile');
+});
 for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openShop(); });
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
@@ -790,14 +795,20 @@ function gameOver() {
   missionDone(progress.report('deliv', dv.count, true));
   missionDone(progress.report('coins', track.coins));
   const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
-  const levelReward = progress.addWallet(gain) || 0;
+  const previous=progress.career;
+  const locked=OUTFITS.filter(o=>o.goal&&!progress.owns(o.id));
+  const levelReward = progress.addWallet(gain,{meters:dist,deliveries:dv.count,
+    express:dv.expressDone,vip:dv.vipDone,chain:dv.bestStreak}) || 0;
+  const career=progress.career;
   const dailyReward = dist >= 300 ? progress.claimDaily() : 0;
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
   // Keep the credited amount separate from level and daily reward details.
   const totalCredit = gain + bonus + levelReward + dailyReward;
   const details = document.createElement('span');
   details.className = 'rewardDetails';
-  const rewards = ['LVL ' + progress.courierLevel];
+  const rewards = ['LVL ' + career.level,'+'+(career.xp-previous.xp)+' XP'];
+  if(career.title!==previous.title) rewards.push(t(career.title));
+  for(const o of locked) if(progress.owns(o.id))rewards.push('👕 '+t(o.name));
   if (levelReward) rewards.push('↑ +' + money(levelReward));
   if (dailyReward) rewards.push('🎁 +' + money(dailyReward));
   for (const label of rewards) {
@@ -1147,7 +1158,7 @@ function step(dt) {
       }
       if (pw === 'outfit') {
         // смена одежды на бегу: случайный другой образ до конца забега
-        const pool = OUTFITS.filter((o) => o.id !== player.outfit.id);
+        const pool = OUTFITS.filter((o) => o.id !== player.outfit.id && (!o.goal || progress.owns(o.id)));
         const o = pool[(Math.random() * pool.length) | 0];
         player.setOutfit(o);
         hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);

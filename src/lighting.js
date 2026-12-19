@@ -111,7 +111,7 @@ function makeContacts(scene) {
     matrix.makeScale(w,1,l).setPosition(x,y+0.018,z);
     batch.setMatrixAt(batch.count++,matrix);
   }
-  const vehicles=new Set(['car','bus','truck','tow','plow','police','govcar','wcar','limo']);
+  const vehicles=new Set(['car','bus','truck','tow','plow','sweeper','police','govcar','wcar','limo']);
   return (st,objects,curb,quality) => {
     batch.count=0;
     const h=Math.max(0,st.y-st.ground);

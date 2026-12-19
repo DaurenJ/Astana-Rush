@@ -21,6 +21,7 @@ towTop.push([TOW_RAMP, TOW_LEN, TOW_TOP]);
 export const PROPS = {
   tow:     { w: 2.3, len: TOW_LEN, y0: 0, y1: TOW_TOP, block: true, top: towTop },
   plow:    { w: 2.5, len: 8.5, y0: 0, y1: 3.0, block: true, top: [[0, 8.5, 3.0]] },   // снегоуборочная машина (зимой)
+  sweeper: { w: 2.5, len: 8.5, y0: 0, y1: 3.0, block: true, top: [[0, 8.5, 3.0]] },   // подметальная машина
   // правительственный кортеж: полиция и чёрные внедорожники (хитбокс как у легковушки)
   // летний ремонт дорог: огороженная полоса (длина задаётся), стрела экскаватора над соседней, траншея
   workzone:{ w: 2.0, len: 50, y0: 0, y1: 1.4, block: true },
@@ -1713,37 +1714,85 @@ function makeTowTruck() {
 
 // ---------- снегоуборочная машина (КДМ): оранжевая, отвал, мигалки, пескоразбрасыватель, стрелка объезда ----------
 let arrowTex = {};
-function makeSnowplow() {
+// Летом вместо отвала и разбрасывателя — две боковые щётки и задний вал.
+let sweepLabel;
+function addSweeperGear(inner, h, grey, dark, teal) {
+  sweepLabel ||= mat('sweepLabel', {map:canvasTex(512,80,(c,w,hh)=>{
+    c.fillStyle='#006771'; c.fillRect(0,0,w,hh);
+    c.fillStyle='#fff'; c.font='bold 55px sans-serif'; c.textAlign='center';
+    c.fillText('ТАЗА АСТАНА',w/2,61);
+  })});
+  inner.add(box(1.8,.28,.04,sweepLabel,0,1.31,-h-.08));
+  const brushes=[];
+  const bristles=mat('sweepBrush',{map:canvasTex(256,64,(c,w,hh)=>{
+    for(let i=0;i<w;i+=4){
+      c.fillStyle=i%64<12?'#ffc14c':i%8?'#233341':'#496275';
+      c.fillRect(i,0,4,hh);
+    }
+  }),roughness:1});
+  for(const side of [-1,1]){
+    inner.add(box(.04,.54,4.7,teal,side*1.26,1.46,-1.25));
+    inner.add(box(.05,.38,2.48,sweepLabel,side*1.27,2.16,-.52));
+    for(let i=0;i<6;i++) inner.add(box(.05,.075,1.12,dark,side*1.27,1.92+i*.12,-3.22));
+    inner.add(box(.04,.24,2.12,teal,side*1.21,1.34,h-1.1));
+    inner.add(box(.96,.11,.16,grey,side*.69,.52,1.56));
+    inner.add(box(.14,.24,.14,dark,side*.99,.39,1.56));
+    inner.add(box(.13,.42,.15,grey,side*1.06,.51,-h+.16));
+    const disc=new THREE.Mesh(new THREE.CylinderGeometry(.28,.49,.27,24),bristles);
+    disc.position.set(side*.99,.15,1.56);
+    disc.userData.keep=true;
+    inner.add(disc); brushes.push(disc);
+  }
+  const roller=new THREE.Mesh(new THREE.CylinderGeometry(.29,.29,2.08,20),bristles);
+  roller.position.set(0,.30,-h+.12);
+  roller.rotation.z=Math.PI/2;
+  roller.userData.keep=true;
+  inner.add(roller);
+  inner.add(box(2.32,.12,.63,teal,0,.62,-h+.15));
+  return t=>{
+    roller.rotation.x=-t*11;
+    brushes[0].rotation.y=t*8;
+    brushes[1].rotation.y=-t*8;
+  };
+}
+
+function makeRoadCleaner(sweeper) {
   const inner = new THREE.Group();
   const L = 8.5, h = L / 2;
   const orange = mat('plowOrange', { color: 0xf07a12, roughness: 0.5 });
   const grey = mat('plowGrey', { color: 0x59606a, roughness: 0.6, metalness: 0.3 });
   const dark = mat('carDark', { color: 0x1d1f22, roughness: 0.7 });
+  const paint = sweeper ? mat('sweepWhite',{color:0xf3f7f6,roughness:.42}) : orange;
+  const trim = sweeper ? mat('sweepTeal',{color:0x008e99,roughness:.45}) : grey;
   // кабина спереди (+Z), кузов-бункер сзади
-  inner.add(box(2.4, 2.2, 2.2, orange, 0, 0.6 + 1.1, h - 1.1));
+  inner.add(box(2.4, 2.2, 2.2, paint, 0, 0.6 + 1.1, h - 1.1));
   inner.add(box(2.2, 0.9, 0.05, glass(), 0, 2.1, h + 0.0));
   inner.add(box(2.42, 0.6, 1.4, glass(), 0, 2.15, h - 1.0));
   inner.add(box(1.0, 0.45, 2.4, dark, 0, 0.55, 0));                         // рама
-  const hopper = box(2.5, 1.9, L - 2.6, orange, 0, 0.9 + 0.95, -1.3);
+  const hopper = box(2.5, 1.9, L - 2.6, paint, 0, 0.9 + 0.95, -1.3);
   inner.add(hopper);
-  inner.add(box(2.52, 0.12, L - 2.6, grey, 0, 2.86, -1.3));                  // край бункера
-  for (let z = -h + 0.6; z < h - 2.4; z += 1.2) inner.add(box(2.54, 1.9, 0.08, grey, 0, 1.85, z));   // рёбра
-  // отвал спереди: широкий, наискось, с полосами
-  const bladeTex = canvasTex(256, 64, (c, w, hh) => {
-    c.fillStyle = '#f07a12'; c.fillRect(0, 0, w, hh);
-    for (let x = -hh; x < w; x += 32) { c.fillStyle = '#111'; c.beginPath(); c.moveTo(x, hh); c.lineTo(x + 16, hh); c.lineTo(x + 16 + hh, 0); c.lineTo(x + hh, 0); c.fill(); }
-  });
-  const blade = box(3.2, 1.0, 0.15, new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.5 }), 0, 0.55, h + 0.7);
-  blade.rotation.y = 0.35;
-  inner.add(blade);
+  inner.add(box(2.52, 0.12, L - 2.6, trim, 0, 2.86, -1.3));                  // край бункера
+  if (!sweeper) for (let z = -h + 0.6; z < h - 2.4; z += 1.2) inner.add(box(2.54, 1.9, 0.08, grey, 0, 1.85, z));   // рёбра
+  if (!sweeper) {
+    // отвал спереди: широкий, наискось, с полосами
+    const bladeTex = canvasTex(256, 64, (c, w, hh) => {
+      c.fillStyle = '#f07a12'; c.fillRect(0, 0, w, hh);
+      for (let x = -hh; x < w; x += 32) { c.fillStyle = '#111'; c.beginPath(); c.moveTo(x, hh); c.lineTo(x + 16, hh); c.lineTo(x + 16 + hh, 0); c.lineTo(x + hh, 0); c.fill(); }
+    });
+    const blade = box(3.2, 1.0, 0.15, new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.5 }), 0, 0.55, h + 0.7);
+    blade.rotation.y = 0.35;
+    inner.add(blade);
+  }
   // мигалки на крыше кабины
   const beaconM = new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7000, emissiveIntensity: 1 });
   const beacons = [box(0.3, 0.22, 0.3, beaconM, -0.8, 2.95, h - 1.1), box(0.3, 0.22, 0.3, beaconM, 0.8, 2.95, h - 1.1)];
   beacons.forEach((b) => inner.add(b));
   // Рама табло, лоток подачи песка и парные задние фонари.
   inner.add(box(1.85,1.14,.1,dark,0,2.05,-h-.05));
-  inner.add(box(.64,.42,.32,grey,0,1.18,-h-.12));
-  inner.add(box(.32,.56,.28,dark,0,.77,-h-.26));
+  if (!sweeper) {
+    inner.add(box(.64,.42,.32,grey,0,1.18,-h-.12));
+    inner.add(box(.32,.56,.28,dark,0,.77,-h-.26));
+  }
   for(const side of [-1,1]){
     inner.add(box(.8,.29,.2,dark,side*.81,.79,-h-.08));
     inner.add(box(.36,.14,.06,taill(),side*.93,.8,-h-.2));
@@ -1752,17 +1801,30 @@ function makeSnowplow() {
     inner.add(box(.18,.18,.14,beaconM,side*1.1,2.68,-h-.14));
     inner.add(box(.78,.15,.08,mat('plowTape',{map:stripesTex()}),side*.75,1.18,-h-.1));
   }
-  // пескоразбрасыватель сзади: диск и летящий песок
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 12), grey);
-  disc.position.set(0, 0.45, -h - 0.3);
-  disc.userData.keep = true;
-  inner.add(disc);
-  const sandM = mat('sand', { color: 0x6b5a45, roughness: 1 });
-  const grains = new THREE.InstancedMesh(new THREE.BoxGeometry(.07,.07,.07),sandM,18);
-  grains.frustumCulled=false;
-  grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const grainMatrix=new THREE.Matrix4();
-  inner.add(grains);
+  let animateGear;
+  if (sweeper) {
+    animateGear = addSweeperGear(inner,h,grey,dark,trim);
+  } else {
+    // пескоразбрасыватель сзади: диск и летящий песок
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 12), grey);
+    disc.position.set(0, 0.45, -h - 0.3);
+    disc.userData.keep = true;
+    inner.add(disc);
+    const sandM = mat('sand', { color: 0x6b5a45, roughness: 1 });
+    const grains = new THREE.InstancedMesh(new THREE.BoxGeometry(.07,.07,.07),sandM,18);
+    grains.frustumCulled=false;
+    grains.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const grainMatrix=new THREE.Matrix4();
+    inner.add(grains);
+    animateGear = t => {
+      disc.rotation.y = t * 20;
+      for(let i=0;i<grains.count;i++){
+        const phase=i/grains.count, u=(t*1.6+phase)%1, a=phase*Math.PI*2+t*3;
+        grains.setMatrixAt(i,grainMatrix.makeTranslation(Math.cos(a)*(.4+u*2.2),.45+u*.6-u*u*.9,-h-.3+Math.sin(a)*.3*u-u*1.2));
+      }
+      grains.instanceMatrix.needsUpdate=true;
+    };
+  }
   // табло со стрелкой объезда на задней стенке
   const arrowM = new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 0.6 });
   const board = box(1.7, 1.0, 0.06, arrowM, 0, 2.05, -h - 0.12);
@@ -1791,12 +1853,7 @@ function makeSnowplow() {
     const on = Math.sin(t * 9) > 0;
     beacons[0].material.emissiveIntensity = on ? 1.6 : 0.15;
     arrowM.emissiveIntensity = Math.sin(t * 5) > -0.2 ? 0.9 : 0.15;
-    disc.rotation.y = t * 20;
-    for(let i=0;i<grains.count;i++){
-      const phase=i/grains.count, u=(t*1.6+phase)%1, a=phase*Math.PI*2+t*3;
-      grains.setMatrixAt(i,grainMatrix.makeTranslation(Math.cos(a)*(.4+u*2.2),.45+u*.6-u*u*.9,-h-.3+Math.sin(a)*.3*u-u*1.2));
-    }
-    grains.instanceMatrix.needsUpdate=true;
+    animateGear(t);
   };
   return g;
 }
@@ -2118,7 +2175,7 @@ export function makeAzhe() {
   return g;
 }
 
-export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: makeSnowplow, tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
+export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
 
 // ---------- карточка «Кэшбэк» (возвращает деньги с монет и заказов) ----------
 export function makeCashbackPickup() {

@@ -139,7 +139,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   const wed = { next: rnd(1100, 1600), cars: null, rainT: 0, honked: false, cheered: false };
   function updateWedding(dt, c) {
     if (!wed.cars) {
-      if (c.state === 'run' && c.d > wed.next && c.allowConvoy && c.calm && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
+      if (c.state === 'run' && c.d > wed.next && !plow.cars && !gov.cars && c.allowConvoy && c.calm && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
         && !deliveryNear(c.d + 250, 260, 60)) {
         wed.cars = track.spawnConvoy(c.d, c.speed);
         wed.cheered = false; wed.honked = false; wed.rainT = 0;
@@ -160,24 +160,27 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (lead < c.d - 15 || lead > c.d + 400) { wed.cars = null; wed.next = c.d + rnd(1800, 2800); }
   }
 
-  // ---------- зима: снегоуборочная колонна ----------
-  // 3 оранжевые КДМ лесенкой в двух полосах, мигалки, стрелка «объезжай» в сторону свободной полосы
+  // ---------- сезонная уборка улиц ----------
+  // Зимой три КДМ, без снега две подметальные машины лесенкой в двух полосах, мигалки, стрелка «объезжай» в сторону свободной полосы
   const plow = { next: rnd(500, 800), cars: null, warned: false, hornT: 0 };
   function updatePlows(dt, c) {
-    if (!isWinter()) { plow.cars = null; return; }
     if (!plow.cars) {
-      if (c.state === 'run' && c.d > plow.next && c.allowConvoy && c.calm && !wed.cars && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
+      if (c.state === 'run' && c.d > plow.next && !gov.cars && (!track.jam || c.d < track.jam.from - 400 || c.d > track.jam.to + 50) && c.allowConvoy && c.calm && !wed.cars && !landmarks.nearRiver(c.d + 200) && !landmarks.nearRiver(c.d + 380)
         && !deliveryNear(c.d + 250, 260, 60)) {
         const leftFree = Math.random() < 0.5;                 // свободна левая полоса или правая
         const [a, b] = leftFree ? [1, 0] : [-1, 0];
-        plow.cars = track.spawnConvoy(c.d, c.speed, { vc: 6, open: leftFree ? 0 : 2, items: [['plow', a, 0], ['plow', b, 13], ['plow', a, 26]] });
+        plow.snow = isWinter();
+        const items = plow.snow
+          ? [['plow', a, 0], ['plow', b, 13], ['plow', a, 26]]
+          : [['sweeper', a, 0], ['sweeper', b, 14]];
+        plow.cars = track.spawnConvoy(c.d, c.speed, { vc: 6, open: leftFree ? 0 : 2, items });
         for (const o of plow.cars) o.obj.userData.setArrow(leftFree ? -1 : 1);
         plow.warned = false;
       } else if (c.d > plow.next) plow.next = c.d + 80;
       return;
     }
     const near = plow.cars.reduce((m, o) => Math.min(m, o.s - c.d), 1e9);
-    if (!plow.warned && near < 70) { plow.warned = true; ui.bonus(t('Снегоуборка! Объезжай по стрелке')); audio.horn(true); }
+    if (!plow.warned && near < 70) { plow.warned = true; ui.bonus(plow.snow ? t('Снегоуборка! Объезжай по стрелке') : t('Уборка улиц! Объезжай по стрелке')); if (plow.snow) audio.horn(true); }
     const lead = plow.cars.reduce((m, o) => Math.max(m, o.s), -1e9);
     if (lead < c.d - 15 || lead > c.d + 400) { plow.cars = null; plow.next = c.d + rnd(900, 1500); }
   }

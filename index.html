@@ -257,7 +257,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.31</strong><p></p>
+    <strong>ASTANA RUSH · v56.32</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -321,7 +321,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.31', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.32', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -381,7 +381,7 @@
     "./src/energy.js": "./src/energy.js?v=56.27",
     "./src/fleet.js": "./src/fleet.js?v=56.27",
     "./src/events.js": "./src/events.js?v=56.27",
-    "./src/i18n.js": "./src/i18n.js?v=56.31",
+    "./src/i18n.js": "./src/i18n.js?v=56.32",
     "./src/input.js": "./src/input.js?v=56.27",
     "./src/inspector.js": "./src/inspector.js?v=56.27",
     "./src/install.js": "./src/install.js?v=56.27",
@@ -390,19 +390,19 @@
     "./src/leaderboard.js": "./src/leaderboard.js?v=56.27",
     "./src/lrt.js": "./src/lrt.js?v=56.27",
     "./src/lighting.js": "./src/lighting.js?v=56.27",
-    "./src/main.js": "./src/main.js?v=56.31",
+    "./src/main.js": "./src/main.js?v=56.32",
     "./src/newyear.js": "./src/newyear.js?v=56.27",
-    "./src/outfits.js": "./src/outfits.js?v=56.27",
+    "./src/outfits.js": "./src/outfits.js?v=56.32",
     "./src/park.js": "./src/park.js?v=56.27",
     "./src/people.js": "./src/people.js?v=56.30",
     "./src/perf.js": "./src/perf.js?v=56.29",
     "./src/player.js": "./src/player.js?v=56.27",
-    "./src/progress.js": "./src/progress.js?v=56.27",
+    "./src/progress.js": "./src/progress.js?v=56.32",
     "./src/props.js": "./src/props.js?v=56.27",
     "./src/retarget.js": "./src/retarget.js?v=56.27",
     "./src/settings.js": "./src/settings.js?v=56.27",
     "./src/share.js": "./src/share.js?v=56.27",
-    "./src/shop.js": "./src/shop.js?v=56.27",
+    "./src/shop.js": "./src/shop.js?v=56.32",
     "./src/track.js": "./src/track.js?v=56.29",
     "./src/trees.js": "./src/trees.js?v=56.27",
     "./src/turns.js": "./src/turns.js?v=56.27",
@@ -419,6 +419,10 @@
     #game #over #orderSummary {color:#a6f3ec;font-size:var(--caption);margin:7px 0;line-height:1.3}
     #game #statusRow {grid-template-columns:auto minmax(0,1fr) auto}
     #game #statusRow #power {justify-self:center;white-space:normal}
+  </style>
+  <style>
+    #game #menuProfile {display:block;pointer-events:auto;color:var(--aqua);background:none;border:0;font:inherit;font-weight:800;min-height:44px;width:100%;padding:0 3px;cursor:pointer}
+    #game #menuProfile:active {background:#ffffff20;border-radius:10px}
   </style>
 </head>
 <body>
@@ -453,7 +457,7 @@
         <p id="nyBadge" hidden data-t style="margin:6px 0 0;font-weight:900;font-size:17px;color:#ffe27a;text-shadow:0 1px 3px rgba(0,0,0,.4)">🎄 Жаңа жылыңызбен!</p>
         <div class="stats">
           <div><span data-t>Рекорд</span><b id="menuBest"></b></div>
-          <div><span data-t>Баланс</span><b id="menuWallet"></b></div>
+          <div><button id="menuProfile" type="button"><span data-t>Профиль</span> ›<b id="menuWallet"></b></button></div>
         </div>
       </div>
       <div class="menuActions">
@@ -465,7 +469,7 @@
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small lang="ru">Начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
-        <p class="ctrl version">v56.31</p>
+        <p class="ctrl version">v56.32</p>
       </div>
     </div>
     <div id="pause" hidden>

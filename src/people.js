@@ -226,6 +226,14 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
     const glance=side*near*.58+Math.sin(time*1.4+idlePhase)*.12;
     pose(clip,clip===q.clips.Walk && !walking ? t : seconds,null,0,0,glance);
   }
+  // Диалог и приветствие используют существующий скелет и клипы.
+  function greet(time,look,weight,reply){
+    const idle=q.clips.Idle, wave=q.clips.Wave;
+    const phase=time+idlePhase;
+    const nod=.11*Math.sin(phase*5.4+reply)*(1-weight)+.06*weight;
+    pose(idle,idle===q.clips.Walk?t:phase,wave,
+      wave ? (phase*1.2)%Math.max(.01,wave.duration) : 0,weight,look,nod);
+  }
   function wait(time,side){
     const idle=q.clips.Idle;
     const phase=time+idlePhase;
@@ -269,7 +277,7 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
       plate.position.z+=.08;
     }else plate.position.set(-.25,.95+.17*reach,.32+.25*reach);
   }
-  return {street,wait,receive,treat};
+  return {street,wait,greet,receive,treat};
 }
 
 function makeQ(kind, anim, t) {

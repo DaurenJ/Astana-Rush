@@ -28,18 +28,30 @@ function panel(group,map,w,h,x,y,z){
   return mesh;
 }
 const labels={
-  left:['МӘҢГІЛІК ЕЛ','ҚАБАНБАЙ БАТЫР'],
-  right:['РЕСПУБЛИКА','САРЫАРҚА']
+  left:['МӘҢГІЛІК ЕЛ','ҚАБАНБАЙ БАТЫР','ТҰРАН','ҰЛЫ ДАЛА'],
+  right:['РЕСПУБЛИКА','САРЫАРҚА','АБАЙ','КЕНЕСАРЫ']
 };
 function street(bank,index){
   const g=new THREE.Group(), modern=bank==='left';
   const sign=texture(512,160,(c,w,h)=>{
     c.fillStyle=modern?'#07537d':'#125651';c.fillRect(0,0,w,h);
     c.strokeStyle='#f7e6bc';c.lineWidth=4;c.strokeRect(7,7,w-14,h-14);
+    // Силуэт Байтерека или арки моста на указателе своего берега.
+    c.strokeStyle='#ffe096';c.lineWidth=6;
+    c.beginPath();
+    if(modern){
+      c.moveTo(36,116);c.lineTo(72,116);c.moveTo(54,115);c.lineTo(54,78);
+      c.moveTo(33,62);c.lineTo(54,98);c.lineTo(75,62);
+      c.moveTo(71,50);c.arc(54,50,17,0,Math.PI*2);
+    }else{
+      c.moveTo(20,96);c.lineTo(88,96);c.moveTo(24,94);c.quadraticCurveTo(54,0,84,94);
+      for(const x of [41,54,67]){c.moveTo(x,59);c.lineTo(x,95);}
+    }
+    c.stroke();
     c.textAlign='center';c.fillStyle='#fff';c.font='900 51px sans-serif';
-    c.fillText(labels[bank][index],256,79,464);
+    c.fillText(labels[bank][index],296,79,391);
     c.fillStyle='#ffe096';c.font='bold 26px sans-serif';
-    c.fillText((modern?'СОЛ':'ОҢ')+' ЖАҒАЛАУ   •   АСТАНА',256,126,460);
+    c.fillText((modern?'СОЛ':'ОҢ')+' ЖАҒАЛАУ   •   АСТАНА',296,126,390);
   });
   box(g,steel,.105,3.32,.105,0,1.66,0);
   box(g,steel,.29,.43,.29,0,.215,0);
@@ -101,7 +113,7 @@ function play(bank,kind){
 export function districtProps(){
   const models=new Map();
   return (bank,slot,sign)=>{
-    const index=slot%(sign?2:3),key=bank+'-'+sign+'-'+index;
+    const index=slot%(sign?labels[bank].length:3),key=bank+'-'+sign+'-'+index;
     if(!models.has(key))models.set(key,sign?street(bank,index):play(bank,index));
     return models.get(key).clone();
   };

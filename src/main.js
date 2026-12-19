@@ -187,7 +187,7 @@ const clearZones = (side, s, kind, footprint) =>
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
-track.setLrtCheck(s=>landmarks.lrtAt(s),s=>Math.min(lrt.runway(s),deliveryS(dv.k)-105),s=>lrt.prepare(s));
+track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
@@ -1041,7 +1041,13 @@ function selectRoad(d, mode) {
 }
 
 // Прыжок начинается на автобусе. Пересекаем бортик только после набора высоты.
-let railUntil=0, railGrace=0, roofJump=false, aboard=false, trainHint=false;
+function stationExit(s){
+  const end=lrt.runway(s);
+  // Не открываем перегон, если до платформы уже будет поворот к клиенту.
+  if(end<=s || deliveryNear(s,end-s+85,0))return 0;
+  return end;
+}
+let railUntil=0, railGrace=0, roofJump=false, aboard=false, trainHint=false, stopHint=false;
 function switchTrack(x){
   const st=player.st;
   if(st.railX===x)return;
@@ -1067,6 +1073,7 @@ function railInput(a){
   if(railUntil){
     if(st.railX==null)return true;
     if(a==='jump'){
+      if(railUntil-st.distance<speed*1.1+3)return true;
       if(!st.air){
         roofJump=st.energy>0 && !aboard;
         return false;
@@ -1091,10 +1098,10 @@ function railInput(a){
   }
   if(a==='jump' && avenue.classic && st.lane===-1 && !st.air && st.energy>0 && st.y>=3.15 &&
     track.obstacles.some(o=>o.type==='bus' && Math.abs(st.x-o.x)<1.25 && st.distance>=o.s && st.distance<=o.s+o.p.len)){
-    const end=Math.min(lrt.runway(st.distance),deliveryS(dv.k)-105);
+    const end=stationExit(st.distance);
     if(end>st.distance+55){
       railUntil=end;
-      roofJump=aboard=trainHint=false;
+      roofJump=aboard=trainHint=stopHint=false;
     }
   }
   return false;
@@ -1104,6 +1111,10 @@ function railFloor(dt){
   if(!railUntil)return 0;
   const st=player.st;
   if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX && dv.left);return 0;}
+  if(!stopHint && st.railX!=null && railUntil-st.distance<Math.max(26,speed*1.7)){
+    stopHint=true;
+    showBonus(t('LRT · Станция! Спуск на дорогу'));
+  }
   // На выходе сначала переходим на ближнюю колею, потом спрыгиваем на дорогу.
   if(railUntil-st.distance<speed*.42 && st.railX!=null){
     if(!dv.left)switchTrack(lrt.runnerX);
@@ -1117,7 +1128,7 @@ function railFloor(dt){
   }
   const gap=trainGap(), closing=Math.max(2,speed-(lrt.tr.speed||0));
   const overTrain=gap<=0 && st.distance<=lrt.tr.hi;
-  if(!trainHint && gap>0 && gap<closing*.73 && !st.air && st.energy>0){
+  if(!stopHint && !trainHint && gap>0 && gap<closing*.73 && !st.air && st.energy>0){
     trainHint=true;
     showBonus(t('⚡ LRT · ↑ На крышу поезда'));
   }
@@ -1128,7 +1139,7 @@ function railFloor(dt){
     roofJump=false;
   }
   const onRoof=overTrain && Math.abs(st.x-lrt.farX)<1.38 && st.y>=lrt.roofY-.01;
-  if(onRoof && !aboard && st.vy<=0)showBonus(t('LRT · На крыше! → На пути'));
+  if(!stopHint && onRoof && !aboard && st.vy<=0)showBonus(t('LRT · На крыше! → На пути'));
   aboard=onRoof && st.vy<=0;
   if(st.railX===lrt.farX && gap<closing*.24+.8 && st.y<lrt.roofY-.01 &&
      !(roofJump && st.vy>0 && gap>closing*.22)){
@@ -1509,6 +1520,7 @@ window.__game = {
   god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 };
+
 
 
 

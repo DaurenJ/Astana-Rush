@@ -394,7 +394,7 @@ export function createTrack(scene) {
     scene.add(cell);
     const center=-(CFG.roadHalf+CFG.median/2);
     powers.push({type:'energy',lane,x:center+1.7,s:s+68,y:7.92,rail:true,obj:cell,taken:false});
-    for(let u=52;u<=Math.min(210,end-s-7);u+=4){
+    for(let u=52;u<=end-s-7;u+=4){
       if(u===68)continue;
       addCoinRaw(lane,s+u,8.82);
       coins[coins.length-1].x=center+1.7;
@@ -997,6 +997,7 @@ export function createTrack(scene) {
   reset();
   return { changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
+
 
 
 

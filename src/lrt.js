@@ -120,6 +120,40 @@ export function createLRT(scene) {
     const sign = box(9, 1.3, 0.2, signMat, 0, DECK_Y + 5.83, L / 2 + 1.65);
     station.add(sign);
   }
+  // Островки ожидания вдоль внешнего края платформы.
+  const signal=new THREE.MeshBasicMaterial({color:0xff3829});
+  const skinTone=new THREE.MeshStandardMaterial({color:0xe4a97f});
+  const coats=[trim,safety,frame,new THREE.MeshStandardMaterial({color:0xb23f49})];
+  for(const side of [-1,1]){
+    const x=side*4.35;
+    for(let i=0;i<10;i++){
+      const z=-21+i*4.6+(i%3)*.37;
+      const h=1.55+(i%4)*.075,base=DECK_Y+.92,px=x+side*(i%2 ? .26 : -.19);
+      const coat=coats[(i+(side>0?1:0))%4];
+      for(const step of [-1,1]){
+        station.add(box(.15,h*.43,.14,rail,px,base+h*.215,z+step*.12));
+        station.add(box(.15,h*.34,.12,coat,px,base+h*.6,z+step*.26));
+      }
+      station.add(box(.32,h*.43,.44,coat,px,base+h*.627,z));
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.157,8,6),skinTone);
+      head.position.set(px,base+h*.91,z);station.add(head);
+      station.add(box(.325,.106,.32,rail,px,base+h*.98,z));
+      if(i%3===0){
+        station.add(box(.32,.5,.29,trim,px,base+.29,z+.54));
+        station.add(box(.035,.4,.035,rail,px,base+.69,z+.54));
+      }
+    }
+    for(const z of [-14,0,14]){
+      station.add(box(.48,.11,2.3,trim,side*5,DECK_Y+1.37,z));
+      for(const dz of [-.84,.84])station.add(box(.14,.46,.12,rail,side*5,DECK_Y+1.14,z+dz));
+    }
+    // Сигналы и световые полосы видны ещё на подходе.
+    station.add(box(.19,2.63,.19,rail,side*3.49,DECK_Y+2.1,29.4));
+    station.add(box(.49,.92,.25,trim,side*3.49,DECK_Y+3.36,29.4));
+    const light=new THREE.Mesh(new THREE.SphereGeometry(.175,10,6),signal);
+    light.position.set(side*3.49,DECK_Y+3.53,29.55);station.add(light);
+    for(let j=0;j<3;j++)station.add(box(2.76,.026,.18,safety,side*1.7,DECK_Y+.934,31.5+j*1.45));
+  }
   bake(station);
   station.visible = false;
   skipHiddenTransforms(station);
@@ -232,6 +266,11 @@ export function createLRT(scene) {
   bake(train);
   train.visible=false;
   scene.add(train);
+  // Общая геометрия и материалы. Этот состав неподвижен относительно платформы.
+  const parked=train.clone();
+  parked.visible=true;
+  parked.position.set(1.7,0,TRAIN_LEN/2);
+  station.add(parked);
 
   let roofY=DECK_Y+.92+3.524, service=null;
   // Подводим поезд к участку с трамплином заранее, пока он за горизонтом.
@@ -263,16 +302,17 @@ export function createLRT(scene) {
       uploadInstances(batch);
     }
 
-    // станция — посередине участка
+    // Переиспользуем павильон после того, как он полностью ушёл за камеру.
     const g = segAt(d, segments);
     let label = null;
-    if (g) {
-      const ahead = g.station - d;
+    const stop=g && (g.stops||[g]).find(p=>p.station>d-60);
+    if (stop) {
+      const ahead = stop.station - d;
       station.visible = ahead < 260 && ahead > -60;
       station.position.set(X, 0, -ahead);
-      if (g !== station.userData.seg) {
-        station.userData.seg = g;
-        const [kz, ru, code] = g.name;
+      if (stop !== station.userData.seg) {
+        station.userData.seg = stop;
+        const [kz, ru, code] = stop.name;
         if (signMat.map) signMat.map.dispose();
         signMat.map = tex(512, 72, (c, w, h) => {
           c.fillStyle = '#0d3a63'; c.fillRect(0, 0, w, h);
@@ -284,7 +324,7 @@ export function createLRT(scene) {
         });
         signMat.needsUpdate = true;
       }
-      if (ahead < 230 && ahead > 40) label = { name: 'LRT · '+g.name[2]+' · '+g.name[0], ru: t('станция «{0}»', t(g.name[1])) };
+      if (ahead < 230 && ahead > 40) label = { name: 'LRT · '+stop.name[2]+' · '+stop.name[0], ru: t('станция «{0}»', t(stop.name[1])) };
     } else station.visible = false;
 
     // поезд: идёт навстречу или в ту же сторону; ушёл из вида — новый рейс
@@ -329,8 +369,13 @@ export function createLRT(scene) {
   // Проходимая часть эстакады. Оставляем место на спуск перед башней станции.
   function runway(s){
     const g=segs(s).find(seg=>s>=seg.from && s<seg.to);
-    if(!g || Math.abs(g.station-s)<60)return 0;
-    return s<g.station ? g.station-60 : g.to;
+    if(!g)return 0;
+    for(const stop of g.stops||[g]){
+      // Нос поезда в 28 м от центра. Спрыгиваем за 11 м до него.
+      if(s<stop.station-39)return stop.station-39;
+      if(s<stop.station+55)return 0;
+    }
+    return 0;
   }
   // Опоры стоят в начале каждого пролёта. У станции есть ещё кабина лифта.
   function crossingClear(from,to){
@@ -339,13 +384,16 @@ export function createLRT(scene) {
       const k=Math.max(0,Math.ceil((from-clearance-seg.from)/SPAN));
       const pole=seg.from+k*SPAN;
       if(pole<=seg.to && pole<=to+clearance)return false;
-      const lift=seg.station-27;
-      if(lift+3.55>=from && lift-3.55<=to)return false;
+      for(const stop of seg.stops||[seg]){
+        const lift=stop.station-27;
+        if(lift+3.55>=from && lift-3.55<=to)return false;
+      }
     }
     return true;
   }
   return { crossingClear, runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
 }
+
 
 
 

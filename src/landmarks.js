@@ -831,10 +831,13 @@ export function createLandmarks(scene) {
       const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
       if (b - a > 400) {
         const SPAN = 30, a2 = Math.round(a / SPAN) * SPAN, b2 = Math.round(b / SPAN) * SPAN;
-        // В режиме просмотра станция видна до первого поворота у заказа.
-        const preview=first && new URLSearchParams(location.search).has('lrt');
-        const station=preview ? 420 : Math.round((a2+b2)/2);
-        lrt.push({ from:a2, to:b2, station, name:LRT_STATIONS[lrtN++ % LRT_STATIONS.length] });
+        // Только законченные перегоны. Последняя платформа целиком на полотне.
+        const stops=[];
+        for(let station=a2+300;station<=b2-40;station+=300){
+          stops.push({station,name:LRT_STATIONS[lrtN++ % LRT_STATIONS.length]});
+        }
+        lrt.push({from:a2,to:b2,stops,...stops[0]});
+
       }
     }
     const next = district === 'left' ? 'right' : 'left';
@@ -1064,5 +1067,6 @@ export function createLandmarks(scene) {
 
   return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
 }
+
 
 

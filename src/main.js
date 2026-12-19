@@ -1159,6 +1159,7 @@ function renderFrame(now) {
   perf.tick(raw);
   if (ready) boot.stage = state + '/step';
   if (!gamePaused) step(dt);
+  audio.ambient?.(state === 'run' && !gamePaused, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance));
   if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);
   if (!ready && heroReady && !boot.lost) {

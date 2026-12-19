@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue, BAY, bayWidth } from './config.js';
-import { makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
+import { makeGracia, makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
 import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders } from './park.js';
@@ -331,6 +331,8 @@ export function createWorld(scene) {
     return first+Math.round((s-first)/span(150))*span(150);
   }
   function visibleAt(p,s) {
+    if(p.kind==='building' && p.side>0 && graciaAllowed &&
+       s+p.footprint.from<graciaS+26 && s+p.footprint.to>graciaS-26)return false;
     if(p.kind==='stop')return stopAllowed(p.side,s);
     if(!avenue.yard && (p.side>0 || avenue.wide || p.obj.userData.farRow)){
       const station=nearestStop(p.side,s);
@@ -568,6 +570,18 @@ export function createWorld(scene) {
     scene.add(p.apron);
   }
 
+  // Собственный участок под широкую дугу. Соседние дома остаются в пуле.
+  const graciaS=270, gracia=bake(makeGracia());
+  let graciaAllowed=false;
+  gracia.rotation.y=-Math.PI/2;
+  gracia.position.x=CFG.roadHalf+CFG.sidewalk+6;
+  gracia.visible=false;
+  scene.add(gracia);
+  function showGracia(){
+    gracia.position.z=dNow-graciaS;
+    gracia.visible=graciaAllowed && gracia.position.z<NEAR+26 && gracia.position.z> -CFG.viewDistance-26;
+  }
+
   // дома: у каждого района свой набор (левый берег — новая Астана, правый — старый город);
   // при каждом повторе берётся новый дом того района, где он окажется
   let districtAt = () => 'left';
@@ -767,6 +781,7 @@ export function createWorld(scene) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
+    showGracia();
     const dz = speed * dt;
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;
     for (const c of traffic) {
@@ -803,6 +818,9 @@ export function createWorld(scene) {
     clearFn = fn;
     if (districtFn) districtAt = districtFn;
     dNow = d;
+    graciaAllowed=!avenue.yard && [-25,0,25].every(offset=>
+      !clearFn(1,graciaS+offset,'building',{from:-25-offset,to:25-offset}));
+    showGracia();
     for (const p of buildingProps) keepBuildings ? positionBuilding(p) : setBuilding(p);   // дома того района, где окажемся
     for (const p of props) {
       // На новом забеге совмещаем павильон и разметку с координатами маршрута.

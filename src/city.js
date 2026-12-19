@@ -601,6 +601,101 @@ const lGlass = () => meshyBuilding('lglass', 52, 70, 26) || tealOffice();
 const rPanel = () => meshyBuilding('rpanel', 26, 29, 46) || panel9();
 const rBrick = () => meshyBuilding('rbrick', 16, 18, 44) || brick5();
 
+// «Грация»: наружная дуга с жилыми этажами над торговой галереей.
+export function makeGracia(){
+  const g=new THREE.Group();
+  const stone=mat('graciaStone',{color:0xffefd4,roughness:.78});
+  const bronze=mat('graciaBronze',{color:0xbf824b,metalness:.34,roughness:.46});
+  const base=mat('graciaBase',{color:0x344653,roughness:.54});
+  const glass=mat('graciaRail',{color:0x428995,roughness:.23,metalness:.24});
+  const windows=canvasTex('graciaWindows',128,128,c=>{
+    const sky=c.createLinearGradient(0,0,0,128);
+    for(const [t,color] of [[0,'#183849'],[.32,'#608fa4'],[.6,'#b6d7df'],[1,'#28495d']])sky.addColorStop(t,color);
+    c.fillStyle='#253847';c.fillRect(0,0,128,128);
+    c.fillStyle=sky;c.fillRect(6,7,116,114);
+    c.fillStyle='#fdf1d65c';c.fillRect(8,8,20,109);c.fillRect(100,8,20,109);
+    c.fillStyle='#294253';c.fillRect(60,6,7,116);c.fillRect(5,31,117,5);
+    c.fillStyle='#ffffff32';c.transform(1,0,-.4,1,0,0);c.fillRect(93,7,14,110);
+  });
+  const facade=facadeMat('gracia',windows,18,12,0xffffff,{roughness:.31});
+  const flank=facadeMat('graciaEnd',windows,4,12);
+  const radius=31, arc=1.57, floors=12, floor=3.08, podium=4.6;
+  const height=podium+floors*floor;
+  // Радиальное сечение. Каждая лента имеет верх, низ и закрытые торцы.
+  function band(a,b,inner,outer,y,h,material,steps=36){
+    const geo=new THREE.BoxGeometry(1,h,1,steps,1,1);
+    const p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const angle=a+(p.getX(i)+.5)*(b-a);
+      const r=radius+inner+(p.getZ(i)+.5)*(outer-inner);
+      p.setXYZ(i,r*Math.sin(angle),p.getY(i)+y+h/2,r*Math.cos(angle)-radius);
+    }
+    geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo,material));
+  }
+  const edge=arc/2;
+  const ribbon=(inner,outer,y,h,m)=>band(-edge,edge,inner,outer,y,h,m);
+  ribbon(-11,-.16,0,height,base);
+  ribbon(-.22,0,podium,floors*floor,facade);
+  for(const s of [-1,1]){
+    const a=s*edge;
+    const wing=new THREE.Group();
+    wing.rotation.y=a;
+    wing.position.set(25.5*Math.sin(a),0,25.5*Math.cos(a)-radius);
+    wing.add(box(.12,height-podium,10.6,flank,0,(height+podium)/2,0));
+    for(const z of [-5.28,-2.65,0,2.65,5.28])wing.add(box(.44,height,.42,stone,0,height/2,z));
+    g.add(wing);
+  }
+  for(let i=0;i<=18;i++){
+    const a=arc*(i/18-.5),thick=i%3===0;
+    const pier=box(thick?.61:.19,height-podium,thick?.57:.23,thick?stone:bronze,
+      radius*Math.sin(a),(height+podium)/2,radius*Math.cos(a)-radius);
+    pier.rotation.y=a;g.add(pier);
+  }
+  for(let i=0;i<floors;i++){
+    const y=podium+i*floor;
+    ribbon(-.4,.35,y,.42,stone);
+    // Три выступающие лоджии на каждом этаже.
+    for(const mid of [-.52,0,.52]){
+      const half=mid===0?.151:.12;
+      const section=(inner,outer,dy,h,m)=>band(mid-half,mid+half,inner,outer,y+dy,h,m,8);
+      section(-.18,1.24,0,.29,stone);
+      section(1.08,1.16,.29,.87,glass);
+      section(1.05,1.22,1.16,.078,bronze);
+      for(const s of [-1,1])band(mid+s*half-.004,mid+s*half+.004,0,1.14,y+.28,.9,glass,1);
+    }
+  }
+  ribbon(-11,.7,height,.68,stone);
+  ribbon(-.12,.74,height+.4,.12,LEDS[1]);
+  ribbon(-10,-1,height+.68,1.48,base);
+  ribbon(-.32,1.35,4.14,.41,bronze);
+  ribbon(1.29,1.39,4.15,.085,LEDS[1]);
+  const shops=[4,2,0,3,7,1,2];
+  for(let i=-3;i<=3;i++){
+    const a=i*arc/7;
+    const bay=new THREE.Group();
+    bay.rotation.y=a;bay.position.set(radius*Math.sin(a),0,radius*Math.cos(a)-radius);
+    storePanel(bay,shops[i+3],6.32,3.78,0,2.08,0);
+    for(const s of [-1,1])bay.add(box(.34,4.15,.64,stone,s*3.28,2.075,-.12));
+    g.add(bay);
+  }
+  const logo=canvasTex('graciaEntry',512,96,c=>{
+    c.fillStyle='#193848';c.fillRect(0,0,512,96);c.fillStyle='#ffdc93';
+    c.font='bold 62px serif';c.textAlign='center';c.fillText('Г Р А Ц И Я',256,70);
+  });
+  const title=mat('graciaSign',{map:logo,emissiveMap:logo,emissive:0xc5ad8a});
+  // На подъезде первым виден ближний торец. Дублируем название над витриной.
+  const end=new THREE.Group();
+  end.rotation.y=edge;end.position.set(25.5*Math.sin(edge),0,25.5*Math.cos(edge)-radius);
+  end.add(box(.29,1.19,6.44,title,0,3.85,0));
+  for(const z of [-2.32,2.32])storePanel(end,0,4.5,3.05,.07,1.69,z,0);
+  for(const panel of end.children.slice(1))panel.rotation.y=Math.PI/2;
+  g.add(end);
+  g.add(box(7.1,.21,2.56,base,0,3.44,1),box(6.88,1.14,.18,title,0,3.92,2.24));
+  for(const x of [-3.16,3.16])g.add(box(.23,3.5,.23,bronze,x,1.75,1.95));
+  return g;
+}
+
 const ARCHETYPES = {
   right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [sovietOffice, 1], [midRise, 1]],
   left: [[lOrnament, 6], [lGlass, 5], [blueBandTower, 1], [neoClassical, 3], [greenDomeTower, 2], [tealOffice, 1], [midRise, 1]],

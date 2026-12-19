@@ -64,6 +64,27 @@ export function createRunFx(scene, camera) {
     }
   }
 
+  // Два фонтана у краёв кадра. Не меняем случайную последовательность трассы.
+  function celebrate(st){
+    if(reduced.matches)return;
+    const count=quality>=2?14:30;
+    for(let i=0;i<count;i++){
+      const p=pool[cursor++%capacity], side=i%2?1:-1;
+      const k=(i*.618034)%1;
+      p.x=st.x+side*(2.55+k*.65);
+      p.y=.3+k*.65;
+      p.z=-5-(i%5)*.52;
+      p.vx=-side*(.55+k);
+      p.vy=5.4+(i%7)*.49;
+      p.vz=k-.5;
+      p.gravity=12;
+      p.size=.055+k*.044;
+      p.stretch=1.9;
+      p.life=p.duration=.77+k*.36;
+      p.color.setHex(i%4<2?0x22e6dc:0xffc931);
+    }
+  }
+
   function update(dt,speed,boost,level){
     quality=level;
     clock+=dt;
@@ -119,5 +140,5 @@ export function createRunFx(scene, camera) {
     }
     pos.needsUpdate=true;
   }
-  return {reset,burst,update};
+  return {reset,burst,celebrate,update};
 }

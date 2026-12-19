@@ -311,12 +311,13 @@ const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint
 const BEST_KEY = 'astanaRush.best';
 let best = 0;
 try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
-hud.best.textContent = best ? t('Рекорд {0} м', best) : '';
+hud.best.textContent = best + ' ' + t('м');
+  hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
 player.st.menu = true;
-$('menuBest').textContent = best ? t('Рекорд: {0} м', best) : '';
+$('menuBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
 
 // звук включается только после первого касания — так требуют браузеры
 const unlockAudio = () => { audio.unlock(); if (state === 'menu') audio.music('menu'); };
@@ -354,7 +355,7 @@ const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
-  $('menuWallet').textContent = '👛 ' + money(progress.wallet);
+  $('menuWallet').textContent = money(progress.wallet);
   const left = progress.missions.filter((m) => !m.done).length;
   for (const id of ['menuMis', 'oMis']) { const d = $(id).querySelector('.dot'); d.textContent = left; d.hidden = !left; }
 }
@@ -406,7 +407,7 @@ function returnToMenu(){
   root.classList.add('menu');
   audio.music('menu');
   tut.stop();
-  $('menuBest').textContent = best ? t('Рекорд: {0} м', best) : '';
+  $('menuBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
 }
 $('toMenu').addEventListener('click',returnToMenu);
 hud.over.addEventListener('pointerdown',e=>e.stopPropagation());
@@ -642,8 +643,9 @@ const GUARD_COST = 0.15, GUARD_MIN = 2500;
 let guard = 1;                                  // 1 — готово, меньше — восстанавливается
 function updateGuard() {
   const ready = guard >= 1;
+  if (hud.guard.classList.contains('ready') !== ready || !hud.guard.hasAttribute('aria-label')) hud.guard.setAttribute('aria-label', ready ? t('Защита активна') : t('Восстановление защиты'));
   hud.guard.classList.toggle('ready', ready);
-  const label = ready ? t('🛡 право на ошибку') : t('🛡 {0} с', Math.ceil((1 - guard) * GUARD_TIME));
+  const label = ready ? '🛡 ✓' : t('🛡 {0} с', Math.ceil((1 - guard) * GUARD_TIME));
   if (hud.guard.textContent !== label) hud.guard.textContent = label;
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -704,13 +706,13 @@ function gameOver() {
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
-  $('oDist').textContent = dist + ' ' + t('м');
+  $('oDist').textContent = dist.toLocaleString('ru-RU') + ' ' + t('м');
   $('oCoins').textContent = money(track.coins * COIN_VALUE);
   const earnRecord = dv.earned > bestEarn;
   if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
-  $('oEarn').textContent = money(dv.earned) + (earnRecord && dv.earned > 0 ? ' 🏆' : '');
+  $('oEarn').textContent = (earnRecord && dv.earned > 0 ? '🏆 ' : '') + money(dv.earned);
   $('oBestEarn').textContent = money(bestEarn);
-  $('oBest').textContent = best + ' ' + t('м');
+  $('oBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
   $('oNew').hidden = !record;
   // итоги для заданий и кошелька
   missionDone(progress.report('dist', dist, true));
@@ -737,7 +739,8 @@ function gameOver() {
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   hintShown = false; hud.hint.classList.add('hide');
-  hud.best.textContent = t('Рекорд {0} м', best);
+  hud.best.textContent = best + ' ' + t('м');
+  hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 }
 
 function restart() {

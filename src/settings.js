@@ -4,17 +4,24 @@ import { t, th, lang, LANGS, setLang } from './i18n.js';
 const css = `
 #settings { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
 #settings[hidden] { display: none; }
-#settings .row, .setRows .row { padding: 10px 2px; border-top: 1px solid #e6ecf2; display: flex; align-items: center; gap: 12px; }
-#settings .row, .setRows .row > b.ico { flex: 0 0 34px; margin: 0; font-size: 24px; display: grid; place-items: center; color: #0d3a63; }
-#settings .row, .setRows .row > small { flex: 1; }
-#settings .seg, .setRows .seg[data-k="fs"] button, #settings .seg, .setRows .seg[data-k="sound"] button { font-size: 20px; }
-#settings h2 { font-size: 30px; }
-#settings .close { font-size: 24px; }
-#settings .row, .setRows .row > b { display: block; margin-bottom: 8px; font-size: 15px; }
-#settings .seg, .setRows .seg { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
-#settings .seg, .setRows .seg button { flex: 1 1 auto; min-height: 42px; padding: 0 10px; border: 0; border-radius: 12px; background: #eef2f6; color: #0d3a63; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; }
-#settings .seg, .setRows .seg button.on { background: #19a6dc; color: #fff; }
-#settings small, .setRows small { display: block; margin-top: 6px; font-size: 12px; color: #6b7a8c; }
+#game :is(#settings,.setRows) .row {
+  display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1.55fr);
+  align-items:center;gap:9px;padding:12px 0;border-top:1px solid #dbe6ef;text-align:left;
+}
+#game :is(#settings,.setRows) .row > b {font-size:var(--body);line-height:1.2;overflow-wrap:anywhere}
+#game :is(#settings,.setRows) .seg {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+  padding:3px;border-radius:14px;background:#e6eff5;
+}
+#game :is(#settings,.setRows) .seg button {
+  min-width:0;min-height:42px;padding:4px 1px;border:none;border-radius:11px;
+  font-size:clamp(11px,3.15cqw,14px);font-weight:700;letter-spacing:-.01em;
+  color:#38526a;background:none;cursor:pointer;
+}
+#game :is(#settings,.setRows) .seg button.on {background:#0b526f;color:white}
+#game :is(#settings,.setRows) .row > small {font-size:var(--caption);line-height:1.4;color:#42596f}
+#game #settings h2 {margin:0 0 14px}
+#game #pauseSet {margin:12px 0 4px}
 .gearBtn { position: absolute; top: 14px; left: 14px; z-index: 3; min-width: 44px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px;
   background: rgba(13,58,99,.55); color: #fff; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; pointer-events: auto; }
 
@@ -35,21 +42,19 @@ async function setFs(on) {
   } catch { /* */ }
 }
 
-// строки настроек (значки вместо надписей: 🌐 язык, ⛶ весь экран, 🔊 звук; ✓/✕ — вкл/выкл)
+// Одинаковые подписи и ширина переключателей на паузе и в меню.
 function rowsHTML() {
-  const fsIcon = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   const onOff = '<button type="button" data-v="1">✓</button><button type="button" data-v="0">✕</button>';
-  return `<div class="row"><b class="ico" title="${t('Язык')}">🌐</b><div class="seg" data-k="lang">${LANGS.map(([id, n]) => `<button type="button" data-v="${id}">${n}</button>`).join('')}</div></div>
-    <div class="row"><b class="ico" title="${t('Во весь экран')}">${fsIcon}</b>${fsOk
-      ? `<div class="seg" data-k="fs">${onOff}</div>`
-      : `<small style="margin-top:0">${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small>`}</div>
-    <div class="row"><b class="ico" title="${t('Звук')}">🔊</b><div class="seg" data-k="sound">${onOff}</div></div>`;
+  const row = (key,title,content) => `<div class="row"><b>${th(title)}</b><div class="seg" data-k="${key}" role="group" aria-label="${t(title)}">${content}</div></div>`;
+  const languages = LANGS.map(([id,n]) => `<button type="button" data-v="${id}">${n}</button>`).join('');
+  return row('lang','Язык',languages) + row('sound','Звук',onOff) +
+    (fsOk ? row('fs','Во весь экран',onOff) : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
 }
 
 export function createSettings(root, { audio, perf, onSound }) {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement('div'); box.id = 'settings'; box.hidden = true;
-  box.innerHTML = `<div class="panel"><h2 aria-label="${t('⚙ Настройки')}">⚙</h2>
+  box.innerHTML = `<div class="panel"><h2>${th('Настройки')}</h2>
     ${rowsHTML()}
     <button class="close" type="button" aria-label="${t('ГОТОВО')}">${th('ГОТОВО')}</button></div>`;
   root.appendChild(box);
@@ -57,7 +62,12 @@ export function createSettings(root, { audio, perf, onSound }) {
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, render);
   function render() {
     const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0' };
-    for (const el of blocks) for (const seg of el.querySelectorAll('.seg')) for (const b of seg.children) b.classList.toggle('on', b.dataset.v === cur[seg.dataset.k]);
+    for (const el of blocks) for (const seg of el.querySelectorAll('.seg')) for (const b of seg.children) {
+      const active = b.dataset.v === cur[seg.dataset.k];
+      b.classList.toggle('on', active);
+      b.setAttribute('aria-pressed', String(active));
+      if (seg.dataset.k !== 'lang') b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'Включить' : 'Выключить'));
+    }
   }
   function onClick(e) {
     e.stopPropagation();

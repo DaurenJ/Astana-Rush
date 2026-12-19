@@ -42,6 +42,12 @@ const css = `
 .menuBtns button .dot { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e0453a; color: #fff; font-size: 12px; }
 #oWallet { margin: 10px 0 0; padding: 8px; border-radius: 12px; background: #eaf8f0; color: #0d7a4a; font-weight: 800; font-size: 15px; }
 #oMissions { margin: 6px 0 0; font-size: 13px; color: #0d7a4a; font-weight: 700; }
+#shop .careerHead {padding:13px 14px;background:linear-gradient(125deg,#07233e,#09516a);color:white;border-radius:16px;font-size:13px;line-height:1.55}
+#shop .careerHead b {font-size:17px;color:#ffe078}
+#shop .careerHead progress {display:block;width:100%;height:12px;accent-color:#00cdb2;margin:6px 0}
+#shop .careerRow {display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #deebf3;padding:7px 2px;font-size:var(--body)}
+#shop .careerRow :last-child {text-align:right}
+#shop .careerRule {color:#395775;font-size:var(--caption);text-align:center}
 #toMenu { width: 100%; min-height: 46px; margin-top: 8px; border: 0; border-radius: 14px; background: #eef2f6; color: #0d3a63; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
 `;
 
@@ -49,20 +55,49 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 
-  const shop = el(`<div id="shop" hidden><div class="panel"><h2>${th('Магазин')}</h2><p class="wal"></p><div class="tabs"><button type="button" data-tab="up" class="on">${th('⬆ Прокачка')}</button><button type="button" data-tab="wear">${th('👕 Гардероб')}</button></div><div class="list"></div><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
+  const shop = el(`<div id="shop" hidden><div class="panel"><h2>${th('Магазин')}</h2><p class="wal"></p><div class="tabs"><button type="button" data-tab="up" class="on">${th('⬆ Прокачка')}</button><button type="button" data-tab="wear">${th('👕 Гардероб')}</button><button type="button" data-tab="profile">${th('Профиль')}</button></div><div class="list"></div><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
   const mis = el(`<div id="missions" hidden><div class="panel"><h2>${th('Задания дня')}</h2><p class="wal"></p><div class="list"></div><button class="close" type="button">${th('ПОНЯТНО')}</button></div></div>`);
   root.append(shop, mis);
 
   let tab = 'up';
   for (const b of shop.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.tab; renderShop(); };
+  function renderCareer(list){
+    const c=progress.career;
+    const fmt=n=>n.toLocaleString('ru-RU');
+    const pct=100*(c.xp-c.start)/(c.next-c.start);
+    const head=el('<section class="careerHead"></section>');
+    head.innerHTML='<b>LVL '+c.level+' · '+th(c.title)+'</b>'+
+      '<progress max="100" value="'+pct+'"></progress>'+
+      '<div>'+fmt(c.xp)+' / '+fmt(c.next)+' XP</div>'+
+      '<div>LVL '+(c.level+1)+' · +'+progress.fmt(1000*(c.level+1))+'</div>'+
+      (c.nextTitle?'<small>LVL '+c.nextTitle[0]+' → '+t(c.nextTitle[1])+'</small>':'');
+    list.appendChild(head);
+    const rows=[
+      ['Забеги',fmt(c.runs)],['Дистанция',fmt(c.meters)+' '+t('м')],
+      ['Доставки',fmt(c.deliveries)],['Срочные',fmt(c.express)],['VIP',fmt(c.vip)],
+      ['Лучшая серия',fmt(c.chain)],['Заработано',progress.fmt(c.earned)]
+    ];
+    for(const [key,value] of rows){
+      const row=el('<div class="careerRow"><span>'+th(key)+'</span><b></b></div>');
+      row.lastChild.textContent=value;
+      list.appendChild(row);
+    }
+    list.appendChild(el('<p class="careerRule">'+th('20 м = 1 XP · доставка = 50 XP · 100 ₸ = 1 XP')+'</p>'));
+    for(const o of OUTFITS.filter(o=>o.goal)){
+      const row=el('<div class="careerRow"><b>'+t(o.name)+'</b><span>'+th(o.goal)+'</span></div>');
+      row.firstChild.prepend(progress.owns(o.id)?'✓ ':'🔒 ');
+      list.appendChild(row);
+    }
+  }
   function renderWardrobe(list) {
     for (const o of OUTFITS) {
       const own = progress.owns(o.id), worn = progress.outfit === o.id;
       const c = swatch(o);
-      const row = el(`<div class="up"><span class="sw"><i style="background:${c[0]}"></i><i style="background:${c[1]}"></i><i style="background:${c[2]}"></i></span><b>${t(o.name)}</b><button type="button"></button><div><small>${o.price ? progress.fmt(o.price) : t('стандартная форма')}</small></div></div>`);
+      const row = el(`<div class="up"><span class="sw"><i style="background:${c[0]}"></i><i style="background:${c[1]}"></i><i style="background:${c[2]}"></i></span><b>${t(o.name)}</b><button type="button"></button><div><small>${o.goal ? th(o.goal) : o.price ? progress.fmt(o.price) : t('стандартная форма')}</small></div></div>`);
       const b = row.querySelector('button');
       if (worn) { b.textContent = t('Надето ✓'); b.className = 'worn'; b.disabled = true; }
       else if (own) { b.textContent = t('Надеть'); b.className = 'wear'; b.onclick = () => { if (progress.wear(o.id)) { onWear?.(o.id); renderShop(); } }; }
+      else if(o.goal) { b.disabled=true; b.textContent='🔒'; b.setAttribute('aria-label',t(o.goal)); }
       else {
         b.innerHTML = t('Купить') + '<br>' + progress.fmt(o.price);
         b.disabled = progress.wallet < o.price;
@@ -76,6 +111,8 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
     shop.querySelector('.wal').textContent = t('Кошелёк: {0}', progress.fmt(progress.wallet));
     for (const b of shop.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
     const list = shop.querySelector('.list'); list.innerHTML = '';
+    shop.querySelector('h2').innerHTML=th(tab==='profile'?'Профиль':'Магазин');
+    if(tab==='profile'){renderCareer(list);return;}
     if (tab === 'wear') { renderWardrobe(list); return; }
     for (const [id, u] of Object.entries(UPGRADES)) {
       const lv = progress.level(id), p = progress.nextPrice(id);
@@ -108,7 +145,7 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
   progress.onChange(() => { if (!shop.hidden) renderShop(); if (!mis.hidden) renderMissions(); });
 
   return {
-    openShop() { renderShop(); shop.hidden = false; },
+    openShop(section) { tab=section || (tab==='profile'?'up':tab); renderShop(); shop.hidden = false; shop.querySelector('.panel').scrollTop=0; },
     openMissions() { renderMissions(); mis.hidden = false; },
     get open() { return !shop.hidden || !mis.hidden; },
   };

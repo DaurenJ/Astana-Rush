@@ -10,7 +10,7 @@ const MUSIC = false;
 let nextHorn = 0;
 function allowHorn(){
   if (!ctx || ctx.currentTime < nextHorn) return false;
-  nextHorn = ctx.currentTime + 10;
+  nextHorn = ctx.currentTime + 16;
   return true;
 }
 let ctx = null, master, musicBus, sfxBus, comp;
@@ -191,6 +191,33 @@ function rideSet(on, k) {
   if (ride && k !== undefined) ride.src.playbackRate.setTargetAtTime(0.85 + 0.35 * k, ctx.currentTime, 0.2);
 }
 
+// Два тихих непрерывных слоя, без новых сетевых ресурсов.
+let ambience=null;
+function ambientSet(on,speed=0,night=false,winter=false,rail=false){
+  if(!ctx)return;
+  if(!on && !ambience)return;
+  if(!ambience){
+    const b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);
+    const d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const src=ctx.createBufferSource();src.buffer=b;src.loop=true;
+    const layers=['lowpass','bandpass'].map(type=>{
+      const f=ctx.createBiquadFilter(),g=ctx.createGain();
+      f.type=type;f.Q.value=.6;g.gain.value=0;
+      src.connect(f);f.connect(g);g.connect(sfxBus);return {f,g};
+    });
+    src.start();ambience={src,layers,last:0};
+  }
+  const now=ctx.currentTime;
+  if(on && now-ambience.last<.2)return;
+  ambience.last=now;
+  const [traffic,wind]=ambience.layers;
+  traffic.f.frequency.setTargetAtTime(rail?360:220,now,.3);
+  wind.f.frequency.setTargetAtTime(winter?680:950,now,.3);
+  traffic.g.gain.setTargetAtTime(on?(night?.035:.075)+(rail?.025:0):0,now,.35);
+  wind.g.gain.setTargetAtTime(on?(winter?.075:.035)+Math.min(24,Math.max(0,speed))*.002:0,now,.35);
+}
+
 // ---------- публичное ----------
 export const audio = {
   get enabled() { return enabled; },
@@ -229,6 +256,7 @@ export const audio = {
     mode = m;
   },
   // темп растёт вместе со скоростью бега
+  ambient(on,speed,night,winter,rail) { ambientSet(on,speed,night,winter,rail); },
   setTempo(speed) { tempo = 104 + Math.max(0, speed - 11) * 1.8; },
 
   suspend(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); },

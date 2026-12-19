@@ -210,6 +210,7 @@ const events = createEvents({
   ui: {
     bonus: (t, bad) => showBonus(t, bad),
     addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },
+    fine: speedFine,
     flash: () => { hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); },
     sms: (from, text) => {
       hud.sms.innerHTML = '<b>⚠️ ' + from + '</b><span>' + text + '</span>';
@@ -344,6 +345,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
+  finds=fines=solved=0;renderWord();
   speedView=bankView=landingDip=0;
   jamWarned=-1;
   perf.beginRun();
@@ -729,7 +731,23 @@ const MONEY_K = 5;                             // все суммы в тенг�
 const COIN_VALUE = 5;                          // монета на дороге — 5 ₸
 // на экране — одна сумма за забег: заказы + монеты (ровно столько попадёт в кошелёк)
 let shownCoins = -1, shownDistance = -1;
-const runSum = () => (Math.max(0, dv.earned) + track.coins * COIN_VALUE).toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f');
+let finds=0,fines=0,solved=0;
+const runTotal=()=>Math.max(0,dv.earned+track.coins*COIN_VALUE+finds-fines);
+function speedFine(){
+  const paid=Math.min(500,runTotal());
+  fines+=paid;
+  updateEarn(true);
+  return paid;
+}
+function renderWord(){
+  $('word').replaceChildren(...[...track.word].map((c,i)=>{
+    const tag=document.createElement('b');
+    tag.textContent=c;
+    tag.className=i<track.letterIndex?'done':i===track.letterIndex?'next':'';
+    return tag;
+  }));
+}
+const runSum = () => runTotal().toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f');
 function orderPrice(k) {
   const from = k < 0 ? 0 : deliveryS(k), to = deliveryS(k + 1);
   let p = 600 + (to - from) * 0.55 + Math.random() * 250;
@@ -829,7 +847,7 @@ function gameOver() {
   missionDone(progress.report('earn', dv.earned, true));
   missionDone(progress.report('deliv', dv.count, true));
   missionDone(progress.report('coins', track.coins));
-  const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
+  const gain = runTotal();
   const previous=progress.career;
   const previousMedals=progress.medals || [];
   const locked=OUTFITS.filter(o=>o.goal&&!progress.owns(o.id));
@@ -853,6 +871,9 @@ function gameOver() {
   if (levelReward) rewards.push('↑ +' + money(levelReward));
   if(weeklyCredit)rewards.push('📅 +'+money(weeklyCredit));
   if (dailyReward) rewards.push('🎁 +' + money(dailyReward));
+  if(finds) rewards.push('💵 +'+money(finds));
+  if(solved) rewards.push('АБВ × '+solved);
+  if(fines) rewards.push('📷 −'+money(fines));
   for (const label of rewards) {
     const tag = document.createElement('span');
     tag.textContent = label;
@@ -968,7 +989,7 @@ function updateCamera(dt) {
   // вниз камера идёт, только когда курьер действительно спустился и стоит ниже хотя бы 0.35 с:
   // короткие провалы (щель между машинами, капот, прыжок) её не дёргают
   const gr = player.st.ground;
-  if(avenue.classic && player.st.x<0 && gr<=.15 && camTarget<=.15){camTarget=gr;lowT=0;}
+  if(avenue.classic && player.st.x<0 && gr<=CFG.curbHeight && camTarget<=CFG.curbHeight){camTarget=gr;lowT=0;}
   else if (gr >= camTarget - 0.1) { camTarget = Math.max(camTarget, gr); lowT = 0; if (gr > camTarget) camTarget = gr; }
   else if (!player.st.air) { lowT += dt; if (lowT > 0.35) { camTarget = gr; lowT = 0; } }
   if (gr > camTarget) camTarget = gr;
@@ -1177,7 +1198,7 @@ function crossMedian(){
 
 function medianHeight(x){
   const edge=Math.min(-x-CFG.roadHalf,x+CFG.roadHalf+CFG.median);
-  return .15*THREE.MathUtils.smoothstep(edge,-.95,.95);
+  return CFG.curbHeight*THREE.MathUtils.smoothstep(edge,-.95,.95);
 }
 
 function step(dt) {
@@ -1250,9 +1271,10 @@ function step(dt) {
   }
 
   const xStreet=player.st.x;
-  const raised=avenue.classic && xStreet<-CFG.roadHalf-CFG.median-CFG.farRoad;
+  const rightEdge=CFG.roadHalf+bayOffset(1,player.st.distance);
+  const leftEdge=avenue.classic?-CFG.roadHalf-CFG.median-CFG.farRoad:avenue.wide?avenue.left:avenue.yardLeft;
   const medianY=avenue.classic ? medianHeight(xStreet) : 0;
-  const curb = raised || player.st.x > CFG.roadHalf + bayOffset(1,player.st.distance) + 0.25 || (avenue.wide && player.st.x < avenue.left-bayOffset(-1,player.st.distance)) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
+  const curb=CFG.curbHeight*THREE.MathUtils.smoothstep(Math.max(xStreet-rightEdge,leftEdge-bayOffset(-1,player.st.distance)-xStreet),-.48,.48);
   player.setGround(Math.max(railFloor(dt),curb,medianY, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
@@ -1325,7 +1347,7 @@ function step(dt) {
       if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
     } else if (lastHit && guard >= 1) {
       // право на ошибку: встал, отряхнулся — но заплатил
-      const fine = Math.min(dv.earned, Math.max(GUARD_MIN, round50(dv.earned * GUARD_COST)));
+      const fine = Math.min(runTotal(),dv.earned, Math.max(GUARD_MIN, round50(dv.earned * GUARD_COST)));
       dv.earned -= fine;
       updateEarn(true);
       guard = 0; updateGuard();
@@ -1343,6 +1365,19 @@ function step(dt) {
     } else {
       const pickup = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);
       const pw = pickup?.type;
+      if(pw==='note'){
+        finds+=pickup.value;
+        updateEarn(true);audio.coin(6);
+        showBonus('💵 +'+money(pickup.value));
+      }
+      if(pw==='letter'){
+        renderWord();audio.coin(4+track.letterIndex);
+        if(pickup.completed){
+          finds+=1500;solved++;timeLeft+=5;
+          updateEarn(true);audio.delivery();
+          showBonus(pickup.completed+' +'+money(1500)+' · +5 '+t('с'));
+        }else showBonus(track.word.slice(0,track.letterIndex)+'·'.repeat(track.word.length-track.letterIndex));
+      }
       if (pw) runFx.burst(player.st,pw);
       if (pw === 'baursak') {
         timeLeft += BAURSAK_TIME;
@@ -1520,6 +1555,7 @@ window.__game = {
   god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 };
+
 
 
 

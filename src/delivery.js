@@ -230,7 +230,7 @@ export function createDelivery(scene) {
     }
     lastZ=z;lastAhead=ahead;
     rival.visible=true;
-    rival.position.set(x,.15,z);
+    rival.position.set(x,CFG.curbHeight,z);
     rival.rotation.y=side*(lost ? .17*Math.sin(Math.min(1,exit/.54)*Math.PI):-.14*Math.sin(pullIn*Math.PI));
     if(robot){
       const open=won?0:THREE.MathUtils.smoothstep(18-ahead,0,6);
@@ -246,6 +246,7 @@ export function createDelivery(scene) {
     }
   }
   const root = new THREE.Group();
+  root.position.y=CFG.curbHeight-.15;
   scene.add(root);
   const laneX = CFG.walkLaneX;
   const counterX = laneX + 0.95;               // лицевая сторона прилавка — сразу у полосы
@@ -437,5 +438,6 @@ export function createDelivery(scene) {
 
   return { update, racePose, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
 }
+
 
 

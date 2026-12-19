@@ -28,7 +28,55 @@ const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
 // на тротуаре свои препятствия: перепрыгнуть (штендер, вазон, скамейка, люк), подкат (леса), обойти (прохожий)
 const WALK_OBST = { stand: 0.8, planter: 0.6, bench: 0.8, hatch: 0.7, scaffold: 0.9, walker: 1.1, bins: 1.0, flowerbin: 0.6, meshbox: 0.5 };
 
+// Одинаковое написание в обоих языках. Индекс нужен и для повторных букв.
+const WORDS=['ТОРТ','ТАКСИ','БАНАН','КИНО','РОБОТ','ПИЦЦА','СПОРТ','МЕТРО','МУЗЕЙ','ЛИМОН'];
+function makeToken(note){
+  const canvas=document.createElement('canvas');
+  canvas.width=note?384:192;canvas.height=192;
+  const ctx=canvas.getContext('2d'),map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const root=new THREE.Group();
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(note?1.42:1.08,note ? .71:1.08),
+    new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.25,side:THREE.DoubleSide}));
+  root.add(face);
+  root.userData.spin=face;
+  root.userData.print=value=>{
+    const c=ctx;
+    c.clearRect(0,0,canvas.width,192);
+    c.textAlign='center';c.textBaseline='middle';
+    if(note){
+      const color=value===500?'#234e9e':value===1000?'#9e4322':'#007565';
+      c.fillStyle='#fff4c9';c.fillRect(0,0,384,192);
+      c.fillStyle=color;c.fillRect(7,7,370,178);
+      c.strokeStyle='#f7e6a5';c.lineWidth=3;c.strokeRect(15,15,354,162);
+      c.fillStyle='#ffffff3d';
+      for(let i=0;i<22;i++){
+        c.beginPath();c.arc(94,93,14+i*2.6,0,Math.PI*2);c.lineWidth=1;c.strokeStyle='#ffffff4d';c.stroke();
+      }
+      c.fillStyle='#ffd768';c.beginPath();c.arc(86,66,26,0,Math.PI*2);c.fill();
+      c.beginPath();c.moveTo(50,85);c.quadraticCurveTo(86,105,68,149);
+      c.lineTo(104,149);c.quadraticCurveTo(86,105,122,85);c.closePath();c.fill();
+      c.font='bold 21px sans-serif';c.fillText('ҚАЗАҚСТАН',245,42);
+      c.fillStyle='#fff';c.font='900 61px sans-serif';c.fillText(value+' ₸',244,100,227);
+      c.font='bold 18px sans-serif';c.fillText('ASTANA RUSH',245,154);
+    }else{
+      for(const [r,color] of [[94,'#092641'],[87,'#f6fffb'],[80,'#27edcf'],[68,'#104368']]){
+        c.beginPath();c.arc(96,96,r,0,Math.PI*2);c.fillStyle=color;c.fill();
+      }
+      c.fillStyle='#fff';c.font='900 106px sans-serif';c.fillText(value,96,101);
+    }
+    map.needsUpdate=true;
+  };
+  return root;
+}
+
 export function createTrack(scene) {
+  let word='',letterIndex=0,nextLetter=0,nextNote=0;
+  function newWord(){
+    const choices=WORDS.filter(w=>w!==word);
+    word=choices[Math.floor(Math.random()*choices.length)];
+    letterIndex=0;
+  }
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
   const made = {};
   const COLLAPSE = new Set(['car', 'bus', 'truck', 'tow', 'plow','sweeper', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
@@ -84,7 +132,7 @@ export function createTrack(scene) {
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true;
   let firstMerge=true;
-  const powerPool = { bike: [], scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
+  const powerPool = { letter:[], note:[], bike: [], scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -108,6 +156,7 @@ export function createTrack(scene) {
   function reset() {
     clearRows();
     jam = null; nextJam = rnd(900, 1400);
+    newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
     nextRail=0;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
@@ -162,7 +211,7 @@ export function createTrack(scene) {
   function addCoinRaw(lane, s, y) {
     const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
-    coins.push({ lane, x: laneX(lane,s), s, y: y + (lane === 2 || lane === avenue.leftWalk || (avenue.classic && (lane===-2 || lane===-3)) ? 0.15 : 0), obj, taken: 0 });
+    coins.push({ lane, x: laneX(lane,s), s, y: y + (lane === 2 || lane === avenue.leftWalk || (avenue.classic && (lane===-2 || lane===-3)) ? CFG.curbHeight : 0), obj, taken: 0 });
   }
 
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
@@ -228,6 +277,21 @@ export function createTrack(scene) {
       }
       nextGift = s + rnd(320, 560);
     }
+    // Маршрут уже выбрал проходимую полосу. Пропущенную букву повторяем.
+    const at=s-7,lane=open-1;
+    if(inDelivery(at,CFG.deliveryClearBefore) || isReserved(lane,at) ||
+       powers.some(p=>Math.abs(at-p.s)<9) ||
+       obstacles.some(o=>o.lane===lane && !o.k && o.s<at+2 && o.s+o.p.len>at-2))return;
+    const note=at>=nextNote;
+    if(!note && (at<nextLetter || powers.some(p=>p.type==='letter'&&!p.taken)))return;
+    const type=note?'note':'letter',obj=powerPool[type].pop() || makeToken(note);
+    const roll=Math.random();
+    const value=note?(roll<.65?500:roll<.93?1000:2000):word[letterIndex];
+    obj.userData.print(value);
+    scene.add(obj);
+    powers.push({type,lane,x:laneX(lane,at),s:at,obj,value,taken:false});
+    if(note)nextNote=at+rnd(820,1450);
+    else nextLetter=at+85;
 
   }
 
@@ -711,7 +775,7 @@ export function createTrack(scene) {
     for (const o of obstacles) {
       const z = -(o.s - d) - o.p.len / 2;
       if (z > 14) { give(o.type, o.obj); continue; }
-      o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : 0, z);
+      o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : (o.lane===2||o.lane===avenue.leftWalk ? CFG.curbHeight-.15 : 0), z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.type==='walker' && o.obj.userData.ped) {
         o.obj.visible=z>-64 && z<7;
@@ -772,10 +836,15 @@ export function createTrack(scene) {
     for (const p of powers) {
       const z = -(p.s - d);
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); continue; }
-      p.obj.position.set(p.x, p.y ?? (p.lane === 2 || p.lane===-3 ? 0.15 : 0), z);
+      p.obj.position.set(p.x, p.y ?? (p.lane === 2 || p.lane===avenue.leftWalk || (avenue.classic && (p.lane===-3||p.lane===-2)) ? CFG.curbHeight : 0), z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
       p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
+      if(p.type==='letter'||p.type==='note'){
+        const face=p.obj.userData.spin,note=p.type==='note';
+        face.rotation.set(note ? -.53 : -.14,Math.sin(time*2)*.23,note ? .12*Math.sin(time*3) : 0);
+        face.position.y=(note ? .42 : 1.08)+.07*Math.sin(time*4);
+      }
       if (powers[pWrite] !== p) powers[pWrite] = p;
       pWrite++;
     }
@@ -846,6 +915,10 @@ export function createTrack(scene) {
     for (const p of powers) {
       if (p.taken || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > (p.y||0)+1.6 || py+ph < (p.y||0)) continue;
       p.taken = true;
+      if(p.type==='letter' && p.value===word[letterIndex]){
+        letterIndex++;
+        if(letterIndex===word.length){p.completed=word;newWord();nextLetter=d+170;}
+      }
       return p;
     }
     return null;
@@ -998,8 +1071,9 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
+
 
 
 

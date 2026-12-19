@@ -4,6 +4,7 @@ export const CFG = {
   laneWidth: 2.2,          // расстояние между центрами полос, м
   lanes: [-1, 0, 1, 2],    // индексы полос: три по дороге и 2 — тротуар у домов
   roadHalf: 3.5,           // половина ширины проезжей части, м
+  curbHeight: 0.20,
   sidewalk: 5.0,           // ширина правого тротуара, м
   walkOffset: 1.1,         // от края проезжей части до центра беговой полосы
   get walkLaneX() { return this.roadHalf + this.walkOffset; },
@@ -80,4 +81,5 @@ export function bayOffset(side,s){
   if(avenue.yard || s===undefined)return 0;
   return bayWidth(s-(side>0?BAY.right:BAY.left));
 }
+
 

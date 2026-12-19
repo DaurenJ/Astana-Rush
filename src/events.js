@@ -1,6 +1,6 @@
 // Астанинские события на трассе:
 //  • ветер — сначала SMS «Штормовое предупреждение», потом порывы сдвигают курьера и несут пакеты и шапки;
-//  • «Сергек» — камера над дорогой: проехал под ней на самокате — вспышка и −5 с;
+//  • «Сергек» — камера над дорогой: проехал под ней на самокате — вспышка и денежный штраф;
 //  • той — свадебный кортеж (лимузин и машины с лентами) едет медленно, при обгоне из окон «шашу» — дождь монет;
 //  • голуби — стая на площади (у Байтерека и не только) взлетает, когда пробегаешь рядом.
 import { t } from './i18n.js';
@@ -120,11 +120,11 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (cam.flashT > 0) { cam.flashT -= dt; if (cam.flashT <= 0) for (const l of camLights) l.material = lensM; }
     // проезжаем под камерой
     if (cam.prev > 0 && ahead <= 0 && c.state === 'run') {
-      if (player.st.scooter > 0 && player.st.lane <= 1) {
+      if (player.st.scooter > 0 && player.st.lane <= 1 && player.st.lane>avenue.leftWalk && player.st.railX==null) {
         audio.shutter();
         ui.flash();
-        ui.addTime(-5);
-        ui.bonus(t('📷 Сергек: превышение! −5 с'), true);
+        const paid=ui.fine();
+        ui.bonus(paid?t('📷 Сергек · −{0} ₸',paid):t('📷 Сергек · Предупреждение'),true);
         for (const l of camLights) l.material = flashM;
         cam.flashT = 0.25;
       }
@@ -342,3 +342,4 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   function clearConvoys() { wed.cars = plow.cars = gov.cars = null; }
   return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe } };
 }
+

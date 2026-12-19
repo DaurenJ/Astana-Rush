@@ -195,7 +195,7 @@ export function createWorld(scene) {
       }
     }
   }
-  const curbGeo=new THREE.BoxGeometry(0.22,0.17,len);
+  const curbGeo=new THREE.BoxGeometry(0.22,CFG.curbHeight+.02,len);
   const {position,uv}=curbGeo.attributes;
   for(let i=0;i<position.count;i++) uv.setY(i,0.5-position.getZ(i)/len);
   const strip = (w, x, y, mat, side=0) => {
@@ -207,17 +207,17 @@ export function createWorld(scene) {
     return side?bendable(m,side):m;
   };
   const curbAt = (x,side=0) => {
-    const geo=side?new THREE.BoxGeometry(.22,.17,len,1,1,len):curbGeo;
+    const geo=side?new THREE.BoxGeometry(.22,CFG.curbHeight+.02,len,1,1,len):curbGeo;
     if(side){
       const {position,uv}=geo.attributes;
       for(let i=0;i<position.count;i++)uv.setY(i,.5-position.getZ(i)/len);
     }
     const c = new THREE.Mesh(geo, curbMat);
-    c.position.set(x, 0.075, NEAR - len / 2);
+    c.position.set(x, CFG.curbHeight/2, NEAR - len / 2);
     c.receiveShadow=true; scene.add(c); return side?bendable(c,side):c;
   };
   // справа — тротуар
-  strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, 0.15, walkMat,1);
+  strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, CFG.curbHeight, walkMat,1);
   curbAt(CFG.roadHalf + 0.05,1);
   scrollers.push({ tex: walkTex, tile: WALK_TILE });
 
@@ -257,7 +257,7 @@ export function createWorld(scene) {
   medTex.repeat.set(1, len / MED_TILE);
   const medL = CFG.roadHalf, medR = CFG.roadHalf + CFG.median;
   const medMat = new THREE.MeshStandardMaterial({ map: medTex, roughness: 1 });
-  const median = strip(CFG.median, -(medL + medR) / 2, 0.15, medMat);
+  const median = strip(CFG.median, -(medL + medR) / 2, CFG.curbHeight, medMat);
   // зимний вариант разделителя: снег, из-под него торчат сухие стебли
   const medSnow = canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#eef3f7'; g.fillRect(0, 0, w, h);
@@ -279,14 +279,14 @@ export function createWorld(scene) {
   farWalkTex.needsUpdate = true;
   farWalkTex.repeat.set(CFG.farWalk / WALK_TILE, len / WALK_TILE);
   const farWalkX = -(medR + CFG.farRoad + CFG.farWalk / 2);
-  edges.push(strip(CFG.farWalk, farWalkX, 0.15, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }),-1));
+  edges.push(strip(CFG.farWalk, farWalkX, CFG.curbHeight, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }),-1));
   edges.push(curbAt(-(medR + CFG.farRoad + 0.05),-1));
   const yardTex = roadTexture(false, true);
   yardTex.repeat.set(1, len / ROAD_TILE);
   scrollers.push({tex:yardTex, tile:ROAD_TILE});
   const yardParts = [
     strip(5, avenue.yardCenter, 0, new THREE.MeshStandardMaterial({map:yardTex, roughness:1})),
-    strip(CFG.sidewalk, avenue.yardLeft - CFG.sidewalk/2, 0.15, walkMat),
+    strip(CFG.sidewalk, avenue.yardLeft - CFG.sidewalk/2, CFG.curbHeight, walkMat),
     curbAt(avenue.yardLeft - 0.05)
   ];
   for (const part of yardParts) part.visible = false;
@@ -298,7 +298,7 @@ export function createWorld(scene) {
   scrollers.push({ tex: wideWalk, tile: WALK_TILE });
   const wideParts = [
     strip(4 * avenue.width, avenue.center, 0, new THREE.MeshStandardMaterial({map:wideTex, roughness:0.92})),
-    strip(medR + CFG.farRoad + avenue.left, (avenue.left - medR - CFG.farRoad)/2, 0.15,
+    strip(medR + CFG.farRoad + avenue.left, (avenue.left - medR - CFG.farRoad)/2, CFG.curbHeight,
       new THREE.MeshStandardMaterial({map:wideWalk, roughness:0.95}),-1),
     curbAt(avenue.left - 0.05,-1)
   ];
@@ -307,19 +307,19 @@ export function createWorld(scene) {
   const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
   // газон за тротуаром и земля до горизонта
-  const turf=canvasTex(256,256,meadow,400/6,(len+200)/6);
+  const turf=canvasTex(256,256,meadow,300,300);
   const whiteTurf=canvasTex(256,256,(g,w,h)=>{
     g.fillStyle='#eff5fc';g.fillRect(0,0,w,h);
     grain(g,w,h,13);
-  },400/6,(len+200)/6);
+  },300,300);
   scrollers.push({tex:whiteTurf,tile:6});
   scrollers.push({tex:turf,tile:6});
   const lawn = new THREE.Mesh(
-    new THREE.PlaneGeometry(400, len + 200),
+    new THREE.PlaneGeometry(1800, 1800),
     new THREE.MeshStandardMaterial({ map:turf, roughness:1 }),
   );
   lawn.rotation.x = -Math.PI / 2;
-  lawn.position.set(0, -0.02, NEAR - len / 2 - 100);
+  lawn.position.set(0, -0.025, -250);
   scene.add(lawn);
 
   // ---------- придорожные объекты ----------
@@ -379,6 +379,7 @@ export function createWorld(scene) {
   function syncStop(p,s){
     const edge=p.side>0?CFG.roadHalf:avenue.wide?avenue.left:-(medR+CFG.farRoad);
     p.obj.position.x=edge+p.side*(BAY.width+2.85);
+    p.obj.position.y=CFG.curbHeight-.15;
     p.apron.position.set(edge,0,p.obj.position.z);
     p.apron.visible=p.obj.visible;
     BAY[p.side>0?'right':'left']=p.obj.visible?s:Infinity;
@@ -462,7 +463,7 @@ export function createWorld(scene) {
     for(const {obj,side,median} of streetLights){
       const edge=side>0?CFG.roadHalf:avenue.classic?-(medR+CFG.farRoad):avenue.yard?avenue.yardLeft:avenue.left;
       const inset=side<0 && avenue.classic?CFG.farWalk-.35:CFG.sidewalk-.35;
-      obj.position.set(median?-(medL+medR)/2:edge+side*inset,.15,obj.position.z);
+      obj.position.set(median?-(medL+medR)/2:edge+side*inset,CFG.curbHeight,obj.position.z);
       obj.scale.y=avenue.yard ? .73 : 1;
     }
   }
@@ -504,7 +505,7 @@ export function createWorld(scene) {
     function emit(x,y,z,walk){
       const color=walk?warm:cool;
       const w=walk?5.6:wet?5:11, length=walk?18:wet?36:26;
-      lampMatrix.makeScale(w,1,length).setPosition(x,walk ? .166 : .026,z);
+      lampMatrix.makeScale(w,1,length).setPosition(x,walk ? CFG.curbHeight+.016 : .026,z);
       poolsFX.setMatrixAt(count,lampMatrix);poolsFX.setColorAt(count,color);
       const r=walk?2.65:3.7;
       lampMatrix.makeScale(r*1.25,r,1).setPosition(x,y-.14,z+.23);
@@ -534,7 +535,7 @@ export function createWorld(scene) {
   // деревья по краю тротуара — породы, которые сажают в Астане (см. trees.js)
   function tree(s, far = false) {
     const g = makeTreeSlot();
-    g.position.y=0.15;
+    g.position.y=CFG.curbHeight;
     g.userData.farRow=far;
     if (far) { g.position.x = -(medR + CFG.farRoad + 3.15); g.scale.setScalar(0.9); return g; }   // за встречной проезжей частью
     if (s > 0) g.position.x = CFG.roadHalf + CFG.sidewalk - 0.7;
@@ -568,7 +569,7 @@ export function createWorld(scene) {
       row.signSlot=sign;row.courtSlot=!sign;
       const holder=new THREE.Group();
       holder.userData.noBake=true;
-      holder.position.y=.15;
+      holder.position.y=CFG.curbHeight;
       const index=sign?Number(i>7)+(side<0?2:0):Math.floor(i/4)+(side>0?1:0);
       const left=model('left',index,sign),right=model('right',index,sign);
       holder.add(left,right);
@@ -691,6 +692,8 @@ export function createWorld(scene) {
     p.obj.position.x=avenue.yard ? avenue.yardCenter+p.side*(7.6+half) :
       p.side>0 ? CFG.roadHalf+CFG.sidewalk+4+half+p.gap : -(leftEdge+3+half+p.gap);
   }
+  const baseGeo=new THREE.BoxGeometry(1,1,1);
+  const baseMat=new THREE.MeshStandardMaterial({color:0x999893,roughness:1});
   function setBuilding(p) {
     if (p.current) { p.obj.remove(p.current); pools[p.current.userData.district].push(p.current); }
     const b = takeBuilding(districtAt(dNow - p.obj.position.z));
@@ -702,6 +705,15 @@ export function createWorld(scene) {
     const bySide = b.userData.streetBounds ||= {};
     const bounds = bySide[p.side] ||= new THREE.Box3().setFromObject(b);
     const shift = b.position.z = (Math.random() - 0.5) * 3;
+    if(!p.base){
+      p.base=new THREE.Mesh(baseGeo,baseMat);
+      p.obj.add(p.base);
+    }
+    const {min,max}=bounds;
+    const top=CFG.curbHeight-.04+(.01*(p.obj.position.z%52)/52);
+    p.base.scale.set(max.x-min.x+.8,top+.12,max.z-min.z+.8);
+    p.base.position.set((min.x+max.x)/2,(top-.12)/2,(min.z+max.z)/2+shift);
+    b.position.y=top-Math.max(-.25,min.y)-.01;
     p.footprint={from:-bounds.max.z-shift,to:-bounds.min.z-shift};
     p.halfDepth=(bounds.max.x-bounds.min.x)/2;
     p.gap=Math.random()*2;
@@ -779,10 +791,10 @@ export function createWorld(scene) {
     for(const [x,side] of [[CFG.roadHalf,1],[-medR-CFG.farRoad,-1]]) {
       const pad=new THREE.Mesh(new THREE.PlaneGeometry(3.3,0.53),warningMat);
       pad.rotation.order='YXZ'; pad.rotation.set(-Math.PI/2,Math.PI/2,0);
-      pad.position.set(x+side*0.51,0.162,0);
+      pad.position.set(x+side*0.51,CFG.curbHeight+.012,0);
       const ramp=new THREE.Mesh(new THREE.PlaneGeometry(0.59,3.3),poleMat);
-      ramp.rotation.order='ZXY'; ramp.rotation.set(-Math.PI/2,0,side*0.27);
-      ramp.position.set(x-side*0.33,0.086,0);
+      ramp.rotation.order='ZXY'; ramp.rotation.set(-Math.PI/2,0,side*Math.atan(CFG.curbHeight/.55));
+      ramp.position.set(x-side*0.33,CFG.curbHeight/2+.01,0);
       g.add(pad,ramp);
     }
     g.add(trafficLight(CFG.roadHalf + 0.6));
@@ -829,7 +841,7 @@ export function createWorld(scene) {
     const side=p.side;
     const x=side>0 ? (avenue.classic ? 6.86 : 6.06) :
       avenue.classic ? -18.55 : avenue.yard ? avenue.yardLeft-2.63 : avenue.left-2.63;
-    p.obj.position.set(x+side*p.lateral,.15,dNow-center);
+    p.obj.position.set(x+side*p.lateral,CFG.curbHeight,dNow-center);
     p.obj.visible=false;
     p.allowed=!clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
       !clearFn(side,center+6,'stroll') && !stops.some(stop=>stop.side===side &&
@@ -968,7 +980,7 @@ export function createWorld(scene) {
   // ---------- зима ----------
   const driftMat = new THREE.MeshStandardMaterial({ color: 0xf2f6f9, roughness: 0.95 });
   const drifts = [];
-  for (const [x, y] of [[CFG.roadHalf + 0.35, 0.15], [-(medL + 0.35), 0.15], [-(medR - 0.35), 0.15], [-(medR + CFG.farRoad + 0.35), 0.15]]) {
+  for (const [x, y] of [[CFG.roadHalf + 0.35, CFG.curbHeight], [-(medL + 0.35), CFG.curbHeight], [-(medR - 0.35), CFG.curbHeight], [-(medR + CFG.farRoad + 0.35), CFG.curbHeight]]) {
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, len, 6, (drifts.length===0||drifts.length===3)?len:1, false, 0, Math.PI), driftMat);
     d.rotation.x = -Math.PI / 2;
     d.rotation.y = Math.PI / 2;
@@ -1022,4 +1034,5 @@ export function createWorld(scene) {
   }
   return { traffic, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween };
 }
+
 

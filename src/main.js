@@ -721,8 +721,9 @@ function gameOver() {
   missionDone(progress.report('coins', track.coins));
   const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
   const levelReward = progress.addWallet(gain) || 0;
+  const dailyReward = dist >= 300 ? progress.claimDaily() : 0;
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
-  $('oWallet').textContent = t('+{0} в кошелёк · всего {1}', money(gain + bonus + levelReward), money(progress.wallet)) + ' · LVL ' + progress.courierLevel + (levelReward ? ' ↑ +' + money(levelReward) : '');
+  $('oWallet').textContent = t('+{0} в кошелёк · всего {1}', money(gain + bonus + levelReward + dailyReward), money(progress.wallet)) + ' · LVL ' + progress.courierLevel + (levelReward ? ' ↑ +' + money(levelReward) : '') + (dailyReward ? ' 🎁 +' + money(dailyReward) : '');
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();

@@ -1263,7 +1263,7 @@ function step(dt) {
   const block500=Math.floor(player.st.distance/500);
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
   if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
-  world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering);
+  world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic);
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left) || placeLabel;
   updateInspector(dt);
@@ -1294,7 +1294,7 @@ function step(dt) {
       showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
-  track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x);
+  track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic);
 
   if (state === 'run') {
     const hb = player.hitbox();

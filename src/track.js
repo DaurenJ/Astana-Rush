@@ -270,12 +270,13 @@ export function createTrack(scene) {
     rewards(s,open+1);
     for(let j=-2;j<=2;j++)addCoin(open,s+j*2,.88);
   }
+  let traffic=0;
   function yardRow(s,d,pace){
     const open=nextGuide(0,1),blocked=1-open;
     if(blocked===0){
       const k=.2;
       addObstacle('car',0,s+k*(s-d),1).k=k;
-    }else addObstacle(Math.random()<.84?'car':'cones',1,s);
+    }else addObstacle(Math.random()<.84+.16*traffic?'car':'cones',1,s);
     sidewalkRow(s,-1,blocked===0,d,pace);
     sidewalkRow(s,2,blocked===1,d,pace);
     guideCoins(s,open);
@@ -348,7 +349,7 @@ export function createTrack(scene) {
 
   function wideRow(s,d,pace){
     const first=obstacles.length;
-    const open=nextGuide(-2,1),density=.64+.20*difficulty(s);
+    const open=nextGuide(-2,1),density=.64+.20*difficulty(s)+traffic*(.16-.06*difficulty(s));
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
       if(lane===open || Math.random()>density)continue;
@@ -430,7 +431,7 @@ export function createTrack(scene) {
       const ok = [0, 1, 2].filter((c) => lastPass.every((p) => Math.abs(c - p) <= 1) && !isReserved(c - 1, s) && !(busRight && c === 2));
       if (ok.length && !ok.includes(open)) open = ok[(Math.random() * ok.length) | 0];
     }
-    const emptyChance = 0.46 - 0.34 * k;
+    const emptyChance = 0.46 - 0.34 * k - traffic*(.12-.08*k);
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
@@ -440,7 +441,7 @@ export function createTrack(scene) {
       } else if (Math.random() > emptyChance) {
         // Дополнительный поток — легковые машины, без новых рядов препятствий.
         const rollType=Math.random();
-        types[i] = rollType < .10 ? 'car' : rollType < .64 ? pick(BLOCKERS) : pick(ACTIONS);
+        types[i] = rollType < .10+.10*traffic ? 'car' : rollType < .64+.08*traffic ? pick(BLOCKERS) : pick(ACTIONS);
       }
     }
     // совсем пустой ряд в начале — нормально, но не подряд
@@ -605,7 +606,7 @@ export function createTrack(scene) {
       if(Math.random()<.68)farOpen=farOpen===-5?(Math.random()<.5?-6:-4):-5;
       let outside=false;
       for(let lane=-6;lane<=-4;lane++){
-        if(lane===farOpen || Math.random()<.24)continue;
+        if(lane===farOpen || Math.random()<.24-.16*traffic)continue;
         const k=.22+.04*(lane+6);
         const car=addObstacle('car',lane,s-k*(s-d));
         car.k=-k;
@@ -623,7 +624,9 @@ export function createTrack(scene) {
   // d — дистанция игрока, speed — скорость, player — состояние для столкновений
   // slow — во сколько раз игрок сейчас медленнее обычного (у точки доставки):
   // встречные машины замедляются так же, чтобы встретиться там, где задумано
-  function update(dt, d, speed, alive, slow = 1, px = 0) {
+  function update(dt, d, speed, alive, slow = 1, px = 0, densityBoost=0) {
+    // Не меняем созданные ряды, их интервалы и полосу для объезда.
+    traffic=jam && d<jam.to+15 && d+CFG.viewDistance>=jam.from ? 0 : densityBoost;
     time += dt;
     if(avenue.classic){
       if(quiet)nextFar=Math.max(nextFar,d+CFG.viewDistance+10);

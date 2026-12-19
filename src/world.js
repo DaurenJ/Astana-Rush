@@ -836,14 +836,33 @@ export function createWorld(scene) {
         stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<BAY.end+7);
     p.elapsed=1;
   }
-  function stroll(dt,quality,runnerX,cheering){
+  // Те же восемь групп. Паре назначаем одну точку за пределами видимости.
+  const centers=new Float64Array(cast.length);
+  let lastCenter=0;
+  function resetWalks(d){
+    lastCenter=d+14+(cast.length-1)*walkSpacing;
     for(const p of walkers){
-      if(dNow>p.center+14)placeWalker(p,p.center+walkSpan);
+      centers[p.slot]=d+p.offset;
+      placeWalker(p,centers[p.slot]);
+    }
+  }
+  function stroll(dt,quality,runnerX,cheering,boost){
+    const spacing=walkSpacing-2.5*boost;
+    const poseDelay=quality>=2 ? .05 : 0;
+    for(const p of walkers){
+      if(dNow>p.center+14){
+        if(centers[p.slot]<=p.center){
+          lastCenter=Math.max(dNow+68,lastCenter+spacing);
+          centers[p.slot]=lastCenter;
+        }
+        placeWalker(p,centers[p.slot]);
+      }
       const ahead=p.center-dNow;
       if(!p.allowed || ahead>(quality>=2?46:68)){
         p.obj.visible=false;
         continue;
       }
+      const interval=ahead>42 ? .14 : ahead>24 ? .10 : ahead>14 ? Math.max(.033,poseDelay) : poseDelay;
       // При разговоре оба остаются на своей стороне тротуара.
       const ped=p.obj.userData.ped;
       if((p.chat || p.watch) && ped.greet){
@@ -851,7 +870,7 @@ export function createWorld(scene) {
         obj.position.z=-ahead+(p.chat?partner*.26:0);
         obj.visible=obj.position.z<7;
         p.elapsed+=dt;
-        if(!obj.visible || p.elapsed<(ahead>28 ? .1 : quality>=2 ? .05 : 0))continue;
+        if(!obj.visible || p.elapsed<interval)continue;
         p.elapsed=0;
         const dx=runnerX-obj.position.x;
         const near=1-THREE.MathUtils.smoothstep(Math.abs(dx),3,8);
@@ -877,7 +896,7 @@ export function createWorld(scene) {
       obj.rotation.y=(returning?Math.PI:0)+turn*Math.PI;
       obj.visible=obj.position.z<7;
       p.elapsed+=dt;
-      if(!obj.visible || p.elapsed<(ahead>28 ? .1:quality>=2 ? .05:0))continue;
+      if(!obj.visible || p.elapsed<interval)continue;
       p.elapsed=0;
       const facing=cheering ? Math.sign(runnerX-obj.position.x)*1.45 : -p.side;
       obj.userData.ped.street(passengerTime,p.pace,facing*direction,-obj.position.z);
@@ -886,7 +905,7 @@ export function createWorld(scene) {
 
   // ---------- движение ----------
   let nyTime = 0, passengerTime = 0;
-  function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false) {
+  function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false, boost=0) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
@@ -916,7 +935,7 @@ export function createWorld(scene) {
       if(p.apron)p.apron.position.z=p.obj.position.z;
     }
     if (dz !== 0) { bendWalks(); plant(); }
-    stroll(dt,quality,runnerX,cheering);
+    stroll(dt,quality,runnerX,cheering,boost);
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
   function refresh(d, fn = clearFn, districtFn = null, keepBuildings = false) {
@@ -942,7 +961,7 @@ export function createWorld(scene) {
     }
     bendWalks();
     syncStreetLights();
-    for(const p of walkers)placeWalker(p,d+p.offset);
+    resetWalks(d);
     plant();
   }
 

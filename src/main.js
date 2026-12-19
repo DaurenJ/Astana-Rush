@@ -341,6 +341,8 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
   perf.beginRun();
+  hud.best.style.color='';
+  hud.best.textContent=best+' '+t('м');
   runFx.reset();
   applyUpgrades(); progress.runStart();
   if (player.outfit.id !== progress.outfit) { player.setOutfit(outfitById(progress.outfit)); }
@@ -780,6 +782,8 @@ function gameOver() {
   if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
   const dist = Math.floor(player.st.distance);
   const record = dist > best;
+  const gap=$('recordGap');
+  if(gap)gap.textContent=best>0 ? (record?'↑ +'+(dist-best)+' '+t('м'):t('До нового рекорда {0} м',best+1-dist)) : '';
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   $('oDist').textContent = dist.toLocaleString('ru-RU') + ' ' + t('м');
   $('oCoins').textContent = money(track.coins * COIN_VALUE);
@@ -796,8 +800,9 @@ function gameOver() {
   missionDone(progress.report('coins', track.coins));
   const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
   const previous=progress.career;
+  const previousMedals=progress.medals || [];
   const locked=OUTFITS.filter(o=>o.goal&&!progress.owns(o.id));
-  const levelReward = progress.addWallet(gain,{meters:dist,deliveries:dv.count,
+  const levelReward = progress.addWallet(gain,{record,meters:dist,deliveries:dv.count,
     express:dv.expressDone,vip:dv.vipDone,chain:dv.bestStreak}) || 0;
   const career=progress.career;
   const dailyReward = dist >= 300 ? progress.claimDaily() : 0;
@@ -808,6 +813,10 @@ function gameOver() {
   const details = document.createElement('span');
   details.className = 'rewardDetails';
   const rewards = ['LVL ' + career.level,'+'+(career.xp-previous.xp)+' XP'];
+  for(const medal of progress.medals || []){
+    if(medal.done&&!previousMedals.some(x=>x.name===medal.name&&x.done))
+      rewards.push(medal.icon+' '+t(medal.name));
+  }
   if(career.title!==previous.title) rewards.push(t(career.title));
   for(const o of locked) if(progress.owns(o.id))rewards.push('👕 '+t(o.name));
   if (levelReward) rewards.push('↑ +' + money(levelReward));
@@ -1270,6 +1279,12 @@ function renderFrame(now) {
   if (meters !== shownDistance) {
     shownDistance = meters;
     hud.dist.textContent = meters + ' ' + t('м');
+    if(state==='run' && best>0 && meters>=best-99){
+      const remaining=best+1-meters;
+      hud.best.style.color=remaining>0?'#ffde75':'#65f3e0';
+      hud.best.textContent=(remaining>0?'↗ '+remaining:'+'+(meters-best))+' '+t('м');
+      hud.best.setAttribute('aria-label',remaining>0?t('До нового рекорда {0} м',remaining):t('Новый рекорд!'));
+    }
   }
   if (track.coins !== shownCoins) {
     shownCoins = track.coins;

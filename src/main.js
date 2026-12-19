@@ -102,7 +102,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const fleetReady=loadFleet(ld);
-  const [cars, people, trees, lrtM, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/lrt.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
+  const [cars, people, trees, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
   if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
   // Небольшие независимые наборы загружаются вместе с домами.
   const models = (names, set, prefix = '') => Promise.all(names.map(n =>
@@ -125,7 +125,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   await Promise.all([cityReady, treesReady]);
   const landmarksReady = Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'triumph', 'pyramid'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
-  var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
+
   // Упрощённые модели загружаются только при сбое основного набора.
   const residents=await Promise.all(Object.keys(MESHY_PEOPLE).map(n=>
     ld.loadAsync('assets/people/'+n+'.glb').then(g=>addMeshyPerson(n,g))
@@ -202,7 +202,7 @@ scene.add(rail);
 const lrt = createLRT(rail);
 const runFx = createRunFx(scene,camera);
 const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD ENERGY
-if (lrtModel) lrt.setTrainModel(lrtModel);
+
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
 let smsTimer = 0;
 const events = createEvents({
@@ -1499,5 +1499,6 @@ window.__game = {
   god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 };
+
 
 

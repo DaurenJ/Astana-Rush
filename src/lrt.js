@@ -4,13 +4,19 @@ import { skipHiddenTransforms, uploadInstances } from './perf.js';
 // Участки эстакады задаёт маршрут (landmarks.lrtSegments): начало и конец в метрах.
 import { t } from './i18n.js';
 import * as THREE from 'three';
-import { bake, toFloat } from './bake.js';
+import { bake } from './bake.js';
 import { CFG } from './config.js';
 
 const SPAN = 30;           // пролёт между опорами, м
 const DECK_Y = 7.0;        // высота полотна (ниже — поезд лучше видно с дороги)
-const STATIONS = [['БӘЙТЕРЕК', 'Байтерек'], ['МИНИСТРЛІКТЕР ҮЙІ', 'Дом министерств'], ['ҰЛТТЫҚ МУЗЕЙ', 'Национальный музей'],
-  ['МЫҢЖЫЛДЫҚ АЛЛЕЯСЫ', 'Аллея тысячелетия'], ['EXPO', 'EXPO'], ['ӘУЕЖАЙ', 'Аэропорт']];
+export const STATIONS = [
+  ['ӘУЕЖАЙ','Аэропорт'],['АТАМЕКЕН','Атамекен'],['ЕСІЛ','Есиль'],
+  ['МӘҢГІЛІК ЕЛ','Мәңгілік Ел'],['АСТАНА ЖҰЛДЫЗЫ','Астана Жұлдызы'],['НҰРА','Нура'],
+  ['УНИВЕРСИТЕТ','Университет'],['ҰЛЫ ДАЛА','Ұлы Дала'],['АСТАНА АРЕНА','Астана Арена'],
+  ['ЖЕКПЕ-ЖЕК САРАЙЫ','Дворец единоборств'],['СЫҒАНАҚ','Сыганак'],['БӘЙТЕРЕК','Байтерек'],
+  ['МИНИСТРЛІКТЕР ҮЙІ','Дом министерств'],['ҰЛТТЫҚ МУЗЕЙ','Национальный музей'],['ТЕАТР','Театр'],
+  ['МЫҢЖЫЛДЫҚ АЛЛЕЯСЫ','Аллея тысячелетия'],['ЖІБЕК ЖОЛЫ','Жібек жолы'],['НҰРЛЫ ЖОЛ','Нурлы Жол']
+].map(([kz,ru],i)=>[kz,ru,101+i]);
 
 function tex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -36,7 +42,14 @@ export function createLRT(scene) {
     const g = new THREE.Group();
     g.add(box(1.5, DECK_Y - 0.6, 1.5, concrete, 0, (DECK_Y - 0.6) / 2, 0));
     for(const y of [.58,1.05])g.add(box(1.515,.14,1.515,safety,0,y,0));
-    g.add(box(5.2, 1.0, 1.9, concreteDark, 0, DECK_Y - 0.4, 0));
+    // Расширяющийся оголовок и два продольных ребра балки.
+    const head=new THREE.Mesh(new THREE.CylinderGeometry(2.68,.92,1.2,12),concrete);
+    head.scale.z=.44;head.position.y=DECK_Y-.6;g.add(head);
+    for(const side of [-1,1]){
+      g.add(box(.46,.54,SPAN,concreteDark,side*1.91,DECK_Y-.18,-SPAN/2));
+      g.add(box(.14,.09,SPAN,rail,side*3.69,DECK_Y+1.17,-SPAN/2));
+      for(let j=0;j<10;j++)g.add(box(2.14,.06,.34,concreteDark,side*1.7,DECK_Y+.83,-1.5-3*j));
+    }
     const deck = box(7.4, 0.8, SPAN, [concrete, concrete, concrete, underside, concrete, concrete], 0, DECK_Y + 0.4, -SPAN / 2);
     g.add(deck);
     g.add(box(7.6, 0.25, SPAN, [concreteDark, concreteDark, concreteDark, underside, concreteDark, concreteDark], 0, DECK_Y + 0.05, -SPAN / 2));                 // нижняя кромка
@@ -63,9 +76,12 @@ export function createLRT(scene) {
   });
 
   // станция: стеклянный павильон на эстакаде и башня с эскалатором вниз
-  const glass = new THREE.MeshStandardMaterial({ color: 0x9cc6e0, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.55 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x4695b1, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.74 });
   const frame = new THREE.MeshStandardMaterial({ color: 0xe9edf0, roughness: 0.4, metalness: 0.3, emissive: 0x3a3c3e });
-  const signMat = new THREE.MeshStandardMaterial({ emissive: 0x222222, roughness: 0.4 });
+  const signMat = new THREE.MeshBasicMaterial();
+  const stripLight=new THREE.MeshBasicMaterial({color:0xffefc3});
+  const trim=new THREE.MeshStandardMaterial({color:0x09698a,emissive:0x022734});
+  frame.side=THREE.DoubleSide;
   const station = new THREE.Group();
   {
     const L = 48;
@@ -74,16 +90,34 @@ export function createLRT(scene) {
       station.add(box(0.15, 3.6, L, glass, sx * 5.4, DECK_Y + 3.6, 0));
       for (let z = -L / 2; z <= L / 2; z += 4) station.add(box(0.2, 3.6, 0.2, frame, sx * 5.4, DECK_Y + 3.6, z));
     }
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, L + 2, 24, 1, false, -Math.PI / 2, Math.PI), frame);
-    roof.rotation.x = Math.PI / 2;
-    roof.scale.set(1, 1, 0.35);
-    roof.position.set(0, DECK_Y + 5.3, 0);
-    station.add(roof);
+    // Витражный зал с арочным навесом и тонкими поперечными рёбрами.
+    function canopy(radius,length,z,m){
+      const roof=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,length,28,1,true,-Math.PI/2,Math.PI),m);
+      roof.rotation.x=-Math.PI/2;roof.scale.set(1,1,.37);
+      roof.position.set(0,DECK_Y+5.3,z);station.add(roof);
+    }
+    canopy(6.2,L+3,0,frame);
+    for(let z=-24;z<=24;z+=6)canopy(6.26,.15,z,trim);
+    for(const side of [-1,1]){
+      station.add(box(.38,.65,L+3,trim,side*6.07,DECK_Y+5.15,0));
+      station.add(box(.41,.08,L+3,stripLight,side*6.07,DECK_Y+4.95,0));
+      station.add(box(.36,.58,L+1,frame,side*5.48,DECK_Y+1.3,0));
+      station.add(box(.36,.08,L+1,stripLight,side*5.48,DECK_Y+1.61,0));
+      station.add(box(.18,1.32,9.4,signMat,side*5.62,DECK_Y+3.46,0));
+      station.add(box(.12,.04,L,safety,side*3.63,DECK_Y+.94,0));
+      for(let z=-20;z<=20;z+=8){
+        const brace=box(.16,4.3,.22,frame,side*5.57,DECK_Y+3.26,z);
+        brace.rotation.x=(Math.abs(z)%16===4 ? .55 : -.55);station.add(brace);
+      }
+    }
     // башня с эскалатором и лифтом — к тротуару разделителя
-    station.add(box(1.85, DECK_Y + 5, 6, glass, 0, (DECK_Y + 5) / 2, L / 2 + 3));
-    station.add(box(4.2, 0.4, 6.2, frame, 0, DECK_Y + 5.2, L / 2 + 3));
+    station.add(box(1.85, DECK_Y, 6, glass, 0, DECK_Y / 2, L / 2 + 3));
+    for(const side of [-1,1])station.add(box(.09,DECK_Y,.1,frame,side*.87,DECK_Y/2,L/2+6));
+    station.add(box(4.2,.59,6.2,trim,0,DECK_Y-.34,L/2+3));
+    station.add(box(4.9,.74,.08,signMat,0,DECK_Y-1,L/2+6.1));
+
     // табличка с названием — торцом к игроку
-    const sign = box(9, 1.3, 0.2, signMat, 0, DECK_Y + 7.0, L / 2 + 0.2);
+    const sign = box(9, 1.3, 0.2, signMat, 0, DECK_Y + 5.83, L / 2 + 1.65);
     station.add(sign);
   }
   bake(station);
@@ -91,49 +125,115 @@ export function createLRT(scene) {
   skipHiddenTransforms(station);
   scene.add(station);
 
-  // поезд: три вагона, синий с орнаментом, тёмная лента окон, белая крыша
-  const sideTex = tex(512, 128, (c, w, h) => {
-    c.fillStyle = '#1d63b5'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#f4f6f8'; c.fillRect(0, 0, w, 14);                             // крыша
-    c.fillStyle = '#0f1a24'; c.fillRect(0, 26, w, 44);                            // окна
-    for (let x = 0; x < w; x += 64) { c.fillStyle = '#2c4b66'; c.fillRect(x + 60, 26, 4, 44); }
-    c.fillStyle = '#9fd3f5';                                                       // орнамент «қошқар мүйіз» по низу
-    for (let x = 10; x < w; x += 48) {
-      c.beginPath(); c.arc(x, 96, 10, Math.PI, 0); c.arc(x + 20, 96, 10, Math.PI, 0, true); c.lineWidth = 4; c.strokeStyle = '#9fd3f5'; c.stroke();
+  // Четыре секции. Ось Z направлена к кабине, сцепки закрыты переходными мостиками.
+  const train=new THREE.Group();
+  const CAR=13.76, GAP=.32, TRAIN_LEN=4*CAR+3*GAP;
+  const blue=new THREE.MeshStandardMaterial({color:0x008ccc,metalness:.21,roughness:.35,emissive:0x002037});
+  const ink=new THREE.MeshStandardMaterial({color:0x111f31,roughness:.3,metalness:.28});
+  const silver=new THREE.MeshStandardMaterial({color:0xd3e1ec,metalness:.24,roughness:.38});
+  const gold=new THREE.MeshStandardMaterial({color:0xffc34d,emissive:0x653400});
+  const lamp=new THREE.MeshBasicMaterial({color:0xf3ffff});
+  const flank=tex(1024,256,(c,w,h)=>{
+    const paint=c.createLinearGradient(0,0,0,h);
+    for(const [v,col] of [[0,'#93e7ff'],[.13,'#00a8de'],[.62,'#007eba'],[1,'#035486']])paint.addColorStop(v,col);
+    c.fillStyle=paint;c.fillRect(0,0,w,h);
+    c.fillStyle='#122232';c.fillRect(0,34,w,106);
+    const pane=c.createLinearGradient(0,40,0,140);
+    pane.addColorStop(0,'#1b364f');pane.addColorStop(.5,'#507b95');pane.addColorStop(1,'#1f374a');
+    for(let i=0;i<12;i++){
+      const x=i*85+5;
+      c.fillStyle=pane;c.fillRect(x,42,78,89);
+      c.fillStyle='#beefff38';c.fillRect(x,45,78,5);
+      c.fillStyle='#112839aa';c.fillRect(x+8,109,55,22);
     }
-    c.fillStyle = '#f2c230'; c.fillRect(0, 74, w, 4);
-    c.fillStyle = '#ffffff'; c.font = '900 16px sans-serif'; c.fillText('TARLAN ASTANA', 20, 120);
+    c.fillStyle='#e6f5ff';c.fillRect(0,146,w,4);
+    c.fillStyle='#ffcd47';c.fillRect(0,154,w,4);
+    c.lineWidth=5;c.strokeStyle='#ffd262';
+    for(let i=0;i<16;i++){
+      c.save();c.translate(i*64+32,198);
+      for(const s of [-1,1]){
+        c.save();c.scale(s,1);c.beginPath();c.moveTo(0,21);c.lineTo(0,-5);
+        c.bezierCurveTo(0,-29,29,-27,27,-6);c.bezierCurveTo(26,12,6,8,14,-4);c.stroke();c.restore();
+      }
+      c.restore();
+    }
+    for(const x of [158,512,866]){
+      c.fillStyle='#092944';c.fillRect(x-62,22,124,221);
+      for(const dx of [-58,2]){
+        c.fillStyle='#059ace';c.fillRect(x+dx,25,56,215);
+        c.fillStyle='#102c40';c.fillRect(x+dx+5,41,46,109);
+        c.fillStyle=pane;c.fillRect(x+dx+8,44,40,103);
+        c.fillStyle='#ffc945';c.fillRect(x+dx,234,56,5);
+      }
+      c.fillStyle='#f9ffff';c.fillRect(x-14,13,28,5);
+    }
+    c.fillStyle='#d4dfe4';c.fillRect(0,242,w,14);
   });
-  const sideM = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.4, metalness: 0.2 });
-  const capM = new THREE.MeshStandardMaterial({ color: 0x1d63b5, roughness: 0.4, metalness: 0.2 });
-  const roofM = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.5 });
-  const frontM = new THREE.MeshStandardMaterial({ color: 0x0f1a24, roughness: 0.15, metalness: 0.4 });
-  const lightM = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 1 });
-  const train = new THREE.Group();
-  const CAR = 13, GAP = 0.6;
-  for (let i = 0; i < 3; i++) {
-    const car = new THREE.Mesh(new THREE.BoxGeometry(2.7, 3.2, CAR), [sideM, sideM, roofM, capM, capM, capM]);
-    car.position.set(0, DECK_Y + 0.9 + 1.75, -i * (CAR + GAP));
+  const skin=new THREE.MeshStandardMaterial({map:flank,emissiveMap:flank,emissive:0x454545,roughness:.44});
+  const face=tex(512,512,(c,w,h)=>{
+    const pane=c.createLinearGradient(0,0,0,h);
+    for(const [v,col] of [[0,'#061321'],[.32,'#42627a'],[.62,'#142e43'],[1,'#06111d']])pane.addColorStop(v,col);
+    c.fillStyle=pane;c.fillRect(0,0,w,h);
+    c.fillStyle='#07131f';c.fillRect(40,30,432,80);
+    c.textAlign='center';c.font='bold 43px sans-serif';c.fillStyle='#ffce57';c.fillText('НҰРЛЫ ЖОЛ',256,87);
+    c.strokeStyle='#b9efff30';c.lineWidth=28;c.beginPath();c.moveTo(146,123);c.lineTo(12,310);c.stroke();
+    c.fillStyle='#f3ffff';c.font='900 55px sans-serif';c.fillText('LRT',256,381);
+    c.font='bold 25px sans-serif';c.fillText('LRV  002',256,432);
+  });
+  const windshield=new THREE.MeshBasicMaterial({map:face});
+  function carBody(end){
+    const body=new THREE.Group();
+    const nose=end?1.2:0, size=CAR-nose;
+    body.add(box(2.69,2.78,size,blue,0,1.79,-nose/2));
+    body.add(box(2.55,.36,size,ink,0,.33,-nose/2));
+    body.add(box(2.56,.23,size,silver,0,3.28,-nose/2));
+    for(const side of [-1,1]){
+      const stripe=new THREE.Mesh(new THREE.PlaneGeometry(size-.03,2.75),skin);
+      stripe.rotation.y=side*Math.PI/2;stripe.position.set(side*1.348,1.79,-nose/2);body.add(stripe);
+      const lip=box(.15,.22,size,blue,side*1.27,3.22,-nose/2);lip.rotation.z=-side*.55;body.add(lip);
+      body.add(box(.075,.08,size,gold,side*1.17,3.4,-nose/2));
+    }
+    for(const z of [-3.9,3.9]){
+      body.add(box(1.72,.12,2.52,frame,0,3.45,z));
+      for(let j=-3;j<=3;j++)body.add(box(1.39,.018,.1,rail,0,3.515,z+j*.27));
+      body.add(box(2.09,.29,1.82,ink,0,.15,z));
+    }
+    if(end){
+      const z=size/2-nose/2;
+      // Сечения образуют наклонный лоб, скруглённые скулы и нижний обтекатель.
+      const profile=[[.21,1.04,.73],[.44,1.23,1.08],[.98,1.34,1.2],[1.52,1.34,1.14],[2.95,1.28,.63],[3.25,1.18,.42],[3.39,1,.18]];
+      const verts=[],ids=[];
+      profile.forEach(([y,x,d],j)=>{
+        const row=[[-1.34,0],[-x,d*.54],[-x*.84,d*.91],[-x*.62,d],[x*.62,d],[x*.84,d*.91],[x,d*.54],[1.34,0]];
+        for(const [a,b] of row)verts.push(a,y,z+b);
+        if(j)for(let i=0;i<7;i++){const a=(j-1)*8+i;ids.push(a,a+1,a+8,a+1,a+9,a+8);}
+      });
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(ids);geo.computeVertexNormals();
+      body.add(new THREE.Mesh(geo,blue));
+      const visor=new THREE.Mesh(new THREE.PlaneGeometry(1.99,1.95),windshield);
+      visor.rotation.x=.34;visor.position.set(0,2.22,z+.895);body.add(visor);
+      for(const side of [-1,1]){
+        const blade=box(.55,.1,.07,lamp,side*.89,1.1,z+1.135);blade.rotation.z=side*.33;blade.rotation.y=side*.22;body.add(blade);
+        body.add(box(.16,.12,.09,lamp,side*.77,.84,z+1.174));
+      }
+      body.add(box(1.2,.19,.15,ink,0,.56,z+1.09));
+      body.add(box(1.94,.06,.11,gold,0,.71,z+1.15));
+    }
+    return body;
+  }
+  for(let i=0;i<4;i++){
+    const car=carBody(i===0||i===3);
+    car.position.set(0,DECK_Y+.92,-CAR/2-i*(CAR+GAP));
+    if(i===3)car.rotation.y=Math.PI;
     train.add(car);
+    if(i!==3)train.add(box(2.43,3.07,GAP+.02,ink,0,DECK_Y+2.69,-(i+1)*(CAR+GAP)+GAP/2));
   }
-  // «носы» на обоих концах: скошенное лобовое стекло и фары
-  for (const [z, dir] of [[CAR / 2, 1], [-(2 * (CAR + GAP)) - CAR / 2, -1]]) {
-    const nose = box(2.7, 2.2, 1.2, capM, 0, DECK_Y + 0.9 + 1.25, z + dir * 0.6);
-    train.add(nose);
-    const ws = box(2.4, 1.2, 0.1, frontM, 0, DECK_Y + 0.9 + 2.6, z + dir * 0.35);
-    ws.rotation.x = dir * 0.35;
-    train.add(ws);
-    for (const x of [-0.9, 0.9]) train.add(box(0.4, 0.14, 0.06, lightM, x, DECK_Y + 0.9 + 1.0, z + dir * 1.22));
-  }
-  // сдвигаем вагоны так, чтобы поезд занимал ровно [0, -TRAIN_LEN] от точки привязки (кончик носа)
-  const NOSE = CAR / 2 + 1.2;
-  let TRAIN_LEN = 3 * CAR + 2 * GAP + 2 * 1.2;
-  for (const o of train.children) o.position.z -= NOSE;
   bake(train);
-  train.visible = false;
+  train.visible=false;
   scene.add(train);
 
-  let roofY=DECK_Y+4.25, service=null;
+  let roofY=DECK_Y+.92+3.524, service=null;
   // Подводим поезд к участку с трамплином заранее, пока он за горизонтом.
   function prepare(s){
     const seg=segs(s).find(g=>g.from<=s && g.to>s);
@@ -172,19 +272,19 @@ export function createLRT(scene) {
       station.position.set(X, 0, -ahead);
       if (g !== station.userData.seg) {
         station.userData.seg = g;
-        const [kz, ru] = g.name;
+        const [kz, ru, code] = g.name;
         if (signMat.map) signMat.map.dispose();
         signMat.map = tex(512, 72, (c, w, h) => {
           c.fillStyle = '#0d3a63'; c.fillRect(0, 0, w, h);
           c.fillStyle = '#f2c230'; c.fillRect(0, 0, 70, h);
-          c.fillStyle = '#0d3a63'; c.font = '900 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('LRT', 35, h / 2);
+          c.fillStyle = '#0d3a63'; c.font = '900 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(code), 35, h / 2);
           c.fillStyle = '#fff'; c.textAlign = 'left'; let fs = 34; c.font = `900 ${fs}px sans-serif`;
           while (c.measureText(kz).width > w - 90 && fs > 18) { fs -= 2; c.font = `900 ${fs}px sans-serif`; }
           c.fillText(kz, 84, h / 2 + 2);
         });
         signMat.needsUpdate = true;
       }
-      if (ahead < 230 && ahead > 40) label = { name: 'LRT · TARLAN ASTANA', ru: t('станция «{0}»', t(g.name[1])) };
+      if (ahead < 230 && ahead > 40) label = { name: 'LRT · '+g.name[2]+' · '+g.name[0], ru: t('станция «{0}»', t(g.name[1])) };
     } else station.visible = false;
 
     // поезд: идёт навстречу или в ту же сторону; ушёл из вида — новый рейс
@@ -226,33 +326,6 @@ export function createLRT(scene) {
     return label;
   }
 
-  // поезд из Kenney Train Kit (assets/lrt.glb): голова, три средних вагона, хвост (та же голова задом)
-  function setTrainModel(gltf) {
-    const part = {};
-    gltf.scene.traverse((o) => { if (o.isMesh) { let p = o; while (p.parent && !['head', 'mid'].includes(p.name)) p = p.parent; part[p.name] = o; } });
-    if (!part.head || !part.mid) return;
-    gltf.scene.updateMatrixWorld(true);
-    const geo = (o) => { const g = toFloat(o.geometry.clone()); g.applyMatrix4(o.matrixWorld); return g; };
-    const head = geo(part.head), mid = geo(part.mid), m = part.head.material;
-    head.computeBoundingBox();
-    mid.computeBoundingBox();
-    const high=Math.max(head.boundingBox.max.y,mid.boundingBox.max.y);
-    const scaleY=high>4.1 ? 4.1/high : 1;
-    roofY=DECK_Y+.92+high*scaleY;
-    const L = head.boundingBox.max.z - head.boundingBox.min.z, G = 0.35;
-    while (train.children.length) train.remove(train.children[0]);
-    const seq = ['head', 'mid', 'mid', 'mid', 'tail'];
-    seq.forEach((k, i) => {
-      const o = new THREE.Mesh(k === 'mid' ? mid : head, m);
-      o.position.set(0, DECK_Y + 0.92, -L / 2 - i * (L + G));
-      o.scale.y=scaleY;
-      if (k === 'tail') o.rotation.y = Math.PI;
-      train.add(o);
-    });
-    TRAIN_LEN = seq.length * L + (seq.length - 1) * G;
-    bake(train);
-  }
-
   // Проходимая часть эстакады. Оставляем место на спуск перед башней станции.
   function runway(s){
     const g=segs(s).find(seg=>s>=seg.from && s<seg.to);
@@ -271,7 +344,8 @@ export function createLRT(scene) {
     }
     return true;
   }
-  return { crossingClear, runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
+  return { crossingClear, runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
 }
+
 
 

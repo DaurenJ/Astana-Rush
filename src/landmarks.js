@@ -775,8 +775,7 @@ const BRIDGE = { river:true };
 const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
 const BANK_CLEARANCE = 5; // от кромки воды до ближайшей части здания
-const LRT_STATIONS = [['БӘЙТЕРЕК', 'Байтерек'], ['МИНИСТРЛІКТЕР ҮЙІ', 'Дом министерств'], ['ҰЛТТЫҚ МУЗЕЙ', 'Национальный музей'],
-  ['МЫҢЖЫЛДЫҚ АЛЛЕЯСЫ', 'Аллея тысячелетия'], ['EXPO', 'EXPO'], ['ӘУЕЖАЙ', 'Аэропорт']];
+import { STATIONS as LRT_STATIONS } from './lrt.js';
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -799,7 +798,7 @@ export function createLandmarks(scene) {
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0;
   function reset() {
-    plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = (Math.random() * 6) | 0;
+    plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
     if(skylinePreview && !earlyBridge){
       planZone('left',0,POOLS.left.find(r=>r.make===abuDhabiPlaza));
@@ -832,7 +831,10 @@ export function createLandmarks(scene) {
       const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
       if (b - a > 400) {
         const SPAN = 30, a2 = Math.round(a / SPAN) * SPAN, b2 = Math.round(b / SPAN) * SPAN;
-        lrt.push({ from: a2, to: b2, station: Math.round((a2 + b2) / 2), name: LRT_STATIONS[lrtN++ % LRT_STATIONS.length] });
+        // В режиме просмотра станция видна до первого поворота у заказа.
+        const preview=first && new URLSearchParams(location.search).has('lrt');
+        const station=preview ? 420 : Math.round((a2+b2)/2);
+        lrt.push({ from:a2, to:b2, station, name:LRT_STATIONS[lrtN++ % LRT_STATIONS.length] });
       }
     }
     const next = district === 'left' ? 'right' : 'left';
@@ -1062,4 +1064,5 @@ export function createLandmarks(scene) {
 
   return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
 }
+
 

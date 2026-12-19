@@ -799,19 +799,23 @@ export function createWorld(scene) {
     scene.add(obj);
     const school=kind.startsWith('school');
     const pace=school?1.04+Math.random()*.15:1.08+Math.random()*.42;
-    const route={side:i%2?-1:1,offset:14+i*walkSpacing,center:0,phase:i*3.71,pace,elapsed:0,allowed:false};
+    const route={slot:i,side:i%2?-1:1,offset:14+i*walkSpacing,center:0,phase:i*3.71,pace,elapsed:0,allowed:false};
     walkers.push({...route,obj,lateral:school?-.27:0});
     if(school){
       const friend=makePed({kind:kind==='schoolboy'?'schoolgirl':'schoolboy',anim:'walk',t:Math.random()*2});
       if(friend){
         friend.visible=false;scene.add(friend);
-        walkers.push({...route,obj:friend,lateral:.43,phase:route.phase+.36});
+        walkers[walkers.length-1].paired=true;
+        walkers.push({...route,paired:true,obj:friend,lateral:.43,phase:route.phase+.36});
       }
     }
   }
   for (const p of walkers) skipHiddenTransforms(p.obj);
   function placeWalker(p,center){
     p.center=center;
+    const cycle=Math.floor(center/walkSpan);
+    p.chat=p.paired && (cycle+p.slot)%2===0;
+    p.watch=!p.paired && (cycle+p.slot)%3===0;
     const side=p.side;
     const x=side>0 ? (avenue.classic ? 6.86 : 6.06) :
       avenue.classic ? -18.55 : avenue.yard ? avenue.yardLeft-2.63 : avenue.left-2.63;
@@ -822,12 +826,33 @@ export function createWorld(scene) {
         stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<BAY.end+7);
     p.elapsed=1;
   }
-  function stroll(dt,quality){
+  function stroll(dt,quality,runnerX,cheering){
     for(const p of walkers){
       if(dNow>p.center+14)placeWalker(p,p.center+walkSpan);
       const ahead=p.center-dNow;
       if(!p.allowed || ahead>(quality>=2?46:68)){
         p.obj.visible=false;
+        continue;
+      }
+      // При разговоре оба остаются на своей стороне тротуара.
+      const ped=p.obj.userData.ped;
+      if((p.chat || p.watch) && ped.greet){
+        const obj=p.obj, partner=p.lateral<0?1:-1;
+        obj.position.z=-ahead+(p.chat?partner*.26:0);
+        obj.visible=obj.position.z<7;
+        p.elapsed+=dt;
+        if(!obj.visible || p.elapsed<(ahead>28 ? .1 : quality>=2 ? .05 : 0))continue;
+        p.elapsed=0;
+        const dx=runnerX-obj.position.x;
+        const near=1-THREE.MathUtils.smoothstep(Math.abs(dx),3,8);
+        const wave=THREE.MathUtils.smoothstep(ahead,-3,2)*
+          (1-THREE.MathUtils.smoothstep(ahead,10,21))*(cheering?1:near);
+        const rest=p.chat?Math.atan2(partner*p.side*.7,-partner*.52):-p.side*.8;
+        const target=Math.atan2(dx,Math.max(1,ahead));
+        const delta=target-rest;
+        const angle=Math.atan2(Math.sin(delta),Math.cos(delta));
+        obj.rotation.y=rest+angle*wave*.86;
+        ped.greet(passengerTime,angle*wave*.14,wave,partner);
         continue;
       }
       // Разворот по полукругу у конца маршрута, без мгновенной смены направления.
@@ -844,13 +869,14 @@ export function createWorld(scene) {
       p.elapsed+=dt;
       if(!obj.visible || p.elapsed<(ahead>28 ? .1:quality>=2 ? .05:0))continue;
       p.elapsed=0;
-      obj.userData.ped.street(passengerTime,p.pace,-p.side*direction,-obj.position.z);
+      const facing=cheering ? Math.sign(runnerX-obj.position.x)*1.45 : -p.side;
+      obj.userData.ped.street(passengerTime,p.pace,facing*direction,-obj.position.z);
     }
   }
 
   // ---------- движение ----------
   let nyTime = 0, passengerTime = 0;
-  function update(dt, speed, d = dNow, quality=0) {
+  function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
@@ -886,7 +912,7 @@ export function createWorld(scene) {
       if(p.apron)p.apron.position.z=p.obj.position.z;
     }
     if (dz !== 0) { bendWalks(); plant(); }
-    stroll(dt,quality);
+    stroll(dt,quality,runnerX,cheering);
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
   function refresh(d, fn = clearFn, districtFn = null, keepBuildings = false) {

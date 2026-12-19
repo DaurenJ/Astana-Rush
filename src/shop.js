@@ -93,6 +93,10 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
   function renderMissions() {
     mis.querySelector('.wal').textContent = t('Кошелёк: {0}', progress.fmt(progress.wallet));
     const list = mis.querySelector('.list'); list.innerHTML = '';
+    const daily=el('<div class="mis"><p>🎁 Daily · 300 m</p><div class="row"><span>🔥 '+progress.dailyStreak+'/7</span><span></span></div></div>');
+    daily.querySelector('.row span:last-child').textContent=progress.dailyClaimed ? '✓' : '+'+progress.fmt(progress.dailyReward);
+    list.appendChild(daily);
+    list.appendChild(el('<div class="mis"><p>3/3 ✓ · +5 000 ₸</p></div>'));
     for (const m of progress.missions) {
       const k = Math.min(1, m.have / m.goal);
       list.appendChild(el(`<div class="mis${m.done ? ' done' : ''}"><p>${m.text}</p><div class="bar"><i style="width:${(k * 100).toFixed(0)}%"></i></div><div class="row"><span>${m.done ? t('выполнено') : Math.floor(m.have).toLocaleString('ru-RU') + ' / ' + m.goal.toLocaleString('ru-RU')}</span><span>${t('награда {0}', progress.fmt(m.reward))}</span></div></div>`));

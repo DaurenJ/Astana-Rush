@@ -108,7 +108,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   const models = (names, set, prefix = '') => Promise.all(names.map(n =>
     ld.loadAsync('assets/models/' + prefix + n + '.glb')
       .then(g => set({ [n]: g.scene })).catch(e => console.warn(n, e))));
-  await Promise.all([
+  const cityReady = Promise.all([
     models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
     models(['loader','cone'], setWorkProps, 'k_'),
     models(['fire','van'], setTruckModels, 'k_'),
@@ -116,13 +116,14 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   ]);
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
   workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
-  // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
-  {
+  // Загружаем деревья вместе с домами, не задерживая следующую группу.
+  const treesReady = (async () => {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];
     const got = await Promise.allSettled(TN.map((n) => ld.loadAsync('assets/models/t_' + n + '.glb')));
     if (got.every((r) => r.status === 'fulfilled')) setMeshyTrees(Object.fromEntries(TN.map((n, i) => [n, got[i].value.scene])));
-  }
-  await Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'triumph', 'pyramid'].map((n) =>
+  })();
+  await Promise.all([cityReady, treesReady]);
+  const landmarksReady = Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'triumph', 'pyramid'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   var lrtModel = lrtM.status === 'fulfilled' ? lrtM.value : null;
   // Упрощённые модели загружаются только при сбое основного набора.
@@ -131,7 +132,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
       .catch(e=>{console.warn(n,e);return false;})));
   if(residents.includes(false))await Promise.all(PEOPLE_FILES.map(n=>
     ld.loadAsync('assets/people/'+n+'.glb').then(g=>addQuaterniusPerson(n,g)).catch(e=>console.warn(n,e))));
-  await fleetReady;
+  await Promise.all([fleetReady, landmarksReady]);
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
@@ -976,7 +977,7 @@ function step(dt) {
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
-  courierLight.intensity=courierBase+world.syncStreetLights(player.st.x)*3.2;
+  courierLight.intensity=courierBase+world.syncStreetLights(player.st.x,perf.level)*3.2;
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
     const tr = turns.update(dt, { d: player.st.distance, state, lane: player.st.lane });

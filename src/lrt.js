@@ -201,7 +201,7 @@ export function createLRT(scene) {
       // полотно рисуется только рядом (d-40 … d+200): за этими пределами поезд не показываем
       train.visible = lo > d - 40 && hi < d + CFG.viewDistance + 60;
       // навстречу — по дальней колее, попутно — по ближней
-      train.position.set(X + (tr.v < 0 ? -1.7 : 1.7), 0, -(tr.s - d));
+      train.position.set(X - 1.7, 0, -(tr.s - d));
       train.rotation.y = tr.v < 0 ? 0 : Math.PI;
     } else { train.visible = false; tr.seg = null; }
     return label;
@@ -229,5 +229,12 @@ export function createLRT(scene) {
     bake(train);
   }
 
-  return { update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
+  // Ближняя колея свободна. Оставляем место на спуск перед башней станции.
+  function runway(s){
+    const g=segs(s).find(seg=>s>=seg.from && s<seg.to);
+    if(!g || Math.abs(g.station-s)<60)return 0;
+    return s<g.station ? g.station-60 : g.to;
+  }
+  return { runway, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
 }
+

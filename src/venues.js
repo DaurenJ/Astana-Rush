@@ -218,8 +218,8 @@ export function createVenues(){
   const remaining=new Set();
   function next(district){
     if(!remaining.size) for(let i=0;i<shops.length;i++) remaining.add(i);
-    const order=district==='right' ? [3,1,2,0] : [0,2,1,3];
-    const id=order.find(n=>remaining.has(n)&&n!==last) ?? remaining.values().next().value;
+    const choices=[...remaining].filter(n=>n!==last);
+    const id=choices[Math.floor(Math.random()*choices.length)];
     remaining.delete(id);
     if(last>=0)root.remove(models[last]);
     root.add(models[id]);last=id;
@@ -233,3 +233,4 @@ export function venueGallery(){
     label:brand+' · '+food, model:pavilion(id), poster:artwork(id,false).map.image
   }));
 }
+

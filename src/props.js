@@ -503,14 +503,15 @@ const TRUCK_SPEC = {
 };
 export function setTruckModels(models) {
   for (const [k, scene] of Object.entries(models)) {
+    if(k!=='fire' && k!=='van')continue;
     scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(scene);
     TRUCKS[k] = { scene, box, size: box.getSize(new THREE.Vector3()) };
   }
 }
 export const hasTrucks = () => Object.keys(TRUCKS).length > 0;
-function makeTruck() {
-  const keys = Object.keys(TRUCKS);
+function makeTruck(localOnly=false) {
+  const keys = Object.keys(TRUCKS).filter(k=>!localOnly || TRUCKS[k].build);
   if (!keys.length) return null;
   let r = Math.random() * keys.reduce((a, k) => a + TRUCK_SPEC[k].w, 0), key = keys[0];
   for (const k of keys) if ((r -= TRUCK_SPEC[k].w) < 0) { key = k; break; }
@@ -2207,3 +2208,4 @@ export function makeCashbackPickup() {
   g.userData.spin = spin;
   return g;
 }
+

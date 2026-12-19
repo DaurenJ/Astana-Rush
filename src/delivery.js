@@ -182,7 +182,23 @@ export function createDelivery(scene) {
   scene.add(rider,rover);
   const boxStart=new THREE.Vector3(),rackPoint=new THREE.Vector3();
   let pickupTime=-1,lastZ=0,lastAhead=0;
+  let departure=null;
+  function clearDeparture(){
+    if(!departure)return;
+    departure.bag.removeFromParent();
+    departure.vehicle.visible=false;
+    departure=null;
+  }
   function racePose(dt,left,ahead,race){
+    if(departure){
+      const {vehicle,bag,robot}=departure;
+      const dz=13*dt;
+      vehicle.position.z-=dz;
+      bag.position.z-=dz;
+      for(const wheel of vehicle.userData.wheels)wheel.rotation.x-=dz/(robot ? .136 : .253);
+      if(vehicle.position.z < -CFG.viewDistance-4 || race)clearDeparture();
+      else return;
+    }
     if(!race || ahead>85 || race.won && race.lead< -6){
       rider.visible=rover.visible=false;
       return;
@@ -200,7 +216,12 @@ export function createDelivery(scene) {
     }
     if(lost)pickupTime+=dt;
     const exit=Math.max(0,pickupTime-.48);
-    const z=lost ? -ahead-.32-12*exit*exit : -lead;
+    // Погрузка занимает 0.31 с. Затем догоняем темп игрока и плавно уезжаем.
+    const travel=Math.max(0,12-ahead);
+    const start=Math.min(travel,7);
+    const launch=Math.max(0,pickupTime-.31);
+    const z=lost ? -12.32+start-13*launch*launch/(.7+launch) : -lead;
+
     const pullIn=won?0:THREE.MathUtils.smoothstep(20-ahead,0,8)*(1-THREE.MathUtils.smoothstep(exit,0,.54));
     const x=trackX+side*(-.79+.99*pullIn);
     if(rival.visible){
@@ -243,11 +264,12 @@ export function createDelivery(scene) {
   root.add(person);
   let customer = false, departed = false;
   const orders=[makeSnack('coffee'),makeSnack('doner'),makeTakeaway(),makeTakeaway(true)];
-  let orderIndex=0;
+  let orderIndex=-1;
   function takeOrder(){
     if(!customer)return null;
-    const item=orders[orderIndex];
-    orderIndex=(orderIndex+1)%orders.length;
+    const choices=orders.filter((_,i)=>i!==orderIndex);
+    const item=choices[Math.floor(Math.random()*choices.length)];
+    orderIndex=orders.indexOf(item);
     item.removeFromParent();
     item.rotation.set(0,0,0);
     item.scale.setScalar(1);
@@ -317,8 +339,15 @@ export function createDelivery(scene) {
   }
 
   // новая точка: другое заведение и продавец, новый заказ на прилавке
-  function renew(district = 'left', direct = false) {
-    rider.visible=rover.visible=false;pickupTime=-1;
+  function renew(district = 'left', direct = false, departing=null) {
+    clearDeparture();
+    if(departing){
+      const vehicle=departing.robot?rover:rider;
+      const bag=nextBag.clone(true);
+      scene.add(bag);
+      departure={vehicle,bag,robot:departing.robot};
+    }else rider.visible=rover.visible=false;
+    pickupTime=-1;
     nextBag.scale.setScalar(1);
     root.add(nextBag);
     nextBag.position.set(counterX+.1,1.28,-.9);
@@ -408,3 +437,4 @@ export function createDelivery(scene) {
 
   return { update, racePose, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
 }
+

@@ -54,12 +54,13 @@ export function createTrack(scene) {
     });
   }
   const specialCars=new Set(['wcar','limo','police','govcar']);
-  const take = (type) => {
+  const take = (type,localTruck=false) => {
     const model=type==='car'?nextCar():specialCars.has(type)?type:null;
-    const key=model?'fleet/'+model:type;
+    // У стартовых машин отдельный пул, в том числе после рестарта.
+    const key=localTruck?'truck/local':model?'fleet/'+model:type;
     const list = (pools[key] ||= []);
     if (!list.length) made[type] = (made[type] || 0) + 1;
-    const o = list.pop() || (model && makeFleetCar(model)) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    const o = list.pop() || (model && makeFleetCar(model)) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
     if(o.userData.setSeason) o.userData.setSeason(isWinter());
     if (!o.userData.poolKey && o.isGroup) skipHiddenTransforms(o);
     o.userData.poolKey=key;
@@ -105,6 +106,7 @@ export function createTrack(scene) {
   function reset() {
     clearRows();
     jam = null; nextJam = rnd(900, 1400);
+    nextRail=0;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
   }
@@ -112,6 +114,7 @@ export function createTrack(scene) {
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
   // участок у точки доставки — без препятствий (курьер там замедляется)
   let deliveryNear = () => false;               // задаёт main: где прилавки
+  let railEnd=()=>0, nextRail=0;
   let underLrt = () => false;                    // задаёт main: где эстакада LRT
   let stopsBetween = () => [];                   // задаёт main: где остановки справа
   let lastStopBus = -1e9, servedLeft=-Infinity, stopWin = null;
@@ -122,7 +125,7 @@ export function createTrack(scene) {
   // stop — автобус к остановке (всегда автобус); иначе изредка вместо автобуса спецмашина
   function addObstacle(type, lane, s, oncoming = 0, stop = false) {
     if (type === 'bus' && !stop && hasTrucks() && Math.random() < 0.3) type = 'truck';
-    const obj = take(type);
+    const obj = take(type,type==='truck' && s<230);
     obj.rotation.y = type === 'bus' || type === 'car' || type === 'truck' ? (oncoming ? 0 : Math.PI) : 0;
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
     if(obj.userData.fleet && (type==='wcar' || type==='limo')) obj.rotation.y=Math.PI;
@@ -365,6 +368,31 @@ export function createTrack(scene) {
     guideCoins(s,open);
   }
 
+  // Свободный объезд справа. Банка стоит на крыше, а не под автобусом.
+  function launchRow(s){
+    if(!underLrt(s) || convoy || roofRun && roofRun.to>s-20 || inDelivery(s,185))return false;
+    const end=railEnd(s);
+    if(end<s+135 || reserved.some(r=>r.lane===-1 && r.to>s-6 && r.from<s+52))return false;
+    if(obstacles.some(o=>o.lane===-1 && o.s+o.p.len>s-5 && o.s<s+52))return false;
+    const lane=-1, start=s+PROPS.tow.len+.5;
+    addObstacle('tow',lane,s);
+    for(let j=0;j<3;j++)addObstacle('bus',lane,start+j*(PROPS.bus.len+1),0,true);
+    reserved.push({lane,from:s-4,to:s+50});
+    roofRun={from:s,to:s+46,lane,open:1};
+    nextRail=end;
+    nextRoofRun=Math.max(nextRoofRun,s+180);
+    const obj=powerPool.energy.pop() || makeEnergyPickup();
+    scene.add(obj);
+    powers.push({type:'energy',lane,x:laneX(lane,start),s:start+2,y:PROPS.bus.y1,obj,taken:false});
+    for(let u=1;u<PROPS.tow.len;u+=1.5)addCoinRaw(lane,s+u,.9+PROPS.tow.top.find(([a,b])=>u>=a&&u<b)[2]);
+    for(let u=5;u<34;u+=2)addCoinRaw(lane,start+u,4.1);
+    for(let u=52;u<=115;u+=4){
+      addCoinRaw(lane,s+u,8.82);
+      coins[coins.length-1].x=-(CFG.roadHalf+CFG.median/2)+1.7;
+    }
+    return true;
+  }
+
   function genRow(s, d, speed) {
     const k = difficulty(s);
     const types = [null, null, null];
@@ -578,6 +606,7 @@ export function createTrack(scene) {
         nextRow += Math.max(rnd(32,39)-6*difficulty(d),pace*1.25);
         continue;
       }
+      if (nextRow>=nextRail && launchRow(nextRow)) { nextRow+=64; continue; }
       if (nextRow >= nextWorks) {
         const length=tryWorks(nextRow);
         if(length){ nextRow+=length+18; continue; }
@@ -699,7 +728,7 @@ export function createTrack(scene) {
     for (const p of powers) {
       const z = -(p.s - d);
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); continue; }
-      p.obj.position.set(p.x, p.lane === 2 || p.lane===-3 ? 0.15 : 0, z);
+      p.obj.position.set(p.x, p.y ?? (p.lane === 2 || p.lane===-3 ? 0.15 : 0), z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
       p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'energy' ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
@@ -717,7 +746,7 @@ export function createTrack(scene) {
   }
   // Насколько можно «шагнуть» вверх без прыжка: с асфальта почти никак,
   // а с багажника на крышу — да
-  const stepUp = (py) => (py > 2.0 ? 1.05 : py > 0.5 ? 0.7 : 0.35);   // 0.35 — на платформу эвакуатора; 1.05 — в прыжке с крыши машины на автобус
+  const stepUp = (py,type) => type==="tow" ? 1.05 : (py > 2.0 ? 1.05 : py > 0.5 ? 0.7 : 0.35);   // 0.35 — на платформу эвакуатора; 1.05 — в прыжке с крыши машины на автобус
 
   // Опора под игроком: асфальт или крыша машины
   const BRIDGE = 1.9;   // на сколько метров вперёд и назад крыша «тянется» над щелями и капотами
@@ -728,7 +757,7 @@ export function createTrack(scene) {
       if (!p.top || Math.abs(o.x - px) > p.w / 2 + 0.05) continue;
       if (o.s > d + 0.25 || o.s + p.len < d - 0.25) continue;
       const top = topOver(p, d - 0.25 - o.s, d + 0.25 - o.s);
-      if (top > 0 && py + stepUp(py) >= top) gnd = Math.max(gnd, top);
+      if (top > 0 && py + stepUp(py,o.type) >= top) gnd = Math.max(gnd, top);
     }
     // бег по крышам: багажник, капот и щели между машинами «перешагиваем» на той же высоте,
     // иначе курьер (и камера) прыгает вверх-вниз на каждой машине — особенно заметно в пробке
@@ -761,7 +790,7 @@ export function createTrack(scene) {
       if (y >= p.y1 || y + ph <= p.y0) continue;
       if (p.top) { // на машину можно запрыгнуть: удар только если ниже крыши
         const top = topOver(p, d - 0.3 - o.s, d + 0.3 - o.s);
-        if (py + stepUp(py) >= top) continue;
+        if (py + stepUp(py,o.type) >= top) continue;
       }
       return o;
     }
@@ -771,7 +800,7 @@ export function createTrack(scene) {
   // подобрал самокат?
   function collectPower(px, py, ph, d) {
     for (const p of powers) {
-      if (p.taken || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > 1.6) continue;
+      if (p.taken || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > (p.y||0)+1.6 || py+ph < (p.y||0)) continue;
       p.taken = true;
       return p;
     }
@@ -925,6 +954,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn) => { underLrt = fn; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0) => { underLrt = fn; railEnd=end; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
+
 

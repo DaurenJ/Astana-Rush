@@ -259,9 +259,9 @@ export function createPlayer(scene) {
     }
 
     // смена полосы: плавное ускорение и торможение
-    st.laneT = Math.min(1, st.laneT + dt / CFG.laneTime);
+    st.laneT = Math.min(1, st.laneT + dt / (st.railX!=null ? .29 : CFG.laneTime));
     const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
-    const target = laneX(st.lane,st.distance);
+    const target = st.railX ?? laneX(st.lane,st.distance);
     st.x = st.fromX + (target - st.fromX) * e;
 
     st.edgeTime=Math.max(0,st.edgeTime-dt);
@@ -730,7 +730,7 @@ export function createPlayer(scene) {
   function reset() {
     takeaway?.removeFromParent();
     takeaway=null;
-    Object.assign(st, { lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
+    Object.assign(st, { railX:null, lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
       slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     resetMotion();
     st.phase=0;
@@ -772,3 +772,4 @@ export function createPlayer(scene) {
 
   return { st, act, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
+

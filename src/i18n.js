@@ -104,6 +104,9 @@ const KK = {
   ' · ещё раз — и всё': ' · тағы бір рет — және бітті',
   'Бауырсақ! +{0} с': 'Бауырсақ! +{0} с',
   'Самокат! Быстрее на {0} с': 'Самокат! {0} с жылдамырақ',
+  'LRT · ← На трамплин слева': 'LRT · ← Сол жақтағы трамплинге шық',
+  '⚡ LRT · ↑ Прыгай с автобуса!': '⚡ LRT · ↑ Автобустан секір!',
+  'LRT · → Спуск на дорогу': 'LRT · → Жолға түс',
   'NOMAD ENERGY! Высокий прыжок {0} с': 'NOMAD ENERGY! Биік секіру {0} с',
   'Новый образ: {0}': 'Жаңа бейне: {0}',
   'купи в гардеробе': 'киім дүкенінен сатып ал',
@@ -367,6 +370,9 @@ const EN = {
   ' · ещё раз — и всё': ' · one more and it’s over',
   'Бауырсақ! +{0} с': 'Baursak! +{0} s',
   'Самокат! Быстрее на {0} с': 'Scooter! Faster for {0} s',
+  'LRT · ← На трамплин слева': 'LRT · ← Take the left ramp',
+  '⚡ LRT · ↑ Прыгай с автобуса!': '⚡ LRT · ↑ Jump off the bus!',
+  'LRT · → Спуск на дорогу': 'LRT · → Return to the road',
   'NOMAD ENERGY! Высокий прыжок {0} с': 'NOMAD ENERGY! High jump for {0} s',
   'Новый образ: {0}': 'New look: {0}',
   'купи в гардеробе': 'buy it in the wardrobe',
@@ -637,3 +643,4 @@ export function applyStatic(root = document) {
   for (const el of root.querySelectorAll('[data-th]')) { const k = el.dataset.th || el.innerHTML.trim(); el.dataset.th = k; el.innerHTML = t(k); }
 }
 export const _dicts = DICT;   // для проверки полноты
+

@@ -155,6 +155,7 @@ const dvPlan = [];
 function deliveryS(k) {
   while (dvPlan.length <= k) {
     let s = dvPlan.length ? dvPlan[dvPlan.length - 1] + CFG.deliveryEvery : CFG.deliveryFirst;
+    s+=Math.round((Math.random()-.5)*(dvPlan.length?160:90));
     while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35)) s += 60;
     dvPlan.push(s);
   }
@@ -185,7 +186,7 @@ const clearZones = (side, s, kind, footprint) =>
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
-track.setLrtCheck((s) => landmarks.lrtAt(s));
+track.setLrtCheck(s=>landmarks.lrtAt(s),s=>Math.min(lrt.runway(s),deliveryS(dv.k)-105));
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
@@ -385,6 +386,8 @@ function beginRun() {
   if (shop.open || settings.open_ || lbui.open_) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
+  selectRoad(0,randomRoad(true));
+  firstStop();
   state = 'run'; runT = 0;
   newRunProgress();
   rollWeather();
@@ -488,7 +491,27 @@ function dvHint(target,left,ready,ahead){
 const CORNER_TIME = 1.12;
 const cornerPivot = new THREE.Vector3();
 const orderView=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-.4);
-const directOrder = k => k % 4 === 1 || k % 4 === 2;
+const stops=[];
+function directOrder(k){
+  while(stops.length<=k){
+    const i=stops.length;
+    stops.push(i===0 && rivalDemo ? false : i>=2 && stops[i-1]===stops[i-2] ? !stops[i-1] : Math.random()<.5);
+  }
+  return stops[k];
+}
+const roads=['classic','wide','yard'];
+let lastRoad='';
+function randomRoad(first=false){
+  const options=roads.filter(r=>r!==(first?lastRoad:avenue.mode));
+  const mode=first && new URLSearchParams(location.search).has('lrt') ? 'classic' : options[Math.floor(Math.random()*options.length)];
+  if(first)lastRoad=mode;
+  return mode;
+}
+function firstStop(){
+  stops.length=0;
+  dv.left=!avenue.classic && Math.random()<.5;
+  delivery.renew(landmarks.districtAt(deliveryS(0)),directOrder(0));
+}
 const WALK = 2; // полоса-тротуар у домов
 // Редкая гонка до прилавка. Считаем путь, чтобы ускорения не сокращали шанс победы.
 const rivalDemo=new URLSearchParams(location.search).get('rival');
@@ -602,19 +625,20 @@ function updateDelivery(dt) {
     if (!dv.switched && dv.t >= CORNER_TIME / 2) {
       dv.switched = true;
       delivery.depart();
-      selectRoad(d, avenue.classic ? 'wide' : avenue.wide ? 'yard' : 'classic');
+      selectRoad(d,randomRoad());
     }
     if (dv.t >= CORNER_TIME) dv.phase = 'leave';
   }
   if (dv.phase === 'leave' && ahead < -28) {
+    const departing=rivalRace?.lost ? rivalRace : null;
     rivalRace=null;
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
     if(dv.tier!=='normal' && state==='run'){
       const detail=dv.tier==='vip' ? t('VIP ×2 · +5 с') : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
       showBonus(dv.item.icon+' '+t(dv.item.name)+' · '+detail);
     }
-    dv.left = !avenue.classic && (dv.count % 2 === 1);
-    delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k));
+    dv.left = !avenue.classic && Math.random()<.5;
+    delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k),departing);
   }
   // у прилавка подходит шагом (только если бежит по тротуару), на передаче почти стоит
   const target = dv.phase === 'approach' && onWalk ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
@@ -677,7 +701,7 @@ function updateInspector(dt) {
     else nextInspector = d + 60;
   }
   const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
-    clear:dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
+    clear:!railUntil && !railGrace && dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
   if (ev === 'whistle') { audio.whistle(); showBonus(t('Погоня! Уходи на тротуар')); }
   if (ev === 'dash') showBonus(t('Рывок! Смени полосу или прыгни'));
   if (ev === 'caught' && state === 'run') {
@@ -722,8 +746,9 @@ const cargo = [
 function assignOrder(k) {
   if(k<0) Object.assign(dv,{streak:0,bestStreak:0,expressDone:0,vipDone:0});
   const n=k+1;
-  dv.item=cargo[n%cargo.length];
-  dv.tier=['normal','express','vip','normal','express'][n%5];
+  const choices=cargo.filter(item=>item!==dv.item);
+  dv.item=choices[Math.floor(Math.random()*choices.length)];
+  dv.tier=k<0?'normal':['normal','express','vip','normal','express'][Math.floor(Math.random()*5)];
   dv.base=orderPrice(k);
   dv.remaining=0;
   if(dv.tier==='express'){
@@ -856,8 +881,9 @@ function restart() {
   if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
   hud.bonus.classList.remove("pop");
+  railUntil=railGrace=0;
   player.reset();
-  selectRoad(0, 'classic');
+  selectRoad(0,randomRoad(true));
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
   dvPlan.length = 0;
@@ -870,7 +896,7 @@ function restart() {
   newRunProgress();
   tut.stop(); track.quiet = false;
   rivalRace=null;skipRestaurant=false;
-  delivery.renew(landmarks.districtAt(deliveryS(0)));
+  firstStop();
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   events.reset();
@@ -1004,11 +1030,51 @@ function selectRoad(d, mode) {
   world.changeRoad(d);
 }
 
+// Прыжок начинается на автобусе. Пересекаем бортик только после набора высоты.
+let railUntil=0, railGrace=0;
+function leaveRail(){
+  const st=player.st;
+  railUntil=0;
+  st.railX=null;
+  st.fromX=st.x;
+  st.laneT=0;
+  railGrace=1.65;
+}
+function railInput(a){
+  const st=player.st;
+  if(railUntil){
+    if(a==='right')leaveRail();
+    return true;
+  }
+  if(a==='jump' && avenue.classic && st.lane===-1 && !st.air && st.energy>0 && st.y>=3.15 &&
+    track.obstacles.some(o=>o.type==='bus' && Math.abs(st.x-o.x)<1.25 && st.distance>=o.s && st.distance<=o.s+o.p.len)){
+    const end=Math.min(lrt.runway(st.distance),deliveryS(dv.k)-105);
+    if(end>st.distance+55)railUntil=end;
+  }
+  return false;
+}
+function railFloor(dt){
+  railGrace=Math.max(0,railGrace-dt);
+  if(!railUntil)return 0;
+  const st=player.st;
+  if(st.distance>=railUntil || !avenue.classic){leaveRail();return 0;}
+  if(st.railX==null){
+    if(!st.air){railUntil=0;return 0;}
+    if(st.y<lrt.runnerY)return 0;
+    st.railX=lrt.runnerX;
+    st.fromX=st.x;
+    st.laneT=0;
+    showBonus(t('LRT · → Спуск на дорогу'));
+  }
+  return lrt.runnerY;
+}
+
 function step(dt) {
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked)input.clear();
   for(let a; !locked && (a=input.next(player.st));){
     const was = { air: player.st.air && player.st.edgeTime<=0, slide: player.st.slideT > 0, lane: player.st.lane };
+    if(railInput(a))continue;
     player.act(a);
     if (!was.air && player.st.air) {
       audio.jump();
@@ -1019,6 +1085,10 @@ function step(dt) {
     if (hintShown) { hintShown = false; hud.hint.classList.add('hide'); }
   }
 
+  if(state==='run' && avenue.classic && !railUntil){
+    const ramp=track._powers.find(p=>p.y && !p.hinted && p.s-player.st.distance<65 && p.s>player.st.distance+20);
+    if(ramp){ramp.hinted=true;showBonus(t('LRT · ← На трамплин слева'));}
+  }
   input.tick(dt);
   tickExpress(dt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
@@ -1068,7 +1138,7 @@ function step(dt) {
   }
 
   const curb = player.st.x > CFG.roadHalf + bayOffset(1,player.st.distance) + 0.25 || (avenue.wide && player.st.x < avenue.left-bayOffset(-1,player.st.distance)) || (avenue.yard && player.st.x < avenue.yardLeft) ? 0.15 : 0;   // тротуар выше дороги на бордюр
-  player.setGround(Math.max(curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
+  player.setGround(Math.max(railFloor(dt),curb, track.groundAt(player.st.x, player.st.y, player.st.distance)));
   const wasAir = player.st.air;
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.update(dt, speed);
@@ -1098,7 +1168,7 @@ function step(dt) {
   {
     const d = player.st.distance;
     const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
@@ -1111,7 +1181,7 @@ function step(dt) {
 
   if (state === 'run') {
     const hb = player.hitbox();
-    lastHit = window.__game?.god || ghostT > 0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);
+    lastHit = window.__game?.god || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
@@ -1176,7 +1246,7 @@ function step(dt) {
         player.st.energy = ENERGY_TIME;
         energyFx.pickup();
         audio.energyDrink();
-        showBonus(t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
+        showBonus(pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
         powerHud();
         missionDone(progress.report('energy', 1));
       }
@@ -1333,3 +1403,4 @@ window.__game = {
   god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 };
+

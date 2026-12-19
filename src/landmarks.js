@@ -805,7 +805,7 @@ export function createLandmarks(scene) {
       planZone('left',0,POOLS.left.find(r=>r.make===abuDhabiPlaza));
       return;
     }
-    const d0 = Math.random() < 0.6 ? 'left' : 'right';
+    const d0 = new URLSearchParams(location.search).has('lrt') || Math.random() < 0.6 ? 'left' : 'right';
     planZone(d0, 0, POOLS[d0][(Math.random() * POOLS[d0].length) | 0]);
   }
   function planZone(district, from, first = null) {
@@ -829,7 +829,7 @@ export function createLandmarks(scene) {
     zones.push({ from, to: bridgeS, district });
     // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
     if (district === 'left') {
-      const a = from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
+      const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
       if (b - a > 400) {
         const SPAN = 30, a2 = Math.round(a / SPAN) * SPAN, b2 = Math.round(b / SPAN) * SPAN;
         lrt.push({ from: a2, to: b2, station: Math.round((a2 + b2) / 2), name: LRT_STATIONS[lrtN++ % LRT_STATIONS.length] });
@@ -1062,3 +1062,4 @@ export function createLandmarks(scene) {
 
   return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
 }
+

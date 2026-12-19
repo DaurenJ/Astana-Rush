@@ -471,7 +471,15 @@ export function createWorld(scene) {
   const poolsFX=glowBatch(true),halosFX=glowBatch(false);
   const lampMatrix=new THREE.Matrix4();
   const cool=new THREE.Color(0xd6e8ff),warm=new THREE.Color(0xffce8d);
-  let lampStrength=0;
+  let lampStrength=0, wet=false;
+  const asphalt=[road,farRoad,yardParts[0],wideParts[0]];
+  function setRain(on){
+    wet=!!on;
+    for(const surface of asphalt){
+      surface.material.roughness=wet ? .38:surface===yardParts[0]?1:.92;
+      surface.material.color.setHex(wet?0x9cb0c3:0xffffff);
+    }
+  }
   function syncStreetLights(px=0,quality=0){
     if(!lampStrength)return 0;
     // На слабых устройствах ограничиваем только дальние прозрачные ореолы и пятна.
@@ -479,7 +487,7 @@ export function createWorld(scene) {
     let closest=0,count=0;
     function emit(x,y,z,walk){
       const color=walk?warm:cool;
-      const w=walk?5.6:11, length=walk?18:26;
+      const w=walk?5.6:wet?5:11, length=walk?18:wet?36:26;
       lampMatrix.makeScale(w,1,length).setPosition(x,walk ? .166 : .026,z);
       poolsFX.setMatrixAt(count,lampMatrix);poolsFX.setColorAt(count,color);
       const r=walk?2.65:3.7;
@@ -545,7 +553,7 @@ export function createWorld(scene) {
       const holder=new THREE.Group();
       holder.userData.noBake=true;
       holder.position.y=.15;
-      const index=sign?Number(i>7):Math.floor(i/4)+(side>0?1:0);
+      const index=sign?Number(i>7)+(side<0?2:0):Math.floor(i/4)+(side>0?1:0);
       const left=model('left',index,sign),right=model('right',index,sign);
       holder.add(left,right);
       const slot=addProp(holder,row.obj.position.z,9,side,sign?'street':'court',p=>{
@@ -958,7 +966,7 @@ export function createWorld(scene) {
   function setNight(on,period='day',snow=false) {
     lampStrength=on ? 1 : (period==="sunset" || period==="dawn") ? .42 : 0;
     poolsFX.visible=halosFX.visible=lampStrength>0;
-    poolsFX.material.opacity=lampStrength*(snow ? .32 : .48);
+    poolsFX.material.opacity=lampStrength*(wet ? .67 : snow ? .32 : .48);
     halosFX.material.opacity=lampStrength*.88;
     roadLED.emissiveIntensity=lampStrength*3;
     walkLED.emissiveIntensity=lampStrength*2.65;
@@ -994,5 +1002,5 @@ export function createWorld(scene) {
     setWinter(medMat.map === medSnow);
     refresh(d,clearFn,null,true);
   }
-  return { traffic, changeRoad, update, refresh, setWinter, setNight, syncStreetLights, stopsBetween };
+  return { traffic, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween };
 }

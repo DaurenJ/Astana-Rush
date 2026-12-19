@@ -1,21 +1,16 @@
 // Языки игры: «Қаз · Рус» (казахский и русский вместе) и English.
 // Ключ перевода — русская фраза; {0}, {1} — подставляемые числа и суммы.
 // Язык хранится на телефоне; смена языка перезагружает страницу (из кеша — быстро).
-const KEY = 'astanaRush.lang';
-export const LANGS = [['kr', 'Қаз · Рус'], ['en', 'English']];
-
-function detect() {
-  try {
-    const s = localStorage.getItem(KEY);
-    if (s === 'ru' || s === 'kk') return 'kr';                 // отдельных русского и казахского больше нет
-    if (s && LANGS.some((l) => l[0] === s)) return s;
-  } catch { /* */ }
-  const n = (navigator.language || 'ru').toLowerCase();
-  if (n.startsWith('kk') || n.startsWith('ru') || n.startsWith('uk') || n.startsWith('be')) return 'kr';
-  return 'en';
+import { platform } from './platform.js';
+const KEY='astanaRush.yg.lang';
+export const LANGS=[['ru','Рус'],['kk','Қаз'],['en','EN']];
+function detect(){
+  try{const v=localStorage.getItem(KEY);if(LANGS.some(([id])=>v===id))return v;}catch{}
+  const n=(platform.language||navigator.language||'ru').toLowerCase();
+  return n.startsWith('kk')?'kk':/^(ru|uk|be)/.test(n)?'ru':'en';
 }
-export const lang = detect();
-document.documentElement.lang = lang === 'kr' ? 'kk' : lang;
+export const lang=detect();
+document.documentElement.lang=lang;
 
 // KK — казахские переводы: отдельным языком больше не показываются, это запас для «Қаз · Рус»
 const KK = {
@@ -63,7 +58,7 @@ const KK = {
   'Заработай {0} за забег': 'Бір жарыста {0} тап',
   'Собери {0} монет за день': 'Бір күнде {0} тиын жина',
   'Прокатись на самокате или велосипеде {0} раза': 'Самокатпен немесе велосипедпен {0} рет жүр',
-  'Выпей NOMAD ENERGY {0} раза': 'NOMAD ENERGY {0} рет іш',
+  'Выпей RUSH ENERGY {0} раза': 'RUSH ENERGY {0} рет іш',
   'Подбери карточку «Кэшбэк» {0} раза': '«Кэшбэк» картасын {0} рет ал',
   'Запрыгни на крышу машины или автобуса {0} раз': 'Көлік не автобус төбесіне {0} рет секір',
   'Съешь {0} тарелки бауырсаков': '{0} табақ бауырсақ же',
@@ -113,7 +108,7 @@ const KK = {
   '⚡ LRT · ↑ На крышу поезда': '⚡ LRT · ↑ Пойыз төбесіне',
   'LRT · ↑ Прыжок с энергией': 'LRT · ↑ Энергиямен секір',
   'LRT · На крыше! → На пути': 'LRT · Пойыз төбесінде! → Жолға түс',
-  'NOMAD ENERGY! Высокий прыжок {0} с': 'NOMAD ENERGY! Биік секіру {0} с',
+  'RUSH ENERGY! Высокий прыжок {0} с': 'RUSH ENERGY! Биік секіру {0} с',
   'Новый образ: {0}': 'Жаңа бейне: {0}',
   'купи в гардеробе': 'киім дүкенінен сатып ал',
   '💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с': '💳 Кэшбэк! Барлық жолақтан тиын ×10 және тапсырыстан 20% · {0} с',
@@ -215,7 +210,7 @@ const KK = {
   '🎄 Жаңа жылыңызбен! Собирай подарки 🎁': '🎄 Жаңа жылыңызбен! Сыйлықтарды жина 🎁',
   '🎁 Сыйлық! +{0}': '🎁 Сыйлық! +{0}',
   '🎁 Сыйлық! +{0} с': '🎁 Сыйлық! +{0} с',
-  '🎁 Сыйлық! NOMAD ENERGY {0} с': '🎁 Сыйлық! NOMAD ENERGY {0} с',
+  '🎁 Сыйлық! RUSH ENERGY {0} с': '🎁 Сыйлық! RUSH ENERGY {0} с',
   '🎄 Жаңа жылыңызбен!': '🎄 Жаңа жылыңызбен!',
   'Аяз Ата': 'Аяз Ата',
   'Во весь экран': 'Толық экран',
@@ -336,7 +331,7 @@ const EN = {
   'Заработай {0} за забег': 'Earn {0} in one race',
   'Собери {0} монет за день': 'Collect {0} coins today',
   'Прокатись на самокате или велосипеде {0} раза': 'Ride a scooter or bike {0} times',
-  'Выпей NOMAD ENERGY {0} раза': 'Drink NOMAD ENERGY {0} times',
+  'Выпей RUSH ENERGY {0} раза': 'Drink RUSH ENERGY {0} times',
   'Подбери карточку «Кэшбэк» {0} раза': 'Pick up the Cashback card {0} times',
   'Запрыгни на крышу машины или автобуса {0} раз': 'Jump onto a car or bus roof {0} times',
   'Съешь {0} тарелки бауырсаков': 'Eat {0} plates of baursaks',
@@ -385,7 +380,7 @@ const EN = {
   '⚡ LRT · ↑ На крышу поезда': '⚡ LRT · ↑ Jump onto the train',
   'LRT · ↑ Прыжок с энергией': 'LRT · ↑ Jump with energy',
   'LRT · На крыше! → На пути': 'LRT · On the roof! → Back to tracks',
-  'NOMAD ENERGY! Высокий прыжок {0} с': 'NOMAD ENERGY! High jump for {0} s',
+  'RUSH ENERGY! Высокий прыжок {0} с': 'RUSH ENERGY! High jump for {0} s',
   'Новый образ: {0}': 'New look: {0}',
   'купи в гардеробе': 'buy it in the wardrobe',
   '💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с': '💳 Cashback! Coins from every lane ×10 and 20% per order · {0} s',
@@ -486,7 +481,7 @@ const EN = {
   '🎄 Жаңа жылыңызбен! Собирай подарки 🎁': '🎄 Happy New Year! Collect the gifts 🎁',
   '🎁 Сыйлық! +{0}': '🎁 Gift! +{0}',
   '🎁 Сыйлық! +{0} с': '🎁 Gift! +{0} s',
-  '🎁 Сыйлық! NOMAD ENERGY {0} с': '🎁 Gift! NOMAD ENERGY {0} s',
+  '🎁 Сыйлық! RUSH ENERGY {0} с': '🎁 Gift! RUSH ENERGY {0} s',
   '🎄 Жаңа жылыңызбен!': '🎄 Happy New Year!',
   'Аяз Ата': 'Ayaz Ata (Father Frost)',
   'Во весь экран': 'Full screen',
@@ -619,7 +614,22 @@ const KR = {
   'Шар «Нур Алем», EXPO-2017': '«Нұр Әлем», EXPO-2017',
 };
 
-const DICT = { en: EN, kr: KR };
+const RU={
+  'БАСТАУ':'Начать забег','ЖАЛҒАСТЫРУ':'Продолжить','Уақыт бітті!':'Время вышло!',
+  'Курьер Астаны · Астана курьері':'Курьер Астаны','🎁 Сыйлық! RUSH ENERGY {0} с':'🎁 Подарок! RUSH ENERGY {0} с',
+};
+Object.assign(KK,{
+  'БАСТАУ':'Бастау','ЖАЛҒАСТЫРУ':'Жалғастыру','Профиль':'Профиль','Главное меню':'Бас мәзір',
+  'Личные рекорды (на этом устройстве или в облаке)':'Жеке рекордтар','Таблица Яндекс Игр':'Яндекс Ойындар кестесі','Твой рекорд':'Сенің рекордың','Игрок':'Ойыншы','Пока нет рекордов':'Әзірге рекорд жоқ',
+  'Видео: +5 000 игровых ₸':'Бейне: +5 000 ойын ₸','Бонус +5 000 игровых ₸ · всего {0}':'Бонус +5 000 ойын ₸ · барлығы {0}','Видео недоступно. Попробуй позже.':'Бейне қолжетімсіз. Кейінірек көріңіз.',
+  'Игровая валюта, не реальные деньги':'Ойын валютасы, нақты ақша емес'
+});
+Object.assign(EN,{
+  'БАСТАУ':'Start run','ЖАЛҒАСТЫРУ':'Resume','Личные рекорды (на этом устройстве или в облаке)':'Personal bests (local or cloud)','Таблица Яндекс Игр':'Yandex Games leaderboard','Твой рекорд':'Your record','Игрок':'Player','Пока нет рекордов':'No records yet',
+  'Видео: +5 000 игровых ₸':'Video: +5,000 game ₸','Бонус +5 000 игровых ₸ · всего {0}':'Bonus +5,000 game ₸ · total {0}','Видео недоступно. Попробуй позже.':'Video unavailable. Try again later.',
+  'Игровая валюта, не реальные деньги':'In-game currency, not real money'
+});
+const DICT={en:EN,kk:KK,ru:RU};
 
 export function t(s, ...a) {
   const d = DICT[lang];

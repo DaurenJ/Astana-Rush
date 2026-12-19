@@ -129,7 +129,7 @@ export function createTrack(scene) {
   let nextFar=54,farOpen=-5;
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
-  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и RUSH ENERGY на трассе
   let blueScooter=false, nextBike=true;
   let firstMerge=true;
   const powerPool = { letter:[], note:[], bike: [], scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
@@ -238,7 +238,7 @@ export function createTrack(scene) {
       powers.push({ type: 'baursak', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextBaursak = s + rnd(480, 800);
     } else if (s >= nextEnergy && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
-      // банка NOMAD ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
+      // банка RUSH ENERGY — на одной из трёх дорожек проезжей части, в свободной от машин
       const free = [open - 1, -1, 0, 1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
         const lane = free[0];
@@ -1057,7 +1057,7 @@ export function createTrack(scene) {
     return list;
   }
 
-  // reachDown — высокий прыжок NOMAD ENERGY: монеты под курьером тоже считаются
+  // reachDown — высокий прыжок RUSH ENERGY: монеты под курьером тоже считаются
   function collect(px, py, ph, d, reachDown = false) {
     let n = 0;
     for (const c of coins) {

@@ -1,6 +1,6 @@
 // Окна таблицы рекордов: сама таблица (3 вкладки) и вопрос «Как тебя записать?»
 import { t, th } from './i18n.js';
-import { leaderboard, cleanName } from './leaderboard.js';
+import { leaderboard } from './leaderboard.js';
 
 const css = `
 #lb, #lbName { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
@@ -33,12 +33,8 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   const lb = el(`<div id="lb" hidden><div class="panel"><h2>${th('Рекорды')}</h2>
     <div class="tabs"><button type="button" data-k="dist" class="on">${th('Дистанция')}</button><button type="button" data-k="earn">${th('Заработок')}</button><button type="button" data-k="week">${th('Неделя')}</button></div><p class="raceInfo"></p><p class="raceInfo personal"></p>
     <div class="rows"></div><p class="who"></p><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
-  const nm = el(`<div id="lbName" hidden><div class="panel"><h2>${t('Как тебя записать в таблицу?')}</h2>
-    <p>${t('Любое имя — без регистрации. Его увидят другие игроки.')}</p>
-    <input type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="${t('Например, Astana_Boss')}">
-    <div class="err"></div><button class="close" type="button">${th('СОХРАНИТЬ')}</button><button class="skip" type="button">${t('Не участвовать')}</button></div></div>`);
-  root.append(lb, nm);
-  for (const p of [lb, nm]) p.addEventListener('pointerdown', (e) => e.stopPropagation());
+  root.append(lb);
+  lb.addEventListener('pointerdown', e=>e.stopPropagation());
 
   let kind = 'dist';
   const fmt = (r, field) => field === 'earn' ? r.earn.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ₸' : r.dist.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ' + t('м');
@@ -63,47 +59,21 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
     const rows = lb.querySelector('.rows');
     rows.innerHTML = `<div class="msg">${t('Загрузка…')}</div>`;
     const who = lb.querySelector('.who');
-    who.innerHTML = leaderboard.name
-      ? `${t('Ты в таблице как')} <b>${esc(leaderboard.name)}</b> · <button type="button" data-a="rename">${t('сменить имя')}</button>`
-      : `<button type="button" data-a="rename">${t('Участвовать в таблице')}</button>`;
+    who.textContent='';
     const want = kind;
     try {
-      const { rows: list, me, field } = await leaderboard.top(kind);
+      const { rows: list, field, local } = await leaderboard.top(kind);
       if (want !== kind || req!==requestId) return;
-      const index=list.findIndex(r=>r.uid===leaderboard.uid);
-      const rank=index>=0?index+1:me?.rank;
-      lb.querySelector('.personal').textContent=rank?'👤 #'+rank:'';
-      if (!list.length) { rows.innerHTML = `<div class="msg">${t('Пока пусто — стань первым!')}</div>`; return; }
-      rows.innerHTML = list.map((r, i) => `<div class="r${i<3?' podium':''}${r.uid === leaderboard.uid ? ' me' : ''}"><span class="n">${medal(i)}</span><b>${esc(r.name)}</b><span>${fmt(r, field)}</span></div>`).join('')
-        + (me ? `<div class="gap">…</div><div class="r me"><span class="n">${me.rank ?? '—'}</span><b>${esc(me.name)}</b><span>${fmt(me, field)}</span></div>` : '');
+      const player=list.find(r=>r.uid===leaderboard.uid);
+      who.textContent=t(local?'Личные рекорды (на этом устройстве или в облаке)':'Таблица Яндекс Игр');
+      lb.querySelector('.personal').textContent=player?.rank?'👤 #'+player.rank:'';
+      if(!list.length){rows.innerHTML=`<div class="msg">${t('Пока нет рекордов')}</div>`;return;}
+      rows.innerHTML=list.map(r=>`<div class="r${r.uid===leaderboard.uid?' me':''}"><span class="n">${r.rank?medal(r.rank-1):'—'}</span><b>${esc(r.name)}</b><span>${fmt(r,field)}</span></div>`).join('');
     } catch {
       if (want === kind && req===requestId) rows.innerHTML = `<div class="msg">${t('Нет связи — таблица недоступна. Проверь интернет.')}</div>`;
     }
   }
   for (const b of lb.querySelectorAll('.tabs button')) b.onclick = () => { kind = b.dataset.k; render(); };
   lb.querySelector('.close').onclick = () => { lb.hidden = true; };
-  lb.querySelector('.who').addEventListener('click', (e) => { if (e.target.dataset.a === 'rename') askName().then((ok) => { if (ok) leaderboard.submit().catch(() => {}).then(render); else render(); }); });
-
-  // вопрос имени: промис true — имя сохранено, false — отказ
-  let resolveName = null;
-  function askName() {
-    const inp = nm.querySelector('input');
-    inp.value = leaderboard.name; nm.querySelector('.err').textContent = '';
-    nm.hidden = false; setTimeout(() => inp.focus(), 50);
-    return new Promise((r) => { resolveName = r; });
-  }
-  function closeName(ok) { nm.hidden = true; resolveName?.(ok); resolveName = null; }
-  nm.querySelector('.close').onclick = () => {
-    const c = cleanName(nm.querySelector('input').value);
-    if (!c.ok) { nm.querySelector('.err').textContent = c.why === 'bad' ? t('Это имя нельзя — выбери другое') : t('Впиши имя'); return; }
-    leaderboard.setName(c.name); closeName(true);
-  };
-  nm.querySelector('input').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nm.querySelector('.close').click(); });
-  nm.querySelector('.skip').onclick = () => { leaderboard.decline(); closeName(false); };
-
-  return {
-    open() { onOpen?.(); lb.hidden = false; render(); },
-    askName,
-    get open_() { return !lb.hidden || !nm.hidden; },
-  };
+  return {open(){onOpen?.();lb.hidden=false;render();},get open_(){return !lb.hidden;}};
 }

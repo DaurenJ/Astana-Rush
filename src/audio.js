@@ -1,3 +1,4 @@
+import { platform } from './platform.js';
 // Звуки: записи из ElevenLabs (assets/sfx, tools/sfx.py); пока файл не загрузился
 // или если его нет — тот же звук синтезируется Web Audio, как раньше.
 // Музыка — домбра (щипковые струны по алгоритму Карплуса–Стронга),
@@ -250,7 +251,7 @@ export const audio = {
       if (MUSIC) timer = setInterval(tick, 25);
       loadSfx();
     }
-    if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended' && !platform.blocked) ctx.resume().catch(() => {});
   },
 
   setEnabled(on) {
@@ -271,11 +272,11 @@ export const audio = {
   ambient(on,speed,night,winter,rail,rain,yard,jam) { ambientSet(on,speed,night,winter,rail,rain,yard,jam); },
   setTempo(speed) { tempo = 104 + Math.max(0, speed - 11) * 1.8; },
 
-  suspend(on) { if (ctx && ctx.state !== 'closed') (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
+  suspend(on) { if (ctx && ctx.state !== 'closed') (on || platform.blocked ? ctx.suspend() : ctx.resume()).catch(() => {}); },
 
   // самокат: on — едет (k 0..1 — насколько быстро), off — слез
   ride(on, k) { rideSet(on, k); },
-  // NOMAD ENERGY: открыл банку и выпил; высокий прыжок
+  // RUSH ENERGY: открыл банку и выпил; высокий прыжок
   energyDrink() { if (!ctx) return; if (!sample('energyDrink')) this.scooterOn(); },
   energyJump() { if (!ctx) return; if (!sample('energyJump', 1, vary())) this.jump(); },
   get riding() { return !!ride; },

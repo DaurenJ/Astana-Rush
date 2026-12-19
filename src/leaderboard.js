@@ -1,21 +1,8 @@
-// Общая таблица рекордов (Firebase: анонимный вход + Firestore через REST, без тяжёлой библиотеки).
-// Игрок не регистрируется: один раз вводит имя, телефон запоминает его «пропуск».
-// Таблицы: «Самый быстрый» (дистанция за забег), «Самый богатый» (заработок за забег),
-// «Неделя» (дистанция за текущую неделю, с понедельника — заново).
+import { platform } from './platform.js';
 import { t } from './i18n.js';
-
-const API_KEY = 'AIzaSyCuCIPO6D45ocH8MBamVQ-xx6V4xqEb008';
-const PROJECT = 'astana-rush-e2bc8';
-const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
-const FS = `https://firestore.googleapis.com/v1/${DOCS}`;
-const KEY = 'astanaRush.lb';
-const MIN_DIST = 150;                     // с какой дистанции предлагаем попасть в таблицу
-
-let S = {};
-try { S = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* */ } };
-
-// неделя по времени Астаны (UTC+5), формат 2026-W51
+const KEY='astanaRush.yg.lb';
+let S={};try{S=JSON.parse(platform.readSave(KEY)||'{}');}catch{}
+const count=n=>Number.isFinite(n)?Math.max(0,Math.floor(n)):0;
 export function weekId(d = new Date()) {
   const x = new Date(d.getTime() + 5 * 3600e3);
   const day = (x.getUTCDay() + 6) % 7;
@@ -25,128 +12,26 @@ export function weekId(d = new Date()) {
   return `${y}-W${String(w).padStart(2, '0')}`;
 }
 
-// грубые слова в имени — не пускаем (корни, без учёта регистра)
-const BAD = ['хуй', 'хуе', 'хуё', 'пизд', 'еба', 'ёба', 'ебл', 'бля', 'сука', 'мудак', 'пидор', 'пидар', 'гандон', 'шлюх', 'залуп',
-  'сікт', 'сіг', 'аміңді', 'қотақ', 'fuck', 'shit', 'bitch', 'cunt', 'dick', 'nigg', 'whore', 'pussy'];
-export function cleanName(raw) {
-  const n = Array.from(String(raw || '').replace(/[<>\u0000-\u001f]/g, '').trim().replace(/\s+/g, ' ')).slice(0, 16).join('');
-  if (!n) return { ok: false, why: 'empty' };
-  const low = n.toLowerCase().replace(/[^a-zа-яёәғқңөұүһі]/g, '');
-  if (BAD.some((w) => low.includes(w))) return { ok: false, why: 'bad' };
-  return { ok: true, name: n };
-}
 
-// ---------- вход без регистрации ----------
-async function token() {
-  const now = Date.now();
-  if (S.idToken && S.exp > now + 60e3) return S.idToken;
-  let r;
-  if (S.refresh) {
-    r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(S.refresh),
-    });
-    if (r.ok) {
-      const j = await r.json();
-      Object.assign(S, { idToken: j.id_token, refresh: j.refresh_token, uid: j.user_id, exp: now + (+j.expires_in || 3600) * 1000 });
-      save(); return S.idToken;
-    }
+const nameFor=k=>k==='earn'?'earnings':'distance';
+let submitted={};
+export const leaderboard={
+  get uid(){return platform.uid;},
+  record(d,e){const w=weekId();S.dist=Math.max(count(S.dist),count(d));S.earn=Math.max(count(S.earn),count(e));if(S.week!==w){S.week=w;S.weekDist=0;}S.weekDist=Math.max(count(S.weekDist),count(d));platform.writeSave(KEY,JSON.stringify(S));},
+  async submit(){
+    if(!platform.authorized||!platform.sdk?.leaderboards)return;
+    const lb=platform.sdk.leaderboards;
+    for(const k of ['dist','earn']){const n=count(S[k]);if(n>count(submitted[k]))try{await lb.setScore(nameFor(k),n);submitted[k]=n;}catch{}}
+    try{return (await lb.getPlayerEntry('distance'))?.rank;}catch{}
+  },
+  async top(k){
+    const field=k==='earn'?'earn':'dist', n=k==='week'?(S.week===weekId()?count(S.weekDist):0):count(S[field]);
+    const local=()=>({rows:n?[{uid:platform.uid,name:t('Твой рекорд'),[field]:n}]:[],field,local:true});
+    if(k==='week'||!platform.sdk?.leaderboards)return local();
+    try{
+      const res=await platform.sdk.leaderboards.getEntries(nameFor(k),{quantityTop:10,includeUser:platform.authorized,quantityAround:1});
+      const rows=(res.entries||[]).map(e=>({rank:e.rank,uid:e.player?.uniqueID||'',name:e.player?.publicName||t('Игрок'),[field]:count(e.score)}));
+      return {rows,field,local:false};
+    }catch{return local();}
   }
-  r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }),
-  });
-  if (!r.ok) throw new Error('auth ' + r.status);
-  const j = await r.json();
-  Object.assign(S, { idToken: j.idToken, refresh: j.refreshToken, uid: j.localId, exp: now + (+j.expiresIn || 3600) * 1000 });
-  // новый игрок на сервере — прежних отправок нет
-  S.sent = null; S.weekSent = null;
-  save(); return S.idToken;
-}
-
-const int = (v) => ({ integerValue: String(Math.max(0, Math.round(v))) });
-function docWrite(path, d) {
-  return {
-    update: { name: `${DOCS}/${path}`, fields: { name: { stringValue: d.name }, dist: int(d.dist), earn: int(d.earn) } },
-    updateTransforms: [{ fieldPath: 't', setToServerValue: 'REQUEST_TIME' }],
-  };
-}
-
-async function query(parent, field, limit = 50) {
-  const r = await fetch(`${FS}${parent}:runQuery?key=${API_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'scores' }], orderBy: [{ field: { fieldPath: field }, direction: 'DESCENDING' }], limit } }),
-  });
-  if (!r.ok) throw new Error('query ' + r.status);
-  const rows = await r.json();
-  return rows.filter((x) => x.document).map((x) => {
-    const f = x.document.fields || {};
-    return { uid: x.document.name.split('/').pop(), name: f.name?.stringValue || '?', dist: +(f.dist?.integerValue || 0), earn: +(f.earn?.integerValue || 0) };
-  });
-}
-async function rankOf(parent, field, value) {
-  const r = await fetch(`${FS}${parent}:runAggregationQuery?key=${API_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ structuredAggregationQuery: {
-      structuredQuery: { from: [{ collectionId: 'scores' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'GREATER_THAN', value: int(value) } } },
-      aggregations: [{ alias: 'n', count: {} }],
-    } }),
-  });
-  if (!r.ok) throw new Error('rank ' + r.status);
-  const j = await r.json();
-  return 1 + +(j[0]?.result?.aggregateFields?.n?.integerValue || 0);
-}
-
-export const leaderboard = {
-  get name() { return S.name || ''; },
-  get declined() { return !!S.declined; },
-  get uid() { return S.uid || ''; },
-  get best() { return S.best || { dist: 0, earn: 0 }; },
-  setName(n) { S.name = n; S.declined = false; S.nameChanged = true; save(); },
-  decline() { S.declined = true; save(); },
-  // после забега: стоит ли спросить имя
-  wantsName(dist) { return !S.name && !S.declined && dist >= MIN_DIST; },
-  // запомнить результат (локально) — отправим, когда будет имя и сеть
-  record(dist, earn) {
-    S.best = { dist: Math.max(S.best?.dist || 0, dist), earn: Math.max(S.best?.earn || 0, earn) };
-    const w = weekId();
-    if (S.week?.id !== w) S.week = { id: w, dist: 0, earn: 0 };
-    S.week.dist = Math.max(S.week.dist, dist); S.week.earn = Math.max(S.week.earn, earn);
-    save();
-  },
-  // отправить лучшие результаты; вернёт место в «Самом быстром» или null
-  async submit() {
-    if (!S.name || S.declined || !S.best) return null;
-    const w = S.week;
-    const needAll = !S.sent || S.best.dist > S.sent.dist || S.best.earn > S.sent.earn || (S.nameChanged && S.sent);
-    const needWeek = w && (!S.weekSent || S.weekSent.id !== w.id || w.dist > S.weekSent.dist || w.earn > S.weekSent.earn || S.nameChanged);
-    if (!needAll && !needWeek) return null;
-    // сервер принимает не чаще раза в 20 с — иначе отправим после следующего забега
-    if (S.lastSend && Date.now() - S.lastSend < 21000) return null;
-    const tk = await token();
-    const writes = [];
-    if (needAll) writes.push(docWrite(`scores/${S.uid}`, { name: S.name, ...S.best }));
-    if (needWeek) writes.push(docWrite(`weekly/${w.id}/scores/${S.uid}`, { name: S.name, dist: w.dist, earn: w.earn }));
-    const r = await fetch(`${FS}:commit?key=${API_KEY}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ writes }),
-    });
-    S.lastSend = Date.now();
-    if (!r.ok) { save(); throw new Error('commit ' + r.status); }
-    if (needAll) { S.sent = { ...S.best }; S.nameChanged = false; }
-    if (needWeek) S.weekSent = { ...w };
-    save();
-    return rankOf('', 'dist', S.best.dist).catch(() => null);
-  },
-  // таблица: 'dist' | 'earn' | 'week'
-  async top(kind) {
-    const parent = kind === 'week' ? `/weekly/${weekId()}` : '';
-    const field = kind === 'earn' ? 'earn' : 'dist';
-    const rows = await query(parent, field);
-    let me = null;
-    const mine = kind === 'week' ? (S.weekSent?.id === weekId() ? S.weekSent : null) : S.sent;
-    const sentMine = kind === 'week' ? S.weekSent?.id === weekId() : !!S.sent;
-    if (S.uid && sentMine && mine && !rows.some((r) => r.uid === S.uid)) {
-      me = { uid: S.uid, name: S.name, dist: mine.dist, earn: mine.earn, rank: await rankOf(parent, field, mine[field]).catch(() => null) };
-    }
-    return { rows, me, field, week: weekId() };
-  },
 };

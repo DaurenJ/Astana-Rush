@@ -1,4 +1,4 @@
-// NOMAD ENERGY — банка энергетика (assets/nomad_energy.webp): 6 секунд очень высокого прыжка.
+// RUSH ENERGY — банка энергетика (assets/nomad_energy.webp): 6 секунд очень высокого прыжка.
 // Здесь только вид: предмет на дороге, «выпил» банку, электрические искры вокруг героя,
 // вспышка при подборе и молния при высоком прыжке. Сама механика — в player.js (st.energy) и main.js.
 import * as THREE from 'three';
@@ -6,7 +6,12 @@ import * as THREE from 'three';
 let canTex = null;
 function tex() {
   if (!canTex) {
-    canTex = new THREE.TextureLoader().load('assets/nomad_energy.webp');
+    canTex=canvasTex(128,192,(x)=>{
+      const grad=x.createLinearGradient(20,0,108,0);grad.addColorStop(0,'#08435a');grad.addColorStop(.4,'#20bee8');grad.addColorStop(1,'#073d62');
+      x.fillStyle=grad;x.fillRect(20,20,88,150);x.fillStyle='#8da9b3';x.fillRect(20,18,88,9);x.fillRect(20,166,88,9);
+      x.fillStyle='#e9faff';x.font='bold 22px sans-serif';x.textAlign='center';x.fillText('RUSH',64,62);x.font='bold 13px sans-serif';x.fillText('ENERGY',64,80);
+      x.fillStyle='#ffe13d';x.beginPath();for(const [i,p] of [[0,[68,86]],[1,[45,123]],[2,[60,123]],[3,[51,155]],[4,[86,110]],[5,[69,110]]])i?x.lineTo(...p):x.moveTo(...p);x.closePath();x.fill();
+    });
     canTex.colorSpace = THREE.SRGBColorSpace;
   }
   return canTex;

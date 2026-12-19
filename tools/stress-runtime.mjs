@@ -61,6 +61,7 @@ registerHooks({resolve(specifier,context,nextResolve){
  return nextResolve(specifier,context);
 }});
 let rnd=Number(process.env.SEED||42);Math.random=()=>((rnd=(Math.imul(rnd,1664525)+1013904223)>>>0)/4294967296);
+globalThis.__ASTANA_TEST__=true;
 await import('../src/main.js');
 const g=window.__game;
 assert(g);

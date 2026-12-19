@@ -1,0 +1,25 @@
+name: Yandex release verification
+on:
+  push:
+    branches: ['yandex/**']
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tools/yandex-sdk-test.mjs
+      - run: node --expose-gc tools/stress-runtime.mjs
+      - run: |
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - run: python tools/yandex-browser.py
+      - run: python tools/package-yandex.py Astana-Rush-Yandex-v56.47.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Astana-Rush-Yandex-v56.47
+          path: Astana-Rush-Yandex-v56.47.zip

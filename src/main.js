@@ -30,11 +30,10 @@ import { progress } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { createPerf, skipHiddenTransforms } from './perf.js';
-import { setupInstall } from './install.js';
+import { platform } from './platform.js';
 import { t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById } from './outfits.js';
 import { createSettings } from './settings.js';
-import { shareResult } from './share.js';
 import { leaderboard } from './leaderboard.js';
 import { createLeaderboardUI } from './lbui.js';
 import { NEW_YEAR } from './newyear.js';
@@ -46,7 +45,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const root = document.getElementById('game');
-const debugMode = new URLSearchParams(location.search).get('debug') === '1';
+const debugMode = globalThis.__ASTANA_TEST__ === true && new URLSearchParams(location.search).get('debug') === '1';
 
 // ---------- рендер ----------
 const boot = window.__boot;
@@ -62,12 +61,14 @@ try {
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   boot.context(true);
+  platform.syncGameplay(false);
   if (window.__game?.state === 'run') setPause(true);
   else audio.suspend(true);
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   boot.context(false);
-  if (window.__game) { input.clear(); last = performance.now(); perf.resetClock(); audio.suspend(gamePaused || document.hidden); }
+  if (window.__game) { input.clear(); last = performance.now(); perf.resetClock(); audio.suspend(gamePaused || platform.blocked);
+  syncGameplay(); }
 });
 boot.stage = 'models';
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -209,7 +210,7 @@ skipHiddenTransforms(rail);
 scene.add(rail);
 const lrt = createLRT(rail);
 const runFx = createRunFx(scene,camera);
-const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD ENERGY
+const energyFx = createEnergyFx(scene);   // искры и вспышки RUSH ENERGY
 
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
 let smsTimer = 0;
@@ -324,7 +325,7 @@ const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint
 // рекорд хранится в браузере игрока
 const BEST_KEY = 'astanaRush.best';
 let best = 0;
-try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
+try { best = +platform.readSave(BEST_KEY) || 0; } catch { /* приватный режим */ }
 hud.best.textContent = best + ' ' + t('м');
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 
@@ -336,7 +337,7 @@ function runLater(fn, ms) {
   const epoch = runEpoch;
   const id = setTimeout(() => {
     runTimers.delete(id);
-    if (epoch === runEpoch && state === 'run') fn();
+    if (epoch === runEpoch && state === 'run' && !platform.blocked && !gamePaused) fn();
   }, ms);
   runTimers.add(id);
 }
@@ -385,7 +386,7 @@ function newRunProgress() {
 // кошелёк, магазин и задания в меню и на итоговой карточке
 const tut = createTutorial(root);   // подсказка управления — стрелки на пару секунд
 function startTutorial() { tut.start(); track.quiet = false; }
-setupInstall();
+
 // кнопки «как играть» больше нет: стрелки управления сами показываются в первых забегах
 const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
@@ -407,7 +408,7 @@ for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => {
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
 function startGame() {
-  if (!ready || boot.failed || boot.lost) return;
+  if (!ready || boot.failed || boot.lost || platform.blocked) return;
   try { beginRun(); } catch (error) { boot.fail(error); }
 }
 function beginRun() {
@@ -432,7 +433,8 @@ function setPause(on) {
   if (state !== 'run' && on) return;
   gamePaused = on;
   input.clear();
-  audio.suspend(on || document.hidden || boot.lost);
+  audio.suspend(on || platform.blocked || boot.lost);
+  syncGameplay();
   perf.resetClock();
   $('pause').hidden = !on;
   if (on) settings.render();
@@ -440,14 +442,14 @@ function setPause(on) {
 }
 // пауза → 🏠: забег завершается (деньги и рекорд засчитываются), сразу главное меню без экрана итогов
 function quitToMenu() {
-  if (state !== 'run') return;
+  if (state !== 'run' || platform.blocked) return;
   setPause(false);
   endReason = 'quit';
   gameOver();
   returnToMenu();
 }
 function returnToMenu(){
-  if(state!=='over'||shop.open||settings.open_||lbui.open_)return;
+  if(platform.blocked||state!=='over'||shop.open||settings.open_||lbui.open_)return;
   restart();
   state = 'menu';
   player.st.menu = true;
@@ -750,7 +752,7 @@ function updateInspector(dt) {
 // как у курьеров в Астане: 700–1800 ₸ за заказ, доплата за дальность, зиму и высокий спрос, иногда чаевые
 const EARN_KEY = 'astanaRush.bestEarn';
 let bestEarn = 0;
-try { bestEarn = Number(localStorage.getItem(EARN_KEY)) || 0; } catch { /* */ }
+try { bestEarn = Number(platform.readSave(EARN_KEY)) || 0; } catch { /* */ }
 const round50 = (x) => Math.round(x / 50) * 50;
 const money = (x) => x.toLocaleString('ru-RU').replace(/\u00a0|\s/g, '\u202f') + ' ₸';
 updateMenuWallet();
@@ -853,6 +855,7 @@ function updateEarn(pop = false) {
 
 function gameOver() {
   state = 'over';
+  syncGameplay(); platform.recordRun();
   clearRunTimers();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
@@ -862,11 +865,11 @@ function gameOver() {
   const record = dist > best;
   const gap=$('recordGap');
   if(gap)gap.textContent=best>0 ? (record?'↑ +'+(dist-best)+' '+t('м'):t('До нового рекорда {0} м',best+1-dist)) : '';
-  if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
+  if (record) { best = dist; try { platform.writeSave(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
   $('oDist').textContent = dist.toLocaleString('ru-RU') + ' ' + t('м');
   $('oCoins').textContent = money(track.coins * COIN_VALUE);
   const earnRecord = dv.earned > bestEarn;
-  if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
+  if (earnRecord) { bestEarn = dv.earned; try { platform.writeSave(EARN_KEY, String(bestEarn)); } catch { /* */ } }
   $('oEarn').textContent = (earnRecord && dv.earned > 0 ? '🏆 ' : '') + money(dv.earned);
   $('oBestEarn').textContent = money(bestEarn);
   $('oBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
@@ -912,20 +915,13 @@ function gameOver() {
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();
-  lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
-  // общая таблица: запомнить, при первом хорошем забеге спросить имя, отправить
+  rewardClaimed=false; $('oReward').hidden=!platform.canReward; $('oReward').disabled=false;
   $('shareStatus').textContent='';
-  $('oRank').textContent = '';
+  $('oRank').textContent='';
   if (!debugMode) {
-  leaderboard.record(dist, Math.max(0, dv.earned));
-  const sendScore = () => leaderboard.submit().then((rank) => {
-    if (rank && state === 'over') $('oRank').textContent = t('🏆 Ты {0}-й в таблице!', rank);
-  }).catch(() => {});
-  if (leaderboard.wantsName(dist)) {
+    leaderboard.record(dist,Math.max(0,dv.earned));
     const epoch=runEpoch;
-    setTimeout(() => { if (state === 'over' && epoch === runEpoch) lbui.askName().then((ok) => { if (ok && epoch === runEpoch) sendScore(); }); }, 900);
-  }
-  else sendScore();
+    leaderboard.submit().then(rank=>{if(rank&&state==='over'&&epoch===runEpoch)$('oRank').textContent=t('🏆 Ты {0}-й в таблице!',rank);}).catch(()=>{});
   }
   hud.over.hidden = false;
   hud.over.scrollTop=0;
@@ -935,7 +931,7 @@ function gameOver() {
 }
 
 function restart() {
-  if (boot.failed || boot.lost) return;
+  if (boot.failed || boot.lost || platform.blocked) return;
   try { resetRun(); } catch (error) { boot.fail(error); }
 }
 function resetRun() {
@@ -972,18 +968,28 @@ function resetRun() {
   player.st.energy = 0; energyFx.reset();
   hud.deliv.textContent = 0;
 }
-$('again').addEventListener('click', restart);
-let lastResult = null;
-$('oShare').addEventListener('click', async (e) => {
-  e.stopPropagation(); audio.click();
-  if (!lastResult) return;
-  const r = await shareResult(lastResult);
-  if (r === 'saved' && state==='over') $('shareStatus').textContent=t('Картинка сохранена, текст со ссылкой скопирован');
+let rewardClaimed=false, transitioning=false;
+async function nextRun(){
+  if(state!=='over'||transitioning||platform.blocked||shop.open||settings.open_||lbui.open_)return;
+  transitioning=true;
+  try { await platform.maybeInterstitial(); if(state==='over'&&!platform.blocked)restart(); }
+  finally { transitioning=false; }
+}
+$('again').addEventListener('click',nextRun);
+$('oReward').addEventListener('click',async e=>{
+  e.stopPropagation();
+  if(state!=='over'||rewardClaimed||transitioning||platform.blocked)return;
+  const btn=$('oReward');btn.disabled=true;
+  await platform.rewarded(()=>{
+    if(rewardClaimed)return;rewardClaimed=true;progress.addAdReward(5000);
+    $('shareStatus').textContent=t('Бонус +5 000 игровых ₸ · всего {0}',money(progress.wallet));
+  });
+  if(!rewardClaimed){btn.disabled=false;$('shareStatus').textContent=t('Видео недоступно. Попробуй позже.');}
 });
 addEventListener('keydown', (e) => {
   const go = e.code === 'Space' || e.code === 'Enter';
   if(go && e.target.closest?.('button'))return;
-  if (state === 'over' && go) restart();
+  if (state === 'over' && go) nextRun();
   else if (state === 'menu' && (go || e.code === 'ArrowUp')) startGame();
   else if (e.code === 'Escape' || e.code === 'KeyP') setPause(!gamePaused);
   if (e.code === 'KeyM') toggleSound();
@@ -1077,12 +1083,14 @@ function updateCamera(dt) {
 }
 
 let last = performance.now(), paused = false, hintShown = true;
-document.addEventListener('visibilitychange', () => {
-  paused = document.hidden; last = performance.now(); perf.resetClock();
-  if (document.hidden) { audio.suspend(true); setPause(true); }
-  else audio.suspend(gamePaused || boot.lost);         // свернули игру — пауза, вернёмся сами
-});
-
+function syncGameplay(){platform.syncGameplay(state==='run'&&!gamePaused&&!boot.lost);}
+function platformPause(){
+  input.clear();last=performance.now();perf.resetClock();
+  audio.suspend(gamePaused||boot.lost||platform.blocked);
+  syncGameplay();
+}
+platform.onChange(platformPause);
+document.addEventListener('visibilitychange',()=>{paused=document.hidden;platformPause();});
 // один шаг игры (без отрисовки)
 function selectRoad(d, mode) {
   if (mode === avenue.mode) return;
@@ -1438,7 +1446,7 @@ function step(dt) {
         player.st.energy = ENERGY_TIME;
         energyFx.pickup();
         audio.energyDrink();
-        showBonus(pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
+        showBonus(pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('RUSH ENERGY! Высокий прыжок {0} с', ENERGY_TIME)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('RUSH ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
         powerHud();
         missionDone(progress.report('energy', 1));
       }
@@ -1462,7 +1470,7 @@ function step(dt) {
           timeLeft += 8; showBonus(t('🎁 Сыйлық! +{0} с', 8));
         } else {
           player.st.energy = ENERGY_TIME; energyFx.pickup(); powerHud();
-          showBonus(t('🎁 Сыйлық! NOMAD ENERGY {0} с', ENERGY_TIME));
+          showBonus(t('🎁 Сыйлық! RUSH ENERGY {0} с', ENERGY_TIME));
         }
         missionDone(progress.report('gift', 1));
       }
@@ -1537,13 +1545,14 @@ function frame(now) {
 function renderFrame(now) {
   const raw = (now - last) / 1000;
   // DOM-меню работает независимо, за ним на паузе статичная сцена.
-  if (gamePaused && raw < .2) return;
+  if (ready && (gamePaused || platform.blocked) && raw < .2) return;
   const dt = Math.max(0, Math.min(0.05, raw));
   last = now;
   perf.tick(raw);
   if (ready) boot.stage = state + '/step';
-  if (!gamePaused) step(dt);
-  audio.ambient?.(state === 'run' && !gamePaused, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance),weather.rain,avenue.yard,!!(track.jam && player.st.distance>=track.jam.from-40 && player.st.distance<=track.jam.to));
+  if (!gamePaused && !platform.blocked) step(dt);
+  syncGameplay();
+  audio.ambient?.(state === 'run' && !gamePaused && !platform.blocked, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance),weather.rain,avenue.yard,!!(track.jam && player.st.distance>=track.jam.from-40 && player.st.distance<=track.jam.to));
   if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);
   if (!ready && heroReady && !boot.lost) {

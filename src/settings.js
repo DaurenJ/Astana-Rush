@@ -13,6 +13,7 @@ const css = `
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
   padding:3px;border-radius:14px;background:#e6eff5;
 }
+#game :is(#settings,.setRows) .seg[data-k=lang] {grid-template-columns:repeat(3,minmax(0,1fr))}
 #game :is(#settings,.setRows) .seg button {
   min-width:0;min-height:42px;padding:4px 1px;border:none;border-radius:11px;
   font-size:clamp(11px,3.15cqw,14px);font-weight:700;letter-spacing:-.01em;
@@ -48,7 +49,7 @@ function rowsHTML() {
   const row = (key,title,content) => `<div class="row"><b>${th(title)}</b><div class="seg" data-k="${key}" role="group" aria-label="${t(title)}">${content}</div></div>`;
   const languages = LANGS.map(([id,n]) => `<button type="button" data-v="${id}">${n}</button>`).join('');
   return row('lang','Язык',languages) + row('sound','Звук',onOff) +
-    (fsOk ? row('fs','Во весь экран',onOff) : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
+    (fsOk ? row('fs','Во весь экран',onOff) : '');
 }
 
 export function createSettings(root, { audio, perf, onSound }) {

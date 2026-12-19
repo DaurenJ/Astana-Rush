@@ -12,18 +12,8 @@
   <meta property="og:site_name" content="Astana Rush">
   <meta property="og:title" content="Astana Rush — курьер Астаны">
   <meta property="og:description" content="Беги по улицам Астаны, доставляй заказы и прыгай по крышам машин. Играй бесплатно прямо в браузере!">
-  <meta property="og:url" content="https://daurenj.github.io/Astana-Rush/">
-  <meta property="og:image" content="https://daurenj.github.io/Astana-Rush/og.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
   <meta property="og:locale" content="ru_RU">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://daurenj.github.io/Astana-Rush/og.jpg">
-  <link rel="manifest" href="manifest.webmanifest">
-  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Astana Rush">
   <meta name="claude:search" content="Astana Rush — мобильный 3D-раннер в духе бесконечного бега по улицам Астаны, этап 1: базовая механика. Парень в голубой худи с жёлтым рюкзаком бежит по трёхполосной дороге, свайпами меняет полосу, прыгает и делает подкат. Вертикальный экран, яркая стилизованная графика.">
   <style>
     html, body { margin: 0; height: 100%; background: #0f1a2a; overflow: hidden; }
@@ -40,7 +30,7 @@
     #loader .ltip { min-height: 2.6em; margin-top: 10px; font-size: 15px; opacity: 1; transition: opacity .25s; color: #dbeeff; }
     @keyframes lbob { 50% { transform: translateY(-6px); } }
     @media (prefers-reduced-motion: reduce) { #loader img { animation: none; } }
-    #iosInstall[hidden], #menuInstall[hidden], #coinsBox[hidden], #delivBox[hidden] { display: none !important; }
+    #coinsBox[hidden], #delivBox[hidden] { display: none !important; }
     body { display: flex; align-items: center; justify-content: center;
       touch-action: none; user-select: none; -webkit-user-select: none;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -223,7 +213,9 @@
     #over #oWallet {background:#0c4a50;color:#93ffe0;margin:7px 0;font-size:14px}
     #over #oMissions,#over #oRank {color:var(--amber);margin:4px auto;font-size:13px}
     #over #again {width:100%;margin:7px 0;min-height:52px}
-    #over #oShare,#over .menuBtns button {background:#ffffff13!important;color:#e5faff;border:1px solid #ffffff19;font-size:13px}
+    #oReward[hidden]{display:none!important}
+    #oReward:disabled{opacity:.55}
+    #over #oReward,#over .menuBtns button {background:#ffffff13!important;color:#e5faff;border:1px solid #ffffff19;font-size:13px}
     #over .menuBtns {margin-bottom:0;gap:4px} #over .menuBtns button {font-size:12px;padding:4px 1px}
     @media(max-height:680px) {
       #menu {padding-top:22px;padding-bottom:9px} #menu h1 {font-size:8vh}
@@ -247,7 +239,7 @@
       #runBar #earnBox.pop {animation:none}
     }
   </style>
-  <link rel="stylesheet" href="./src/interface.css?v=56.46">
+  <link rel="stylesheet" href="./src/interface.css?v=56.47-yg">
   <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
   <style>
     #recovery {position:fixed;inset:0;z-index:999;background:#0f1a2af7;color:white;overflow:auto;text-align:center;font:16px/1.45 system-ui;padding:15vh 20px 20px}
@@ -257,7 +249,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.46</strong><p></p>
+    <strong>ASTANA RUSH · v56.47-yg</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -273,17 +265,17 @@
   <script>
   (function () {
     var fill = document.getElementById('lfill'), pct = document.getElementById('lpct'), tip = document.getElementById('ltip');
-    var L = 'ru'; try { L = localStorage.getItem('astanaRush.lang') || ''; } catch (e) {}
+    var L = 'ru'; try { L = localStorage.getItem('astanaRush.yg.lang') || ''; } catch (e) {}
     if (!L) { var n = (navigator.language || 'ru').toLowerCase(); L = n.indexOf('kk') === 0 ? 'kk' : /^(ru|uk|be)/.test(n) ? 'ru' : 'en'; }
     var TIPS = {
-      ru: ['Монеты добавляют время — собирай их!', 'В пробке беги по крышам машин', 'Карточка «Кэшбэк» притягивает монеты со всех полос',
-        'NOMAD ENERGY — прыжок выше автобуса', 'Бауырсақ даёт дополнительное время', 'Инспектор отнимает время — уходи с дороги',
+      ru: ['Монеты добавляют время — собирай их!', 'В пробке беги по крышам машин', 'Карточка «Кэшбэк» возвращает часть расходов',
+        'RUSH ENERGY — прыжок выше автобуса', 'Бауырсақ даёт дополнительное время', 'Инспектор отнимает время — уходи с дороги',
         'Заказы отдавай у прилавков на тротуаре', 'В магазине прокачивай бонусы', 'Подбирай 👕 — переоденешься на бегу'],
-      kk: ['Тиындар уақыт қосады — жина!', 'Кептелісте көлік төбелерімен жүгір', '«Кэшбэк» картасы барлық жолақтан тиын тартады',
-        'NOMAD ENERGY — автобустан биік секіру', 'Бауырсақ қосымша уақыт береді', 'Инспектор уақытты алады — жолдан кет',
+      kk: ['Тиындар уақыт қосады — жина!', 'Кептелісте көлік төбелерімен жүгір', '«Кэшбэк» картасы шығынның бір бөлігін қайтарады',
+        'RUSH ENERGY — автобустан биік секіру', 'Бауырсақ қосымша уақыт береді', 'Инспектор уақытты алады — жолдан кет',
         'Тапсырысты тротуардағы дүңгіршекте бер', 'Дүкенде бонустарды жетілдір', '👕 ал — жүгіріп келе жатып киім ауыстырасың'],
-      en: ['Coins add time — collect them!', 'In a traffic jam, run over car roofs', 'The Cashback card pulls coins from every lane',
-        'NOMAD ENERGY — jump higher than a bus', 'Baursak gives you extra time', 'The traffic cop takes your time — get off the road',
+      en: ['Coins add time — collect them!', 'In a traffic jam, run over car roofs', 'The Cashback card returns part of your expenses',
+        'RUSH ENERGY — jump higher than a bus', 'Baursak gives you extra time', 'The traffic cop takes your time — get off the road',
         'Hand over orders at the sidewalk stalls', 'Upgrade bonuses in the shop', 'Grab 👕 to change clothes on the run']
     };
     var tips = TIPS[L] || TIPS.ru;
@@ -305,7 +297,7 @@
       kk: ['Ойын іске қосылмады', 'WebGL 2 қолжетімсіз. Браузердің аппараттық жеделдетуін тексер немесе басқа браузерді аш.', 'Жүктеу ұзаққа созылды. Күте тұр немесе қайта баста.', 'Графика уақытша қолжетімсіз. Қалпына келуін күтеміз.', 'Қате салдарынан ойын тоқтады', 'Қайта бастау', 'Сапаны төмендетіп, қайта бастау', 'Мәліметтер'],
       en: ['Could not start the game', 'WebGL 2 is unavailable. Check browser hardware acceleration or try another browser.', 'Loading is taking longer than usual. Wait or retry.', 'Graphics interrupted. Waiting for recovery.', 'Game stopped after an error', 'Restart game', 'Restart at low quality', 'Details']
     };
-    const msg = messages[L] || messages.ru;
+    let msg = messages[L] || messages.ru;
     const panel = document.getElementById('recovery');
     const buttons = panel.querySelectorAll('button');
     buttons[0].textContent = msg[5];
@@ -317,11 +309,19 @@
       location.replace(url.href);
     };
     panel.querySelector('summary').textContent = msg[7];
+    window.__loaderLanguage=function(value){
+      if(!value||done||failed)return;
+      let manual='';try{manual=localStorage.getItem('astanaRush.yg.lang')||'';}catch{}
+      L=['ru','kk','en'].includes(manual)?manual:(value==='kk'?'kk':value==='ru'?'ru':'en');
+      tips=TIPS[L];ti=0;tip.textContent=tips[0];
+      W={ru:['Загрузка… ','Поехали!'],kk:['Жүктелуде… ','Кеттік!'],en:['Loading… ','Let’s go!']}[L];
+      msg=messages[L];buttons[0].textContent=msg[5];buttons[1].textContent=msg[6];panel.querySelector('summary').textContent=msg[7];
+    };
     let timer, failed = false, lost = false;
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.46', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.47-yg', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -360,7 +360,7 @@
       if (done || failed) return; done = true; clearInterval(tipT); clearTimeout(timer); if (!lost) panel.hidden = true;
       fill.style.width = '100%'; pct.textContent = W[1];
       var el = document.getElementById('loader');
-      setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); }, 500); }, 250);
+      setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); window.dispatchEvent(new Event('astana-ready')); }, 500); }, 250);
     };
   })();
   </script>
@@ -368,49 +368,48 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=56.46",
-    "./src/bake.js": "./src/bake.js?v=56.46",
-    "./src/carsprites.js": "./src/carsprites.js?v=56.46",
-    "./src/city.js": "./src/city.js?v=56.46",
-    "./src/facadeLights.js": "./src/facadeLights.js?v=56.46",
-    "./src/config.js": "./src/config.js?v=56.46",
-    "./src/courier.js": "./src/courier.js?v=56.46",
-    "./src/districts.js": "./src/districts.js?v=56.46",
-    "./src/delivery.js": "./src/delivery.js?v=56.46",
-    "./src/runFx.js": "./src/runFx.js?v=56.46",
-    "./src/energy.js": "./src/energy.js?v=56.46",
-    "./src/fleet.js": "./src/fleet.js?v=56.46",
-    "./src/events.js": "./src/events.js?v=56.46",
-    "./src/i18n.js": "./src/i18n.js?v=56.46",
-    "./src/input.js": "./src/input.js?v=56.46",
-    "./src/inspector.js": "./src/inspector.js?v=56.46",
-    "./src/install.js": "./src/install.js?v=56.46",
-    "./src/landmarks.js": "./src/landmarks.js?v=56.46",
-    "./src/lbui.js": "./src/lbui.js?v=56.46",
-    "./src/leaderboard.js": "./src/leaderboard.js?v=56.46",
-    "./src/lrt.js": "./src/lrt.js?v=56.46",
-    "./src/lighting.js": "./src/lighting.js?v=56.46",
-    "./src/main.js": "./src/main.js?v=56.46",
-    "./src/newyear.js": "./src/newyear.js?v=56.46",
-    "./src/outfits.js": "./src/outfits.js?v=56.46",
-    "./src/park.js": "./src/park.js?v=56.46",
-    "./src/people.js": "./src/people.js?v=56.46",
-    "./src/perf.js": "./src/perf.js?v=56.46",
-    "./src/player.js": "./src/player.js?v=56.46",
-    "./src/progress.js": "./src/progress.js?v=56.46",
-    "./src/props.js": "./src/props.js?v=56.46",
-    "./src/retarget.js": "./src/retarget.js?v=56.46",
-    "./src/settings.js": "./src/settings.js?v=56.46",
-    "./src/share.js": "./src/share.js?v=56.46",
-    "./src/shop.js": "./src/shop.js?v=56.46",
-    "./src/track.js": "./src/track.js?v=56.46",
-    "./src/trees.js": "./src/trees.js?v=56.46",
-    "./src/turns.js": "./src/turns.js?v=56.46",
-    "./src/tutorial.js": "./src/tutorial.js?v=56.46",
-    "./src/venues.js": "./src/venues.js?v=56.46",
-    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.46",
-    "./src/weather.js": "./src/weather.js?v=56.46",
-    "./src/world.js": "./src/world.js?v=56.46"
+    "./src/audio.js": "./src/audio.js?v=56.47-yg",
+    "./src/bake.js": "./src/bake.js?v=56.47-yg",
+    "./src/carsprites.js": "./src/carsprites.js?v=56.47-yg",
+    "./src/city.js": "./src/city.js?v=56.47-yg",
+    "./src/facadeLights.js": "./src/facadeLights.js?v=56.47-yg",
+    "./src/config.js": "./src/config.js?v=56.47-yg",
+    "./src/courier.js": "./src/courier.js?v=56.47-yg",
+    "./src/districts.js": "./src/districts.js?v=56.47-yg",
+    "./src/delivery.js": "./src/delivery.js?v=56.47-yg",
+    "./src/runFx.js": "./src/runFx.js?v=56.47-yg",
+    "./src/energy.js": "./src/energy.js?v=56.47-yg",
+    "./src/fleet.js": "./src/fleet.js?v=56.47-yg",
+    "./src/events.js": "./src/events.js?v=56.47-yg",
+    "./src/i18n.js": "./src/i18n.js?v=56.47-yg",
+    "./src/input.js": "./src/input.js?v=56.47-yg",
+    "./src/inspector.js": "./src/inspector.js?v=56.47-yg",
+    "./src/landmarks.js": "./src/landmarks.js?v=56.47-yg",
+    "./src/lbui.js": "./src/lbui.js?v=56.47-yg",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=56.47-yg",
+    "./src/lrt.js": "./src/lrt.js?v=56.47-yg",
+    "./src/lighting.js": "./src/lighting.js?v=56.47-yg",
+    "./src/main.js": "./src/main.js?v=56.47-yg",
+    "./src/newyear.js": "./src/newyear.js?v=56.47-yg",
+    "./src/outfits.js": "./src/outfits.js?v=56.47-yg",
+    "./src/park.js": "./src/park.js?v=56.47-yg",
+    "./src/people.js": "./src/people.js?v=56.47-yg",
+    "./src/perf.js": "./src/perf.js?v=56.47-yg",
+    "./src/player.js": "./src/player.js?v=56.47-yg",
+    "./src/platform.js": "./src/platform.js?v=56.47-yg",
+    "./src/progress.js": "./src/progress.js?v=56.47-yg",
+    "./src/props.js": "./src/props.js?v=56.47-yg",
+    "./src/retarget.js": "./src/retarget.js?v=56.47-yg",
+    "./src/settings.js": "./src/settings.js?v=56.47-yg",
+    "./src/shop.js": "./src/shop.js?v=56.47-yg",
+    "./src/track.js": "./src/track.js?v=56.47-yg",
+    "./src/trees.js": "./src/trees.js?v=56.47-yg",
+    "./src/turns.js": "./src/turns.js?v=56.47-yg",
+    "./src/tutorial.js": "./src/tutorial.js?v=56.47-yg",
+    "./src/venues.js": "./src/venues.js?v=56.47-yg",
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.47-yg",
+    "./src/weather.js": "./src/weather.js?v=56.47-yg",
+    "./src/world.js": "./src/world.js?v=56.47-yg"
   }
 }</script>
   <style>
@@ -482,12 +481,12 @@
           <button id="menuMis" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9zM8 14l3 3 5-6"/></svg><span data-t>Задания</span><span class="dot"></span></button>
           <button id="menuTop" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span data-t>Рекорды</span></button>
         </div>
-        <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small lang="ru">Начать забег</small></button>
+        <button id="start" class="big" type="button"><span data-t>БАСТАУ</span></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
-        <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
+        <p class="ctrl" data-t>Игровая валюта, не реальные деньги</p>
         <div class="menuContact">
-          <a href="mailto:astanarush@gmail.com" dir="ltr"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</a>
-          <span class="version">v56.46</span>
+          <span dir="ltr" style="color:#b6fff4;font-size:13px;user-select:text"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</span>
+          <span class="version">v56.47-yg</span>
         </div>
       </div>
     </div>
@@ -496,7 +495,7 @@
         <!-- значок паузы рисуем сами: символ ❚❚ на части телефонов выглядит сплошным квадратом -->
         <h2 style="display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 16px">
           <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="6" y="4" width="6" height="22" rx="2" fill="currentColor"/><rect x="18" y="4" width="6" height="22" rx="2" fill="currentColor"/></svg><span data-t>Пауза</span></h2>
-        <button id="resume" class="big" type="button" style="width:100%"><span data-t>ЖАЛҒАСТЫРУ</span><small lang="ru">Продолжить</small></button>
+        <button id="resume" class="big" type="button" style="width:100%"><span data-t>ЖАЛҒАСТЫРУ</span></button>
         <div id="pauseSet"></div>
         <div class="menuBtns">
           <button id="pTop" type="button" data-t>Рекорды</button>
@@ -523,7 +522,7 @@
         <p id="oMissions"></p>
         <p id="oRank"></p>
         <button id="again" type="button" data-t>ЕЩЁ РАЗ</button>
-        <button id="oShare" type="button" data-t>Поделиться</button>
+        <button id="oReward" type="button" hidden data-t>Видео: +5 000 игровых ₸</button>
         <div id="shareStatus" role="status"></div>
         <div class="menuBtns icons">
           <button id="oShop" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v12h16V9M2 9l3-6h14l3 6q-2 5-6 1-4 4-8 0-4 4-6-1ZM9 21v-6h6v6"/></svg><span data-t>Магазин</span></button>
@@ -536,14 +535,11 @@
     <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
   <script type="module">
-    import('./src/main.js').catch(error => window.__boot.fail(error));
+    import { platform } from './src/platform.js';
+    window.addEventListener('astana-ready',()=>platform.markReady(),{once:true});
+    document.getElementById('game').addEventListener('contextmenu',e=>e.preventDefault());
+    platform.init().then(()=>{window.__loaderLanguage?.(platform.language);return import('./src/main.js');}).catch(error=>window.__boot.fail(error));
   </script>
-  <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
-    <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">
-      <span data-th><b style="font-size:17px">Установить Astana Rush</b><br>Нажми <b>«Поделиться»</b> (квадрат со стрелкой ↑) внизу Safari, затем <b>«На экран „Домой“»</b>.</span>
-      <button type="button" style="display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:12px;background:#f6c21c;color:#0d3a63;font:inherit;font-weight:800" data-t>Понятно</button>
-    </div>
-  </div>
 </body>
 </html>
 

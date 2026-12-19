@@ -17,7 +17,7 @@ import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
-import { setCityNight, setCityModels, setLampModel } from './city.js';
+import { setCityNight, setCityModels } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps, setTruckModels } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createRunFx } from './runFx.js';
@@ -114,9 +114,8 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   await Promise.all(['fire', 'van'].map((n) => ld.loadAsync('assets/models/k_' + n + '.glb').then((g) => setTruckModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
   // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
   workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
-  // павильон доставки и уличный фонарь из Meshy
+  // павильон доставки из Meshy
   await ld.loadAsync('assets/models/kiosk.glb').then((g) => setKioskModel(g.scene)).catch((e) => console.warn('kiosk', e));
-  await ld.loadAsync('assets/models/lamp.glb').then((g) => setLampModel(g.scene)).catch((e) => console.warn('lamp', e));
   // деревья из Meshy (все шесть — иначе остаются деревья из Blender)
   {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];
@@ -240,14 +239,15 @@ weather.onChange((on, night) => {
   const fogC = lighting.set(on, night, period);
   world.setWinter(on);
   setTreesWinter(on);
-  world.setNight(night);
+  world.setNight(night,period,on);
   setCityNight(night);
   setVehiclesNight(night,period);
   landmarks.setNight(night, fogC);
-  courierLight.intensity = night ? 8 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
+  courierLight.intensity = courierBase = night ? 7 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
 });
 const WINTER_CHANCE = 0.33, NIGHT_CHANCE = 0.25;
 // ночью курьера мягко подсвечивает «свет витрин» — чтобы его было видно
+let courierBase=0;
 const courierLight = new THREE.PointLight(0xffe6c0, 0, 9, 1.4);
 scene.add(courierLight);
 function rollWeather() {
@@ -898,6 +898,7 @@ function step(dt) {
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x);
+  courierLight.intensity=courierBase+world.syncStreetLights(player.st.x)*3.2;
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
     const tr = turns.update(dt, { d: player.st.distance, state, lane: player.st.lane });

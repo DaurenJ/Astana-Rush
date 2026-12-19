@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue, BAY, bayWidth } from './config.js';
-import { makeGracia, makeBuilding, makeFlag, makeBusStop, meshyLamp } from './city.js';
+import { makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders } from './park.js';
@@ -371,116 +371,136 @@ export function createWorld(scene) {
     if(p.apron)syncStop(p,s);
   }
 
-  // фонари через 24 м, на каждом втором — флаг Казахстана
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x5b6270, roughness: 0.5, metalness: 0.4 });
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 0.4 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a531, metalness: 0.7, roughness: 0.3 });
-  // ночью под фонарями — тёплые пятна света
-  const poolTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,214,150,0.9)'); gr.addColorStop(0.5, 'rgba(255,200,120,0.35)'); gr.addColorStop(1, 'rgba(255,200,120,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-  })();
-  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 });
-  // ореол вокруг светильника — ночью фонари Астаны светят ярко
-  const haloMat = new THREE.SpriteMaterial({ map: poolTex, color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 });
-  const halos = [];
-  const halo = (x, y, s = 2.2) => { const h = new THREE.Sprite(haloMat); h.position.set(x, y, 0); h.scale.setScalar(s); h.visible = false; halos.push(h); return h; };
-  const lightPools = [];
-  const lightPool = (r, x, y = 0.2) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), poolMat);
-    m.rotation.x = -Math.PI / 2; m.position.set(x, y, 0); m.visible = false; m.userData.keep = true; lightPools.push(m); return m;
-  };
-  function lamp(s, withFlag) {
-    const m = meshyLamp(6.8);
-    if (m) {
-      // фонарь из Meshy: кронштейн и плафоны вдоль улицы, флаг висит на кронштейне (на высоте ~4.6 м)
-      m.rotation.y = -Math.PI / 2;
-      const ly = 6.8 * 0.86, lz = 0.27 * m.userData.k;
-      for (const x of [-lz, lz]) m.add(halo(x, ly - 0.25, 1.6));   // по x модели = вдоль улицы
-      m.add(lightPool(4.5, 0));
-      if (withFlag) {
-        const f = makeFlag();
-        f.position.set(0, 6.8 * 0.68 - 0.4, 0);
-        f.rotation.y = Math.PI;          // по −x модели, как кронштейн → вдоль дороги
-        m.add(f);
+  // Проспект: высокая дуга над асфальтом, нижняя консоль над тротуаром.
+  const poleMat=new THREE.MeshStandardMaterial({color:0x46576a,roughness:.42,metalness:.4});
+  const brass=new THREE.MeshStandardMaterial({color:0xe4b558,metalness:.42,roughness:.4});
+  const roadLED=new THREE.MeshStandardMaterial({color:0xf0f6ff,emissive:0xe4f2ff,emissiveIntensity:0});
+  const walkLED=new THREE.MeshStandardMaterial({color:0xffeed2,emissive:0xffcc83,emissiveIntensity:0});
+  const accent=new THREE.MeshStandardMaterial({color:0x138e9b,emissive:0x1fd7e6,emissiveIntensity:0});
+  for(const led of [roadLED,walkLED,accent])led.userData.live=true;
+  const streetLights=[];
+  function mast(median){
+    const g=new THREE.Group();
+    const h=median?9.35:8.18;
+    function add(geo,material,x,y,z=0){
+      const obj=new THREE.Mesh(geo,material);
+      obj.position.set(x,y,z);g.add(obj);return obj;
+    }
+    function collar(y,r,length,m){
+      add(new THREE.CylinderGeometry(r,r,length,12),m,0,y);
+    }
+    function tube(points,r,material){
+      const path=new THREE.CatmullRomCurve3(points.map(([x,y])=>new THREE.Vector3(x,y,0)));
+      add(new THREE.TubeGeometry(path,points.length*3,r,6,false),material,0,0);
+    }
+    const pole=add(new THREE.CylinderGeometry(.082,.154,h,12),poleMat,0,h/2);
+    pole.castShadow=true;
+    add(new THREE.CylinderGeometry(.164,.265,1.24,12),poleMat,0,.64);
+    collar(.12,.286,.18,poleMat);
+    for(const y of [.26,1.21,1.4,h-.12])collar(y,y<1 ? .26 : .175,.067,brass);
+    collar(1.31,.168,.105,accent);
+    collar(h+.16,.066,.45,brass);
+    add(new THREE.OctahedronGeometry(.159),brass,0,h+.43).scale.y=1.78;
+    function arm(x,y,walk){
+      const s=Math.sign(x),w=walk ? .77 : 1.17;
+      tube([[0,y-1.62],[x*.22,y-.52],[x*.6,y-.06],[x,y]],walk ? .055 : .072,poleMat);
+      tube([[0,y-1.15],[x*.32,y-.26],[x*.7,y+.012]],.024,brass);
+      // Парные завитки «қошқар мүйіз» под верхней консолью.
+      if(!walk){
+        const scroll=[[0,-2.05],[.54,-1.46],[1.17,-.92],[1.5,-1.26],[1.2,-1.53],[1.07,-1.3],[1.23,-1.22]];
+        tube(scroll.map(([u,v])=>[s*u,y+v]),.042,brass);
+        tube([[s*1.17,y-.92],[s*1.74,y-.59],[x*.68,y-.06]],.038,brass);
       }
-      m.position.x = CFG.roadHalf + CFG.sidewalk - 0.35;
-      return m;
+      add(new THREE.BoxGeometry(w,.135,.43),poleMat,x,y);
+      add(new THREE.BoxGeometry(w*.89,.065,.354),walk?walkLED:roadLED,x,y-.096);
+      add(new THREE.BoxGeometry(w*.83,.035,.438),accent,x,y+.023);
     }
-    const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6.5, 8), poleMat);
-    pole.position.y = 3.25;
-    pole.castShadow = true;
-    g.add(pole);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), goldMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 2.6;
-    g.add(ring);
-    // столб у домов, длинная стрела над тротуаром к дороге (камера с тротуара не упирается в столб)
-    const reach = s > 0 ? 4.6 : 1.4;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(reach, 0.08, 0.08), poleMat);
-    arm.position.set(-s * (reach / 2 - 0.05), 6.4, 0);
-    g.add(arm);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.25), lampMat);
-    head.position.set(-s * (reach - 0.1), 6.32, 0);
-    g.add(head);
-    g.add(lightPool(6, -s * (reach - 0.1)));
-    g.add(halo(-s * (reach - 0.1), 6.15));
-    if (withFlag) {
-      const f = makeFlag();
-      f.position.set(0, 4.6, 0);
-      f.rotation.y = Math.PI / 2; // полотнище вдоль дороги, видно с дороги
-      g.add(f);
+    if(median){arm(-4.65,9.5,false);arm(4.65,9.5,false);}
+    else{arm(-5.35,8.35,false);arm(-1.72,5.55,true);}
+    return bake(g,{collapse:true});
+  }
+  const streetMast=mast(false), medianMast=mast(true);
+  function addMast(side,z,median,flag){
+    const obj=(median?medianMast:streetMast).clone();
+    obj.userData.noBake=true;
+    if(side<0 && !median)obj.rotation.y=Math.PI;
+    if(flag){
+      const f=makeFlag();
+      f.position.set(0,3.92,0);f.rotation.y=Math.PI/2;obj.add(f);
     }
-    g.position.x = s > 0 ? CFG.roadHalf + CFG.sidewalk - 0.35 : s * (CFG.roadHalf + 0.5);
-    return g;
+    addProp(obj,z,median?30:24,side,median?'mlamp':'lamp');
+    streetLights.push({obj,side,median});
   }
-  { // справа — фонари с флагами
-    let i = 0;
-    for (let z = NEAR; z > NEAR - span(24); z -= 24) addProp(lamp(1, (i++ % 2) === 0), z - 12, 24, 1, 'lamp');
+  let lampIndex=0;
+  for(let z=NEAR;z>NEAR-span(24);z-=24){
+    addMast(1,z-12,false,lampIndex++%2===0);
+    addMast(-1,z,false,false);
   }
-  // Жаңа жыл: гирлянды над дорогой — от каждого второго фонаря к разделителю
   if (NEW_YEAR) for (let z = NEAR; z > NEAR - span(48); z -= 48) addProp(makeGarland(), z - 12, 48, 1, 'lamp');
-  // на разделителе — высокие двухрожковые фонари над обеими проезжими частями
-  function doubleLamp() {
-    const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 9, 8), poleMat);
-    pole.position.y = 4.5;
-    pole.castShadow = true;
-    g.add(pole);
-    const base=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.29,1.15,8),poleMat);
-    base.position.y=0.72;
-    g.add(base);
-    for(const y of [1.25,7.65,8.95]) {
-      const band=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.1,12),goldMat);
-      band.position.y=y;
-      g.add(band);
+  for(let z=NEAR;z>NEAR-span(30);z-=30)addMast(-1,z,true,false);
+  function positionMasts(){
+    for(const {obj,side,median} of streetLights){
+      const edge=side>0?CFG.roadHalf:avenue.classic?-(medR+CFG.farRoad):avenue.yard?avenue.yardLeft:avenue.left;
+      const inset=side<0 && avenue.classic?CFG.farWalk-.35:CFG.sidewalk-.35;
+      obj.position.set(median?-(medL+medR)/2:edge+side*inset,.15,obj.position.z);
+      obj.scale.y=avenue.yard ? .73 : 1;
     }
-    for (const s of [-1, 1]) {
-      const scroll=new THREE.Mesh(new THREE.TorusGeometry(0.39,0.042,5,18,Math.PI*1.65),goldMat);
-      scroll.position.set(s*0.52,8.42,0);
-      scroll.rotation.z=s>0?-1.1:Math.PI-0.05;
-      g.add(scroll);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 6), poleMat);
-      arm.rotation.z = s * 1.2;
-      arm.position.set(s * 1.05, 8.9, 0);
-      g.add(arm);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.3), lampMat);
-      head.position.set(s * 2.1, 9.35, 0);
-      g.add(head);
-      const cap=new THREE.Mesh(new THREE.BoxGeometry(0.81,0.09,0.37),poleMat);
-      cap.position.set(s*2.1,9.45,0);
-      g.add(cap);
-      g.add(lightPool(7, s * 2.1, 0.04));
-      g.add(halo(s * 2.1, 9.2, 2.6));
-    }
-    g.position.x = -(medL + medR) / 2;
-    return g;
   }
-  for (let z = NEAR; z > NEAR - span(30); z -= 30) addProp(doubleLamp(), z, 30, -1, 'mlamp');   // под эстакадой LRT не ставим
+  positionMasts();
+
+  // Общие плоскости для всего квартала: два вызова отрисовки независимо от числа опор.
+  function glowBatch(ground){
+    const tex=canvasTex(128,128,c=>{
+      const grad=c.createRadialGradient(64,64,0,64,64,64);
+      for(const [r,a] of (ground?[[0,.63],[.28,.49],[.64,.19],[1,0]]:[[0,1],[.08,.86],[.24,.31],[.55,.09],[1,0]]))
+        grad.addColorStop(r,'rgba(255,255,255,'+a+')');
+      c.fillStyle=grad;c.fillRect(0,0,128,128);
+    });
+    const geo=new THREE.PlaneGeometry();
+    if(ground)geo.rotateX(-Math.PI/2);
+    const material=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+    const batch=new THREE.InstancedMesh(geo,material,streetLights.length*2);
+    batch.count=0;batch.frustumCulled=false;batch.visible=false;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(batch);return batch;
+  }
+  const poolsFX=glowBatch(true),halosFX=glowBatch(false);
+  const lampMatrix=new THREE.Matrix4();
+  const cool=new THREE.Color(0xd6e8ff),warm=new THREE.Color(0xffce8d);
+  let lampStrength=0;
+  function syncStreetLights(px=0){
+    if(!lampStrength)return 0;
+    let closest=0,count=0;
+    function emit(x,y,z,walk){
+      const color=walk?warm:cool;
+      const w=walk?5.6:11, length=walk?18:26;
+      lampMatrix.makeScale(w,1,length).setPosition(x,walk ? .166 : .026,z);
+      poolsFX.setMatrixAt(count,lampMatrix);poolsFX.setColorAt(count,color);
+      const r=walk?2.65:3.7;
+      lampMatrix.makeScale(r*1.25,r,1).setPosition(x,y-.14,z+.23);
+      halosFX.setMatrixAt(count,lampMatrix);halosFX.setColorAt(count,color);
+      count++;
+      const u=(px-x)/(w*.62),v=z/(length*.5);
+      closest=Math.max(closest,1-u*u-v*v);
+    }
+    for(const {obj,side,median} of streetLights){
+      const {x,y,z}=obj.position;
+      if(!obj.visible || z>15 || z< -CFG.viewDistance)continue;
+      if(median){
+        emit(x-4.65,y+9.5,z,false);
+        emit(x+4.65,y+9.5,z,false);
+      }else{
+        emit(x-side*5.35,y+8.35*obj.scale.y,z,false);
+        emit(x-side*1.72,y+5.55*obj.scale.y,z,true);
+      }
+    }
+    for(const batch of [poolsFX,halosFX]){
+      batch.count=count;
+      batch.instanceMatrix.needsUpdate=true;
+      if(batch.instanceColor)batch.instanceColor.needsUpdate=true;
+    }
+    return lampStrength*closest*closest*(3-2*closest);
+  }
 
   // деревья по краю тротуара — породы, которые сажают в Астане (см. trees.js)
   function tree(s, far = false) {
@@ -838,6 +858,7 @@ export function createWorld(scene) {
       if(p.apron)syncStop(p,d-p.obj.position.z);
     }
     bendWalks();
+    syncStreetLights();
     for(const p of walkers)placeWalker(p,d+p.offset);
     plant();
   }
@@ -855,10 +876,15 @@ export function createWorld(scene) {
     if(drifts.length===0||drifts.length===3)bendable(d,x>0?1:-1);
     drifts.push(d);
   }
-  function setNight(on) {
-    for (const p of lightPools) p.visible = on;
-    for (const h of halos) h.visible = on;
-    lampMat.emissiveIntensity = on ? 3.2 : 0.4;
+  function setNight(on,period='day',snow=false) {
+    lampStrength=on ? 1 : (period==="sunset" || period==="dawn") ? .42 : 0;
+    poolsFX.visible=halosFX.visible=lampStrength>0;
+    poolsFX.material.opacity=lampStrength*(snow ? .32 : .48);
+    halosFX.material.opacity=lampStrength*.88;
+    roadLED.emissiveIntensity=lampStrength*3;
+    walkLED.emissiveIntensity=lampStrength*2.65;
+    accent.emissiveIntensity=lampStrength*1.15;
+    syncStreetLights();
   }
   function setWinter(on) {
     setPeopleWinter(on);
@@ -875,6 +901,7 @@ export function createWorld(scene) {
   }
 
   function changeRoad(d) {
+    positionMasts();
     for (const part of yardParts) part.visible = avenue.yard;
     for (const part of wideParts) part.visible = avenue.wide;
     for (const part of [road, median, farRoad, ...edges]) part.visible = avenue.classic;
@@ -888,5 +915,5 @@ export function createWorld(scene) {
     setWinter(medMat.map === medSnow);
     refresh(d,clearFn,null,true);
   }
-  return { traffic, changeRoad, update, refresh, setWinter, setNight, stopsBetween };
+  return { traffic, changeRoad, update, refresh, setWinter, setNight, syncStreetLights, stopsBetween };
 }

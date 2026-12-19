@@ -18,8 +18,8 @@ jobs:
           pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - run: python tools/yandex-browser.py
-      - run: python tools/package-yandex.py Astana-Rush-Yandex-v56.47.zip
+      - run: python tools/package-yandex.py Astana-Rush-Yandex-v56.48.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Astana-Rush-Yandex-v56.47
-          path: Astana-Rush-Yandex-v56.47.zip
+          name: Astana-Rush-Yandex-v56.48
+          path: Astana-Rush-Yandex-v56.48.zip

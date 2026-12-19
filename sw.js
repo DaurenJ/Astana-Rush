@@ -1,5 +1,5 @@
 // Код и документ сначала проверяем в сети. Модели можно сразу отдать из кеша.
-const CACHE = 'astana-rush-v56.18';
+const CACHE = 'astana-rush-v56.19';
 const scope = self.registration.scope;
 self.addEventListener('install', e => e.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', e => e.waitUntil((async () => {

@@ -477,27 +477,122 @@ function kazakhEli() {
   return g;
 }
 
-// Абу-Даби Плаза: самая высокая башня города — светлое стекло, ступенчатые грани, шпиль
-function abuDhabiPlaza() {
-  const g = new THREE.Group();
-  const facade = canvasTex(64, 64, (c, w, h) => {
-    c.fillStyle = '#9fc3dc'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#e8eef2'; c.fillRect(0, 0, w, 6); c.fillRect(0, 0, 4, h);
-    c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(4, 6, 20, 58);
-  }, 8, 40);
-  const glassM = M({ map: facade, roughness: 0.18, metalness: 0.4 });
-  const H = 120;
-  g.add(mesh(new THREE.BoxGeometry(34, 14, 26), M({ color: 0xe3e6e8, roughness: 0.6 }), 0, 7));
-  const tower = mesh(new THREE.CylinderGeometry(9, 11, H, 8), glassM, 0, 14 + H / 2);
-  tower.rotation.y = Math.PI / 8;
-  g.add(tower);
-  for (const [r, y, h] of [[8, 14 + H, 8], [6.5, 22 + H, 7], [4.5, 29 + H, 6]]) g.add(mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 8), glassM, 0, y + h / 2));
-  g.add(mesh(new THREE.CylinderGeometry(0.25, 0.6, 20, 6), M({ color: 0xdfe6ea, metalness: 0.6, roughness: 0.3 }), 0, 35 + H + 10));
-  // вторая башня пониже
-  const t2 = mesh(new THREE.CylinderGeometry(7, 8, 70, 8), glassM, 18, 14 + 35, -4);
-  t2.rotation.y = Math.PI / 8;
-  g.add(t2);
-  g.userData = { h: H + 55, name: 'ABU DHABI PLAZA', ru: 'Абу-Даби Плаза — самое высокое здание Астаны' };
+// Стеклянные высотки. Рисунок переплётов и ночные окна хранятся в атласах.
+function skylineKit(g,aurora){
+  const warm=M({color:0xc6965c,roughness:.38,metalness:.36});
+  const silver=M({color:0xd1dee4,roughness:.41,metalness:.3});
+  const slate=M({color:0x20354a,roughness:.51});
+  const edge=M({color:0xaff5ff,emissive:aurora?0x13e1ee:0x91bfff,emissiveIntensity:.38});
+  edge.userData.nightEdge=true;
+  function block(m,x,y,z,w,h,d){
+    const o=mesh(new THREE.BoxGeometry(w,h,d),m,x,y+h/2,z);
+    g.add(o);return o;
+  }
+  function sign(text,w,y,z,x=0){
+    const map=canvasTex(512,80,(c)=>{
+      c.fillStyle='#152937';c.fillRect(0,0,512,80);
+      c.fillStyle='#fff2d3';c.textAlign='center';c.font='bold 58px sans-serif';
+      c.fillText(text,256,61,485);
+    });
+    block(M({map,emissiveMap:map,emissive:0xffe4ba,emissiveIntensity:.65}),x,y,z,w,w/6.4,.18);
+  }
+  function glazing(cols,rows,shade){
+    const draw=lit=>canvasTex(512,1024,(c,w,h)=>{
+      const gradient=c.createLinearGradient(0,0,w*.66,h);
+      const tones=aurora?['#a4e4df','#267f8a','#72c2c6','#16516c','#298e9c']:
+        ['#cfebfa','#547998','#9bc4d4','#203e60','#6585a2'];
+      tones.forEach((color,i)=>gradient.addColorStop(i/4,color));
+      c.fillStyle=lit?'#000':gradient;c.fillRect(0,0,w,h);
+      const dx=w/cols,dy=h/rows;
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        const x=i*dx,y=j*dy;
+        if(lit){
+          if((i*17+j*37+i*j*13)%29<7){
+            c.fillStyle=(i+j)%4?'#ffcb81':'#beecff';
+            c.fillRect(x+2,y+dy*.19,dx-4,dy*.63);
+          }
+        }else{
+          c.fillStyle=(i+j*7)%5?'#15345619':'#edfaff27';c.fillRect(x,y,dx,dy);
+          c.fillStyle='#102d49aa';c.fillRect(x,y,dx,dy*.155);
+          c.fillStyle='#dbf7ff99';c.fillRect(x,y,1.7,dy);c.fillRect(x,y+dy*.17,dx,1);
+        }
+      }
+    });
+    const m=M({map:draw(false),color:shade,roughness:.29,metalness:.18,emissiveMap:draw(true)});
+    m.userData.nightWindows=true;
+    return m;
+  }
+  return {block,sign,glazing,warm,silver,slate,edge};
+}
+
+function abuDhabiPlaza(){
+  const g=new THREE.Group();
+  const {block,sign,glazing,warm,silver,slate,edge}=skylineKit(g,false);
+  const main=glazing(12,68,0xffffff), wings=glazing(10,32,0xc5d8eb);
+  // Торговая галерея с двухъярусным входом.
+  block(slate,0,0,0,59,9,33);
+  block(glazing(32,3,0xffffff),0,.35,16.6,57,7.7,.48);
+  for(let i=-7;i<=7;i++)block(warm,4*i,0,17,.38,8.3,.7);
+  for(const y of [4.2,8.3])block(silver,0,y,17,59,.48,1.8);
+  block(slate,0,4.7,18,23,.42,5.2);
+  sign('ABU DHABI PLAZA',20,5.15,18.08);
+  function tower(x,z,w,d,h,mat){
+    block(mat,x,9,z,w,h,d);
+    for(const s of [-1,1]){
+      for(const end of [-1,1])block(silver,x+s*w/2,9,z+end*d/2,.28,h,.25);
+      block(edge,x+s*w/2,9,z+d/2+.16,.21,h,.19);
+    }
+    for(let y=26;y<h-4;y+=26)block(slate,x,9+y,z,w+.42,1.18,d+.44);
+    block(slate,x,9+h,z,w+.4,1.45,d+.42);
+    block(edge,x,10.45+h,z,w+.54,.28,d+.55);
+  }
+  tower(-5,-2,15,19,122,main);
+  tower(5,-3,5.2,16,113,main);
+  tower(-15,-3,5.2,16,103,main);
+  tower(19,-5,15,16,62,wings);
+  tower(-23,5,10,15,39,wings);
+  tower(15,9,19,9,26,wings);
+  sign('QAZAQSTAN',14.4,128.4,7.68,-5);
+  sign('ADP',5.2,69,3.17,19);
+  g.userData={h:133,name:'ABU DHABI PLAZA',ru:'Абу-Даби Плаза — самое высокое здание Астаны'};
+  return g;
+}
+
+function northernLights(){
+  const g=new THREE.Group();
+  const {block,sign,glazing,silver,slate,edge}=skylineKit(g,true);
+  block(slate,0,0,0,61,6,26);
+  block(glazing(30,2,0xffffff),0,.4,13,60,5.4,.4);
+  for(let i=-9;i<=9;i++)block(silver,i*3.2,0,13.4,.32,6,.55);
+  block(silver,0,6,0,61.6,.44,26.6);
+  block(edge,0,6.46,13.26,61,.15,.15);
+  block(slate,0,4,14,22,.36,4);
+  sign('СЕВЕРНОЕ СИЯНИЕ',19,4.45,14);
+  // Смещение по высоте общее для стекла, рёбер и верхнего канта.
+  for(const [x,z,h,rows] of [[-20,-2,68,34],[0,2,87,43],[20,-2,74,37]]){
+    const glass=glazing(12,rows,0xffffff);
+    function skin(m,offset,width,depth,front,bottom=0,top=1){
+      const geo=new THREE.BoxGeometry(1,1,1,width>1?12:1,top-bottom>.1?32:1,1);
+      const p=geo.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const t=bottom+(p.getY(i)+.5)*(top-bottom);
+        const u=offset+p.getX(i)*width;
+        const wave=2.55*Math.sin(2*Math.PI*t-.9);
+        const crown=(u*.35+1.3*Math.cos(u*.28))*Math.pow(t,5);
+        p.setXYZ(i,x+wave+u,6.44+h*t+crown,z+front+p.getZ(i)*depth-.038*u*u);
+      }
+      geo.computeVertexNormals();g.add(mesh(geo,m));
+    }
+    skin(glass,0,16,14,0);
+    for(const s of [-1,1]){
+      for(const end of [-1,1])skin(silver,s*8,.36,.36,end*7);
+      skin(edge,s*7.86,.28,.25,7.23);
+      skin(slate,s*4,.32,.32,7.1);
+    }
+    skin(silver,0,16.45,14.49,0,.984,1.002);
+    skin(edge,0,16.52,14.56,0,1.002,1.007);
+  }
+  g.userData={h:96,name:'СЕВЕРНОЕ СИЯНИЕ',ru:'Жилой комплекс на улице Достық'};
   return g;
 }
 
@@ -663,7 +758,8 @@ const POOLS = {
     { make: nationalMuseum, x: -50 },
     { make: pyramid, x: 48 },
     { make: kazakhEli, x: -42, along: true },
-    { make: abuDhabiPlaza, x: 46 },
+    { make: abuDhabiPlaza, x: 50, along:true },
+    { make: northernLights, x: -60, along:true },
     { make: kmgArch, x: -50 },
     { make: shabyt, x: 46 },
   ],
@@ -695,17 +791,28 @@ export function createLandmarks(scene) {
     objs.set(r.make, { obj, mats: [...mats] });
   }
 
+  const skylinePreview=new URLSearchParams(location.search).get('skyline')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0;
   function reset() {
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = (Math.random() * 6) | 0;
     // старт каждый раз новый: случайный берег и случайное первое здание
+    if(skylinePreview && !earlyBridge){
+      planZone('left',0,POOLS.left.find(r=>r.make===abuDhabiPlaza));
+      return;
+    }
     const d0 = Math.random() < 0.6 ? 'left' : 'right';
     planZone(d0, 0, POOLS[d0][(Math.random() * POOLS[d0].length) | 0]);
   }
   function planZone(district, from, first = null) {
     const pool = POOLS[district].filter((r) => r !== first && !lastUsed[district].includes(r.make));
     const pick = shuffle(pool.length >= 2 ? pool : POOLS[district].filter((r) => r !== first)).slice(0, district === 'right' ? 3 : 2 + ((Math.random() * 2) | 0));
+    if(first && skylinePreview && !earlyBridge){
+      const next=POOLS.left.find(r=>r.make===northernLights);
+      const idx=pick.indexOf(next);
+      if(idx>=0)pick.splice(idx,1);
+      pick.unshift(next);
+    }
     if (first) pick.unshift(first);
     if (first && earlyBridge) pick.length=0;
     lastUsed[district] = pick.map((r) => r.make);
@@ -938,6 +1045,11 @@ export function createLandmarks(scene) {
     SKY.set(skyColor);
     setBridgeNight(on);
     for (const o of objs.values()) for (const m of o.mats) {
+      if(m.userData.nightWindows){
+        m.userData.baseE.setHex(on?0xfff4de:0x000000);
+        continue;
+      }
+      if(m.userData.nightEdge)m.emissiveIntensity=on?2.4:.38;
       m.userData.baseEday ||= m.userData.baseE.clone();
       m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(0.32).add(m.userData.baseEday) : m.userData.baseEday);
     }

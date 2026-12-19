@@ -84,7 +84,7 @@ export function createVehicleFx(scene) {
       const x=signal*(fx.lampX+.14);
       const y=front?fx.headY:fx.tailY;
       const zFace=(front?1:-1)*(fx.half+.115);
-      lamp(x,y,zFace,1.04,.64,amber);
+      lamp(x,y,zFace,distant?1.52:1.12,distant ? .9:.7,amber);
       lamp(x,y,zFace,.43,.24,amber);
     }
     if(distant)return;

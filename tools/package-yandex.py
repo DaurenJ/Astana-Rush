@@ -6,7 +6,8 @@ import sys
 root=Path(__file__).resolve().parent.parent
 destination=Path(sys.argv[1]).resolve()
 skip={'src/install.js','src/share.js','assets/nomad_energy.webp','assets/nomad_energy.png'}
-files=[root/'index.html']
+files=[root/'index.html',root/'game.bundle.js']
+assert (root/'game.bundle.js').is_file(), 'Run node tools/bundle-yandex.mjs first'
 for directory in ('src','assets','lib','icons'):
     files.extend(p for p in (root/directory).rglob('*') if p.is_file() and p.relative_to(root).as_posix() not in skip)
 with ZipFile(destination,'w',ZIP_DEFLATED,compresslevel=9) as out:

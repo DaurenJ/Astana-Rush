@@ -50,6 +50,18 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 function checkDay() { if (S.day !== today()) { S.day = today(); S.missions = dayMissions(S.day); save(); } }
 checkDay();
 
+// Старый заработок уже учтён в уровне. Не выдаём за него награду второй раз.
+const count = n => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+const C = S.career = {runs:0,meters:0,deliveries:0,express:0,vip:0,chain:0,...S.career};
+for(const k of Object.keys(C)) C[k]=count(C[k]);
+const titles = [[1,'Новичок'],[3,'Городской курьер'],[5,'Эксперт доставки'],[8,'Мастер маршрутов'],[10,'Легенда Астаны']];
+const xp = () => Math.floor(count(S.totalEarned)/100)+Math.floor(C.meters/20)+50*C.deliveries;
+const tier = () => 1+Math.floor(Math.sqrt(xp()/250));
+const unlocks = {
+  esil:()=>C.deliveries>=5,
+  tulpar:()=>C.chain>=4,
+  capital:()=>tier()>=10
+};
 const listeners = [];
 export const progress = {
   fmt,
@@ -71,11 +83,24 @@ export const progress = {
     S.wallet -= p; S.up[id] = (S.up[id] || 0) + 1; save(); listeners.forEach((f) => f());
     return true;
   },
-  get courierLevel() { return 1 + Math.floor(Math.sqrt(Math.max(0, Number(S.totalEarned)||0)/25000)); },
-  get courierNext() { return 25000*this.courierLevel**2; },
-  addWallet(n) {
+  get courierLevel() { return tier(); },
+  get courierNext() { return 250*tier()**2; },
+  get career() {
+    const level=tier(), rank=titles.filter(([at])=>level>=at).length-1;
+    return {...C,level,xp:xp(),start:250*(level-1)**2,next:this.courierNext,
+      title:titles[rank][1],nextTitle:titles[rank+1],earned:count(S.totalEarned)};
+  },
+  addWallet(n,run) {
     if (!Number.isFinite(n)) return 0;
     const before=this.courierLevel;
+    if(run && (count(run.meters)||count(run.deliveries))){
+      C.runs++;
+      C.meters+=count(run.meters);
+      C.deliveries+=count(run.deliveries);
+      C.express+=count(run.express);
+      C.vip+=count(run.vip);
+      C.chain=Math.max(C.chain,count(run.chain));
+    }
     S.wallet += Math.max(0, Math.round(n));
     S.totalEarned = Math.max(0, Number(S.totalEarned)||0) + Math.max(0,n);
     const after=this.courierLevel;
@@ -96,9 +121,9 @@ export const progress = {
   onChange(f) { listeners.push(f); },
   // ---- гардероб ----
   get outfit() { return S.outfit || 'courier'; },
-  owns: (id) => id === 'courier' || (S.outfits || []).includes(id),
+  owns: (id) => id === 'courier' || (S.outfits || []).includes(id) || (Object.hasOwn(unlocks,id) && unlocks[id]()),
   buyOutfit(id, price) {
-    if (this.owns(id) || S.wallet < price) return false;
+    if (Object.hasOwn(unlocks,id) || !Number.isFinite(price) || price<0 || this.owns(id) || S.wallet < price) return false;
     S.wallet -= price; (S.outfits ||= ['courier']).push(id); S.outfit = id; save(); listeners.forEach((f) => f());
     return true;
   },

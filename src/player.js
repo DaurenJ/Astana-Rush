@@ -212,7 +212,7 @@ export function createPlayer(scene) {
   const motion={};
   function resetMotion(){
     selectRide(false);
-    Object.assign(motion,{steer:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
+    Object.assign(motion,{steer:0,shoulder:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
   resetMotion();
@@ -324,7 +324,8 @@ export function createPlayer(scene) {
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
     const steerTarget=targetLean+bend*e*(1-Math.abs(targetLean));
     motion.steer+=(steerTarget-motion.steer)*(1-Math.exp(-dt*31));
-    const u=Math.min(1,motion.age/.235);
+    motion.shoulder+=(motion.steer-motion.shoulder)*(1-Math.exp(-dt*14));
+    const u=Math.min(1,motion.age/(.19+.065*motion.impact));
     motion.compression=motion.impact*6.75*u*(1-u)*(1-u);
     pose();
   }
@@ -580,7 +581,9 @@ export function createPlayer(scene) {
     const pace=THREE.MathUtils.smoothstep(speed,6,24);
     const hit=active && !st.air ? motion.compression : 0;
     // Камера поворачивает корень на перекрёстках. Поворот тела задаём отдельно.
-    h.rotation.y=-steer*.24;
+    const flight=active && st.air ? THREE.MathUtils.clamp(st.vy/motion.launch,-1,1) : 0;
+    const trail=active ? motion.shoulder : 0;
+    h.rotation.y=-steer*.19-trail*.065;
     const elapsed=GIVE_TIME-st.giveT;
     if(hero.current==='give') {
       const face=THREE.MathUtils.smoothstep(elapsed,0,.27)*THREE.MathUtils.smoothstep(st.giveT,0,.29);
@@ -588,11 +591,12 @@ export function createPlayer(scene) {
     }
     if(r && active){
       const spine=r.Spine[0];
-      spine.rotateZ(steer*.16);
-      spine.rotateX((run ? .025+.077*pace : 0)+hit*.155);
+      spine.rotateZ(steer*.10+trail*.065);
+      spine.rotateX((run ? .025+.077*pace : 0)+hit*.155-flight*.065);
       r.Spine1[0].rotateY(-steer*.09);
       if(hero.head){
-        hero.head.rotateZ(-steer*.095);
+        hero.head.rotateZ(-trail*.095);
+        hero.head.rotateY((steer-trail)*.18);
         hero.head.rotateX(-hit*.09-(run ? .05*pace : 0));
       }
       absorbLanding(hit);
@@ -604,7 +608,7 @@ export function createPlayer(scene) {
     const lift=run ? Math.sin(phase*2-.55) : 0;
     const air=active && st.air ? THREE.MathUtils.clamp(st.vy/v0,-1,1) : 0;
     const f=1-Math.exp(-dt*22);
-    motion.sway+=(-.023*steer+.012*rhythm-motion.sway)*f;
+    motion.sway+=(-.026*trail+.012*rhythm-motion.sway)*f;
     motion.bob+=(.016*lift-.021*air-.036*hit-motion.bob)*f;
     bag.position.set(-motion.sway*scale,(.02+motion.bob)*scale,-heroDress.back*.01*scale);
     bag.rotation.set(.065*air-.10*hit-.026*lift,Math.PI+motion.sway*2.4,-motion.sway*4.1);

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   runtime:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,7 @@ jobs:
       - run: SECONDS_TO_TEST=1800 RESTARTS=20 DENSE=1 QUERY='q=0&w=rain&n=1' node --expose-gc tools/stress-runtime.mjs
       - run: python3 tools/package-release.py /tmp/astana-rush-web.zip
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4

@@ -13,6 +13,9 @@ export const OUTFITS = [
   { id: 'kosmos', name: 'Байқоңыр', price: 80000, sweater: 0xeef2f6, collar: 0xff7a1a, pants: 0xe4e9ee, shoes: 0x8c96a3, hat: 'cap', hatColor: 0xff7a1a },
   { id: 'ayaz', name: 'Аяз Ата', price: 40000, sweater: 0x1f5fbf, collar: 0xffffff, pants: 0xf2f4f7, shoes: 0x8a1c2b, hat: 'ushanka', hatColor: 0x1f5fbf, fur: 0xffffff },
   { id: 'gold', name: 'Золотой', price: 150000, sweater: 0xe0ac22, collar: 0xfff1a8, pants: 0xb88a16, shoes: 0xfff1a8, hat: 'cap', hatColor: 0xe0ac22, metal: true, glasses: true },
+  { id:'esil', name:'Есіл', goal:'5 доставок', sweater:0x00b6bf, collar:0xffffff, pants:0x102953, shoes:0x40ffdf, hat:'cap', hatColor:0x00b6bf },
+  { id:'tulpar', name:'Тұлпар', goal:'4 доставки подряд', sweater:0x7125bc, collar:0xffaf4f, pants:0x281443, shoes:0xff7936, glasses:true, hat:'cap', hatColor:0xff7936 },
+  { id:'capital', name:'Астана', goal:'Уровень 10', sweater:0x082955, collar:0xffd45f, pants:0x091830, shoes:0xffcc43, hat:'takiya', hatColor:0x009eae, metal:true },
 ];
 export const outfitById = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0];
 // цвета для кружков в магазине и для значка на дороге

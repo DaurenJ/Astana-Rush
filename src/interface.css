@@ -85,7 +85,14 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #game.menu #statusRow {display:none}
 #game :is(#dvHint,#bonus,#place) {top:calc(var(--bar-top) + 99px);line-height:1.28;text-wrap:balance}
 #game #dvHint [role=status] {min-width:0;overflow-wrap:anywhere;font-size:var(--body)}
-#game #bonus.pop + #dvHint.show {top:calc(var(--bar-top) + 165px)}
+/* Keep the horizontal transforms used by the pop and nudge animations. */
+#game #runNotices {position:absolute;inset:calc(var(--bar-top) + 99px) 0 auto;pointer-events:none}
+#game #runNotices :is(#bonus,#dvHint) {position:relative;top:auto;box-sizing:border-box}
+#game #runNotices #bonus:not(.pop) {display:none}
+#game #runNotices #bonus.pop {margin-bottom:10px;overflow-wrap:anywhere}
+#game #runNotices #bonus.pop + #dvHint.show {top:auto}
+#game #runNotices #dvHint [role=status] {white-space:normal}
+#game.menu #runNotices {display:none}
 #game #place b {letter-spacing:.01em}
 #game #place span {font-size:var(--caption)}
 
@@ -94,12 +101,12 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #game :is(.panel,.card) h2 {font-size:var(--headline);line-height:1.16;font-weight:800;letter-spacing:-.015em;text-wrap:balance}
 #game #over .rows {display:block;margin:14px 0 10px;border-radius:15px;overflow:hidden;background:#ffffff0b}
 #game #over .rows div {
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  display:grid;grid-template-columns:minmax(0,1fr) fit-content(55%);align-items:center;
   gap:8px;border-radius:0;padding:7px 12px;font-size:var(--body);font-weight:650;line-height:1.2;color:#e4f3ff;
 }
 #over .rows div + div {border-top:1px solid #b1d5ec22}
 #game #over .rows .l2 {color:#bcd6ea;opacity:1;font-weight:500}
-#game #over .rows b {text-align:right;font-size:clamp(15px,4.45cqw,19px);font-weight:800;white-space:nowrap}
+#game #over .rows b {min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:right;font-size:clamp(15px,4.45cqw,19px);font-weight:800}
 #game #over .rows div:nth-child(3) b,#game #over .rows div:nth-child(4) b {color:var(--amber)}
 #game #over :is(#oWallet,#oRank,#oMissions) {font-size:var(--body);text-wrap:balance;line-height:1.35}
 #game #over p:empty {display:none}
@@ -150,3 +157,37 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #game .panel .up button:not(:disabled) {background:#086884}
 #game .panel .up button.wear {background:#10724c}
 #game #over .menuBtns button {cursor:pointer}
+
+/* Menu, pause and results use the same action hierarchy. */
+#game #menu .stats {width:100%;grid-template-columns: .85fr 1.15fr}
+#game #menu .stats > div {padding-inline:4px}
+#game #menu .levelTag,#game #over .rewardDetails span {
+  display:inline-block;white-space:nowrap;vertical-align:middle;
+  padding:3px 7px;border-radius:9px;background:#ffffff18;color:#fff;
+  font-size:var(--caption);font-weight:750;line-height:1.2;
+}
+#game #over .rewardDetails {display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin-top:6px}
+#game #over #oWallet {padding:9px 6px;overflow-wrap:anywhere}
+#game #over .rows div > span {min-width:0;overflow-wrap:anywhere}
+#game #over .rows div:nth-child(-n+2) b {font-size:clamp(16px,5cqw,22px)}
+#game #over .card {margin-block:auto}
+#game #over {padding-block:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-bottom));box-sizing:border-box}
+#game #over #toMenu {border:1px solid #b3e2ff40}
+#game :is(#start,#resume,#again) {
+  border:1px solid #ffeb96;border-radius:17px;color:var(--navy);
+  background:linear-gradient(#ffe784,#ffc539);box-shadow:0 4px #bc7013,0 8px 18px #00152b38;
+}
+#game :is(#start,#resume,#again):active {transform:translateY(3px);box-shadow:0 1px #bc7013}
+#game #pauseSet {margin:16px 0 6px}
+#game #runBar #order {max-width:100%;white-space:normal;line-height:1.12;overflow-wrap:anywhere}
+#game #runBar .sum {max-width:100%}
+#game #runBar #earn {min-width:0;white-space:normal;overflow-wrap:anywhere}
+#game #runBar #pauseBtn {border-radius:12px}
+#game #runBar #timer.low {background:#902f38;color:#fff;border-radius:9px}
+@container (max-width:355px) {
+  #game #runBar #earnBox {padding-right:2px}
+  #game #runBar .coin {display:none}
+  #game #runBar #earn::after {content:" ₸"}
+  #game #runNotices #dvHint {gap:6px;padding-inline:7px}
+  #game #over .rows div {gap:5px}
+}

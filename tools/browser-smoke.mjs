@@ -15,13 +15,17 @@ try{
  assert(!(await page.evaluate(()=>window.__boot.failed)),'WebGL/load error');
  await page.locator('#start').click();
  await page.waitForFunction(()=>window.__game.state==='run');
- const stats=await page.evaluate(async()=>{
+ const seconds=Number(process.env.BROWSER_SECONDS||600);
+ const stats=await page.evaluate(async(seconds)=>{
   const g=window.__game;g.god=true;g.timeLeft=10000;
+  let skinned=0;g.player.object.traverse(o=>{if(o.isSkinnedMesh)skinned++});
+  if(!skinned)throw Error('Hero model did not load');
   const samples=[];
-  for(let i=0;i<60;i++){
-   g.act(['left','right','jump','slide'][i%4]);
-   g.sim(1,1/30,true);
-   if(i%10===0){const inf=g.renderer.info;samples.push({distance:g.player.st.distance,geometries:inf.memory.geometries,textures:inf.memory.textures,drawCalls:inf.render.calls})}
+  const step=seconds>60?5:1;
+  for(let i=0;i<seconds;i+=step){
+   g.act(['left','right','jump','slide'][(i/step)%4]);
+   g.sim(step,1/30,true);
+   if(i%Math.max(10,seconds/10)===0 || i+step>=seconds){const inf=g.renderer.info;samples.push({distance:g.player.st.distance,geometries:inf.memory.geometries,textures:inf.memory.textures,drawCalls:inf.render.calls})}
    await new Promise(r=>setTimeout(r,10));
   }
   if(window.__boot.failed)throw Error('Runtime failure');
@@ -29,8 +33,8 @@ try{
   if(g.player.st.distance!==previous)throw Error('Pause did not freeze distance');
   g.setPause(false);g.restart();
   if(g.state!=='run'||g.player.st.distance>1)throw Error('Restart failed');
-  return {samples,renderer:g.renderer.getContext().getParameter(g.renderer.getContext().RENDERER)};
- });
+  return {seconds,skinned,samples,renderer:g.renderer.getContext().getParameter(g.renderer.getContext().RENDERER)};
+ },seconds);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify(stats,null,2));
  await page.screenshot({path:process.env.SCREENSHOT||'browser-smoke.png'});

@@ -257,7 +257,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.34</strong><p></p>
+    <strong>ASTANA RUSH · v56.35</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -321,7 +321,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.34', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.35', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -368,14 +368,14 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=56.27",
+    "./src/audio.js": "./src/audio.js?v=56.35",
     "./src/bake.js": "./src/bake.js?v=56.27",
     "./src/carsprites.js": "./src/carsprites.js?v=56.27",
     "./src/city.js": "./src/city.js?v=56.27",
     "./src/facadeLights.js": "./src/facadeLights.js?v=56.27",
     "./src/config.js": "./src/config.js?v=56.27",
     "./src/courier.js": "./src/courier.js?v=56.27",
-    "./src/districts.js": "./src/districts.js?v=56.27",
+    "./src/districts.js": "./src/districts.js?v=56.35",
     "./src/delivery.js": "./src/delivery.js?v=56.27",
     "./src/runFx.js": "./src/runFx.js?v=56.30",
     "./src/energy.js": "./src/energy.js?v=56.27",
@@ -390,27 +390,27 @@
     "./src/leaderboard.js": "./src/leaderboard.js?v=56.27",
     "./src/lrt.js": "./src/lrt.js?v=56.27",
     "./src/lighting.js": "./src/lighting.js?v=56.27",
-    "./src/main.js": "./src/main.js?v=56.34",
+    "./src/main.js": "./src/main.js?v=56.35",
     "./src/newyear.js": "./src/newyear.js?v=56.27",
     "./src/outfits.js": "./src/outfits.js?v=56.32",
     "./src/park.js": "./src/park.js?v=56.27",
     "./src/people.js": "./src/people.js?v=56.30",
     "./src/perf.js": "./src/perf.js?v=56.29",
-    "./src/player.js": "./src/player.js?v=56.27",
+    "./src/player.js": "./src/player.js?v=56.35",
     "./src/progress.js": "./src/progress.js?v=56.34",
     "./src/props.js": "./src/props.js?v=56.27",
     "./src/retarget.js": "./src/retarget.js?v=56.27",
     "./src/settings.js": "./src/settings.js?v=56.27",
     "./src/share.js": "./src/share.js?v=56.27",
     "./src/shop.js": "./src/shop.js?v=56.34",
-    "./src/track.js": "./src/track.js?v=56.29",
+    "./src/track.js": "./src/track.js?v=56.35",
     "./src/trees.js": "./src/trees.js?v=56.27",
     "./src/turns.js": "./src/turns.js?v=56.27",
     "./src/tutorial.js": "./src/tutorial.js?v=56.27",
     "./src/venues.js": "./src/venues.js?v=56.27",
-    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.27",
-    "./src/weather.js": "./src/weather.js?v=56.27",
-    "./src/world.js": "./src/world.js?v=56.30"
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.35",
+    "./src/weather.js": "./src/weather.js?v=56.35",
+    "./src/world.js": "./src/world.js?v=56.35"
   }
 }</script>
   <style>
@@ -469,7 +469,7 @@
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small lang="ru">Начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
-        <p class="ctrl version">v56.34</p>
+        <p class="ctrl version">v56.35</p>
       </div>
     </div>
     <div id="pause" hidden>

@@ -2,6 +2,7 @@
 // Один скелет, четыре варианта: man, woman, youth, elder. Анимации: walk, phone, idle, offer.
 // Пока модель не загрузилась (или её нет), makePed возвращает null — тогда остаются старые человечки.
 import * as THREE from 'three';
+import { bake } from './bake.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { convertClips, alignPeopleClips } from './retarget.js';
 
@@ -61,8 +62,8 @@ const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
 // Не меняем лицо, волосы, орнамент на платье әже и форму продавца.
 const dyes = {
   man: [[24,99,99],[127,54,40]],
-  youth: [[185,78,21],[65,54,157]],
-  woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105]]
+  youth: [[185,78,21],[65,54,157],[32,52,93]],
+  woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105],[36,53,91]]
 };
 function coat(q, material, kind, variant) {
   if (!variant || !material.map || !dyes[kind]) return material;
@@ -104,13 +105,41 @@ const packBody=new THREE.CapsuleGeometry(.144,.135,4,12);
 const packPocket=new THREE.BoxGeometry(.205,.14,.075);
 const packTrim=new THREE.BoxGeometry(.175,.018,.012);
 const yarn=[0xbc4133,0xe3ae40,0x157578,0xe9dfcf,0x384879];
+const pupil=kind=>kind==='schoolboy'||kind==='schoolgirl';
+const schoolBase=kind=>kind==='schoolboy'?'youth':kind==='schoolgirl'?'woman':kind;
+const uniform=role=>roleMat('uniform',role);
+function schoolKit(spine,kind){
+  const kit=new THREE.Group();
+  const white=uniform(0xfff9ea),navy=uniform(0x182b50);
+  const color=uniform(pick([0x008eaa,0xed6133,0x8745ae,0x2173c8]));
+  const bag=new THREE.Mesh(packBody,color);
+  bag.scale.set(1.06,1,.7);bag.position.set(0,-.088,-.174);
+  kit.add(bag);
+  const pocket=new THREE.Mesh(packPocket,navy);
+  pocket.position.set(0,-.145,-.26);kit.add(pocket);
+  const reflector=new THREE.Mesh(packTrim,uniform(0xffec78));
+  reflector.position.set(0,-.132,-.302);kit.add(reflector);
+  const loop=new THREE.Mesh(handle,navy);
+  loop.position.set(0,.102,-.177);kit.add(loop);
+  for(const side of [-1,1]){
+    const strap=new THREE.Mesh(new THREE.TorusGeometry(.148,.017,5,16,Math.PI),color);
+    strap.rotation.y=Math.PI/2;strap.scale.y=1.14;
+    strap.position.set(side*.111,-.089,-.018);kit.add(strap);
+    const collar=new THREE.Mesh(new THREE.BoxGeometry(.088,.08,.027),white);
+    collar.position.set(side*.045,.006,.113);collar.rotation.z=side*.47;kit.add(collar);
+  }
+  const tie=new THREE.Mesh(new THREE.BoxGeometry(.04,kind==='schoolboy'?.147:.075,.024),uniform(0x9b233d));
+  tie.position.set(0,-.076,.135);kit.add(tie);
+  spine.add(bake(kit,{collapse:true}));
+}
 function dress(g,root,kind,anim) {
   const neck=root.getObjectByName('mixamorigNeck');
   const wrist=root.getObjectByName('mixamorigLeftHand');
   let scarf, bag;
-  const student=kind==='girl'||kind==='youth';
+  const student=pupil(kind)||kind==='girl'||kind==='youth';
   const spine=root.getObjectByName('mixamorigSpine2');
-  if(student && spine && anim!=='offer'){
+  if(pupil(kind) && spine)schoolKit(spine,kind);
+  else if(student && spine && anim!=='offer'){
     const pack=new THREE.Group();
     const body=new THREE.Mesh(packBody,roleMat('schoolBag',pick([0x264678,0x3d315e,0x187365,0xb53c40])));
     body.scale.z=.62;
@@ -156,6 +185,7 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
   const dressPose=dress(g,root,kind,anim);
   const head=root.getObjectByName('mixamorigHead');
   const hand=root.getObjectByName('mixamorigRightHand');
+  const stepLength=pupil(kind)?1.4*g.userData.ped.heightFactor:1.4;
   const idlePhase=t+Math.random()*5;
   const lookSide=Math.random()<.5 ? -1 : 1;
   const baseHead=new THREE.Quaternion();
@@ -191,7 +221,7 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
   function street(time,velocity,side,ahead){
     const walking=velocity>0;
     const clip=walking ? q.clips.Walk : q.clips.Idle;
-    const seconds=walking ? t+time*velocity/1.4 : idlePhase+time*.87;
+    const seconds=walking ? t+time*velocity/stepLength : idlePhase+time*.87;
     const near=smooth(ahead,-2,2)*(1-smooth(ahead,3,13));
     const glance=side*near*.58+Math.sin(time*1.4+idlePhase)*.12;
     pose(clip,clip===q.clips.Walk && !walking ? t : seconds,null,0,0,glance);
@@ -243,7 +273,7 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
 }
 
 function makeQ(kind, anim, t) {
-  const base=kind==='girl'?'woman':kind;
+  const base=kind==='girl'?'woman':schoolBase(kind);
   const meshy = (M_KIND[base] || []).filter((n) => Q[n]);
   const other = (Q_KIND[base] || Q_KIND.man).filter((n) => Q[n]);
   const names = meshy.length ? meshy : other;
@@ -252,7 +282,7 @@ function makeQ(kind, anim, t) {
   if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
-  const variant = q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : Math.floor(Math.random()*3)) : 0;
+  const variant = pupil(kind) ? dyes[base].length : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : Math.floor(Math.random()*3)) : 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
@@ -261,11 +291,16 @@ function makeQ(kind, anim, t) {
     let c = Q_FIX[nm];
     if (kind === 'seller' && SELLER_KEEP[nm]) c = SELLER_KEEP[nm];
     if (c === undefined && Q_COL[nm]) c = recol[nm] ??= (kind === 'elder' && nm === 'Hair' ? pick([0x9a9a9a, 0xbdbdbd]) : pick(Q_COL[nm]));
+    if(pupil(kind) && ['Shirt','Pants','Main'].includes(nm))c=0x20345d;
     if (c !== undefined) o.material = roleMat('q' + nm, c);
   });
-  const sizes={elder:.9,girl:.86,youth:.89,woman:.94,man:.99};
+  const sizes={schoolboy:.754,schoolgirl:.735,elder:.9,girl:.86,youth:.89,woman:.94,man:.99};
   const kk=q.k*(kind==='seller'?1.22:(sizes[kind]||.96)+Math.random()*.055);
   root.scale.setScalar(kk);
+  if(pupil(kind)){
+    const head=root.getObjectByName('mixamorigHead');
+    if(head)head.scale.multiplyScalar(1.075);
+  }
   root.position.y = q.y0 * kk;
   const mixer = new THREE.AnimationMixer(root);
   const clip = q.clips[Q_ANIM[anim] || 'Walk'] || q.clips.Walk || Object.values(q.clips)[0];
@@ -276,6 +311,7 @@ function makeQ(kind, anim, t) {
   g.add(root);
   g.userData.ped = { kind, mixer, dur, setTime: (tt) => mixer.setTime(((tt % dur) + dur) % dur) };
   g.userData.keep=true;
+  g.userData.ped.heightFactor=kk/q.k;
   Object.assign(g.userData.ped,animateCitizen(g,root,q,kind,anim,t,mixer,clip));
   return g;
 }
@@ -315,9 +351,12 @@ export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
   const q = makeQ(kind,anim,t);
   if (q) return q;
   if (!src) return null;
+  const school=pupil(kind);
+  kind=schoolBase(kind);
   if (kind === 'seller') kind = 'man'; // общий people.glb без костюма повара
   if(kind==='girl')kind='woman';
   const root = skClone(src);
+  if(school)root.scale.multiplyScalar(.78);
   // оставляем только нужный вариант одежды
   const drop = [];
   root.traverse((o) => { if (o.isSkinnedMesh || (o.isGroup && ['man', 'woman', 'youth', 'elder'].includes(o.name))) {
@@ -327,7 +366,7 @@ export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
   for (const o of new Set(drop)) o.removeFromParent();
   const col = {
     skin: pick(PAL.skin), hair: kind === 'elder' ? pick([0x7a7d82, 0xa9acb0]) : pick(PAL.hair), shoes: pick(PAL.shoes),
-    bottom: pick(PAL.bottom), top: pick(PAL.top[kind]), acc: pick(PAL.acc[kind]),
+    bottom: school?0x192844:pick(PAL.bottom), top: school?0x243966:pick(PAL.top[kind]), acc: pick(PAL.acc[kind]),
   };
   root.traverse((o) => {
     if (!o.isMesh) return;

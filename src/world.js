@@ -705,21 +705,30 @@ export function createWorld(scene) {
   // позволяют не заходить в павильоны и не появляться перед самым игроком.
   const walkers=[];
   const stops=props.filter(p=>p.kind==='stop');
-  const cast=['girl','woman','youth','man','woman','girl'];
+  const cast=['schoolgirl','woman','youth','schoolboy','man','girl'];
   for(const [i,kind] of cast.entries()){
     const obj=makePed({kind,anim:'walk',t:Math.random()*2});
     if(!obj)continue;
     obj.visible=false;
     scene.add(obj);
-    walkers.push({obj,side:i%2?-1:1,offset:14+i*16,center:0,phase:i*3.71,
-      pace:1.08+Math.random()*.42,elapsed:0,allowed:false});
+    const school=kind.startsWith('school');
+    const pace=school?1.04+Math.random()*.15:1.08+Math.random()*.42;
+    const route={side:i%2?-1:1,offset:14+i*16,center:0,phase:i*3.71,pace,elapsed:0,allowed:false};
+    walkers.push({...route,obj,lateral:school?-.27:0});
+    if(school){
+      const friend=makePed({kind:kind==='schoolboy'?'schoolgirl':'schoolboy',anim:'walk',t:Math.random()*2});
+      if(friend){
+        friend.visible=false;scene.add(friend);
+        walkers.push({...route,obj:friend,lateral:.43,phase:route.phase+.36});
+      }
+    }
   }
   function placeWalker(p,center){
     p.center=center;
     const side=p.side;
     const x=side>0 ? (avenue.classic ? 6.86 : 6.06) :
       avenue.classic ? -18.55 : avenue.yard ? avenue.yardLeft-2.63 : avenue.left-2.63;
-    p.obj.position.set(x,.15,dNow-center);
+    p.obj.position.set(x+side*p.lateral,.15,dNow-center);
     p.obj.visible=false;
     p.allowed=!clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
       !clearFn(side,center+6,'stroll') && !stops.some(stop=>stop.side===side &&

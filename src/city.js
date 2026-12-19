@@ -849,7 +849,8 @@ export function makeBusStop(side=1) {
   const n = 2 + ((Math.random() * 2) | 0);
   for (let i = 0; i < n; i++) {
     const px=side*[2.75,-.36,-2.65][i], pz=i===0?.34:.05;
-    const ped = makePed({ anim: i===0?'walk':'idle', t: Math.random()*2 });
+    const kind=i===1 ? (side>0?'schoolboy':'schoolgirl') : undefined;
+    const ped = makePed({ kind, anim: i===0?'walk':'idle', t: Math.random()*2 });
     if (ped) {
       if(i===0)ped.userData.paceStop=Math.random()*6;
       ped.position.set(px, .15, pz);

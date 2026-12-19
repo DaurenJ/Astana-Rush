@@ -1,6 +1,7 @@
 // Уличная мебель и озеленение. Для каждого объекта и сезона собираем
 // одну общую сетку с цветом вершин. Геометрия не создаётся при смене кадра.
 import * as THREE from 'three';
+import { uploadInstances } from './perf.js';
 
 const ink=0x253747, brass=0xd6a656, granite=0xb6aba0, snow=0xf5faff;
 const timber=[0x975331,0xba7140,0xc78955,0xab6237];
@@ -138,16 +139,68 @@ function planter(add,winter,bin){
   }
 }
 
+// Низкая клумба между деревьями. Светлая каменная кромка, тёмный цоколь,
+// сверху два цветочных ромба или зимняя композиция с карликовыми елями.
+function parterre(add,winter,violet){
+  const end=1.12;
+  function slab(color,r,y,h){
+    add(box,color,0,y,0,r*2,h,end*2);
+    for(const sign of [-1,1]) {
+      // Полудиск без пересечения верхних граней прямой части.
+      add(sign<0 ? backCap : frontCap,color,0,y,sign*end,r,h,r);
+    }
+  }
+  slab(0x75797c,.68,.083,.166);
+  slab(0xe6d5b9,.72,.19,.075);
+  slab(winter?snow:0x235839,.635,.238,.04);
+  for(const side of [-1,1]){
+    for(let j=-2;j<=2;j++)add(box,0xaca18f,side*.716,.191,j*.51,.012,.074,.017);
+  }
+  if(winter){
+    const fir=new THREE.ConeGeometry(1,1,8);
+    for(let j=-2;j<=2;j++){
+      const z=j*.63, h=j===0?.87:Math.abs(j)===1?.56:.34;
+      for(let i=0;i<3;i++){
+        const r=.34-i*.065, y=.26+h*(.25+i*.25);
+        add(fir,greens[i===1?0:3],0,y,z,r,h*.61,r,0,i*.42);
+        add(fir,snow,0,y+h*.093,z,r*.77,h*.47,r*.77,0,i*.42);
+      }
+      for(const side of [-1,1]) {
+        add(ball,0x26574b,side*.4,.34,z*.9,.23,.175,.315);
+        add(ball,snow,side*.4,.442,z*.9,.224,.108,.296);
+        for(let i=-1;i<=1;i++)add(leaf,0xcd3544,side*.547,.418,z*.9+i*.081,.05,.055,.05);
+      }
+    }
+    fir.dispose();
+    return;
+  }
+  const petals=violet?[0xffcd38,0xfff3db,0x853ac2,0xb153df]:[0xffb41e,0xfff3c4,0xdb1438,0xff445a];
+  // Небольшие перепады высоты сохраняют орнамент видимым с уровня дороги.
+  for(let j=-9;j<=9;j++)for(let i=-3;i<=3;i++){
+    const x=i*.174, z=j*.18;
+    if(Math.hypot(x,Math.max(0,Math.abs(z)-end))>.595)continue;
+    const d=Math.abs(i)+Math.abs(Math.abs(j)-5)*.72;
+    const k=(j+9)*7+i+3;
+    const y=.36+.12*(1-Math.abs(i)/3)+.023*Math.sin(k*7);
+    add(leaf,greens[k%4],x,y-.096,z,.155,.16,.147,0,k);
+    add(ball,petals[d<1.5?0:d<2.5?1:2+k%2],x,y,z,.116,.092,.124,0,k*.32);
+  }
+  for(let i=-2;i<=2;i++)tulip(add,i*.165,.399,0,violet?2:1,1.37-Math.abs(i)*.13);
+}
+const frontCap=new THREE.CylinderGeometry(1,1,1,10,1,false,-Math.PI/2,Math.PI);
+const backCap=new THREE.CylinderGeometry(1,1,1,10,1,false,Math.PI/2,Math.PI);
+
 function geometry(kind,winter){
   const key=kind+(winter?'-winter':'-summer');
   if(!cache.has(key)){
     const {add,finish}=build();
     if(kind==='border') border(add,winter);
+    else if(kind==='rose'||kind==='violet') parterre(add,winter,kind==='violet');
     else if(kind==='bench') bench(add,winter);
     else planter(add,winter,kind==='flowerbin');
     const geo=finish();
     // Порог прыжка отсчитывается от дороги, а низ предмета стоит на бордюре.
-    if(kind!=='border') geo.translate(0,-.15,0).scale(1,.838,1).translate(0,.15,0);
+    if(kind!=='border' && kind!=='rose' && kind!=='violet') geo.translate(0,-.15,0).scale(1,.838,1).translate(0,.15,0);
     cache.set(key,geo);
   }
   return cache.get(key);
@@ -161,7 +214,7 @@ export function parkFurniture(kind){
   return obj;
 }
 
-export function createBorders(scene,rows){
+export function createBorders(scene,rows,gardens){
   const batches=[false,true].map(winter=>{
     const batch=new THREE.InstancedMesh(geometry('border',winter),surface,rows.length);
     batch.name=winter?'Winter planting':'Street planting';
@@ -171,6 +224,17 @@ export function createBorders(scene,rows){
     batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(batch);
     return batch;
+  });
+  // Общие буферы для всей улицы, включая снежный вариант.
+  const beds=['rose','violet'].map(kind=>{
+    const mesh=new THREE.InstancedMesh(geometry(kind,false),surface,gardens.length);
+    mesh.name='Astana garden '+kind;
+    mesh.count=0;
+    mesh.frustumCulled=false;
+    mesh.receiveShadow=true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(mesh);
+    return mesh;
   });
   const transform=new THREE.Matrix4();
   let active=batches[0];
@@ -182,12 +246,23 @@ export function createBorders(scene,rows){
       transform.makeTranslation(x,.15,z);
       active.setMatrixAt(active.count++,transform);
     }
-    active.instanceMatrix.needsUpdate=true;
+    uploadInstances(active);
+    for(const bed of beds)bed.count=0;
+    for(const gap of gardens){
+      const z=gap.a.obj.position.z-gap.offset;
+      if(!gap.open || z>8 || z< -78)continue;
+      const bed=beds[gap.palette];
+      transform.makeScale(gap.width,1,1).setPosition(gap.x,.15,z);
+      bed.setMatrixAt(bed.count++,transform);
+    }
+    for(const bed of beds)uploadInstances(bed);
   }
   function season(on){
     active.visible=false;
     active.count=0;
     active=batches[on?1:0];
+    beds[0].geometry=geometry('rose',on);
+    beds[1].geometry=on?beds[0].geometry:geometry('violet',false);
     active.visible=true;
     update();
   }

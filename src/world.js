@@ -371,6 +371,7 @@ export function createWorld(scene) {
     const s = dNow - p.obj.position.z;
     if (p.onRecycle) p.onRecycle(p);
     p.obj.visible = visibleAt(p,s);
+    if(p.garden) positionGarden(p.garden,s);
     if(p.apron)syncStop(p,s);
   }
 
@@ -555,7 +556,46 @@ export function createWorld(scene) {
       slot.districtProp=true;
     });
   }
-  const {update:plant,season:setBordersWinter}=createBorders(scene,rows);
+  // Клумбы занимают только свободные промежутки. Решение о размещении
+  // пересчитывается при смене улицы и переносе ряда вперёд, а не каждый кадр.
+  const gardens=[];
+  for(const side of [-1,1]){
+    const line=rows.filter(p=>p.side===side);
+    for(let i=0;i<line.length;i++){
+      const a=line[i], b=line[(i+1)%line.length];
+      const distance=(a.obj.position.z-b.obj.position.z+span(9))%span(9);
+      // Длина бордюра вокруг дерева 4.4 м. Не занимать места у рекламных щитов.
+      if(distance<8.25 || distance>11.1 || a.signSlot || b.signSlot)continue;
+      const gap={a,b,offset:distance/2,open:false,palette:i%2,x:0,width:1};
+      a.garden=gap;
+      gardens.push(gap);
+    }
+  }
+  function positionGarden(gap,anchor){
+    const {a,b,offset}=gap, side=a.side, s=anchor+offset;
+    gap.open=false;
+    if(avenue.yard && (a.courtSlot || b.courtSlot))return;
+    const median=avenue.classic && side<0;
+    if(avenue.classic && Math.abs(s-60-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery)<5)return;
+    if(!median){
+      const lamp=side>0?-6:-18;
+      if(Math.abs(s-lamp-Math.round((s-lamp)/24)*24)<2.3)return;
+      if(!avenue.yard){
+        const station=nearestStop(side,s);
+        if(Math.abs(station-s)<BAY.end+3 && stopAllowed(side,station))return;
+      }
+    }
+    if(clearFn(side,s,'tree',{from:-2,to:2}) ||
+       clearFn(side,s-2,'tree') || clearFn(side,s+2,'tree'))return;
+    // На разделителе — между бордюром и опорами LRT. На тротуарах
+    // цветы у дальнего края, за линией курьера и гуляющих пешеходов.
+    const edge=side>0?CFG.roadHalf:avenue.yard?avenue.yardLeft:avenue.left;
+    gap.x=median ? -(medL+1.39) : edge+side*(CFG.sidewalk-(side>0 ? .55 : .79));
+    gap.width=median ? 1.10 : side>0 ? .74 : .96;
+    gap.palette=(Math.floor(s/25)+(side>0?1:0))&1;
+    gap.open=true;
+  }
+  const {update:plant,season:setBordersWinter}=createBorders(scene,rows,gardens);
   plant();
 
   // Остановка: тёмный асфальт, выцветшая жёлтая разметка и прерывистая граница.
@@ -864,6 +904,7 @@ export function createWorld(scene) {
       }
       if(p.districtProp)p.onRecycle(p);
       p.obj.visible = visibleAt(p,d-p.obj.position.z);
+      if(p.garden)positionGarden(p.garden,d-p.obj.position.z);
       if(p.apron)syncStop(p,d-p.obj.position.z);
     }
     bendWalks();

@@ -73,9 +73,20 @@ export function createVehicleFx(scene) {
       fleet.near.visible=detail;
       fleet.far.visible=!detail;
     }
-    if(!fx || !obj.visible || z>5 || z<-(quality>=2?29:55)) return;
+    if(!fx || !obj.visible || z>5)return;
+    const signal=obj.userData.turnSignal;
+    const distant=z<-(quality>=2?29:55);
+    if(distant && !signal)return;
     const front=Math.cos(obj.rotation.y)>0;
     basis.makeRotationY(obj.rotation.y).setPosition(obj.position);
+    if(signal){
+      const x=signal*(fx.lampX+.14);
+      const y=front?fx.headY:fx.tailY;
+      const zFace=(front?1:-1)*(fx.half+.115);
+      lamp(x,y,zFace,1.04,.64,amber);
+      lamp(x,y,zFace,.43,.24,amber);
+    }
+    if(distant)return;
     if(!fleet && z>-(quality>=2?12:24)) {
       spin.makeRotationX(fx.angle);
       for(const sign of [-1,1]) {

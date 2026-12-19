@@ -62,6 +62,7 @@ export function createTrack(scene) {
     if(o.userData.setSeason) o.userData.setSeason(isWinter());
     o.userData.poolKey=key;
     o.visible = true;
+    o.userData.turnSignal=0;
     scene.add(o);
     return o;
   };
@@ -77,6 +78,7 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true;
+  let firstMerge=true;
   const powerPool = { bike: [], scooter: [], baursak: [], energy: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
@@ -86,7 +88,7 @@ export function createTrack(scene) {
     for (const c of coins) { coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
     obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9; servedLeft=-Infinity;
-    guideLane=null;
+    guideLane=null;firstMerge=true;
     jam = works = lastPass = null;
     lastRowS = -1e9;
   }
@@ -134,7 +136,7 @@ export function createTrack(scene) {
 
   // попутной машине по пути (от места появления до встречи) ничто не должно мешать в её полосе
   function sameWayOk(lane, from, to) {
-    return !obstacles.some((o) => o.lane === lane && o.s + o.p.len > from - 2 && o.s < to);
+    return !obstacles.some((o) => (o.lane === lane || o.merge?.source === lane) && o.s + o.p.len > from - 4 && o.s < to);
   }
   // монеты в полосе, по которой проедет машина, убираем
   function dropCoins(lane, from, to) {
@@ -284,7 +286,58 @@ export function createTrack(scene) {
       bus.obj.userData.setStopped(true);
     }
   }
+  // lane — полоса встречи с игроком. Начинаем в соседней только при свободном
+  // коридоре до конца манёвра, не меняя проход, монеты и тайминг ряда.
+  function planMerge(o,d,meet,source){
+    if(o.type!=='car' || !o.k || o.merge || meet-d<98 || (!firstMerge && Math.random()>.64))return;
+    const front=o.k>0;
+    const finish=front?39:26;
+    const travel=(o.s-d-finish)/(1+o.k);
+    if(travel<=0)return;
+    // Коэффициенты движения заданы на метр пути курьера. Проверяем весь
+    // интервал между крайними взаимными положениями, включая второй манёвр.
+    for(const other of obstacles){
+      if(other===o)continue;
+      if(other.lane!==source && other.lane!==o.lane &&
+        other.merge?.source!==source && other.merge?.source!==o.lane)continue;
+      if(other.v && !other.k || other.stopAt!==undefined){
+        if(other.s+other.p.len>d+finish-5 && other.s<meet+12)return;
+        continue;
+      }
+      const gap=other.s-o.s;
+      const endGap=gap+(o.k-(other.k||0))*travel;
+      if(Math.min(gap,endGap)<o.p.len+4 && Math.max(gap,endGap)>-other.p.len-4)return;
+    }
+    const start=finish+(front?32:25);
+    if(o.s-d<start+10)return;
+    const from=laneX(source),dx=laneX(o.lane)-from;
+    firstMerge=false;
+    o.merge={source,from,dx,start,finish,signalTime:0};
+    o.x=from;
+  }
+
+  function updateMerge(o,ahead,dt){
+    const m=o.merge, front=o.k>0;
+    const base=front?0:Math.PI;
+    if(ahead<=m.finish){
+      o.x=laneX(o.lane);
+      o.obj.rotation.y=base;
+      o.obj.userData.turnSignal=0;
+      o.merge=null;
+      return;
+    }
+    if(ahead>m.start+(front?23:13))return;
+    m.signalTime+=dt;
+    const direction=Math.sign(m.dx)*(front?1:-1);
+    o.obj.userData.turnSignal=m.signalTime%.58<.33?direction:0;
+    const t=THREE.MathUtils.clamp((m.start-ahead)/(m.start-m.finish),0,1);
+    o.x=m.from+m.dx*t*t*(3-2*t);
+    // Ограничиваем угол кузова, чтобы не задевать край соседней полосы.
+    o.obj.rotation.y=base+direction*.145*4*t*(1-t);
+  }
+
   function wideRow(s,d,pace){
+    const first=obstacles.length;
     const open=nextGuide(-2,1),density=.51+.22*difficulty(s);
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
@@ -295,6 +348,13 @@ export function createTrack(scene) {
       const k=lane<0 ? .48:-.28;
       const car=addObstacle(pick(BLOCKERS),lane,s+k*(s-d),lane<0?1:0);
       car.k=k;
+    }
+    // Только внутри пары полос одного направления. Сосед может быть
+    // свободной дорожкой с монетами: к встрече машина уже покинет её.
+    for(let i=first;i<obstacles.length;i++){
+      const car=obstacles[i];
+      const source=car.lane<0 ? -3-car.lane : 1-car.lane;
+      planMerge(car,d,s,source);
     }
     sidewalkRow(s,-3,left,d,pace);
     sidewalkRow(s,2,right,d,pace);
@@ -413,6 +473,7 @@ export function createTrack(scene) {
       } else nextRoofRun = s + 60;
     }
 
+    const firstVehicle=obstacles.length;
     let longest = 0;
     for (let i = 0; i < 3; i++) {
       const t = types[i];
@@ -448,6 +509,18 @@ export function createTrack(scene) {
       longest = Math.max(longest, v ? 0 : PROPS[t].len);
     }
 
+    // На старой улице встречные и попутные появляются в общих полосах.
+    // Перестраиваются только попутные, вдали от особых участков.
+    if(!forced && !stopBus && !inRoof && !nearWorks && !convoy && (!jam || s>jam.to+40) &&
+       !bayOffset(1,s) && !(roofRun && roofRun.from===s)){
+      for(let i=firstVehicle;i<obstacles.length;i++){
+        const car=obstacles[i];
+        if(car.type!=='car' || !(car.k<0))continue;
+        const source=car.lane===0 ? (open===1 ? (Math.random()<.5?-1:1) : open-1) : 0;
+        if(types[source+1] || reserved.some(r=>r.lane===source && r.from<s+8 && r.to>car.s-5))continue;
+        planMerge(car,d,s,source);
+      }
+    }
     // Монеты и бонус показывают объезд, если в ряду начинается колонна на крыше.
     if(roofRun && roofRun.from===s)open=roofRun.open;
     rewards(s, open);
@@ -528,6 +601,7 @@ export function createTrack(scene) {
         }
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
+      if(o.merge)updateMerge(o,o.s-d,dt);
       if(o.bayAt!==undefined){
         // Задняя ось проходит начало отгона до полного смещения к бордюру.
         const u=THREE.MathUtils.clamp((o.s-o.bayAt+20)/18,0,1);

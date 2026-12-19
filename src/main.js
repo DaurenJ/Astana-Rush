@@ -355,7 +355,7 @@ const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
-  $('menuWallet').textContent = money(progress.wallet);
+  $('menuWallet').textContent = money(progress.wallet) + ' · LVL ' + progress.courierLevel;
   const left = progress.missions.filter((m) => !m.done).length;
   for (const id of ['menuMis', 'oMis']) { const d = $(id).querySelector('.dot'); d.textContent = left; d.hidden = !left; }
 }
@@ -720,9 +720,9 @@ function gameOver() {
   missionDone(progress.report('deliv', dv.count, true));
   missionDone(progress.report('coins', track.coins));
   const gain = Math.max(0, dv.earned) + track.coins * COIN_VALUE;
-  progress.addWallet(gain);
+  const levelReward = progress.addWallet(gain) || 0;
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
-  $('oWallet').textContent = t('+{0} в кошелёк · всего {1}', money(gain + bonus), money(progress.wallet));
+  $('oWallet').textContent = t('+{0} в кошелёк · всего {1}', money(gain + bonus + levelReward), money(progress.wallet)) + ' · LVL ' + progress.courierLevel + (levelReward ? ' ↑ +' + money(levelReward) : '');
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();

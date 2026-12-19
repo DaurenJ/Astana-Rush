@@ -1081,15 +1081,25 @@ export function makeScooter() {
   const dark = mat('scooterDark', { color: 0x202326, roughness: 0.6 });
   g.add(box(0.2, 0.07, 0.95, frame, 0, 0.13, 0));                         // дека
   g.add(box(0.14, 0.02, 0.8, mat('grip', { color: 0x111214, roughness: 1 }), 0, 0.17, 0.02));
-  const stem = box(0.07, 1.02, 0.07, frame, 0, 0.66, -0.46);             // руль-стойка (впереди, к -Z)
-  stem.rotation.x = 0.06;
-  g.add(stem);
-  g.add(box(0.6, 0.05, 0.05, dark, 0, 1.16, -0.42));                      // руль (ручки на ±0.27)
-  for (const x of [-0.27, 0.27]) g.add(box(0.1, 0.07, 0.07, mat('gripH', { color: 0x111214 }), x, 1.16, -0.42));
-  g.add(box(0.12, 0.06, 0.04, headl(), 0, 1.0, -0.52));                  // фара
-  const wheel = new THREE.CylinderGeometry(0.11, 0.11, 0.06, 14);
-  wheel.rotateZ(Math.PI / 2);
-  for (const z of [-0.5, 0.45]) { const w = new THREE.Mesh(wheel, tyre()); w.position.set(0, 0.11, z); g.add(w); }
+  // Вилка и руль поворачиваются вокруг оси над передним колесом.
+  const fork=new THREE.Group();
+  fork.name='steeringFork';
+  fork.position.z=-.5;
+  g.add(fork);
+  const stem=box(.07,1.02,.07,frame,0,.66,.04);
+  stem.rotation.x=.06;
+  fork.add(stem,box(.6,.05,.05,dark,0,1.16,.08));
+  for(const sign of [-1,1]){
+    const grip=box(.1,.07,.07,mat('gripH',{color:0x111214}),sign*.27,1.16,.08);
+    grip.name=sign<0?'leftGrip':'rightGrip';
+    fork.add(grip,box(.022,.17,.05,dark,sign*.045,.18,0));
+  }
+  fork.add(box(.12,.06,.04,headl(),0,1,-.02));
+  const wheel=new THREE.CylinderGeometry(.11,.11,.06,14);
+  wheel.rotateZ(Math.PI/2);
+  const front=new THREE.Mesh(wheel,tyre()), rear=new THREE.Mesh(wheel,tyre());
+  front.position.y=.11;rear.position.set(0,.11,.45);
+  fork.add(front);g.add(rear);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }

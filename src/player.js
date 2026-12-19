@@ -175,7 +175,17 @@ export function createPlayer(scene) {
   // самокат под ногами (показывается, пока st.scooter > 0)
   const scooter = makeScooter();
   scooter.visible = false;
-  m.root.add(scooter);
+  // Общий поворот ездока и деки, независимо от камеры на перекрёстках.
+  const rideFrame=new THREE.Group();
+  m.root.add(rideFrame);
+  rideFrame.add(m.body,scooter);
+  const fork=scooter.getObjectByName('steeringFork');
+  const leftGrip=fork.getObjectByName('leftGrip'), rightGrip=fork.getObjectByName('rightGrip');
+  const handL=new THREE.Vector3(), handR=new THREE.Vector3();
+  function straighten(){
+    rideFrame.rotation.set(0,0,0);
+    fork.rotation.y=0;
+  }
 
   const st = {
     lane: 0, x: 0, fromX: 0, laneT: 1,   // полосы
@@ -195,6 +205,8 @@ export function createPlayer(scene) {
 
   const motion={};
   function resetMotion(){
+    straighten();
+    scooter.visible=false;
     Object.assign(motion,{steer:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
@@ -234,7 +246,7 @@ export function createPlayer(scene) {
     motion.age+=dt;
     if(st.air) motion.impact=0;
     scooter.visible = st.scooter > 0 && !st.dead;
-    if (st.dead) { motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
+    if (st.dead) { straighten(); motion.steer=0; m.root.rotation.z=0; // падаем на землю, если врезались в воздухе
       if (st.y > st.ground) { st.vy -= g * dt; st.y = Math.max(st.ground, st.y + st.vy * dt); }
       m.root.position.set(st.x, st.y, 0);
       if (!hero) m.body.rotation.x = Math.min(1.4, m.body.rotation.x + dt * 5);
@@ -283,12 +295,26 @@ export function createPlayer(scene) {
     const targetLean=st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT) : 0;
     // Смотрим вдоль изгиба тротуара с небольшим опережением.
     // На выходе из кармана уклон меняет знак, на прямом участке он нулевой.
-    let bend=0;
-    if ((st.lane===2 || (avenue.wide && st.lane===-3)) && !avenue.yard && !scooter.visible) {
+    let bend=0, heading=0, curve=0;
+    if ((st.lane===2 || (avenue.wide && st.lane===-3)) && !avenue.yard) {
       const ahead=st.distance+Math.min(1.4,speed*.065);
-      const slope=(laneX(st.lane,ahead+2)-laneX(st.lane,ahead-2))/4;
-      bend=THREE.MathUtils.clamp(Math.atan(slope)*2.65,-.7,.7);
+      const before=laneX(st.lane,ahead-2), after=laneX(st.lane,ahead+2);
+      const angle=Math.atan((after-before)/4);
+      if(scooter.visible){
+        // Дека следует касательной. Руль и наклон зависят от изменения
+        // направления, поэтому к концу каждого изгиба колёса выравниваются.
+        const weight=e*(1-Math.abs(targetLean));
+        heading=angle*weight;
+        const curvature=(after-2*laneX(st.lane,ahead)+before)/4;
+        curve=THREE.MathUtils.clamp(curvature*16,-1,1)*weight;
+      }else bend=THREE.MathUtils.clamp(angle*2.65,-.7,.7);
     }
+    if(scooter.visible){
+      const k=1-Math.exp(-dt*22);
+      rideFrame.rotation.y+=(-heading-rideFrame.rotation.y)*k;
+      rideFrame.rotation.z+=(-curve*.135-rideFrame.rotation.z)*k;
+      fork.rotation.y+=(-curve*.19-fork.rotation.y)*k;
+    }else straighten();
     // При свайпе приоритет у перестроения, к концу шага следуем изгибу.
     const steerTarget=targetLean+bend*e*(1-Math.abs(targetLean));
     motion.steer+=(steerTarget-motion.steer)*(1-Math.exp(-dt*31));
@@ -409,22 +435,21 @@ export function createPlayer(scene) {
     aim(mid, end, A.addScaledVector(dir, d), w);
   }
   const RIDE = {
-    hands: [[-0.27, 1.17, -0.42], [0.27, 1.17, -0.42]],   // ручки руля
     feet: [[-0.07, 0.27, -0.16], [0.08, 0.27, 0.24]],     // щиколотки: левая нога впереди, правая сзади
   };
   function ridePose(hero, w, crouch) {
     const r = hero.rig;
     if (!r) return;
-    const root = m.root;
-    root.updateMatrixWorld(true);
+    const root = rideFrame;
+    root.updateWorldMatrix(true,true);
     const toW = (p) => root.localToWorld(new THREE.Vector3(...p));
     const axisX = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
     // корпус вперёд к рулю (при подкате — ниже)
     applyWorld(r.Spine, new THREE.Quaternion().setFromAxisAngle(axisX, -(crouch ? 0.42 : 0.28)), w);
     applyWorld(r.Spine1, new THREE.Quaternion().setFromAxisAngle(axisX, -0.08), w);
     // руки на руль: локти вниз и в стороны
-    twoBone(r.LeftArm, r.LeftForeArm, r.LeftHand, toW(RIDE.hands[0]), toW([-1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
-    twoBone(r.RightArm, r.RightForeArm, r.RightHand, toW(RIDE.hands[1]), toW([1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
+    twoBone(r.LeftArm, r.LeftForeArm, r.LeftHand, leftGrip.getWorldPosition(handL), toW([-1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
+    twoBone(r.RightArm, r.RightForeArm, r.RightHand, rightGrip.getWorldPosition(handR), toW([1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
     // ноги на деку: колени вперёд
     twoBone(r.LeftUpLeg, r.LeftLeg, r.LeftFoot, toW(RIDE.feet[0]), toW([-0.2, 0.5, -1]).sub(toW([0, 0.5, 0])), w);
     twoBone(r.RightUpLeg, r.RightLeg, r.RightFoot, toW(RIDE.feet[1]), toW([0.2, 0.5, -1]).sub(toW([0, 0.5, 0])), w);
@@ -450,7 +475,7 @@ export function createPlayer(scene) {
     applyOutfit(outfitRig, outfit);
     const holder = new THREE.Group();
     holder.add(model);
-    m.root.add(holder);
+    rideFrame.add(holder);
     m.body.visible = false;                    // прячем временную модель
     const mixer = new THREE.AnimationMixer(model);
     const actions = {};

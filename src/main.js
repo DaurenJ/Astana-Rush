@@ -355,7 +355,10 @@ const lbui = createLeaderboardUI(root);
 for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
-  $('menuWallet').textContent = money(progress.wallet) + ' · LVL ' + progress.courierLevel;
+  const level = document.createElement('small');
+  level.className = 'levelTag';
+  level.textContent = 'LVL ' + progress.courierLevel;
+  $('menuWallet').replaceChildren(money(progress.wallet), ' ', level);
   const left = progress.missions.filter((m) => !m.done).length;
   for (const id of ['menuMis', 'oMis']) { const d = $(id).querySelector('.dot'); d.textContent = left; d.hidden = !left; }
 }
@@ -723,7 +726,19 @@ function gameOver() {
   const levelReward = progress.addWallet(gain) || 0;
   const dailyReward = dist >= 300 ? progress.claimDaily() : 0;
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
-  $('oWallet').textContent = t('+{0} в кошелёк · всего {1}', money(gain + bonus + levelReward + dailyReward), money(progress.wallet)) + ' · LVL ' + progress.courierLevel + (levelReward ? ' ↑ +' + money(levelReward) : '') + (dailyReward ? ' 🎁 +' + money(dailyReward) : '');
+  // Keep the credited amount separate from level and daily reward details.
+  const totalCredit = gain + bonus + levelReward + dailyReward;
+  const details = document.createElement('span');
+  details.className = 'rewardDetails';
+  const rewards = ['LVL ' + progress.courierLevel];
+  if (levelReward) rewards.push('↑ +' + money(levelReward));
+  if (dailyReward) rewards.push('🎁 +' + money(dailyReward));
+  for (const label of rewards) {
+    const tag = document.createElement('span');
+    tag.textContent = label;
+    details.append(tag);
+  }
+  $('oWallet').replaceChildren(t('+{0} в кошелёк · всего {1}', money(totalCredit), money(progress.wallet)), ' ', details);
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();

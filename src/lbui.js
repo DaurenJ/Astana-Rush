@@ -6,6 +6,9 @@ const css = `
 #lb, #lbName { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
 #lb[hidden], #lbName[hidden] { display: none; }
 #lb .rows { min-height: 220px; }
+#lb .raceInfo { text-align:center; font-size:13px; color:#4a5d75; margin:6px 0; }
+#lb .r.podium { border-radius:10px; background:#f2f6fa; }
+#lb .r.me { outline:1px solid #e5c65a; }
 #lb .r { display: grid; grid-template-columns: 38px 1fr auto; gap: 8px; align-items: center; padding: 9px 6px; border-top: 1px solid #e6ecf2; font-size: 15px; }
 #lb .r .n { font-weight: 900; text-align: center; color: #4a5d75; }
 #lb .r b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -28,7 +31,7 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 
   const lb = el(`<div id="lb" hidden><div class="panel"><h2>${th('Рекорды')}</h2>
-    <div class="tabs"><button type="button" data-k="dist" class="on">${th('Дистанция')}</button><button type="button" data-k="earn">${th('Заработок')}</button></div>
+    <div class="tabs"><button type="button" data-k="dist" class="on">${th('Дистанция')}</button><button type="button" data-k="earn">${th('Заработок')}</button><button type="button" data-k="week">${th('Неделя')}</button></div><p class="raceInfo"></p><p class="raceInfo personal"></p>
     <div class="rows"></div><p class="who"></p><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
   const nm = el(`<div id="lbName" hidden><div class="panel"><h2>${t('Как тебя записать в таблицу?')}</h2>
     <p>${t('Любое имя — без регистрации. Его увидят другие игроки.')}</p>
@@ -42,7 +45,20 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   const medal = (i) => ['🥇', '🥈', '🥉'][i] || String(i + 1);
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  let requestId=0;
+  function countdown(){
+    const info=lb.querySelector('.raceInfo');
+    if(kind!=='week'){info.textContent='';return;}
+    const d=new Date(Date.now()+5*3600e3);
+    const end=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+7-(d.getUTCDay()+6)%7);
+    const mins=Math.max(0,Math.ceil((end-d.getTime())/60000));
+    info.textContent='⏳ '+Math.floor(mins/1440)+'d '+Math.floor(mins%1440/60)+'h '+mins%60+'m';
+  }
+  setInterval(()=>{if(!lb.hidden)countdown();},30000);
   async function render() {
+    const req=++requestId;
+    countdown();
+    lb.querySelector('.personal').textContent='';
     for (const b of lb.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.k === kind);
     const rows = lb.querySelector('.rows');
     rows.innerHTML = `<div class="msg">${t('Загрузка…')}</div>`;
@@ -53,12 +69,15 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
     const want = kind;
     try {
       const { rows: list, me, field } = await leaderboard.top(kind);
-      if (want !== kind) return;
+      if (want !== kind || req!==requestId) return;
+      const index=list.findIndex(r=>r.uid===leaderboard.uid);
+      const rank=index>=0?index+1:me?.rank;
+      lb.querySelector('.personal').textContent=rank?'👤 #'+rank:'';
       if (!list.length) { rows.innerHTML = `<div class="msg">${t('Пока пусто — стань первым!')}</div>`; return; }
-      rows.innerHTML = list.map((r, i) => `<div class="r${r.uid === leaderboard.uid ? ' me' : ''}"><span class="n">${medal(i)}</span><b>${esc(r.name)}</b><span>${fmt(r, field)}</span></div>`).join('')
+      rows.innerHTML = list.map((r, i) => `<div class="r${i<3?' podium':''}${r.uid === leaderboard.uid ? ' me' : ''}"><span class="n">${medal(i)}</span><b>${esc(r.name)}</b><span>${fmt(r, field)}</span></div>`).join('')
         + (me ? `<div class="gap">…</div><div class="r me"><span class="n">${me.rank ?? '—'}</span><b>${esc(me.name)}</b><span>${fmt(me, field)}</span></div>` : '');
     } catch {
-      if (want === kind) rows.innerHTML = `<div class="msg">${t('Нет связи — таблица недоступна. Проверь интернет.')}</div>`;
+      if (want === kind && req===requestId) rows.innerHTML = `<div class="msg">${t('Нет связи — таблица недоступна. Проверь интернет.')}</div>`;
     }
   }
   for (const b of lb.querySelectorAll('.tabs button')) b.onclick = () => { kind = b.dataset.k; render(); };

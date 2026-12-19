@@ -193,7 +193,7 @@ function rideSet(on, k) {
 
 // Два тихих непрерывных слоя, без новых сетевых ресурсов.
 let ambience=null;
-function ambientSet(on,speed=0,night=false,winter=false,rail=false){
+function ambientSet(on,speed=0,night=false,winter=false,rail=false,rain=false,yard=false,jam=false){
   if(!ctx)return;
   if(!on && !ambience)return;
   if(!ambience){
@@ -201,7 +201,7 @@ function ambientSet(on,speed=0,night=false,winter=false,rail=false){
     const d=b.getChannelData(0);
     for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
     const src=ctx.createBufferSource();src.buffer=b;src.loop=true;
-    const layers=['lowpass','bandpass'].map(type=>{
+    const layers=['lowpass','bandpass','highpass'].map(type=>{
       const f=ctx.createBiquadFilter(),g=ctx.createGain();
       f.type=type;f.Q.value=.6;g.gain.value=0;
       src.connect(f);f.connect(g);g.connect(sfxBus);return {f,g};
@@ -209,12 +209,15 @@ function ambientSet(on,speed=0,night=false,winter=false,rail=false){
     src.start();ambience={src,layers,last:0};
   }
   const now=ctx.currentTime;
-  if(on && now-ambience.last<.2)return;
+  if(ambience.active===on && (!on || now-ambience.last<.2))return;
+  ambience.active=on;
   ambience.last=now;
-  const [traffic,wind]=ambience.layers;
-  traffic.f.frequency.setTargetAtTime(rail?360:220,now,.3);
+  const [traffic,wind,drizzle]=ambience.layers;
+  drizzle.f.frequency.setTargetAtTime(3400,now,.2);
+  drizzle.g.gain.setTargetAtTime(on&&rain ? .026 : 0,now,.4);
+  traffic.f.frequency.setTargetAtTime(rail?360:jam?285:yard?155:220,now,.3);
   wind.f.frequency.setTargetAtTime(winter?680:950,now,.3);
-  traffic.g.gain.setTargetAtTime(on?(night?.035:.075)+(rail?.025:0):0,now,.35);
+  traffic.g.gain.setTargetAtTime(on?((night ? .035 : .075)+(rail ? .025:0)+(jam ? .028:0))*(yard ? .45:1):0,now,.35);
   wind.g.gain.setTargetAtTime(on?(winter?.075:.035)+Math.min(24,Math.max(0,speed))*.002:0,now,.35);
 }
 
@@ -256,7 +259,7 @@ export const audio = {
     mode = m;
   },
   // темп растёт вместе со скоростью бега
-  ambient(on,speed,night,winter,rail) { ambientSet(on,speed,night,winter,rail); },
+  ambient(on,speed,night,winter,rail,rain,yard,jam) { ambientSet(on,speed,night,winter,rail,rain,yard,jam); },
   setTempo(speed) { tempo = 104 + Math.max(0, speed - 11) * 1.8; },
 
   suspend(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); },

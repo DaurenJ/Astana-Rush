@@ -63,7 +63,19 @@ export const progress = {
     S.wallet -= p; S.up[id] = (S.up[id] || 0) + 1; save(); listeners.forEach((f) => f());
     return true;
   },
-  addWallet(n) { S.wallet += Math.max(0, Math.round(n)); S.totalEarned += Math.max(0, n); save(); listeners.forEach((f) => f()); },
+  get courierLevel() { return 1 + Math.floor(Math.sqrt(Math.max(0, Number(S.totalEarned)||0)/25000)); },
+  get courierNext() { return 25000*this.courierLevel**2; },
+  addWallet(n) {
+    if (!Number.isFinite(n)) return 0;
+    const before=this.courierLevel;
+    S.wallet += Math.max(0, Math.round(n));
+    S.totalEarned = Math.max(0, Number(S.totalEarned)||0) + Math.max(0,n);
+    const after=this.courierLevel;
+    const reward=1000*(after-before)*(after+before+1)/2;
+    S.wallet+=reward;
+    save(); listeners.forEach((f) => f());
+    return reward;
+  },
   onChange(f) { listeners.push(f); },
   // ---- гардероб ----
   get outfit() { return S.outfit || 'courier'; },

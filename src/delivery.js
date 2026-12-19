@@ -206,7 +206,7 @@ export function createDelivery(scene) {
     const {robot,lost,lead,won}=race;
     const rival=robot?rover:rider;
     const side=left?-1:1;
-    const trackX=centerX(left?(avenue.yard?-1:-3):2);
+    const trackX=centerX(left?(avenue.leftWalk):2);
     if(lost && pickupTime<0){
       pickupTime=0;
       nextBag.getWorldPosition(boxStart);
@@ -396,7 +396,7 @@ export function createDelivery(scene) {
     }
     root.position.z = -ahead;
     root.rotation.y = left ? Math.PI : 0;
-    root.position.x = left ? centerX(avenue.yard ? -1 : -3) + laneX : centerX(2) - laneX;
+    root.position.x = left ? centerX(avenue.leftWalk) + laneX : centerX(2) - laneX;
     sign.rotation.y = left ? Math.PI + 0.35 : -0.35;
     sign.position.z = signPole.position.z = (left ? -1 : 1) * (kioskL/2 - 0.3);
     guides.forEach((g,i) => {
@@ -437,4 +437,5 @@ export function createDelivery(scene) {
 
   return { update, racePose, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
 }
+
 

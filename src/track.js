@@ -78,6 +78,7 @@ export function createTrack(scene) {
   scene.add(coinMesh);
   let obstacles = [], coins = [], reserved = [];
   let guideLane=null;
+  let nextFar=54,farOpen=-5;
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
@@ -98,6 +99,7 @@ export function createTrack(scene) {
   }
   function changeRoad(d) {
     clearRows();
+    nextFar=d+54;farOpen=-5;
     nextRow = d + 50;
     nextWorks = Math.max(nextWorks, d + 120);
     nextJam = Math.max(nextJam, d + 210);
@@ -106,6 +108,7 @@ export function createTrack(scene) {
   function reset() {
     clearRows();
     jam = null; nextJam = rnd(900, 1400);
+    nextFar=54;farOpen=-5;
     nextRail=0;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
@@ -159,7 +162,7 @@ export function createTrack(scene) {
   function addCoinRaw(lane, s, y) {
     const obj = coinPool.pop() || new THREE.Object3D();   // монета — только матрица для инстанс-меша
     obj.scale.setScalar(1);
-    coins.push({ lane, x: laneX(lane,s), s, y: y + (lane === 2 || lane === -3 || (avenue.yard && lane === -1) ? 0.15 : 0), obj, taken: 0 });
+    coins.push({ lane, x: laneX(lane,s), s, y: y + (lane === 2 || lane === avenue.leftWalk || (avenue.classic && (lane===-2 || lane===-3)) ? 0.15 : 0), obj, taken: 0 });
   }
 
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
@@ -248,7 +251,7 @@ export function createTrack(scene) {
     reserved.push({lane,from:Math.min(start,s)-2,to:Math.max(start,s)+3});
   }
   function sidewalkRow(s,lane,blocked,d,pace){
-    if(bayOffset(lane===2?1:-1,s)>0){
+    if(lane!==-7 && bayOffset(lane===2?1:-1,s)>0){
       for(let i=-2;i<=2;i++)addCoin(lane,s+2*i,.88);
       return;
     }
@@ -592,12 +595,40 @@ export function createTrack(scene) {
     for (let j = 0; j < n; j++) addCoin(lane, fromS + j * 2.4, 0.9);
   }
 
+  // Слева у каждой полосы своя скорость. Все машины одной полосы
+  // движутся с одинаковым коэффициентом и не догоняют соседей впереди.
+  function farRows(d,speed){
+    while(nextFar<d+CFG.viewDistance){
+      const s=nextFar,pace=Math.max(speedAt(s),speed);
+      nextFar+=Math.max(rnd(29,37),pace*1.22);
+      if(inDelivery(s,85) || inDelivery(s+10,85))continue;
+      if(Math.random()<.68)farOpen=farOpen===-5?(Math.random()<.5?-6:-4):-5;
+      let outside=false;
+      for(let lane=-6;lane<=-4;lane++){
+        if(lane===farOpen || Math.random()<.24)continue;
+        const k=.22+.04*(lane+6);
+        const car=addObstacle('car',lane,s-k*(s-d));
+        car.k=-k;
+        if(lane===-6)outside=true;
+      }
+      sidewalkRow(s,-7,outside,d,pace);
+      for(let j=-2;j<=2;j++)addCoin(farOpen,s+j*2,.88);
+      const guide=Math.random()<.5?-2:-3;
+      for(let j=-1;j<=1;j++)addCoin(guide,s+j*2,.85);
+      if(Math.random()<.55)addObstacle('cones',-5-guide,s);
+    }
+  }
+
   // ---------- кадр ----------
   // d — дистанция игрока, speed — скорость, player — состояние для столкновений
   // slow — во сколько раз игрок сейчас медленнее обычного (у точки доставки):
   // встречные машины замедляются так же, чтобы встретиться там, где задумано
   function update(dt, d, speed, alive, slow = 1, px = 0) {
     time += dt;
+    if(avenue.classic){
+      if(quiet)nextFar=Math.max(nextFar,d+CFG.viewDistance+10);
+      else farRows(d,speed);
+    }
     if(avenue.wide && !quiet)wideBuses(d);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
@@ -966,5 +997,6 @@ export function createTrack(scene) {
   reset();
   return { changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
+
 
 

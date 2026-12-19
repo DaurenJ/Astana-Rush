@@ -31,9 +31,11 @@ export function createLRT(scene) {
   const rail = new THREE.MeshStandardMaterial({ color: 0x8d939a, roughness: 0.4, metalness: 0.7 });
 
   // пролёт: опора-«молоток» и кусок полотна длиной SPAN (опора в начале пролёта)
+  const safety=new THREE.MeshStandardMaterial({color:0xffbd33,emissive:0x523000});
   function makeSpan() {
     const g = new THREE.Group();
     g.add(box(1.5, DECK_Y - 0.6, 1.5, concrete, 0, (DECK_Y - 0.6) / 2, 0));
+    for(const y of [.58,1.05])g.add(box(1.515,.14,1.515,safety,0,y,0));
     g.add(box(5.2, 1.0, 1.9, concreteDark, 0, DECK_Y - 0.4, 0));
     const deck = box(7.4, 0.8, SPAN, [concrete, concrete, concrete, underside, concrete, concrete], 0, DECK_Y + 0.4, -SPAN / 2);
     g.add(deck);
@@ -78,7 +80,7 @@ export function createLRT(scene) {
     roof.position.set(0, DECK_Y + 5.3, 0);
     station.add(roof);
     // башня с эскалатором и лифтом — к тротуару разделителя
-    station.add(box(4, DECK_Y + 5, 6, glass, 0, (DECK_Y + 5) / 2, L / 2 + 3));
+    station.add(box(1.85, DECK_Y + 5, 6, glass, 0, (DECK_Y + 5) / 2, L / 2 + 3));
     station.add(box(4.2, 0.4, 6.2, frame, 0, DECK_Y + 5.2, L / 2 + 3));
     // табличка с названием — торцом к игроку
     const sign = box(9, 1.3, 0.2, signMat, 0, DECK_Y + 7.0, L / 2 + 0.2);
@@ -142,7 +144,7 @@ export function createLRT(scene) {
 
   function segAt(s, segments) { return segments.find((g) => s >= g.from - 160 && s <= g.to + 20) || null; }
 
-  function update(dt, d) {
+  function update(dt, d, holdNext=false) {
     // пролёты в зоне видимости
     want.clear();
     const segments = segs(d);
@@ -209,7 +211,7 @@ export function createLRT(scene) {
       if(!waiting)tr.s += tr.v * dt;
       clampHead();                                     // доехал до конца эстакады — стоит в тупике
       let lo = tr.v < 0 ? tr.s : tr.s - TRAIN_LEN, hi = lo + TRAIN_LEN;
-      if (hi < d - 60 || (!waiting && tr.v > 0 && lo > d + 240)){
+      if (!holdNext && (hi < d - 60 || (!waiting && tr.v > 0 && lo > d + 240))){
         respawn();
         lo=tr.v<0?tr.s:tr.s-TRAIN_LEN;hi=lo+TRAIN_LEN;
       }
@@ -257,6 +259,19 @@ export function createLRT(scene) {
     if(!g || Math.abs(g.station-s)<60)return 0;
     return s<g.station ? g.station-60 : g.to;
   }
-  return { runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
+  // Опоры стоят в начале каждого пролёта. У станции есть ещё кабина лифта.
+  function crossingClear(from,to){
+    const clearance=1.25;
+    for(const seg of segs(from)){
+      const k=Math.max(0,Math.ceil((from-clearance-seg.from)/SPAN));
+      const pole=seg.from+k*SPAN;
+      if(pole<=seg.to && pole<=to+clearance)return false;
+      const lift=seg.station-27;
+      if(lift+3.55>=from && lift-3.55<=to)return false;
+    }
+    return true;
+  }
+  return { crossingClear, runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, setTrainModel, STATIONS, train, tr };
 }
+
 

@@ -14,9 +14,6 @@ import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders } from './park.js';
 import { makeTreeSlot } from './trees.js';
-import { roll } from './vehicleFx.js';
-import { nextCar, makeFleetCar } from './fleet.js';
-import { makeAnyCar } from './props.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 
 const NEAR = 18;                         // объекты живут от z = +NEAR (за камерой)
@@ -226,6 +223,22 @@ export function createWorld(scene) {
 
   // слева — разделитель с газоном и красными цветами по краям, как на Мәңгілік Ел
   const MED_TILE = 6;
+  function drawPaths(g,w,h,snow){
+    for(const side of [-1,1]){
+      const cx=w*(.5+side*1.55/CFG.median), width=w*.21;
+      g.fillStyle=snow?'#9eacb8':'#827b73';
+      g.fillRect(cx-width/2,0,width,h);
+      for(let row=0;row<12;row++){
+        const y=row*h/12;
+        g.fillStyle=snow?(row%2?'#c8d5df':'#cdd9e3'):(row%2?'#cabb9e':'#c2b49a');
+        g.fillRect(cx-width/2+2,y+1,width-4,h/12-1);
+        g.fillStyle='#394c572b';
+        g.fillRect(cx+(row%2?-.17:.17)*width,y,1,h/12);
+      }
+      g.fillStyle=snow?'#fff':'#fff0cb';
+      for(const edge of [-1,1])g.fillRect(cx+edge*(width/2-4),0,2,h);
+    }
+  }
   const medTex = canvasTex(384,384,(g,w,h)=>{
     meadow(g,w,h);
     // Партерная полоса из чередующихся красных и золотистых ромбов.
@@ -239,6 +252,7 @@ export function createWorld(scene) {
         g.fillStyle='#ffffff38';g.fillRect(dx-2,y-2,3,2);
       }
     }
+    drawPaths(g,w,h,false);
   });
   medTex.repeat.set(1, len / MED_TILE);
   const medL = CFG.roadHalf, medR = CFG.roadHalf + CFG.median;
@@ -249,6 +263,7 @@ export function createWorld(scene) {
     g.fillStyle = '#eef3f7'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(160,180,200,${0.08 + Math.random() * 0.12})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 2); }
     for (let i = 0; i < 70; i++) { g.fillStyle = 'rgba(110,90,70,0.6)'; g.fillRect(Math.random() * w, Math.random() * h, 1, 5); }
+    drawPaths(g,w,h,true);
   });
   medSnow.repeat.set(1, len / MED_TILE);
   const edges = [curbAt(-(medL + 0.05)), curbAt(-(medR - 0.05))];
@@ -336,6 +351,7 @@ export function createWorld(scene) {
   function visibleAt(p,s) {
     if(p.kind==='building' && p.side>0 && graciaAllowed &&
        s+p.footprint.from<graciaS+26 && s+p.footprint.to>graciaS-26)return false;
+    if(avenue.classic && p.side<0 && !p.obj.userData.farRow && (p.kind==='tree'||p.kind==='street'||p.kind==='banner') && clearFn(-1,s,'median'))return false;
     if(p.kind==='stop')return stopAllowed(p.side,s);
     if(!avenue.yard && (p.side>0 || avenue.wide || p.obj.userData.farRow)){
       const station=nearestStop(p.side,s);
@@ -520,9 +536,9 @@ export function createWorld(scene) {
     const g = makeTreeSlot();
     g.position.y=0.15;
     g.userData.farRow=far;
-    if (far) { g.position.x = -(medR + CFG.farRoad + 1.4); g.scale.setScalar(0.9); return g; }   // за встречной проезжей частью
+    if (far) { g.position.x = -(medR + CFG.farRoad + 3.15); g.scale.setScalar(0.9); return g; }   // за встречной проезжей частью
     if (s > 0) g.position.x = CFG.roadHalf + CFG.sidewalk - 0.7;
-    else { g.position.x = -(medL + medR) / 2 + (Math.random() < 0.5 ? -1.3 : 1.3); g.scale.setScalar(0.72); } // молодые деревья на разделителе
+    else { g.position.x = -(medL + medR) / 2; g.scale.setScalar(0.72); } // молодые деревья на разделителе
     g.userData.originalX=g.position.x;
     return g;
   }
@@ -600,7 +616,8 @@ export function createWorld(scene) {
     // На разделителе — между бордюром и опорами LRT. На тротуарах
     // цветы у дальнего края, за линией курьера и гуляющих пешеходов.
     const edge=side>0?CFG.roadHalf:avenue.yard?avenue.yardLeft:avenue.left;
-    gap.x=median ? -(medL+1.39) : edge+side*(CFG.sidewalk-(side>0 ? .55 : .79));
+    if(median && clearFn(-1,s,'median'))return;
+    gap.x=median ? -(medL+medR)/2 : edge+side*(CFG.sidewalk-(side>0 ? .55 : .79));
     gap.width=median ? 1.10 : side>0 ? .74 : .96;
     gap.palette=(Math.floor(s/25)+(side>0?1:0))&1;
     gap.open=true;
@@ -776,23 +793,8 @@ export function createWorld(scene) {
   }
   addProp(crossing(), -60, CFG.crossEvery, 0, 'cross');
 
-  // ---------- поток машин по второй проезжей части (едут в ту же сторону) ----------
-  const farLanes = [-1, 0, 1].map((k) => farX + k * CFG.laneWidth * 1.05);
+  // Все машины на обеих дорогах теперь принадлежат track.
   const traffic = [];
-  // Четыре машины на полосу. Внутри полосы скорость общая, чтобы
-  // при повторении потока никто не догонял и не проезжал сквозь соседа.
-  const trafficSpan=CFG.viewDistance+50;
-  const laneSpeeds=[17.5,14.5,11.5];
-  const carCount=farLanes.length*4;
-  for (let i = 0; i < carCount; i++) {
-    const car = makeFleetCar(nextCar()) || bake(makeAnyCar(), { collapse: true });
-    if (car.isGroup) skipHiddenTransforms(car);
-    car.rotation.y = Math.PI;                        // к нам задом
-    scene.add(car);
-    const lane=i%farLanes.length;
-    car.position.set(farLanes[lane],0,10-i*trafficSpan/carCount-Math.random()*11);
-    traffic.push({obj:car,v:laneSpeeds[lane]});
-  }
 
   // Спокойная прогулка вне игровых полос. Короткие маршруты вдоль квартала
   // позволяют не заходить в павильоны и не появляться перед самым игроком.
@@ -891,12 +893,6 @@ export function createWorld(scene) {
     showGracia();
     const dz = speed * dt;
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;
-    for (const c of traffic) {
-      if(c.obj.visible) roll(c.obj,c.v*dt);
-      c.obj.position.z += (speed - c.v) * dt;        // мир едет на нас, машина — от нас
-      if (c.obj.position.z > 20) c.obj.position.z-=trafficSpan;
-      else if (c.obj.position.z < 20-trafficSpan) c.obj.position.z+=trafficSpan;
-    }
     for (const p of props) {
       p.obj.position.z += dz;
       // Дальние пассажиры получают позу по абсолютному времени, без замедления шага.
@@ -992,7 +988,6 @@ export function createWorld(scene) {
     for (const part of yardParts) part.visible = avenue.yard;
     for (const part of wideParts) part.visible = avenue.wide;
     for (const part of [road, median, farRoad, ...edges]) part.visible = avenue.classic;
-    for (const c of traffic) c.obj.visible = avenue.classic;
     for(const p of props) if(p.kind==='banner' && p.side<0)
       p.obj.position.x=avenue.wide ? avenue.left-4.25 : -(medL+medR)/2;
     for(const p of props) if(p.kind==='tree' && p.side<0 && !p.obj.userData.farRow) {
@@ -1002,5 +997,10 @@ export function createWorld(scene) {
     setWinter(medMat.map === medSnow);
     refresh(d,clearFn,null,true);
   }
-  return { traffic, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween };
+  const dividers=props.filter(p=>p.kind==='mlamp'||(p.side<0 && !p.obj.userData.farRow && ['tree','street','banner'].includes(p.kind)));
+  function medianClear(distance){
+    return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
+  }
+  return { traffic, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween };
 }
+

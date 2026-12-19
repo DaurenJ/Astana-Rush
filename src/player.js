@@ -220,7 +220,7 @@ export function createPlayer(scene) {
   function act(a) {
     if (st.dead) return;
     if (a === 'left' || a === 'right') {
-      const to = Math.max(avenue.wide ? -3 : -1, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
+      const to = Math.max(avenue.leftWalk, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
       if (to !== st.lane) { st.prevLane = st.lane; st.fromX = st.x; st.lane = to; st.laneT = 0; }
     } else if (a === 'jump') {
       if (!st.air || st.edgeTime>0) {
@@ -277,6 +277,10 @@ export function createPlayer(scene) {
       const gravity=g*(st.dropping ? CFG.fastDrop : 1);
       st.y += (st.vy - .5*gravity*dt)*dt;
       st.vy -= gravity*dt;
+      if(st.underDeck && st.vy>0 && st.y>4.45){
+        st.y=4.45;
+        st.vy=0;
+      }
       if (st.y <= st.ground && st.vy <= 0) {
         motion.age=0;
         motion.impact=THREE.MathUtils.clamp(-st.vy/v0,.18,1.25);
@@ -772,4 +776,5 @@ export function createPlayer(scene) {
 
   return { st, act, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
+
 

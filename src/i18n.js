@@ -107,7 +107,7 @@ const KK = {
   'LRT · ← На трамплин слева': 'LRT · ← Сол жақтағы трамплинге шық',
   '⚡ LRT · ↑ Прыгай с автобуса!': '⚡ LRT · ↑ Автобустан секір!',
   'LRT · → Спуск на дорогу': 'LRT · → Жолға түс',
-  'LRT · ← → Смена пути': 'LRT · ← → Жол ауыстыру',
+  'LRT · ← → Смена пути · Ещё раз — спуск': 'LRT · ← → Жол ауыстыру · Тағы бір рет — түсу',
   '⚡ LRT · ↑ На крышу поезда': '⚡ LRT · ↑ Пойыз төбесіне',
   'LRT · ↑ Прыжок с энергией': 'LRT · ↑ Энергиямен секір',
   'LRT · На крыше! → На пути': 'LRT · Пойыз төбесінде! → Жолға түс',
@@ -377,7 +377,7 @@ const EN = {
   'LRT · ← На трамплин слева': 'LRT · ← Take the left ramp',
   '⚡ LRT · ↑ Прыгай с автобуса!': '⚡ LRT · ↑ Jump off the bus!',
   'LRT · → Спуск на дорогу': 'LRT · → Return to the road',
-  'LRT · ← → Смена пути': 'LRT · ← → Switch tracks',
+  'LRT · ← → Смена пути · Ещё раз — спуск': 'LRT · ← → Switch tracks · Again to exit',
   '⚡ LRT · ↑ На крышу поезда': '⚡ LRT · ↑ Jump onto the train',
   'LRT · ↑ Прыжок с энергией': 'LRT · ↑ Jump with energy',
   'LRT · На крыше! → На пути': 'LRT · On the roof! → Back to tracks',
@@ -651,4 +651,5 @@ export function applyStatic(root = document) {
   for (const el of root.querySelectorAll('[data-th]')) { const k = el.dataset.th || el.innerHTML.trim(); el.dataset.th = k; el.innerHTML = t(k); }
 }
 export const _dicts = DICT;   // для проверки полноты
+
 

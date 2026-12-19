@@ -54,6 +54,14 @@ const listeners = [];
 export const progress = {
   fmt,
   get wallet() { return S.wallet; },
+  get dailyStreak() { return S.dailyStreak || 0; },
+  get dailyClaimed() { return S.lastPlayedDay === today(); },
+  get dailyReward() {
+    if (this.dailyClaimed) return 0;
+    const d=new Date(); d.setDate(d.getDate()-1);
+    const yesterday=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+    return 1000*Math.min(7,S.lastPlayedDay===yesterday ? this.dailyStreak+1 : 1);
+  },
   level: (id) => S.up[id] || 0,
   value: (id) => UPGRADES[id].value(S.up[id] || 0),
   nextPrice(id) { const lv = S.up[id] || 0; return lv >= UPGRADES[id].max ? null : price(UPGRADES[id], lv); },
@@ -74,6 +82,15 @@ export const progress = {
     const reward=1000*(after-before)*(after+before+1)/2;
     S.wallet+=reward;
     save(); listeners.forEach((f) => f());
+    return reward;
+  },
+  claimDaily() {
+    const reward=this.dailyReward;
+    if (!reward) return 0;
+    S.dailyStreak=reward/1000;
+    S.lastPlayedDay=today();
+    S.wallet+=reward;
+    save(); listeners.forEach(f=>f());
     return reward;
   },
   onChange(f) { listeners.push(f); },
@@ -102,6 +119,11 @@ export const progress = {
         S.wallet += p.reward;
         done.push({ text: p.text(m.goal), reward: p.reward });
       }
+    }
+    if (done.length && S.missions.length===3 && S.missions.every(m=>m.done) && S.dailyBonusDay!==S.day) {
+      S.dailyBonusDay=S.day;
+      S.wallet+=5000;
+      done.push({text:'3/3 ✓',reward:5000});
     }
     if (done.length) { save(); listeners.forEach((f) => f()); }
     else if (!set) save();

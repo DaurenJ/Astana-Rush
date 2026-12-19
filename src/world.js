@@ -703,23 +703,26 @@ export function createWorld(scene) {
   // ---------- поток машин по второй проезжей части (едут в ту же сторону) ----------
   const farLanes = [-1, 0, 1].map((k) => farX + k * CFG.laneWidth * 1.05);
   const traffic = [];
-  for (let i = 0; i < 9; i++) {
+  // Четыре машины на полосу. Внутри полосы скорость общая, чтобы
+  // при повторении потока никто не догонял и не проезжал сквозь соседа.
+  const trafficSpan=CFG.viewDistance+50;
+  const laneSpeeds=[17.5,14.5,11.5];
+  const carCount=farLanes.length*4;
+  for (let i = 0; i < carCount; i++) {
     const car = makeFleetCar(nextCar()) || bake(makeAnyCar(), { collapse: true });
     car.rotation.y = Math.PI;                        // к нам задом
     scene.add(car);
-    traffic.push({ obj: car, v: 0 });
+    const lane=i%farLanes.length;
+    car.position.set(farLanes[lane],0,10-i*trafficSpan/carCount-Math.random()*11);
+    traffic.push({obj:car,v:laneSpeeds[lane]});
   }
-  function respawnCar(c, z) {
-    c.obj.position.set(farLanes[(Math.random() * 3) | 0], 0, z);
-    c.v = 10 + Math.random() * 8;
-  }
-  traffic.forEach((c, i) => respawnCar(c, -10 - i * 16 - Math.random() * 8));
 
   // Спокойная прогулка вне игровых полос. Короткие маршруты вдоль квартала
   // позволяют не заходить в павильоны и не появляться перед самым игроком.
   const walkers=[];
   const stops=props.filter(p=>p.kind==='stop');
-  const cast=['schoolgirl','woman','youth','schoolboy','man','girl'];
+  const cast=['schoolgirl','woman','youth','schoolboy','man','girl','woman','elder'];
+  const walkSpacing=13, walkSpan=cast.length*walkSpacing;
   for(const [i,kind] of cast.entries()){
     const obj=makePed({kind,anim:'walk',t:Math.random()*2});
     if(!obj)continue;
@@ -727,7 +730,7 @@ export function createWorld(scene) {
     scene.add(obj);
     const school=kind.startsWith('school');
     const pace=school?1.04+Math.random()*.15:1.08+Math.random()*.42;
-    const route={side:i%2?-1:1,offset:14+i*16,center:0,phase:i*3.71,pace,elapsed:0,allowed:false};
+    const route={side:i%2?-1:1,offset:14+i*walkSpacing,center:0,phase:i*3.71,pace,elapsed:0,allowed:false};
     walkers.push({...route,obj,lateral:school?-.27:0});
     if(school){
       const friend=makePed({kind:kind==='schoolboy'?'schoolgirl':'schoolboy',anim:'walk',t:Math.random()*2});
@@ -751,7 +754,7 @@ export function createWorld(scene) {
   }
   function stroll(dt,quality){
     for(const p of walkers){
-      if(dNow>p.center+14)placeWalker(p,p.center+96);
+      if(dNow>p.center+14)placeWalker(p,p.center+walkSpan);
       const ahead=p.center-dNow;
       if(!p.allowed || ahead>(quality>=2?46:68)){
         p.obj.visible=false;
@@ -787,8 +790,8 @@ export function createWorld(scene) {
     for (const c of traffic) {
       if(c.obj.visible) roll(c.obj,c.v*dt);
       c.obj.position.z += (speed - c.v) * dt;        // мир едет на нас, машина — от нас
-      if (c.obj.position.z > 20) respawnCar(c, -CFG.viewDistance - Math.random() * 20);
-      else if (c.obj.position.z < -CFG.viewDistance - 30) respawnCar(c, 18);
+      if (c.obj.position.z > 20) c.obj.position.z-=trafficSpan;
+      else if (c.obj.position.z < 20-trafficSpan) c.obj.position.z+=trafficSpan;
     }
     for (const p of props) {
       p.obj.position.z += dz;

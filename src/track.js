@@ -266,7 +266,7 @@ export function createTrack(scene) {
     if(blocked===0){
       const k=.2;
       addObstacle('car',0,s+k*(s-d),1).k=k;
-    }else addObstacle(Math.random()<.7?'car':'cones',1,s);
+    }else addObstacle(Math.random()<.84?'car':'cones',1,s);
     sidewalkRow(s,-1,blocked===0,d,pace);
     sidewalkRow(s,2,blocked===1,d,pace);
     guideCoins(s,open);
@@ -338,7 +338,7 @@ export function createTrack(scene) {
 
   function wideRow(s,d,pace){
     const first=obstacles.length;
-    const open=nextGuide(-2,1),density=.51+.22*difficulty(s);
+    const open=nextGuide(-2,1),density=.64+.20*difficulty(s);
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
       if(lane===open || Math.random()>density)continue;
@@ -385,7 +385,7 @@ export function createTrack(scene) {
       const ok = [0, 1, 2].filter((c) => lastPass.every((p) => Math.abs(c - p) <= 1) && !isReserved(c - 1, s) && !(busRight && c === 2));
       if (ok.length && !ok.includes(open)) open = ok[(Math.random() * ok.length) | 0];
     }
-    const emptyChance = 0.55 - 0.4 * k;
+    const emptyChance = 0.46 - 0.34 * k;
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
@@ -393,7 +393,9 @@ export function createTrack(scene) {
       if (i === open) {
         if (s>160 && !forced && Math.random() < .16+.31*k) types[i] = pick(ACTIONS);
       } else if (Math.random() > emptyChance) {
-        types[i] = Math.random() < 0.6 ? pick(BLOCKERS) : pick(ACTIONS);
+        // Дополнительный поток — легковые машины, без новых рядов препятствий.
+        const rollType=Math.random();
+        types[i] = rollType < .10 ? 'car' : rollType < .64 ? pick(BLOCKERS) : pick(ACTIONS);
       }
     }
     // совсем пустой ряд в начале — нормально, но не подряд

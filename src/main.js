@@ -803,13 +803,15 @@ function gameOver() {
   const dailyReward = dist >= 300 ? progress.claimDaily() : 0;
   const bonus = runMissions.reduce((a, m) => a + m.reward, 0);
   // Keep the credited amount separate from level and daily reward details.
-  const totalCredit = gain + bonus + levelReward + dailyReward;
+  const weeklyCredit=progress.weeklyCredit || 0;
+  const totalCredit = gain + bonus + levelReward + dailyReward + weeklyCredit;
   const details = document.createElement('span');
   details.className = 'rewardDetails';
   const rewards = ['LVL ' + career.level,'+'+(career.xp-previous.xp)+' XP'];
   if(career.title!==previous.title) rewards.push(t(career.title));
   for(const o of locked) if(progress.owns(o.id))rewards.push('👕 '+t(o.name));
   if (levelReward) rewards.push('↑ +' + money(levelReward));
+  if(weeklyCredit)rewards.push('📅 +'+money(weeklyCredit));
   if (dailyReward) rewards.push('🎁 +' + money(dailyReward));
   for (const label of rewards) {
     const tag = document.createElement('span');

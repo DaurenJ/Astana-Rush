@@ -42,12 +42,12 @@ const css = `
 .menuBtns button .dot { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e0453a; color: #fff; font-size: 12px; }
 #oWallet { margin: 10px 0 0; padding: 8px; border-radius: 12px; background: #eaf8f0; color: #0d7a4a; font-weight: 800; font-size: 15px; }
 #oMissions { margin: 6px 0 0; font-size: 13px; color: #0d7a4a; font-weight: 700; }
-#shop .careerHead {padding:13px 14px;background:linear-gradient(125deg,#07233e,#09516a);color:white;border-radius:16px;font-size:13px;line-height:1.55}
-#shop .careerHead b {font-size:17px;color:#ffe078}
-#shop .careerHead progress {display:block;width:100%;height:12px;accent-color:#00cdb2;margin:6px 0}
-#shop .careerRow {display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #deebf3;padding:7px 2px;font-size:var(--body)}
-#shop .careerRow :last-child {text-align:right}
-#shop .careerRule {color:#395775;font-size:var(--caption);text-align:center}
+:is(#shop,#missions) .careerHead {padding:13px 14px;background:linear-gradient(125deg,#07233e,#09516a);color:white;border-radius:16px;font-size:13px;line-height:1.55}
+:is(#shop,#missions) .careerHead b {font-size:17px;color:#ffe078}
+:is(#shop,#missions) .careerHead progress {display:block;width:100%;height:12px;accent-color:#00cdb2;margin:6px 0}
+:is(#shop,#missions) .careerRow {display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #deebf3;padding:7px 2px;font-size:var(--body)}
+:is(#shop,#missions) .careerRow :last-child {text-align:right}
+:is(#shop,#missions) .careerRule {color:#395775;font-size:var(--caption);text-align:center}
 #toMenu { width: 100%; min-height: 46px; margin-top: 8px; border: 0; border-radius: 14px; background: #eef2f6; color: #0d3a63; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
 `;
 
@@ -56,7 +56,7 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 
   const shop = el(`<div id="shop" hidden><div class="panel"><h2>${th('Магазин')}</h2><p class="wal"></p><div class="tabs"><button type="button" data-tab="up" class="on">${th('⬆ Прокачка')}</button><button type="button" data-tab="wear">${th('👕 Гардероб')}</button><button type="button" data-tab="profile">${th('Профиль')}</button></div><div class="list"></div><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
-  const mis = el(`<div id="missions" hidden><div class="panel"><h2>${th('Задания дня')}</h2><p class="wal"></p><div class="list"></div><button class="close" type="button">${th('ПОНЯТНО')}</button></div></div>`);
+  const mis = el(`<div id="missions" hidden><div class="panel"><h2>${th('Задания')}</h2><p class="wal"></p><div class="tabs"><button type="button" data-period="day">${th('Сегодня')}</button><button type="button" data-period="week">${th('📅 Неделя')}</button></div><div class="list"></div><button class="close" type="button">${th('ПОНЯТНО')}</button></div></div>`);
   root.append(shop, mis);
 
   let tab = 'up';
@@ -127,9 +127,36 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
       list.appendChild(row);
     }
   }
+  let period='day';
+  const periodButtons=mis.querySelectorAll('[data-period]');
+  for(const b of periodButtons)b.onclick=()=>{
+    period=b.dataset.period;
+    renderMissions();
+    mis.querySelector('.panel').scrollTop=0;
+  };
+  function renderWeekly(list){
+    const w=progress.weekly;
+    const head=el('<div class="careerHead"></div>');
+    head.innerHTML='<b>'+w.done+'/'+w.goals.length+' · '+(w.complete?'✓ ':'+')+progress.fmt(w.extra)+'</b><div>'+th('Бонус за все цели недели')+'</div>';
+    list.appendChild(head);
+    for(const m of w.goals){
+      const row=el('<div class="mis'+(m.done?' done':'')+'"><p>'+th(m.label,m.goal.toLocaleString('ru-RU'))+'</p><div class="bar"><i></i></div><div class="row"><span></span><span></span></div></div>');
+      row.querySelector('i').style.width=100*m.have/m.goal+'%';
+      row.querySelector('.row span').textContent=m.have.toLocaleString('ru-RU')+' / '+m.goal.toLocaleString('ru-RU');
+      row.querySelector('.row span:last-child').textContent=(m.done?'✓ ':'+')+progress.fmt(m.reward);
+      list.appendChild(row);
+    }
+    list.appendChild(el('<p class="careerRule">'+th('Награды после забега. Сброс в понедельник, 00:00 по Астане.')+'</p>'));
+  }
   function renderMissions() {
+    for(const b of periodButtons){
+      const active=b.dataset.period===period;
+      b.classList.toggle('on',active);
+      b.setAttribute('aria-pressed',String(active));
+    }
     mis.querySelector('.wal').textContent = t('Кошелёк: {0}', progress.fmt(progress.wallet));
     const list = mis.querySelector('.list'); list.innerHTML = '';
+    if(period==='week'){renderWeekly(list);return;}
     const daily=el('<div class="mis"><p>🎁 Daily · 300 m</p><div class="row"><span>🔥 '+progress.dailyStreak+'/7</span><span></span></div></div>');
     daily.querySelector('.row span:last-child').textContent=progress.dailyClaimed ? '✓' : '+'+progress.fmt(progress.dailyReward);
     list.appendChild(daily);
@@ -146,7 +173,7 @@ export function createShop(root, { onUpgrade, onWear } = {}) {
 
   return {
     openShop(section) { tab=section || (tab==='profile'?'up':tab); renderShop(); shop.hidden = false; shop.querySelector('.panel').scrollTop=0; },
-    openMissions() { renderMissions(); mis.hidden = false; },
+    openMissions() { renderMissions(); mis.hidden = false; mis.querySelector('.panel').scrollTop=0; },
     get open() { return !shop.hidden || !mis.hidden; },
   };
 }

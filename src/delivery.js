@@ -356,7 +356,6 @@ export function createDelivery(scene) {
 
   // s — позиция точки на маршруте, d — дистанция игрока
   function update(dt, s, d, pal, next = pal, left = false) {
-    playerDistanceDelta=d-lastDistance;lastDistance=d;
     time += dt;
     setColor(pal, next);
     const ahead = s - d;

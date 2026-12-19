@@ -972,7 +972,10 @@ function step(dt) {
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.update(dt, speed);
   sounds(dt, wasAir);
-  world.update(dt, speed, player.st.distance,perf.level);
+  const block500=Math.floor(player.st.distance/500);
+  const cheering=state==='run' && block500>0 && player.st.distance%500<55;
+  if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
+  world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering);
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance) || placeLabel;
   updateInspector(dt);

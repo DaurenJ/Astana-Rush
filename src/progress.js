@@ -93,6 +93,15 @@ function recordWeek(run){
   }
   S.wallet+=weeklyCredit;
 }
+const medals=[
+  ['📦','Первая доставка','deliveries',1],
+  ['⚡','Экспресс','express',5],
+  ['💎','Особый клиент','vip',5],
+  ['🔥','Без промаха','chain',6],
+  ['🏃','Марафонец','meters',42195],
+  ['🏙️','Знаток столицы','deliveries',100]
+];
+if(!Array.isArray(S.history))S.history=[];
 const listeners = [];
 export const progress = {
   fmt,
@@ -121,6 +130,17 @@ export const progress = {
     return {...C,level,xp:xp(),start:250*(level-1)**2,next:this.courierNext,
       title:titles[rank][1],nextTitle:titles[rank+1],earned:count(S.totalEarned)};
   },
+  get medals(){
+    return medals.map(([icon,name,key,goal])=>({
+      icon,name,key,goal,have:Math.min(C[key],goal),done:C[key]>=goal
+    }));
+  },
+  get history(){
+    return S.history.slice(0,10).map(x=>({
+      date:count(x?.date),meters:count(x?.meters),deliveries:count(x?.deliveries),
+      gain:count(x?.gain),record:x?.record===true
+    }));
+  },
   get weeklyCredit(){return weeklyCredit;},
   get weekly(){
     const w=currentWeek();
@@ -135,6 +155,9 @@ export const progress = {
     const before=this.courierLevel;
     if(run && (count(run.meters)||count(run.deliveries))){
       recordWeek(run);
+      S.history.unshift({date:Date.now(),meters:count(run.meters),deliveries:count(run.deliveries),
+        gain:count(n),record:run.record===true});
+      if(S.history.length>10)S.history.length=10;
       C.runs++;
       C.meters+=count(run.meters);
       C.deliveries+=count(run.deliveries);

@@ -46,25 +46,56 @@ export function createWeather(scene) {
   moon.scale.setScalar(70); moon.position.set(-140, 170, -380); moon.visible = false;
   scene.add(moon);
 
-  let on = false, night = false, time = 0;
+  // Одна геометрия на весь дождь, без выделений памяти в цикле.
+  const drops=new Float32Array(640*6);
+  const lines=new THREE.BufferGeometry();
+  const points=new THREE.BufferAttribute(drops,3).setUsage(THREE.DynamicDrawUsage);
+  lines.setAttribute('position',points);
+  const rain=new THREE.LineSegments(lines,new THREE.LineBasicMaterial({
+    color:0xb9e6ff,transparent:true,opacity:.36,depthWrite:false
+  }));
+  rain.visible=false;rain.frustumCulled=false;scene.add(rain);
+  const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let on = false, night = false, wet=false, time = 0;
   const hooks = [];
-  const fire = () => { for (const fn of hooks) fn(on, night); };
+  const fire = () => { for (const fn of hooks) fn(on, night, wet); };
   return {
+    get rain(){return wet;},
     get winter() { return on; },
     get night() { return night; },
     // кто перекрашивается зимой/ночью: hooks(winter, night)
     onChange(fn) { hooks.push(fn); },
-    set(v, n = night) {
+    set(v, n = night, rainOn=false) {
       on = !!v; night = !!n;
+      wet=!!rainOn&&!on;
+      rain.visible=wet;
+      rain.material.opacity=night ? .43 : .32;
       flakes.visible = on;
-      stars.visible = moon.visible = night && !on;   // зимой ночью — тучи, без звёзд
+      stars.visible = moon.visible = night && !on && !wet;   // зимой ночью — тучи, без звёзд
       fire();
     },
-    update(dt, speed, px) {
-      if (!on) return;
+    update(dt, speed, px, quality=0) {
+      if (!on && !wet) return;
+      const sparse=calm.matches||quality>=2;
+      const count=wet?(sparse?260:640):(sparse?720:N);
+      if(wet){
+        lines.setDrawRange(0,count*2);
+        rain.position.x=px*.85;
+      }else geo.setDrawRange(0,count);
       time += dt;
       flakes.position.x = px * 0.9;
-      for (let i = 0; i < N; i++) {
+      for (let i = 0; i < count; i++) {
+        if(wet){
+          const a=3*i,b=6*i;
+          const v=15+i%6;
+          let x=pos[a]+dt*1.9,y=pos[a+1]-v*dt,z=pos[a+2]+speed*dt;
+          if(x>box.x)x-=2*box.x;
+          if(y<0)y+=box.y;
+          if(z>box.z1)z-=box.z1-box.z0;
+          drops[b]=pos[a]=x;drops[b+1]=pos[a+1]=y;drops[b+2]=pos[a+2]=z;
+          drops[b+3]=x-.045;drops[b+4]=y+v*.022;drops[b+5]=z-speed*.012;
+          continue;
+        }
         let y = pos[i * 3 + 1] - dt * (1.4 + (i % 5) * 0.25);
         let z = pos[i * 3 + 2] + dt * speed;
         pos[i * 3] += Math.sin(time * 1.3 + drift[i]) * dt * 0.6;
@@ -72,7 +103,8 @@ export function createWeather(scene) {
         if (z > box.z1) z -= box.z1 - box.z0;
         pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
       }
-      geo.attributes.position.needsUpdate = true;
+      if(wet)points.needsUpdate=true;
+      else geo.attributes.position.needsUpdate=true;
     },
   };
 }

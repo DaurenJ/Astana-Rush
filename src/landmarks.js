@@ -985,14 +985,23 @@ export function createLandmarks(scene) {
   scene.add(water);
   let waterS = null;
 
+  // План формируется по возрастанию дистанции. Поиск окна — логарифмический.
+  function firstAt(s) {
+    let lo=0, hi=plan.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(plan[mid].s<s)lo=mid+1;else hi=mid;
+    }
+    return lo;
+  }
   function update(d) {
     ensure(d);
     let label = null;
     waterS = null;
     for (const o of objs.values()) o.obj.visible = false;
-    for (const it of plan) {
+    for (let i=firstAt(d-180);i<plan.length && plan[i].s<=d+520;i++) {
+      const it=plan[i];
       const ahead = it.s - d;
-      if (ahead > 520 || ahead < -180) continue;
       if(it.river){
         waterS=it.s;
         if(ahead<225 && ahead>40)label=it.label;
@@ -1027,7 +1036,9 @@ export function createLandmarks(scene) {
   function clear(side, s, kind, footprint) {
     const from=s+(footprint?.from ?? 0), to=s+(footprint?.to ?? 0);
     const edge=RIVER_HALF+(kind==='building' ? BANK_CLEARANCE : 0);
-    for (const it of plan) {
+    const lo=Math.min(s-300,from-edge), hi=Math.max(s+300,to+edge);
+    for(let i=firstAt(lo);i<plan.length && plan[i].s<=hi;i++){
+      const it=plan[i];
       const c = it.s;
       if (it.river) {
         if (from <= c+edge && to >= c-edge) return true;
@@ -1043,12 +1054,26 @@ export function createLandmarks(scene) {
   // рядом мост/река (там не ставим прилавок)
   function nearRiver(s) {
     ensure(s);
-    return plan.some((it) => it.river && Math.abs(it.s - s) < RIVER_HALF + 40);
+    const edge=RIVER_HALF+40;
+    for(let i=firstAt(s-edge);i<plan.length && plan[i].s<s+edge;i++)
+      if(plan[i].river && Math.abs(plan[i].s-s)<edge)return true;
+    return false;
   }
 
   // участки эстакады LRT рядом с s
-  function lrtSegments(s) { ensure(s + 400); return lrt.filter((g) => g.to > s - 300 && g.from < s + 600); }
-  const lrtAt = (s) => lrt.some((g) => s >= g.from - 8 && s <= g.to + 8);
+  function lrtSegments(s) {
+    ensure(s+400);
+    let lo=0,hi=lrt.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(lrt[mid].to<=s-300)lo=mid+1;else hi=mid;}
+    const nearby=[];
+    for(let i=lo;i<lrt.length && lrt[i].from<s+600;i++)nearby.push(lrt[i]);
+    return nearby;
+  }
+  function lrtAt(s) {
+    let lo=0,hi=lrt.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(lrt[mid].from<=s+8)lo=mid+1;else hi=mid;}
+    return lo>0 && s<=lrt[lo-1].to+8;
+  }
 
   // ночь: дымка к ночному небу, здания подсвечены прожекторами снизу
   function setNight(on, skyColor) {

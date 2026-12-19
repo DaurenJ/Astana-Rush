@@ -85,6 +85,10 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
       traffic=good=bad=0;
       frames = acc = slow = worst = stalls = peak = stable = 0;
     },
+    resetClock() {
+      frames = acc = slow = worst = stable = 0;
+      good = bad = 0;
+    },
     get level() { return level; },
     get manual() { return manual; },
     get fps() { return fps; },
@@ -98,18 +102,20 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
         good=bad=0;
       }
       if (rawDt <= 0 || document.hidden) return;
-      if (active && showFps) {
+      if (active) {
         if (rawDt >= .05) stalls++;
         peak = Math.max(peak, rawDt);
       }
-      if (rawDt > 0.5) return;                // вкладка спала — не считаем
-      frames++; acc += rawDt; worst = Math.max(worst, rawDt);
+      // Сброс времени выполняется при смене видимости, а реальные фризы
+      // в видимой вкладке учитываем. Один гигантский кадр не ломает статистику.
+      if (!active && rawDt > 0.5) return;
+      frames++; acc += Math.min(rawDt, 2); worst = Math.max(worst, rawDt);
       if (acc < 1) return;
       fps = frames / acc;
       if(active)sampleTraffic();
       // автокачество: только в забеге, 3 медленные секунды подряд
       if (!manual && active) {
-        slow = fps < 45 ? slow + 1 : 0;
+        slow = fps < 45 || worst >= .25 ? slow + 1 : 0;
         stable = fps >= 58 && worst < .04 ? stable + 1 : 0;
         if (slow >= 3 && level < 3) {
           changeLevel(level + 1);
@@ -117,7 +123,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning }) {
           slow = stable = 0;
         }
         // Не возвращаем тяжёлый режим, если в этом забеге уже была просадка.
-        if (fps < 52) retry = false;
+        if (fps < 52 || worst >= .09) retry = false;
         if (!downgraded && stable >= 20 && level > 0) retry = true;
       }
       if (box) {

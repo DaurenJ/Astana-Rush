@@ -46,6 +46,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const root = document.getElementById('game');
+const debugMode = new URLSearchParams(location.search).get('debug') === '1';
 
 // ---------- рендер ----------
 const boot = window.__boot;
@@ -62,10 +63,11 @@ renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   boot.context(true);
   if (window.__game?.state === 'run') setPause(true);
+  else audio.suspend(true);
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   boot.context(false);
-  if (window.__game) { input.clear(); last = performance.now(); }
+  if (window.__game) { input.clear(); last = performance.now(); perf.resetClock(); audio.suspend(gamePaused || document.hidden); }
 });
 boot.stage = 'models';
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -162,10 +164,17 @@ function deliveryS(k) {
 }
 // есть ли точка доставки в окне [s - after, s + before] (для трассы и расстановки)
 function deliveryNear(s, before, after) {
-  for (let k = 0; ; k++) {
+  // Точки строго возрастают. Не пересматриваем весь пройденный маршрут.
+  const min = s - after, max = s + before;
+  let lo = 0, hi = dvPlan.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (dvPlan[mid] <= min) lo = mid + 1; else hi = mid;
+  }
+  for (let k = lo; ; k++) {
     const c = deliveryS(k);
-    if (c > s + before) return false;
-    if (s > c - before && s < c + after) return true;
+    if (c > max) return false;
+    if (c > min && c < max) return true;
   }
 }
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
@@ -265,9 +274,9 @@ function rollWeather() {
     : chance < 0.2 ? 'dawn' : chance < 0.5 ? 'sunset' : 'day';
   const rain=q ? q==='rain' : !on && Math.random()<.24;
   weather.set(on, night, rain);
-  if (night && !on) setTimeout(() => showBonus(t('Түнгі Астана 🌙')), 900);
-  if (NEW_YEAR) setTimeout(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
-  else if (on) setTimeout(() => showBonus(t('Қыс! Астанада −25°')), 900);
+  if (night && !on) runLater(() => showBonus(t('Түнгі Астана 🌙')), 900);
+  if (NEW_YEAR) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
+  else if (on) runLater(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
 const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
 weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain');
@@ -321,6 +330,21 @@ hud.best.textContent = best + ' ' + t('м');
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
+let runEpoch = 0;
+const runTimers = new Set();
+function runLater(fn, ms) {
+  const epoch = runEpoch;
+  const id = setTimeout(() => {
+    runTimers.delete(id);
+    if (epoch === runEpoch && state === 'run') fn();
+  }, ms);
+  runTimers.add(id);
+}
+function clearRunTimers() {
+  runEpoch++;
+  for (const id of runTimers) clearTimeout(id);
+  runTimers.clear();
+}
 player.st.menu = true;
 $('menuBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
 
@@ -344,6 +368,8 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
 function newRunProgress() {
+  clearRunTimers();
+  missionT=0;
   finds=fines=solved=0;renderWord();
   speedView=bankView=landingDip=0;
   jamWarned=-1;
@@ -406,7 +432,8 @@ function setPause(on) {
   if (state !== 'run' && on) return;
   gamePaused = on;
   input.clear();
-  audio.suspend(on);
+  audio.suspend(on || document.hidden || boot.lost);
+  perf.resetClock();
   $('pause').hidden = !on;
   if (on) settings.render();
   last = performance.now();
@@ -610,11 +637,13 @@ function updateDelivery(dt) {
       const pay = dv.price;
       const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
-      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; setTimeout(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
+      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; runLater(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
       const badge=dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
       showBonus(dv.item.icon+' '+badge+t('+{0} · Жеткізілді! +{1} с', money(pay), seconds));
-      if (tip) setTimeout(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
-      setTimeout(() => { missionDone(progress.report('deliv', dv.count, true)); missionDone(progress.report('earn', dv.earned, true)); }, 2300);
+      if (tip) runLater(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
+      missionDone(progress.report('deliv', dv.count, true));
+      missionDone(progress.report('earn', dv.earned, true));
+      missionT = Math.max(missionT, 2.3);
       assignOrder(dv.k); updateEarn(true);               // новый заказ с прилавка — своя цена
     }
     if (dv.t >= GIVE_TIME) {
@@ -824,6 +853,7 @@ function updateEarn(pop = false) {
 
 function gameOver() {
   state = 'over';
+  clearRunTimers();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
   const summary=$('orderSummary');
@@ -886,12 +916,17 @@ function gameOver() {
   // общая таблица: запомнить, при первом хорошем забеге спросить имя, отправить
   $('shareStatus').textContent='';
   $('oRank').textContent = '';
+  if (!debugMode) {
   leaderboard.record(dist, Math.max(0, dv.earned));
   const sendScore = () => leaderboard.submit().then((rank) => {
     if (rank && state === 'over') $('oRank').textContent = t('🏆 Ты {0}-й в таблице!', rank);
   }).catch(() => {});
-  if (leaderboard.wantsName(dist)) setTimeout(() => lbui.askName().then((ok) => { if (ok) sendScore(); }), 900);
+  if (leaderboard.wantsName(dist)) {
+    const epoch=runEpoch;
+    setTimeout(() => { if (state === 'over' && epoch === runEpoch) lbui.askName().then((ok) => { if (ok && epoch === runEpoch) sendScore(); }); }, 900);
+  }
   else sendScore();
+  }
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   hintShown = false; hud.hint.classList.add('hide');
@@ -900,6 +935,10 @@ function gameOver() {
 }
 
 function restart() {
+  if (boot.failed || boot.lost) return;
+  try { resetRun(); } catch (error) { boot.fail(error); }
+}
+function resetRun() {
   if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
   hud.bonus.classList.remove("pop");
@@ -912,7 +951,7 @@ function restart() {
   dvPlan.length = 0;
   world.refresh(0);
   input.clear();
-  state = 'run'; deadT = 0; speed = CFG.speedStart;
+  state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
   Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
@@ -924,6 +963,7 @@ function restart() {
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   events.reset();
   turns.reset(); hud.turnSign.classList.remove('show');
+  clearTimeout(smsTimer);
   hud.sms.classList.remove('show');
   rollWeather();
   assignOrder(-1); updateEarn();    // первый заказ уже в сумке
@@ -1038,8 +1078,9 @@ function updateCamera(dt) {
 
 let last = performance.now(), paused = false, hintShown = true;
 document.addEventListener('visibilitychange', () => {
-  paused = document.hidden; last = performance.now();
-  if (document.hidden) setPause(true);         // свернули игру — пауза, вернёмся сами
+  paused = document.hidden; last = performance.now(); perf.resetClock();
+  if (document.hidden) { audio.suspend(true); setPause(true); }
+  else audio.suspend(gamePaused || boot.lost);         // свернули игру — пауза, вернёмся сами
 });
 
 // один шаг игры (без отрисовки)
@@ -1319,7 +1360,7 @@ function step(dt) {
 
   if (state === 'run') {
     const hb = player.hitbox();
-    lastHit = window.__game?.god || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);
+    lastHit = (debugMode && window.__game?.god) || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
@@ -1542,9 +1583,10 @@ function renderFrame(now) {
 }
 requestAnimationFrame(frame);
 
-// для проверки в браузере
-window.__THREE = THREE;
-window.__game = {
+// Диагностические команды только по явной ссылке ?debug=1.
+// Обычная игра предоставляет загрузчику лишь безопасный статус.
+if (debugMode) window.__THREE = THREE;
+window.__game = debugMode ? {
   avenue, deliveryS, landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
@@ -1553,7 +1595,13 @@ window.__game = {
   teleport(d) { player.st.distance = d; world.refresh(d); },
   god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
-};
+} : Object.freeze({
+  get state(){return state;},
+  avenue:Object.freeze({get mode(){return avenue.mode;}}),
+  player:Object.freeze({st:Object.freeze({get distance(){return player.st.distance;}})}),
+  perf:Object.freeze({get level(){return perf.level;}}),
+  audio:Object.freeze({suspend(on){audio.suspend(on);}})
+});
 
 
 

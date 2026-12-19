@@ -1,0 +1,39 @@
+name: Game audit
+on:
+  workflow_dispatch:
+  push:
+    branches: ['audit/v56.46']
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tools/check-stability.mjs
+      - run: NORMAL=1 node tools/stress-runtime.mjs
+      - run: SECONDS_TO_TEST=1800 RESTARTS=20 DENSE=1 QUERY='q=0&w=rain&n=1' node --expose-gc tools/stress-runtime.mjs
+      - run: python3 tools/package-release.py /tmp/astana-rush-web.zip
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8000 >/tmp/server.log 2>&1 &
+          node tools/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-smoke
+          path: browser-smoke.png
+          if-no-files-found: ignore

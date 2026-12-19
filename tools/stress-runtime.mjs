@@ -1,0 +1,133 @@
+// CPU integration test: production modules, GLBs and Three.js. DOM/Canvas/WebGL/audio/network adapters are intentionally mocked.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
+const nativeFetch=globalThis.fetch;
+class Element {
+  constructor(tag='div'){this.tagName=tag.toUpperCase();this.style={setProperty(){}};this.dataset={};this.hidden=false;this.children=[];this.selectors=new Map();this.handlers={};this._classes=new Set();this.classList={add:(...a)=>a.forEach(v=>this._classes.add(v)),remove:(...a)=>a.forEach(v=>this._classes.delete(v)),contains:v=>this._classes.has(v),toggle:(v,b)=>{let x=b??!this._classes.has(v);x?this._classes.add(v):this._classes.delete(v);return x}};this.textContent='';this.width=1;this.height=1;}
+  set innerHTML(s){this.html=s;this.children=[];this.selectors.clear();if(s.includes('<')){const el=new Element();el.hidden=/<[^>]*\bhidden\b[^>]*>/.test(s.split('>')[0]+'>');this.children.push(el);}}
+  get innerHTML(){return this.html||''}
+  get firstElementChild(){return this.firstChild} get firstChild(){return this.children[0]??this.querySelector('first')}
+  get lastChild(){return this.children.at(-1)??this.querySelector('last')}
+  append(...args){this.children.push(...args)}
+  appendChild(e){this.append(e);return e}
+  prepend(e){this.children.unshift(e)}
+  replaceChildren(...args){this.children=args}
+  remove(){}
+  setAttribute(k,v){(this.attrs??=new Map()).set(k,String(v))} hasAttribute(k){return this.attrs?.has(k)??false}
+  getAttribute(k){return this.attrs?.get(k)??null}
+  addEventListener(k,fn){(this.handlers[k]??=[]).push(fn)} removeEventListener(){}
+  querySelector(s){if(!this.selectors.has(s))this.selectors.set(s,new Element());return this.selectors.get(s)}
+  querySelectorAll(){return []}
+  getContext(){const self=this;return new Proxy({canvas:self,measureText:s=>({width:String(s).length*16}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}),getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})}, {get:(o,k)=>o[k]??(()=>{}),set:(o,k,v)=>(o[k]=v,true)})}
+}
+const nodes=new Map(),doc=new Element('document');
+doc.getElementById=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)};
+doc.createElement=tag=>new Element(tag);doc.createElementNS=(ns,tag)=>new Element(tag);doc.documentElement=new Element('html');doc.body=new Element('body');doc.head=new Element('head');doc.hidden=false;
+globalThis.document=doc;globalThis.window=globalThis;globalThis.self=globalThis;
+globalThis.location=new URL('http://audit.local/index.html?'+(process.env.NORMAL?'':'debug=1&')+(process.env.QUERY||''));
+globalThis.Path2D=class{moveTo(){} lineTo(){} closePath(){} arc(){} bezierCurveTo(){} quadraticCurveTo(){} rect(){}}; const NativeRequest=globalThis.Request; globalThis.Request=class extends NativeRequest{constructor(input,init){super(typeof input==="string"?new URL(input,location.href):input,init)}};
+globalThis.innerWidth=390;globalThis.innerHeight=844;globalThis.devicePixelRatio=2;
+globalThis.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
+globalThis.addEventListener=(...a)=>doc.addEventListener(...a);
+globalThis.removeEventListener=()=>{};
+Object.defineProperty(globalThis,'navigator',{value:{userAgent:'Node audit Chrome',language:'ru',platform:'Linux'},configurable:true});
+globalThis.Image=class {set src(s){this.width=this.naturalWidth=256;this.height=this.naturalHeight=s.startsWith('data:image/webp')?1:256;queueMicrotask(()=>this.onload?.())}};
+globalThis.createImageBitmap=async blob=>({width:384,height:384,close(){}});
+globalThis.ProgressEvent=class {constructor(type,opts){Object.assign(this,opts)}};
+const storage=new Map([['astanaRush.lb',JSON.stringify({declined:true})]]);globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+globalThis.fetch=async(input,opts)=>{
+ const url=new URL(input instanceof Request?input.url:input,location.href);
+ if(url.protocol==='blob:'||url.protocol==='data:')return nativeFetch(input,opts);
+ if(url.host!=='audit.local')return new Response('',{status:503});
+ try{return new Response(await readFile(resolve(root,'.'+decodeURIComponent(url.pathname))),{status:200})}catch{return new Response('',{status:404})}
+};
+// No real timers accumulating during accelerated simulation. Flush scheduled callbacks according to simulated time.
+let now=0, timerId=0;const timers=new Map();
+globalThis.setTimeout=(f,ms=0,...args)=>{const id=++timerId;timers.set(id,{at:now+ms,f:()=>f(...args)});return id};
+globalThis.clearTimeout=id=>timers.delete(id);
+globalThis.setInterval=()=>0;globalThis.clearInterval=()=>{};
+let raf=null;globalThis.requestAnimationFrame=f=>(raf=f,1);
+globalThis.__boot={stage:'boot',failed:false,lost:false,fail(e){this.failed=true;throw e},context(v){this.lost=v}};
+let ready=false;globalThis.__loadDone=()=>{ready=true};globalThis.__loadProgress=()=>{};
+const lib=pathToFileURL(resolve(root,'lib/three.module.min.js')).href;
+const wrapper='data:text/javascript,'+encodeURIComponent('export * from '+JSON.stringify(lib)+';export class WebGLRenderer {constructor(){this.domElement=document.createElement("canvas");this.shadowMap={};this.info={memory:{geometries:0,textures:0},render:{calls:0,triangles:0}};this.ratio=1}setPixelRatio(v){this.ratio=v}getPixelRatio(){return this.ratio}setSize(){}render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}');
+registerHooks({resolve(specifier,context,nextResolve){
+ if(specifier==='three')return {url:wrapper,shortCircuit:true};
+ if(specifier.startsWith('three/addons/'))return {url:pathToFileURL(resolve(root,'lib/jsm',specifier.slice(13))).href,shortCircuit:true};
+ return nextResolve(specifier,context);
+}});
+let rnd=Number(process.env.SEED||42);Math.random=()=>((rnd=(Math.imul(rnd,1664525)+1013904223)>>>0)/4294967296);
+await import('../src/main.js');
+const g=window.__game;
+assert(g);
+function frame(dt){
+ now+=dt*1000;
+ for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
+ if(raf){const fn=raf;raf=null;fn(performance.now()+now)}
+}
+for(let i=0;i<3000&&!ready;i++){await new Promise(r=>setImmediate(r));if(raf)frame(.016)}
+assert(ready,'game did not reach ready state');
+if(process.env.NORMAL){
+ assert(Object.isFrozen(g));assert.equal(g.sim,undefined);assert.equal(g.god,undefined);
+ for(const fn of doc.getElementById('start').handlers.click||[])fn();
+ assert.equal(g.state,'run');const d=g.player.st.distance;
+ for(let i=0;i<120;i++)frame(1/60);
+ assert(g.player.st.distance>d);assert.equal(__boot.failed,false);
+ console.log('OK: normal production path, user start action, actual frame loop and diagnostic isolation');
+ process.exit(0);
+}
+let skinned=0;g.player.object.traverse(o=>{if(o.isSkinnedMesh)skinned++});
+assert(skinned>0,'hero must use loaded GLB, not fallback');
+console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
+g.startGame();assert.equal(g.state,'run');
+g.god=true;g.timeLeft=100000;
+function check(){
+ assert.equal(__boot.failed,false);assert(Number.isFinite(g.player.st.x+g.player.st.y+g.player.st.distance+g.timeLeft));
+ assert(g.track.obstacles.length<180,'unbounded active obstacles');assert(g.track._powers.length<40,'unbounded pickups');
+ for(const o of g.track.obstacles)assert(Number.isFinite(o.s+o.x));
+}
+const seconds=Number(process.env.SECONDS_TO_TEST||60), dt=1/20;
+const modes=new Set(), heapAfterGC=[];let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const start=performance.now();
+for(let i=0;i<seconds/dt;i++){
+ if(i%11===0)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
+ g.sim(dt,dt,false);now+=dt*1000;
+ if(process.env.DENSE)for(let n=0;n<3;n++)g.perf.tick(1/60);
+ for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
+ if(i%20===0){modes.add(g.avenue.mode);g.scene.updateMatrixWorld();check();maxScene=Math.max(maxScene,g.scene.children.length);maxObstacles=Math.max(maxObstacles,g.track.obstacles.length);maxHeap=Math.max(maxHeap,process.memoryUsage().heapUsed);}
+ steps++;
+ if(i&&i%12000===0){globalThis.gc?.();heapAfterGC.push(Math.round(process.memoryUsage().heapUsed/1048576));console.log('progress',i*dt,'s',Math.round(g.player.st.distance),'m',Math.round(process.memoryUsage().heapUsed/1048576),'MiB',JSON.stringify(g.track.made))}
+}
+check();
+if(process.env.DENSE)assert(g.perf.traffic>0,'dense traffic did not activate');
+console.log(JSON.stringify({seconds,steps,distance:Math.round(g.player.st.distance),maxScene,maxObstacles,maxHeapMiB:Math.round(maxHeap/1048576),heapAfterGC,modes:[...modes],traffic:g.perf.traffic,created:g.track.made,wallSeconds:Math.round((performance.now()-start)/1000)}));
+
+// Check pause at the real frame entry, not sim() (which intentionally bypasses pause).
+const d=g.player.st.distance;g.setPause(true);frame(.3);assert.equal(g.player.st.distance,d);
+doc.hidden=true;for(const fn of doc.handlers.visibilitychange||[])fn();frame(.3);assert.equal(g.player.st.distance,d);
+doc.hidden=false;for(const fn of doc.handlers.visibilitychange||[])fn();frame(.3);assert.equal(g.player.st.distance,d);
+g.setPause(false);
+for(const fn of g.renderer.domElement.handlers.webglcontextlost||[])fn({preventDefault(){}});
+assert.equal(__boot.lost,true);frame(.3);assert.equal(g.player.st.distance,d);
+for(const fn of g.renderer.domElement.handlers.webglcontextrestored||[])fn();
+assert.equal(__boot.lost,false);g.setPause(false);
+console.log('OK pause, tab visibility and context recovery handlers');
+g.god=false;
+let collisions=0, timedOut=0, cycles=Number(process.env.RESTARTS||20);
+for(let r=0;r<cycles;r++){
+ g.restart();assert.equal(g.state,'run');assert.equal(g.player.st.distance,0);
+ // Exercise genuine collisions with normal protection and random input.
+ for(let i=0;i<1600 && g.state!=='over';i++){
+  if(i%17===0)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
+  g.sim(dt,dt,false);now+=dt*1000;
+  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
+  if(i%20===0)check();
+ }
+ if(g.state==='over')collisions++;
+ else {g.timeLeft=0;g.sim(2,.05,false);assert.equal(g.state,'over');timedOut++;}
+ check();
+}
+console.log(JSON.stringify({restarts:cycles,endedNaturally:collisions,forcedTimeouts:timedOut,finalState:g.state}));

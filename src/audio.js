@@ -136,10 +136,16 @@ function scheduleBeat(t) {
 }
 
 function tick() {
-  if (!ctx || mode === 'off') return;
+  if (!ctx || ctx.state !== 'running' || mode === 'off') return;
   // темп — в четвертях с точкой (6/8), одна доля такта — восьмая
   const spb = 60 / (mode === 'menu' ? 92 : tempo) / 3;
-  while (nextBeat < ctx.currentTime + 0.12) {
+  // При торможении вкладки пропускаем старые доли, не создаём тысячи AudioNodes.
+  if (nextBeat < ctx.currentTime - 0.25) {
+    const missed = Math.max(0, Math.ceil((ctx.currentTime - nextBeat) / spb));
+    beat = (beat + missed) % (MELODY.length * 6);
+    nextBeat = ctx.currentTime + 0.02;
+  }
+  for (let i=0; i<8 && nextBeat < ctx.currentTime + 0.12; i++) {
     scheduleBeat(nextBeat);
     nextBeat += spb;
   }
@@ -182,13 +188,16 @@ function rideSet(on, k) {
     src.loopStart = 0.03; src.loopEnd = bufs.scooterLoop.duration - 0.03;   // без пауз кодировщика на шве
     g.gain.value = 0; g.gain.setTargetAtTime(GAIN.scooterLoop, ctx.currentTime, 0.08);
     src.connect(g); g.connect(sfxBus); src.start();
-    ride = { src, g };
+    ride = { src, g, lastRate:-Infinity };
   } else if (!on && ride) {
     const r = ride; ride = null;
     r.g.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
     r.src.stop(ctx.currentTime + 0.6);
   }
-  if (ride && k !== undefined) ride.src.playbackRate.setTargetAtTime(0.85 + 0.35 * k, ctx.currentTime, 0.2);
+  if (ride && k !== undefined && ctx.currentTime-ride.lastRate>=.1) {
+    ride.lastRate=ctx.currentTime;
+    ride.src.playbackRate.setTargetAtTime(0.85 + 0.35 * k,ctx.currentTime,.2);
+  }
 }
 
 // Два тихих непрерывных слоя, без новых сетевых ресурсов.
@@ -238,10 +247,10 @@ export const audio = {
       sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8;
       musicBus.connect(master); sfxBus.connect(master);
       master.connect(comp); comp.connect(ctx.destination);
-      timer = setInterval(tick, 25);
+      if (MUSIC) timer = setInterval(tick, 25);
       loadSfx();
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
   },
 
   setEnabled(on) {
@@ -262,7 +271,7 @@ export const audio = {
   ambient(on,speed,night,winter,rail,rain,yard,jam) { ambientSet(on,speed,night,winter,rail,rain,yard,jam); },
   setTempo(speed) { tempo = 104 + Math.max(0, speed - 11) * 1.8; },
 
-  suspend(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); },
+  suspend(on) { if (ctx && ctx.state !== 'closed') (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
 
   // самокат: on — едет (k 0..1 — насколько быстро), off — слез
   ride(on, k) { rideSet(on, k); },

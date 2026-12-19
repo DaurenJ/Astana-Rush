@@ -1,6 +1,7 @@
 // Прогресс между забегами: кошелёк (тенге), прокачка бонусов и ежедневные задания.
 // Всё хранится в localStorage телефона ('astanaRush.progress').
 const KEY = 'astanaRush.progress';
+import { weekId } from './leaderboard.js';
 import { t } from './i18n.js';
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
 
@@ -62,6 +63,36 @@ const unlocks = {
   tulpar:()=>C.chain>=4,
   capital:()=>tier()>=10
 };
+// Неделя совпадает с таблицей рекордов. Считаем только завершённые забеги.
+const weeklyGoals = [
+  ['meters','Пробеги {0} м',10000,12000],
+  ['express','Срочные доставки вовремя',4,15000],
+  ['vip','Выполни VIP-заказы',2,15000],
+  ['chain','Доставь подряд за забег',3,10000]
+];
+const weeklyExtra=18000;
+function currentWeek(){
+  const id=weekId();
+  if(S.weekly?.id!==id) S.weekly={id,paid:[],extra:false};
+  return S.weekly;
+}
+let weeklyCredit=0;
+function recordWeek(run){
+  const w=currentWeek();
+  for(const [key,,goal,reward] of weeklyGoals){
+    const delta=count(run[key]);
+    w[key]=Math.min(goal,key==='chain'?Math.max(count(w[key]),delta):count(w[key])+delta);
+    if(w[key]===goal&&!w.paid.includes(key)){
+      w.paid.push(key);
+      weeklyCredit+=reward;
+    }
+  }
+  if(!w.extra && weeklyGoals.every(([key])=>w.paid.includes(key))){
+    w.extra=true;
+    weeklyCredit+=weeklyExtra;
+  }
+  S.wallet+=weeklyCredit;
+}
 const listeners = [];
 export const progress = {
   fmt,
@@ -90,10 +121,20 @@ export const progress = {
     return {...C,level,xp:xp(),start:250*(level-1)**2,next:this.courierNext,
       title:titles[rank][1],nextTitle:titles[rank+1],earned:count(S.totalEarned)};
   },
+  get weeklyCredit(){return weeklyCredit;},
+  get weekly(){
+    const w=currentWeek();
+    return {id:w.id,extra:weeklyExtra,complete:w.extra,done:w.paid.length,
+      goals:weeklyGoals.map(([key,label,goal,reward])=>({
+        label,goal,reward,have:count(w[key]),done:w.paid.includes(key)
+      }))};
+  },
   addWallet(n,run) {
+    weeklyCredit=0;
     if (!Number.isFinite(n)) return 0;
     const before=this.courierLevel;
     if(run && (count(run.meters)||count(run.deliveries))){
+      recordWeek(run);
       C.runs++;
       C.meters+=count(run.meters);
       C.deliveries+=count(run.deliveries);

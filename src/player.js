@@ -521,8 +521,8 @@ export function createPlayer(scene) {
     const previous=hero.actions[hero.current];
     const phase=previous ? previous.time/previous.getClip().duration : 0;
     const strideChange=(name==='walk' && hero.current==='run') || (name==='run' && hero.current==='walk');
-    a.reset().play();
-    if (strideChange) a.time=phase*a.getClip().duration;
+    a.reset().setEffectiveWeight(0).play();
+    if (strideChange) a.time=(phase%1)*a.getClip().duration;
     if (name==='jump') a.paused=true; // выбор кадра определяется траекторией
     if (name==='slide') a.setDuration(CFG.slideTime);
     if (name==='give') a.setDuration(GIVE_TIME);
@@ -538,8 +538,8 @@ export function createPlayer(scene) {
     const u=hero.fadeDuration ? THREE.MathUtils.smoothstep(hero.fadeTime,0,hero.fadeDuration) : 1;
     for(const layer of hero.layers){
       const w=layer.from*(1-u)+(layer.name===hero.current ? u : 0);
-      if(w===0 && layer.weight>0) layer.action.stop();
-      if(w>0) layer.action.setEffectiveWeight(w);
+      if(w===0 && layer.weight>0 && layer.name!==hero.current) layer.action.stop();
+      layer.action.setEffectiveWeight(w);
       layer.weight=w;
     }
   }
@@ -616,12 +616,16 @@ export function createPlayer(scene) {
     const want = st.celebrate ? 'victory' : st.menu ? 'idle' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
       : st.scooter > 0 ? 'idle' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
     const stride=want==='run' || want==='walk';
-    const fade=want==='jump' || want==='slide' ? .075 :
-      stride && (hero.current==='run' || hero.current==='walk') ? .19 : .105;
+    const fade=want==='jump' ? .075 : want==='slide' ? .09 :
+      stride && (hero.current==='run' || hero.current==='walk') ? .19 :
+      stride && hero.current==='slide' ? .14 : .105;
     playHero(hero.actions[want] ? want : speed<WALK_BELOW ? 'walk':'run',fade);
     blendActions(dt);
     const {jump,walk,run}=hero.actions;
-    if(run) run.timeScale=1.02+.56*THREE.MathUtils.smoothstep(speed,6,24);
+    if(run) {
+      const target=1.02+.56*THREE.MathUtils.smoothstep(speed,6,24);
+      run.timeScale+=(target-run.timeScale)*(1-Math.exp(-dt*12));
+    }
     if(walk) walk.timeScale=THREE.MathUtils.clamp(speed/1.7,.6,1.85);
     if(jump && hero.current==='jump'){
       const height=Math.max(0,st.y-st.ground);

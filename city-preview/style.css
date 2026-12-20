@@ -1,0 +1,34 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#fff;background:#0b1623;font-synthesis:none}
+body{margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none}
+#game{position:relative;width:100%;max-width:560px;height:100vh;height:100dvh;margin:auto;overflow:hidden;background:#aec6d9;isolation:isolate;touch-action:none}
+#view,#view canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
+#hud{position:absolute;z-index:2;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;pointer-events:none}
+.hud-top,.hud-route{display:flex;align-items:center;gap:12px}
+.hud-top{padding:8px 11px;background:rgba(10,34,55,.92);border:1px solid #618ca7;border-bottom:3px solid #69dddc;border-radius:16px;box-shadow:0 4px 14px #14283944}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+#pause{pointer-events:auto;border:0;background:#244763;border-radius:10px;width:40px;height:42px;color:#77e5df;font-size:25px;font-weight:850}
+.metric{flex:1}.metric strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}.metric small,.objective small{font-size:9px;color:#b8d4e4;font-weight:750;letter-spacing:.07em}.reward{text-align:right}.reward strong{color:#ffd766}
+.hud-route{margin-top:9px;align-items:flex-start;justify-content:space-between}
+.objective{padding:10px 12px;border-radius:12px;background:#102d45de;border:1px solid #7195ac66;max-width:70%;box-shadow:0 4px 12px #14283944}
+.objective strong{font-size:15px;display:block;margin-top:3px}.objective span{display:block;color:#8de5dc;font-size:13px;margin-top:4px}
+#map{background:#132f47ee;border:1px solid #88abbc;border-radius:13px;width:105px;height:105px;padding:4px;box-shadow:0 4px 12px #14283944}
+#junction{position:absolute;bottom:calc(46px + env(safe-area-inset-bottom));left:12px;right:12px;text-align:center;z-index:4;border-radius:16px;background:#0d2b45eb;padding:10px;border:1px solid #8bc5d7;box-shadow:0 5px 20px #081a33aa}
+#junctionHint{font-size:12px;font-weight:800;color:#9eebdf;letter-spacing:.055em}
+.turns{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:7px}
+.turns button{height:62px;background:#285472;border:1px solid #88b7cf;border-radius:11px;font-size:33px;line-height:.9;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.turns button small{font-size:10px;letter-spacing:.05em}.turns button.selected{background:#ffd364;color:#183246;border-color:#fff0bc}.turns button:disabled{opacity:.22;cursor:default}
+#hint{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));left:9px;right:9px;text-align:center;font-size:11px;font-weight:650;color:#eee;background:#122b42dc;padding:8px;border-radius:10px;pointer-events:none}
+#toast{position:absolute;top:29%;left:50%;transform:translateX(-50%);padding:9px 14px;font-size:14px;font-weight:750;background:#11334ef0;color:#ffdf78;border-radius:12px;z-index:4;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+#overlay{position:absolute;inset:0;z-index:5;background:linear-gradient(180deg,#081a2adb 0%,#102a3d55 43%,#081a2afb 95%);display:flex;align-items:flex-end;padding:26px 24px max(36px,env(safe-area-inset-bottom));}
+#overlay[hidden],#junction[hidden]{display:none}
+.intro{width:100%;text-align:center;text-shadow:0 2px 10px #081a2d90}
+.eyebrow{font-weight:900;font-size:19px;letter-spacing:.12em;color:#89f0e4}
+h1{font-size:clamp(38px,10vw,55px);line-height:.98;margin:10px 0 18px;color:#fff;letter-spacing:-.045em}
+#loading{font-size:15px;color:#c8e9ed;margin:0 0 15px}
+#start{background:linear-gradient(#ffea96,#ffc24d);color:#163040;text-shadow:none;border:1px solid #fff1ac;border-bottom:4px solid #b67a26;border-radius:16px;width:100%;font-size:19px;font-weight:900;padding:17px 8px}
+#start:disabled{opacity:.5;cursor:default}
+.help{font-size:13px;line-height:1.5;color:#d0e3ee;margin:16px 0 13px}
+.intro a{color:#a4dce6;font-size:13px;display:inline-block;padding:8px}
+@media(min-width:561px){#game{box-shadow:0 0 70px #000a}}

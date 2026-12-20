@@ -697,6 +697,8 @@ export function createWorld(scene) {
     const stop=makeBusStop(side);
     stop.rotation.y=side>0?-Math.PI/2:Math.PI/2;
     const p=addProp(stop,side>0?-115:-40,span(150),side,'stop');
+    p.passengers=stop.children.filter(child=>child.userData.ped);
+    for(const passenger of p.passengers)skipHiddenTransforms(passenger);
     p.apron=new THREE.Mesh(apronGeo,apronMaterial);
     p.apron.scale.x=side;
     p.apron.receiveShadow=true;
@@ -1079,11 +1081,18 @@ export function createWorld(scene) {
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;
     for (const p of props) {
       p.obj.position.z += dz;
+      if(p.passengers && p.obj.visible){
+        const near=p.obj.position.z>-(quality>=2?56:78) && p.obj.position.z<10;
+        if(near!==p.showPassengers){
+          p.showPassengers=near;
+          for(const passenger of p.passengers)passenger.visible=near;
+        }
+      }
       // Дальние пассажиры получают позу по абсолютному времени, без замедления шага.
-      if(p.kind==='stop' && p.obj.visible && Math.abs(p.obj.position.z)<55 &&
+      if(p.showPassengers && p.obj.visible && Math.abs(p.obj.position.z)<55 &&
          (Math.abs(p.obj.position.z)<20 || passengerTime >= (p.nextPose || 0))){
         p.nextPose=passengerTime+(quality>=2 ? .1 : .066);
-        for(const child of p.obj.children){
+        for(const child of p.passengers){
           const {ped,paceStop}=child.userData;
           if(!ped)continue;
           if(paceStop===undefined){ped.wait(passengerTime,p.side);continue;}

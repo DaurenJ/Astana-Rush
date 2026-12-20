@@ -2,8 +2,9 @@
 // продавец, на прилавке ждёт новый заказ. Курьер сам перебегает на тротуар
 // (полоса 2): у прилавка он отдаёт сумку и забирает новую. Пробежал мимо — −10 с.
 import * as THREE from 'three';
+import { skipHiddenTransforms } from './perf.js';
 import { CFG, avenue, laneX as centerX } from './config.js';
-import { bake, disposeGeometries } from './bake.js';
+import { bake } from './bake.js';
 import { createVenues } from './venues.js';
 export { setKioskModel } from './venues.js';
 import { makeTakeaway, makeSnack, makeBag, BAGS } from './courier.js';
@@ -16,9 +17,9 @@ const pick = (a) => a[(Math.random() * a.length) | 0];
 const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 
 // Получатель: простой человечек, протягивает руки к дороге (вдоль -X)
-function makePerson(customer = false) {
+function makePerson(kind) {
   // продавец из Blender: стоит лицом к дороге (−X) и протягивает руки с заказом
-  const ped = makePed({ kind: customer ? pick(['man', 'woman', 'youth']) : 'seller', anim: 'offer', t: 0.5 });
+  const ped = makePed({ kind, anim: 'offer', t: 0.5 });
   if (ped) {
     ped.children[0].rotation.y = -Math.PI / 2;
     ped.userData.ped.own = true;
@@ -180,6 +181,7 @@ function makeRover(){
 export function createDelivery(scene) {
   const rider=makeRival(),rover=makeRover();
   rider.visible=rover.visible=false;
+  skipHiddenTransforms(rider); skipHiddenTransforms(rover);
   scene.add(rider,rover);
   const boxStart=new THREE.Vector3(),rackPoint=new THREE.Vector3();
   let pickupTime=-1,lastZ=0,lastAhead=0;
@@ -248,6 +250,7 @@ export function createDelivery(scene) {
   }
   const root = new THREE.Group();
   root.position.y=CFG.curbHeight-.15;
+  skipHiddenTransforms(root);
   scene.add(root);
   const laneX = CFG.walkLaneX;
   const counterX = laneX + 0.95;               // лицевая сторона прилавка — сразу у полосы
@@ -261,10 +264,22 @@ export function createDelivery(scene) {
   lockerModel.root.position.set(laneX+1.55,.15,0);root.add(lockerModel.root);
   const lamp=new THREE.PointLight(0xffdfae,5,4.5,1.5);
   lamp.position.set(.34,2.46,0);
-  kiosk.add(lamp);
+  // Keep the point-light count constant across pickups to avoid shader variants.
+  scene.add(lamp); lamp.intensity=0;
+  skipHiddenTransforms(kiosk); skipHiddenTransforms(lockerModel.root);
 
   // продавец за прилавком, лицом к улице
-  let person = makePerson();
+  // Reuse each skeleton, mixer and outfit. Only the selected citizen is attached.
+  const citizens=new Map();
+  function citizen(kind){
+    if(!citizens.has(kind)){
+      const obj=makePerson(kind);
+      skipHiddenTransforms(obj);
+      citizens.set(kind,obj);
+    }
+    return citizens.get(kind);
+  }
+  let person = citizen('seller');
   root.add(person);
   let customer = false, locker = false, departed = false;
   const orders=[makeSnack('coffee'),makeSnack('doner'),makeTakeaway(),makeTakeaway(true)];
@@ -366,14 +381,8 @@ export function createDelivery(scene) {
     if (flight) { flight.bag.removeFromParent(); flight = null; }
     if (held) { held.removeFromParent(); held = null; }
     root.remove(person);
-    if(person.userData.ped) {
-      // SkeletonUtils создаёт отдельные скелеты. Текстуры одежды общие.
-      person.traverse(o=>{ if(o.isSkinnedMesh) o.skeleton.dispose(); });
-    } else {          // у старого человечка свои геометрии и материалы; у модели — общие
-      disposeGeometries(person);
-      person.traverse((o) => { if (o.material) o.material.dispose(); });
-    }
-    person = makePerson(customer);
+    person = citizen(customer && !locker ? pick(['man','woman','youth']) : 'seller');
+    if(person.userData.ped)person.children[0].rotation.y=-Math.PI/2;
     person.visible=!locker;
     personPos();
     root.add(person);
@@ -406,6 +415,8 @@ export function createDelivery(scene) {
     root.position.z = -ahead;
     root.rotation.y = left ? Math.PI : 0;
     root.position.x = left ? centerX(avenue.leftWalk) + laneX : centerX(2) - laneX;
+    lamp.intensity=root.visible && kiosk.visible ? 5 : 0;
+    if(lamp.intensity)lamp.position.set(root.position.x+(left?-1:1)*(counterX+.34),root.position.y+2.46,-ahead);
     sign.rotation.y = left ? Math.PI + 0.35 : -0.35;
     sign.position.z = signPole.position.z = (left ? -1 : 1) * (kioskL/2 - 0.3);
     guides.forEach((g,i) => {
@@ -418,6 +429,7 @@ export function createDelivery(scene) {
     guideM.opacity = missed ? 0 : 0.35 + 0.25 * Math.abs(Math.sin(time * 5));
     arrow.position.set(counterX + (locker?.6:.2), (locker?2.75:2.25) + 0.18 * Math.abs(Math.sin(time * 4)), 0);
     arrow.rotation.y = time * 2;
+    person.visible=!locker && ahead<78;
     if(locker && root.visible)lockerModel.update(dt);
     if(!locker && root.visible && ahead<55 && person.userData.ped?.receive){
       const progress=held ? 1 : flight ? Math.min(1,flight.t+dt/(customer ? .34:.45)) : -1;
@@ -447,7 +459,7 @@ export function createDelivery(scene) {
     }
   }
 
-  return { update, racePose, handover, takeOrder, renew, miss, get locker(){return locker?lockerModel.stats:null;}, depart() { departed = true; root.visible = false; } };
+  return { update, racePose, handover, takeOrder, renew, miss, get locker(){return locker?lockerModel.stats:null;}, depart() { departed = true; root.visible = false; lamp.intensity=0; } };
 }
 
 

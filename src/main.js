@@ -233,7 +233,7 @@ const events = createEvents({
     bonus: (t, bad) => showBonus(t, bad),
     baursak: () => collectBaursak(true),
     fine: speedFine,
-    flash: () => { hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); },
+    flash: () => { replay(hud.flash,'on'); },
     sms: (from, text) => {
       hud.sms.innerHTML = '<b>⚠️ ' + from + '</b><span>' + text + '</span>';
       hud.sms.classList.add('show');
@@ -508,15 +508,21 @@ function updateMissionToast(dt) {
     missionT = 2.2;
   }
 }
+// Restart existing CSS animations without forcing layout through offsetWidth.
+function replay(node,cls){
+  if(!node.classList.contains(cls)){node.classList.add(cls);return;}
+  const anim=node.getAnimations?.().find(a=>a.animationName);
+  if(anim){anim.currentTime=0;anim.play();return;}
+  node.classList.remove(cls);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>node.classList.add(cls)));
+}
 let bonusTimeout;
 function showBonus(text, bad = false) {
   clearTimeout(bonusTimeout);
   bonusTimeout=setTimeout(()=>hud.bonus.classList.remove('pop'),1600);
   hud.bonus.textContent = text;
   hud.bonus.classList.toggle('bad', bad);
-  hud.bonus.classList.remove('pop');
-  void hud.bonus.offsetWidth;                 // перезапуск анимации
-  hud.bonus.classList.add('pop');
+  replay(hud.bonus,'pop');
 }
 
 // Цель и направление меняются отдельно от счётчика метров.
@@ -910,7 +916,7 @@ function recordDelivery(d){
 function updateEarn(pop = false) {
   hud.earn.textContent = runSum();
   renderOrder();
-  if (pop) { hud.earnBox.classList.remove('pop'); void hud.earnBox.offsetWidth; hud.earnBox.classList.add('pop'); }
+  if (pop) { replay(hud.earnBox,'pop'); }
 }
 
 function gameOver() {
@@ -1536,7 +1542,7 @@ function step(dt) {
         const pool = OUTFITS.filter((o) => o.id !== player.outfit.id && (!o.goal || progress.owns(o.id)));
         const o = pool[(Math.random() * pool.length) | 0];
         player.setOutfit(o);
-        hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); audio.coin(12);
+        replay(hud.flash,'on'); audio.coin(12);
         showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
       }
       if (pw === 'gift') {

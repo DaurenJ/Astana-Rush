@@ -48,7 +48,7 @@ function makeSky(scene) {
   texture.generateMipmaps=false;
   texture.minFilter=THREE.LinearFilter;
   const dome=new THREE.Mesh(
-    new THREE.SphereGeometry(740,96,24,0,2*Math.PI,Math.PI*0.1,Math.PI*0.5),
+    new THREE.SphereGeometry(740,56,16,0,2*Math.PI,Math.PI*0.1,Math.PI*0.5),
     new THREE.MeshBasicMaterial({map:texture,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})
   );
   dome.renderOrder=-100;

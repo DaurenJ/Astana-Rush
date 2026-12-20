@@ -265,6 +265,7 @@ export function createLRT(scene) {
   }
   bake(train);
   train.visible=false;
+  skipHiddenTransforms(train);
   scene.add(train);
   // Общая геометрия и материалы. Этот состав неподвижен относительно платформы.
   const parked=train.clone();
@@ -312,6 +313,7 @@ export function createLRT(scene) {
       station.position.set(X, 0, -ahead);
       if (stop !== station.userData.seg) {
         station.userData.seg = stop;
+        station.userData.label={name:'LRT · '+stop.name[2]+' · '+stop.name[0],ru:t('станция «{0}»',t(stop.name[1]))};
         const [kz, ru, code] = stop.name;
         if (signMat.map) signMat.map.dispose();
         signMat.map = tex(512, 72, (c, w, h) => {
@@ -324,7 +326,7 @@ export function createLRT(scene) {
         });
         signMat.needsUpdate = true;
       }
-      if (ahead < 230 && ahead > 40) label = { name: 'LRT · '+stop.name[2]+' · '+stop.name[0], ru: t('станция «{0}»', t(stop.name[1])) };
+      if (ahead < 230 && ahead > 40) label = station.userData.label;
     } else station.visible = false;
 
     // поезд: идёт навстречу или в ту же сторону; ушёл из вида — новый рейс

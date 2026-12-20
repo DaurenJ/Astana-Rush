@@ -4,6 +4,7 @@
 // Основная модель — police.glb. Резервная — курьер в форме инспектора,
 // фуражка и полосатый жезл; анимации — общие (wave, run, give, idle).
 import * as THREE from 'three';
+import { skipHiddenTransforms } from './perf.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { bake } from './bake.js';
 import { CFG, laneX, avenue } from './config.js';
@@ -145,6 +146,7 @@ function dressInspector(model, meshy = false) {
 export function createInspector(scene) {
   const root = new THREE.Group();
   root.visible = false;
+  skipHiddenTransforms(root);
   scene.add(root);
   let baton=null, signal=0;
   let mixer = null, actions = {}, current = null;

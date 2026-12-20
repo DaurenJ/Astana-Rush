@@ -7,8 +7,8 @@ const params = new URLSearchParams(location.search);
 
 export const LEVELS = [
   { name: 'высокое', pr: 2, shadow: 1024, soft: true },
-  { name: 'среднее', pr: 1.5, shadow: 1024, soft: false },
-  { name: 'низкое', pr: 1.25, shadow: 512, soft: false },
+  { name: 'среднее', pr: 1.5, shadow: 1024, soft: true },
+  { name: 'низкое', pr: 1.25, shadow: 512, soft: true },
   { name: 'минимум', pr: 1, shadow: 0, soft: false },
 ];
 

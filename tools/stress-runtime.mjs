@@ -242,7 +242,7 @@ if(process.env.MEGA_TEST||process.env.KERUEN_TEST){
  process.exit(0);
 }
 if(process.env.TAXI_TEST){
- const counts={};
+ const counts={},ordinary=[],cobalts=[],merged=new Set(),sampled=new WeakSet();
  for(const mode of ['classic','wide','yard']){
   g.restart();g.god=true;g.timeLeft=100000;
   g.teleport(0);g.selectRoad(0,mode);g.track.changeRoad(0);
@@ -253,8 +253,14 @@ if(process.env.TAXI_TEST){
    g.sim(.05,.05);
    const cars=g.track.obstacles.filter(o=>o.obj.userData.vehicle);
    for(const o of cars){
+    const fast=['cobalt','taxi'].includes(o.obj.userData.model);
+    if(o.type==='car' && o.k<0 && !sampled.has(o)){
+      sampled.add(o);
+      (fast?cobalts:ordinary).push(-o.k);
+      if(fast && o.merge)merged.add(o);
+    }
     const w=o.taxiWeave;if(!w)continue;
-    assert(w.meet>=0);
+    assert(w.meet>=0 && -o.k>.4,'weaving taxis should be fast');
     assert.equal(o.obj.userData.model,'taxi','event uses Cobalt taxi');
     let h=seen.get(o);
     if(!h){h={meet:Math.round(w.meet),max:0,done:false,signs:new Set(),legs:w.legs,previous:o.x};seen.set(o,h);}
@@ -278,10 +284,15 @@ if(process.env.TAXI_TEST){
   assert.equal(overlaps,0,mode+' weaving taxi must not intersect traffic');
   counts[mode]=events.length;
  }
+ const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+ assert(new Set(ordinary.map(k=>Math.round(k*100))).size>=5);
+ assert(mean(cobalts)>mean(ordinary) && merged.size>0);
+ console.log('Relative speed',mean(ordinary),mean(cobalts),'Cobalt merges',merged.size);
  console.log('OK: Cobalt weaving from the beginning',JSON.stringify(counts));
  process.exit(0);
 }
 if(process.env.SUITCASE_TEST){
+ g.selectRoad(0,'classic');
  const seen=new Set();let picked=false,observedFall=false,landed=false;
  let target=null,startY=null;
  const money=()=>Number(doc.getElementById('earn').textContent.replace(/[^0-9]/g,''));

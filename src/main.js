@@ -590,10 +590,10 @@ const raceGoal=18;
 let rivalRace=null,skipRestaurant=false;
 function startRace(ahead){
   const demo=dv.k===0 && ['scooter','robot'].includes(rivalDemo);
-  const active=!skipRestaurant && (demo || Math.random()<.21);
+  const active=!skipRestaurant && (demo || Math.random()<.36);
   skipRestaurant=active;
   if(!active)return;
-  const robot=demo ? rivalDemo==='robot' : Math.random()<.4;
+  const robot=demo ? rivalDemo==='robot' : Math.random()<.62;
   rivalRace={robot,previous:ahead,meters:0,lead:-5,lost:false,won:false};
   showBonus(t(robot?'🤖 Робот спешит за заказом!':'🛵 Соперник! Беги по тротуару к заказу'));
 }
@@ -1446,6 +1446,10 @@ function step(dt) {
   }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic);
 
+  if(state==='run'){
+    const rover=track.obstacles.find(o=>o.rover && !o.warned && o.s-player.st.distance<o.rover.finish+o.rover.span+4 && o.s>player.st.distance+8);
+    if(rover){rover.warned=true;showBonus(t('🤖 Робот! Прыгай или обойди'));}
+  }
   if (state === 'run' && dv.phase==='idle') {
     const taxi=!announcedTaxi&&track.obstacles.find(o=>o.taxiWeave&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
     if(taxi){announcedTaxi=true;showBonus(t('🚕 Осторожно, такси перестраивается!'));}

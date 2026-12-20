@@ -9,6 +9,7 @@ import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
 import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
+import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
 
@@ -136,7 +137,12 @@ export function createTrack(scene) {
     const key=localTruck?'truck/local':model?'fleet/'+model:type;
     const list = (pools[key] ||= []);
     if (!list.length) made[type] = (made[type] || 0) + 1;
-    const o = list.pop() || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    const o = list.pop() || (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    if(type==='rover'){
+      o.name='Crossing courier';
+      o.scale.setScalar(1.22);
+      o.userData.p={w:1.04,len:1.04,y0:0,y1:.9,act:'jump'};
+    }
     if(o.userData.setSeason) o.userData.setSeason(isWinter());
     if (!o.userData.poolKey && o.isGroup) skipHiddenTransforms(o);
     o.userData.poolKey=key;
@@ -159,7 +165,7 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
-  let firstMerge=true,nextTaxi=0,nextSuitcase=0;
+  let nextRover=170,firstMerge=true,nextTaxi=0,nextSuitcase=0;
   let roofSource=()=>null;
   const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -183,7 +189,7 @@ export function createTrack(scene) {
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();nextTaxi=0;nextSuitcase=rnd(1350,2600);
+    clearRows();nextRover=170;nextTaxi=0;nextSuitcase=rnd(1350,2600);
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
@@ -227,7 +233,7 @@ export function createTrack(scene) {
   function lateCorridorClear(lane,start,k,len,d,pace,maxTravel=Infinity){
     const exit=Math.min(maxTravel,(start-d+len+18)/Math.max(.1,1+k));
     for(const o of obstacles){
-      if(o.lane!==lane && o.merge?.source!==lane && (o.taxiWeave?.done||o.taxiWeave?.source!==lane))continue;
+      if(o.lane!==lane && o.rover?.source!==lane && o.merge?.source!==lane && (o.taxiWeave?.done||o.taxiWeave?.source!==lane))continue;
       if(o.s+o.p.len<d-18)continue;
       const ok=o.k||((o.v||0)/Math.max(1,pace));
       // Buses that brake, and independently paced convoys, may slow down.
@@ -508,6 +514,33 @@ export function createTrack(scene) {
     for(let j=-2;j<=2;j++)addCoin(open,s+j*2,.88);
   }
   let traffic=0;
+  // Cross a single lane, then stop. The destination is fixed well before
+  // the encounter so the robot never chases a player dodging to the side.
+  function tryRover(s,d,pace,px){
+    if(s<nextRover || s-d<70 || inDelivery(s,135) || convoy || taxiActive() ||
+       (roofRun && s<roofRun.to+28) || (works && s<works.to+28) ||
+       (jam && s<jam.to+28) || (avenue.classic && stopsBetween(s-22,s+22).length))return false;
+    const lanes=avenue.yard?[0,1]:avenue.wide?[-2,-1,0,1]:[-1,0,1];
+    const clear=l=>!reserved.some(r=>r.lane===l && r.from<s+8 && r.to>s-8) &&
+      lateCorridorClear(l,s,0,1.04,d,pace);
+    const targets=lanes.filter(clear).sort((a,b)=>Math.abs(laneX(a)-px)-Math.abs(laneX(b)-px));
+    const lane=targets[0],source=targets.find(l=>Math.abs(l-lane)===1);
+    if(source===undefined)return false;
+    const o=addObstacle('rover',lane,s);
+    o.x=laneX(source);
+    o.rover={source,from:o.x,to:laneX(lane),finish:Math.max(16,pace*1.04),span:Math.max(21,pace*1.25)};
+    o.obj.rotation.y=Math.sign(lane-source)*Math.PI/2;
+    for(const l of [source,lane]){
+      reserved.push({lane:l,from:s-7,to:s+7});
+      dropCoins(l,s-7,s+7);
+    }
+    for(let j=-2;j<=2;j++)addCoinRaw(source,s+j*2,.9);
+    guideLane=source;
+    if(avenue.classic){lastPass=[source+1];lastRowS=s;}
+    nextRover=s+rnd(460,790);
+    return true;
+  }
+
   function parkRow(s,d,pace){
     // Keep one central path open and make the coin line follow it.
     const open=nextGuide(0,1),other=1-open;
@@ -561,6 +594,7 @@ export function createTrack(scene) {
     for(const other of obstacles){
       if(other===o)continue;
       if(other.lane!==source && other.lane!==o.lane &&
+        other.rover?.source!==source && other.rover?.source!==o.lane &&
         other.merge?.source!==source && other.merge?.source!==o.lane &&
         other.taxiWeave?.source!==source && other.taxiWeave?.source!==o.lane)continue;
       if(other.v && !other.k || other.stopAt!==undefined){
@@ -883,10 +917,17 @@ export function createTrack(scene) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
       const pace=Math.max(speedAt(nextRow),speed),late=latePressure(nextRow);
+      if(alive && tryRover(nextRow,d,pace,px)){
+        nextRow+=Math.max(32,pace*1.4);continue;
+      }
       if(avenue.park){
         parkRow(nextRow,d,pace);
         nextRow+=Math.max(rnd(24,31)-4*difficulty(d)-2*late,pace*(1.12-.09*late));
         continue;
+      }
+      // Leave a clear lead-in for the first weaving taxi on driving routes.
+      if(nextTaxi===0 && nextRow<81){
+        guideCoins(nextRow,0,d,pace);nextRow=96;continue;
       }
       if(alive && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
@@ -931,6 +972,13 @@ export function createTrack(scene) {
         }
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
+      if(o.rover){
+        const r=o.rover,u=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
+        const x=r.from+(r.to-r.from)*u;
+        for(const wheel of o.obj.userData.wheels)wheel.rotation.x+=Math.abs(x-o.x)/.166;
+        o.x=x;
+        o.obj.rotation.y=Math.sign(r.to-r.from)*Math.PI/2*(1-THREE.MathUtils.smoothstep(u,.77,1));
+      }
       if(o.taxiWeave)updateTaxi(o,o.s-d);
       else if(o.merge)updateMerge(o,o.s-d,dt);
       if(o.bayAt!==undefined){

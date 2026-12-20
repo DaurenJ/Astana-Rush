@@ -124,6 +124,30 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.ROVER_TEST){
+ for(const mode of ['classic','wide','yard','park']){
+  g.restart();g.god=true;g.timeLeft=100000;
+  g.selectRoad(0,mode);g.track.quiet=false;
+  let robot,delta=0;
+  for(let i=0;i<920;i++){
+   g.sim(.05,.05);
+   robot=g.track.obstacles.find(o=>o.rover);
+   if(!robot)continue;
+   const r=robot.rover;
+   delta=Math.max(delta,Math.abs(robot.x-r.from));
+   if(robot.s-g.player.st.distance<2)break;
+  }
+  assert(robot && robot.s<450,mode+' needs an early robot');
+  assert(delta>2 && robot.warned && robot.obj.visible);
+  const {from,to}=robot.rover;
+  assert.equal(robot.x,to);
+  assert.equal(g.track.hit(to,0,1.7,robot.s),robot);
+  assert(!g.track.hit(to,1.1,1.7,robot.s));
+  assert(!g.track.hit(from,0,1.7,robot.s));
+  console.log('OK: robot crossing, warning, impact, jump, dodge',mode,Math.round(robot.s));
+ }
+ process.exit(0);
+}
 if(process.env.OUTFIT_TEST){
  const original=g.player.outfit,collect=g.track.collectPower;
  const mesh=g.player.object.getObjectByName('Ch31_Sweater');

@@ -137,7 +137,7 @@ function makeRival(){
   return g;
 }
 
-function makeRover(){
+export function makeRover(){
   const g=new THREE.Group(),wheels=[];
   const shell=mat(0xf6f7ed),dark=mat(0x152635),aqua=mat(0x00b7c1),gold=mat(0xffb72a);
   const led=new THREE.MeshStandardMaterial({color:0x46ffff,emissive:0x1ac9e6});

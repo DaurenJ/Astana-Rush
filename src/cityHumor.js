@@ -109,16 +109,83 @@ const chatter={
     ['Мәссаған, жүйрік екен!', 'Wow, he’s quick!']
   ]
 };
+const replies={
+  pizza:[
+    ['Опоздаешь — ты уволен!', 'Late again? You’re fired!'],
+    ['Пицца суымасын!', 'Keep that pizza hot!'],
+    ['Кусочек не трогай. Я считал!', 'Hands off! I counted the slices!']
+  ],
+  doner:[
+    ['Донер остынет — ты уволен!', 'Cold doner? You’re fired!'],
+    ['Ащы ма? Өзің жеп көрме!', 'Spicy? No taste tests!'],
+    ['Соус в пакете. Надеюсь…', 'Sauce is in the bag. I hope…']
+  ],
+  seller:[
+    ['Опоздаешь — ты уволен!', 'Late again? You’re fired!'],
+    ['Желден де жылдам бол!', 'Outrun the wind!'],
+    ['Шеф сказал бегом. Буквально!', 'Boss said run. Literally!']
+  ],
+  client:[
+    ['Ого, как быстро!', 'Wow, that was quick!'],
+    ['Рақмет, бауырым!', 'Thanks, bro!'],
+    ['Я ещё тапки не надел!', 'I’m still barefoot!'],
+    ['Мәссаған, келіп қалдың ба?', 'You’re here already?!']
+  ],
+  express:[
+    ['Ты что, на ракете?!', 'Did you take a rocket?!'],
+    ['Желден де жылдамсың!', 'Faster than the wind!'],
+    ['Я только нажал «Заказать»!', 'I just hit “Order”!']
+  ],
+  late:[
+    ['Я уже второй чай допил!', 'Already finished my second tea!'],
+    ['Қайда жүрсің, бауырым?', 'Where have you been, bro?'],
+    ['Ты через Алматы бежал?', 'Did you run via Almaty?']
+  ],
+  miss:[
+    ['Эй, я здесь!', 'Hey, I’m here!'],
+    ['Әй, қайда кеттің?!', 'Hey, where are you going?!'],
+    ['А заказ сам дойдёт?', 'Is my order walking here?']
+  ]
+};
 export function createStreetTalk(node,point,english){
   let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
   const cursor={walk:0,car:1};
-  function stop(){node.hidden=true;speaker=actor=null;}
+  let reaction=null;
+  function stop(){node.hidden=true;speaker=actor=reaction=null;}
+  function reply(kind,person,left){
+    if(!person)return;
+    stop();
+    const lines=replies[kind],i=cursor[kind]||0;
+    cursor[kind]=(i+1)%lines.length;
+    node.textContent=lines[i][english?1:0];
+    node.dataset.kind=kind;
+    node.dataset.detached='no';
+    reaction={person,left,kind};
+    age=0;wait=3;
+  }
   function reset(){stop();wait=2.8;tries=0;age=0;wantCar=false;}
   function project(obj,car,camera){
     point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);
     return Math.abs(point.x)<.95 && point.z<1 && point.z>0 && point.y<.45 && point.y>-.22;
   }
   function update(dt,allowed,walkers,obstacles,camera,w,h,speed){
+    if(reaction){
+      age+=dt;
+      if(age>=2.15){stop();return;}
+      const {left,person}=reaction;
+      camera.updateMatrixWorld();
+      person.getWorldPosition(point);point.y+=1.98;point.project(camera);
+      const attached=age<1 && person.visible && point.z>0 && point.z<1 && Math.abs(point.x)<1;
+      const x=attached?(1+point.x)*.5:(left ? .21 : .79);
+      const edge=Math.max(.025,Math.min(.595,x-.19));
+      const y=attached?Math.max(.39,Math.min(.54,(1-point.y)*.5)):.43;
+      node.hidden=false;
+      node.dataset.detached=attached?'no':'yes';
+      node.style.setProperty('--tip',Math.max(14,Math.min(86,(x-edge)*100/.38)).toFixed(1)+'%');
+      node.style.transform='translate3d('+Math.round(edge*w)+'px,'+Math.round(y*h)+'px,0) translateY(-100%)';
+      node.style.opacity=String(Math.min(1,age*10,(2.15-age)*6));
+      return;
+    }
     if(!allowed){stop();wait=Math.max(wait,1);return;}
     wait-=dt;
     if(!speaker && wait>0)return;
@@ -161,5 +228,5 @@ export function createStreetTalk(node,point,english){
     node.style.opacity=String(Math.min(1,age*9,(2.15-age)*6));
   }
   reset();
-  return {reset,stop,update};
+  return {reset,stop,update,reply};
 }

@@ -7,6 +7,7 @@ const shops=[
   ['SÄLEM','КОФЕХАНА','Жаңа күн. Жаңа дәм.','#103e41','#f6bc77'],
   ['DALA','БАУЫРСАҚ','Үйдің дәмі','#133a77','#ffcc5b'],
   ['ESIL','PIZZA','Пештен жаңа шықты','#a12529','#ffd572'],
+  ['QALA','DÖNER','Ыстық әрі тойымды','#6b1e13','#ffd267'],
   ['ТАНДЫР','САМСА','Ыстық әрі дәмді','#502b49','#ff9859'],
 ];
 const cream='#fff4d9';
@@ -74,6 +75,18 @@ function artwork(id,wide){
         oval(17,32,7,13,'#398048',.63);oval(-17,38,6,6,'#583222');
       }
       oval(0,-4,19,19,'#b93326');
+    }else if(food==='DÖNER'){
+      c.rotate(.46);
+      poly('#bc5823',-68,-57,68,-57,48,86,-42,92);
+      poly('#ffdb97',-69,-60,63,-60,38,83,-43,84);
+      oval(-3,-59,66,32,'#934221');
+      for(let i=-2;i<=2;i++){
+        oval(i*22,-67+6*(i%2),16,17,'#63963a',i);
+        oval(i*21+3,-60,12,9,i%2?'#ff4827':'#e89950',i);
+      }
+      poly(cream,-59,-9,57,-28,43,85,-46,86);
+      poly(bg,-55,12,54,-4,49,50,-51,64);
+      oval(0,29,17,17,accent);oval(0,29,9,9,bg);
     }else{
       for(let i=0;i<2;i++){
         c.save();c.translate(i?30:-28,i?25:-28);c.rotate(i ? .25 : -.22);
@@ -188,7 +201,7 @@ function pavilion(id){
     if(id===0){
       block(g,.2,1.52,1.55,.45,.47,.75,metal);
       for(const z of [1.38,1.69])block(g,.17,1.85,z,.14,.18,.14,cream);
-    }else if(id===3){
+    }else if(id===4){
       for(let i=-2;i<=2;i++){
         const tile=block(g,-.22,.68,i*.76,.06,.326,.326,trim);
         tile.rotation.x=Math.PI/4;
@@ -216,15 +229,16 @@ export function createVenues(){
   const models=shops.map((_,id)=>pavilion(id));
   let last=-1;
   const remaining=new Set();
-  function next(district){
+  function next(district,preferred){
     if(!remaining.size) for(let i=0;i<shops.length;i++) remaining.add(i);
     const choices=[...remaining].filter(n=>n!==last);
-    const id=choices[Math.floor(Math.random()*choices.length)];
+    const forced=shops.findIndex(shop=>shop[1]===preferred);
+    const id=forced>=0?forced:choices[Math.floor(Math.random()*choices.length)];
     remaining.delete(id);
     if(last>=0)root.remove(models[last]);
     root.add(models[id]);last=id;
   }
-  return {root,next};
+  return {root,next,get food(){return shops[last]?.[1];}};
 }
 
 // Для просмотра тех же фасадов и баннеров без забега.

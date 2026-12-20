@@ -256,7 +256,7 @@ export function createDelivery(scene) {
   const counterX = laneX + 0.95;               // лицевая сторона прилавка — сразу у полосы
   const kioskL=5;
   const venues=createVenues();
-  let pendingDistrict=null;
+  let pendingDistrict=null,preferredFood=null;
   const kiosk=venues.root;
   kiosk.position.x=counterX;
   root.add(kiosk);
@@ -359,7 +359,8 @@ export function createDelivery(scene) {
   }
 
   // новая точка: другое заведение и продавец, новый заказ на прилавке
-  function renew(district = 'left', direct = false, departing=null, isLocker=false) {
+  function renew(district = 'left', direct = false, departing=null, isLocker=false, food=null) {
+    preferredFood=food;
     clearDeparture();
     if(departing){
       const vehicle=departing.robot?rover:rider;
@@ -409,7 +410,7 @@ export function createDelivery(scene) {
     root.visible = !departed && ahead < CFG.viewDistance && ahead > -30;
     // Не пропускаем заведения при рестарте до следующей точки.
     if(root.visible && pendingDistrict!==null){
-      venues.next(pendingDistrict);
+      venues.next(pendingDistrict,preferredFood);
       pendingDistrict=null;
     }
     root.position.z = -ahead;
@@ -459,7 +460,7 @@ export function createDelivery(scene) {
     }
   }
 
-  return { update, racePose, handover, takeOrder, renew, miss, get locker(){return locker?lockerModel.stats:null;}, depart() { departed = true; root.visible = false; lamp.intensity=0; } };
+  return { get food(){return customer?null:venues.food;}, get speaker(){return locker?null:person;}, update, racePose, handover, takeOrder, renew, miss, get locker(){return locker?lockerModel.stats:null;}, depart() { departed = true; root.visible = false; lamp.intensity=0; } };
 }
 
 

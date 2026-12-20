@@ -161,7 +161,8 @@ const landmarks = createLandmarks(scene);
 const dvPlan = [];
 // Diagnostic routes keep their own exact first-stop scenarios.
 const routeParams=new URLSearchParams(location.search);
-const fixedStopDemo=['crossing','rival','locker','bridge','skyline','lrt'].some(k=>routeParams.has(k));
+const firstVenue=({pizza:'PIZZA',doner:'DÖNER',client:'client'})[routeParams.get('venue')];
+const fixedStopDemo=!!firstVenue||['crossing','rival','locker','bridge','skyline','lrt'].some(k=>routeParams.has(k));
 function deliveryS(k) {
   while (dvPlan.length <= k) {
     const prev=dvPlan.at(-1)??0;
@@ -555,7 +556,7 @@ const stops=[];
 function directOrder(k){
   while(stops.length<=k){
     const i=stops.length;
-    stops.push(!fixedStopDemo&&landmarks.mallAt(deliveryS(i)) ? true : i===0 && rivalDemo ? false : i>=2 && stops[i-1]===stops[i-2] ? !stops[i-1] : Math.random()<.5);
+    stops.push(!fixedStopDemo&&landmarks.mallAt(deliveryS(i)) ? true : i===0 && firstVenue ? firstVenue==='client' : i===0 && rivalDemo ? false : i>=2 && stops[i-1]===stops[i-2] ? !stops[i-1] : Math.random()<.5);
   }
   return stops[k];
 }
@@ -572,7 +573,7 @@ function firstStop(){
   stops.length=0;
   dv.left=avenue.classic && new URLSearchParams(location.search).has('crossing') ? true : Math.random()<.5;
   setStopKind();
-  delivery.renew(landmarks.districtAt(deliveryS(0)),directOrder(0),null,dv.locker);
+  delivery.renew(landmarks.districtAt(deliveryS(0)),directOrder(0),null,dv.locker,firstVenue);
 }
 // Ensure parcel routes appear even if a long series of missed food orders would
 // otherwise keep the same overdue cargo forever. A new order never grants money.
@@ -640,7 +641,7 @@ function updateDelivery(dt) {
       Math.max(95,Math.min(145,speed*(avenue.wide?5.2:4.4)));
     if(ahead<dv.notice){
       dv.phase='approach';
-      if(!direct)startRace(ahead);
+      if(!direct && !(dv.k===0 && firstVenue))startRace(ahead);
     }
   }
   if(dv.phase==='approach' && state==='run')advanceRace(ahead,onWalk);
@@ -648,6 +649,12 @@ function updateDelivery(dt) {
     dvHint(dv.mall||(locker?'Постамат':direct?'Клиент':'Прилавок'),left,readyWalk,ahead);
     if (ahead <= 1.2) {
       dvHint('');
+      if(!locker){
+        const shop=delivery.food;
+        const kind=!readyWalk?'miss':direct?(dv.late?'late':dv.tier==='express'?'express':'client'):
+          shop==='PIZZA'?'pizza':shop==='DÖNER'?'doner':'seller';
+        streetTalk.reply(kind,delivery.speaker,left);
+      }
       if (readyWalk) {                         // встал к прилавку — передача сама
         dv.phase = 'hand'; dv.t = 0; dv.passed = false;
         player.give(left,direct ? delivery.takeOrder() : null);
@@ -863,8 +870,9 @@ const cargo = [
 ];
 function assignOrder(k) {
   if(k<0) Object.assign(dv,{streak:0,bestStreak:0,expressDone:0,vipDone:0,nextLocker:1+Math.floor(Math.random()*2)});
+  dv.late=false;
   const n=k+1;
-  const choices=cargo.filter(item=>item!==dv.item && !(k<0 && rivalDemo && item.name==='Посылка'));
+  const choices=cargo.filter(item=>item!==dv.item && !(k<0 && (rivalDemo||firstVenue) && item.name==='Посылка'));
   dv.item=(k<0&&lockerDemo)||n>=dv.nextLocker?cargo[3]:choices[Math.floor(Math.random()*choices.length)];
   dv.tier=k<0?'normal':['normal','express','vip','normal','express'][Math.floor(Math.random()*5)];
   dv.base=orderPrice(k);
@@ -882,6 +890,7 @@ function quoteOrder(){
   dv.price=round50(dv.base*dv.multiplier*tierRate);
 }
 function missOrder(){
+  dv.late=true;
   dv.streak=0;
   dv.tier='normal';
   dv.remaining=0;
@@ -894,6 +903,7 @@ function tickExpress(dt){
   const before=Math.ceil(dv.remaining);
   dv.remaining=Math.max(0,dv.remaining-dt);
   if(!dv.remaining){
+    dv.late=true;
     dv.tier='normal';
     quoteOrder();
     showBonus(t('Срок вышел · обычная оплата'),true);

@@ -124,6 +124,25 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.REPLY_TEST){
+ const venue=location.searchParams.get('venue');
+ const node=doc.getElementById('streetTalk');
+ for(const kind of venue==='client'?['client','express','late','miss']:[venue,'miss']){
+  g.restart();g.god=true;g.timeLeft=100000;
+  g.dv.left=kind==='express'||kind==='miss';
+  g.player.forceLane(kind==='miss'?0:g.dv.left?g.avenue.leftWalk:2);
+  g.sim(.7,1/60);
+  g.teleport(g.deliveryS(0)-11);g.sim(.1,.02);
+  if(kind==='late'||kind==='express'){g.dv.tier='express';g.dv.remaining=kind==='late'?.015:15;}
+  g.teleport(g.deliveryS(0)-.75);g.sim(.52,.02);
+  assert.equal(node.dataset.kind,kind);
+  assert(!node.hidden && !node.style.transform.includes('NaN'));
+  assert.equal(g.dv.count,kind==='miss'?0:1);
+  console.log('OK:',kind,node.textContent);
+  g.sim(1.8,.03);assert(node.hidden);
+ }
+ process.exit(0);
+}
 if(process.env.FLOW_TEST){
  const voices=new Set();
  for(const mode of ['classic','wide','yard','park']){
@@ -511,6 +530,7 @@ if(process.env.PARCEL_TEST){
   assert(g.delivery.locker.angle<-.5,'real hinged locker opens');
   g.sim(.4,1/60);
   assert.equal(g.delivery.locker.filled,true);
+  assert(doc.getElementById('streetTalk').hidden);
   assert.equal(g.delivery.locker.parcelInside,true);
   g.sim(.55,1/60);
   assert.equal(g.dv.count,1,'no repeated parcel payment');

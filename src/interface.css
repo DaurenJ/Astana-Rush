@@ -212,3 +212,6 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #streetTalk[hidden],#game.menu #streetTalk,#game:has(#pause:not([hidden])) #streetTalk,
 #game:has(#over:not([hidden])) #streetTalk{display:none}
 #streetTalk[data-detached="yes"]::after{display:none}
+#streetTalk:not([data-kind="car"]):not([data-kind="walk"]){width:38%;--paper:#ccfff1}
+#streetTalk:is([data-kind="pizza"],[data-kind="doner"],[data-kind="seller"]){--paper:#ffedbb}
+#streetTalk:is([data-kind="late"],[data-kind="miss"]){--paper:#ffdbcf}

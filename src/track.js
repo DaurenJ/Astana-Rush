@@ -500,6 +500,18 @@ export function createTrack(scene) {
     for(let j=-2;j<=2;j++)addCoin(open,s+j*2,.88);
   }
   let traffic=0;
+  function parkRow(s,d,pace){
+    // Keep one central path open and make the coin line follow it.
+    const open=nextGuide(0,1),other=1-open;
+    const object=pick({bench:3,planter:2,flowerbin:1,walker:3});
+    if(object==='walker')strolling(other,s,d,pace);
+    else addObstacle(object,other,s);
+    for(const lane of [-1,2]){
+      if(Math.random()<.43+.19*difficulty(s))addObstacle(Math.random()<.5?'bench':'planter',lane,s);
+      else for(let i=-1;i<=1;i++)addCoin(lane,s+i*2,.88);
+    }
+    guideCoins(s,open,d,pace);
+  }
   function yardRow(s,d,pace){
     const open=nextGuide(0,1),blocked=1-open;
     if(taxiReserved(blocked,s)||isReserved(blocked,s)){
@@ -893,6 +905,11 @@ export function createTrack(scene) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
       const pace=Math.max(speedAt(nextRow),speed),late=latePressure(nextRow);
+      if(avenue.park){
+        parkRow(nextRow,d,pace);
+        nextRow+=Math.max(rnd(24,31)-4*difficulty(d)-2*late,pace*(1.12-.09*late));
+        continue;
+      }
       if(alive && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
       }

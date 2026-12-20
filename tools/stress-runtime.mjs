@@ -124,6 +124,35 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.PARK_TEST){
+ assert(g.avenue.park,'use QUERY=park=1');
+ const groves=()=>g.scene.children.filter(o=>o.name==='Park grove');
+ const count=groves().length;
+ assert(count>0);
+ let seen=0;
+ for(const mode of ['park','yard','park','wide','classic','park']){
+   g.selectRoad(g.player.st.distance,mode);
+   for(let i=0;i<80;i++){
+     g.sim(.05,.05);
+     assert.equal(g.avenue.mode,mode);
+     assert(Number.isFinite(g.player.st.x));
+     assert.equal(groves().length,count);
+     if(mode==='park'){
+       for(const o of g.track.obstacles){
+         assert(!o.obj.userData.vehicle);
+         seen++;
+       }
+     }else assert(!groves().some(o=>o.visible));
+   }
+ }
+ assert(seen>0);
+ g.startGame();g.sim(.1,.05);
+ assert.equal(groves().length,count);
+ assert(g.avenue.park);
+ assert.equal(g.scene.children.filter(o=>o.name==='Park entrance').length,1);
+ console.log('OK: park start, transitions, traffic exclusion, object reuse and restart');
+ process.exit(0);
+}
 if(process.env.MEGA_TEST||process.env.KERUEN_TEST){
  const {Box3}=window.__THREE;
  const types=[
@@ -328,9 +357,9 @@ if(process.env.GROUND_TEST){
  const left=scene.getObjectByName('City ground left'),right=scene.getObjectByName('City ground right');
  assert(left&&right&&left.geometry===right.geometry&&left.material===right.material);
  const ray=new T.Raycaster(),hit=(x,z,mesh)=>{ray.set(new T.Vector3(x,10,z),new T.Vector3(0,-1,0));return ray.intersectObject(mesh,false)[0];};
- for(const mode of ['classic','wide','yard']){
+ for(const mode of ['classic','wide','park','yard']){
   g.selectRoad(g.player.st.distance,mode);scene.updateMatrixWorld(true);
-  const lx=mode==='yard'?g.avenue.yardLeft-C.sidewalk:mode==='wide'?-(C.roadHalf+C.median+C.farRoad):-(C.roadHalf+C.median+C.farRoad+C.farWalk);
+  const lx=g.avenue.yard?g.avenue.yardLeft-C.sidewalk:mode==='wide'?-(C.roadHalf+C.median+C.farRoad):-(C.roadHalf+C.median+C.farRoad+C.farWalk);
   const rx=C.roadHalf+C.sidewalk;
   for(const z of [10,-70,-139]){
    for(const [edge,side,mesh] of [[lx,-1,left],[rx,1,right]]){
@@ -347,7 +376,7 @@ if(process.env.GROUND_TEST){
  // Actual source texture is small; empty/missing media would fail this check.
  assert((await readFile(resolve(root,'assets/urban-ground.webp'))).length<30000);
  assert(snowMap.isCanvasTexture);
- console.log('OK: continuous ground on both sides in all three layouts, curb/road/water height and compressed winter texture');
+ console.log('OK: continuous ground on both sides in all four layouts, curb/road/water height and compressed winter texture');
  process.exit(0);
 }
 if(process.env.SLIDE_TEST){

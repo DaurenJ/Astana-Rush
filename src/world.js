@@ -12,7 +12,7 @@ import { CFG, avenue, BAY, bayWidth } from './config.js';
 import { makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
-import { createBorders } from './park.js';
+import { createBorders, createParkPath } from './park.js';
 import { makeTreeSlot } from './trees.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 
@@ -382,6 +382,7 @@ export function createWorld(scene) {
     props.push(p);
     return p;
   }
+  let parkPath=null;
   function stopAllowed(side,s){
     if(avenue.yard)return false;
     if(avenue.classic && Math.abs(s-60-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery)<BAY.end+5)return false;
@@ -392,6 +393,9 @@ export function createWorld(scene) {
     return first+Math.round((s-first)/span(150))*span(150);
   }
   function visibleAt(p,s) {
+    if(p.kind==='grove')return avenue.park && !clearFn(p.side,s,'tree',{from:-10,to:10});
+    if(p.kind==='parkGate')return avenue.park && !clearFn(1,s,'street') && !clearFn(-1,s,'street');
+    if(avenue.park && (p.kind==='court'||p.kind==='street'))return false;
     if(p.kind==='building' && p.side>0 && graciaAllowed &&
        s+p.footprint.from<graciaS+26 && s+p.footprint.to>graciaS-26)return false;
     if(avenue.classic && p.side<0 && !p.obj.userData.farRow && (p.kind==='tree'||p.kind==='street'||p.kind==='banner') && clearFn(-1,s,'median'))return false;
@@ -401,7 +405,7 @@ export function createWorld(scene) {
       if(Math.abs(s-station)<BAY.end+3 && stopAllowed(p.side,station))return false;
     }
     if(p.kind==='court' && !avenue.yard)return false;
-    if(p.kind==='tree' && (p.signSlot || (avenue.yard && p.courtSlot)))return false;
+    if(p.kind==='tree' && !avenue.park && (p.signSlot || (avenue.yard && p.courtSlot)))return false;
     if(p.kind==='court' || p.kind==='street'){
       if(clearFn(p.side,s,'tree') || clearFn(p.side,s,'street'))return false;
       if(p.side>0 && Math.abs(s+6-Math.round((s+6)/24)*24)<3.6)return false;
@@ -734,7 +738,7 @@ export function createWorld(scene) {
   for (const k in pools) for (const b of pools[k]) b.userData.district = k;
   function positionBuilding(p) {
     const half=p.halfDepth;
-    p.obj.position.x=avenue.yard ? avenue.yardCenter+p.side*(7.6+half) :
+    p.obj.position.x=avenue.park ? avenue.yardCenter+p.side*(29+half) : avenue.yard ? avenue.yardCenter+p.side*(7.6+half) :
       p.side>0 ? CFG.roadHalf+CFG.sidewalk+4+half+p.gap : -(leftEdge+3+half+p.gap);
   }
   const baseGeo=new THREE.BoxGeometry(1,1,1);
@@ -1117,6 +1121,7 @@ export function createWorld(scene) {
     clearFn = fn;
     if (districtFn) districtAt = districtFn;
     dNow = d;
+    if(avenue.park && d===0 && parkPath)parkPath.entrance.obj.position.z=-32;
     graciaAllowed=!avenue.yard && [-25,0,25].every(offset=>
       !clearFn(1,graciaS+offset,'building',{from:-25-offset,to:25-offset}));
     showGracia();
@@ -1168,7 +1173,8 @@ export function createWorld(scene) {
     setPeopleWinter(on);
     setBordersWinter(on);
     lawn.material.map=on ? whiteTurf : turf;
-    frontageMat.map=on?frontageSnow:frontageSummer;
+    if(avenue.park && parkPath)parkPath.season(on);
+    frontageMat.map=avenue.park && parkPath ? (on?parkPath.winterGrass:parkPath.grass) : on?frontageSnow:frontageSummer;
     frontageMat.needsUpdate=true;
     medMat.map = on ? medSnow : medTex;
     medMat.needsUpdate = true;
@@ -1200,6 +1206,11 @@ export function createWorld(scene) {
   }
 
   function changeRoad(d) {
+    if(avenue.park){
+      parkPath ||= createParkPath({center:avenue.yardCenter,len,canvasTex,grain,meadow,addProp,scrollers});
+      parkPath.entrance.obj.position.z=-32;
+    }
+    yardParts[0].material.map=avenue.park ? parkPath.path : yardTex;
     alignFrontage();
     positionMasts();
     for (const part of yardParts) part.visible = avenue.yard;

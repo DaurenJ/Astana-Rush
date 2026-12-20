@@ -558,11 +558,12 @@ function directOrder(k){
   }
   return stops[k];
 }
-const roads=['classic','wide','yard'];
+const roads=['classic','wide','yard','park'];
+const parkStart=new URLSearchParams(location.search).has('park');
 let lastRoad='';
 function randomRoad(first=false){
   const options=roads.filter(r=>r!==(first?lastRoad:avenue.mode));
-  const mode=first && new URLSearchParams(location.search).has('lrt') ? 'classic' : options[Math.floor(Math.random()*options.length)];
+  const mode=first && new URLSearchParams(location.search).has('lrt') ? 'classic' : first && parkStart ? 'park' : options[Math.floor(Math.random()*options.length)];
   if(first)lastRoad=mode;
   return mode;
 }

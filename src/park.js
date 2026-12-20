@@ -268,3 +268,95 @@ export function createBorders(scene,rows,gardens){
   }
   return {update,season};
 }
+
+// Дальний ряд за существующими придорожными деревьями. Все стволы, ярусы
+// хвои и кусты одной группы используют одну сетку на сезон.
+function grove(winter){
+  const key='grove-'+winter;
+  if(cache.has(key))return cache.get(key);
+  const {add,finish}=build(),cone=new THREE.ConeGeometry(1,1,9);
+  for(const [x,z,h] of [[1,4,7.6],[6,-4,10],[3,-8,5],[10,6,8.9],[.4,-2,5.6],[13,-1,11]]){
+    add(box,0x624633,x,h*.23,z,.28,h*.46,.28);
+    for(let k=0;k<4;k++){
+      const r=h*(.233-k*.034),y=h*(.36+.15*k);
+      add(cone,[0x1b483c,0x215b49,0x2b6c51,0x387b58][k],x,y,z,r,.39*h,r,0,k+.4*x);
+      if(winter)add(cone,0xe1edf5,x,y+h*.044,z,r*.92,.34*h,r*.92,0,k+.4*x);
+    }
+  }
+  for(let i=0;i<12;i++){
+    const x=-1.4+Math.cos(i*2.5)*.55,z=-8+i*1.41;
+    add(ball,greens[i%4],x,.44,z,1.13,.66,1.16,0,i);
+    if(winter)add(ball,snow,x,.76,z,1,.43,1.07,0,i);
+  }
+  const geo=finish();cache.set(key,geo);cone.dispose();return geo;
+}
+
+function parkGate(){
+  const {add,finish}=build(),gate=new THREE.Group();
+  for(const s of [-1,1]){
+    for(const z of [-.85,.85]){
+      add(box,ink,s*5.35,3.4,z,.29,6.8,.31);
+      add(box,granite,s*5.35,.5,z,.54,1,.54);
+      for(const y of [1.04,5.8,6.37])add(box,brass,s*5.35,y,z,.37,.12,.4);
+      add(box,timber[1],s*4.63,5.92,z,.21,2.2,.24,0,0,s*.76);
+    }
+    add(box,ink,0,6.75,s*.85,11.85,.31,.3);
+    add(box,brass,0,6.92,s*.85,11.9,.06,.31);
+  }
+  for(let i=-11;i<=11;i++)add(box,timber[(i+12)%4],i*.52,7.04,0,.22,.21,2.75);
+  gate.add(new THREE.Mesh(finish(),surface));
+  const c=document.createElement('canvas');c.width=1024;c.height=192;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#0b493e';ctx.fillRect(0,0,1024,192);
+  ctx.strokeStyle='#f5cc80';ctx.lineWidth=6;ctx.strokeRect(9,9,1006,174);
+  ctx.textAlign='center';ctx.fillStyle='#fff3cb';ctx.font='bold 78px sans-serif';
+  ctx.fillText('САЯБАҚ',512,94);ctx.font='bold 40px sans-serif';ctx.fillText('ПАРК   ·   PARK',512,150);
+  for(const x of [114,910]){
+    ctx.save();ctx.translate(x,96);ctx.rotate(Math.PI/4);
+    for(const r of [37,23,9])ctx.strokeRect(-r,-r,2*r,2*r);
+    ctx.restore();
+  }
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(6.4,1.2),new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0x888888}));
+  sign.position.set(0,6.5,1.04);gate.add(sign);
+  gate.name='Park entrance';gate.userData.noBake=true;return gate;
+}
+
+export function createParkPath({center,len,canvasTex,grain,meadow,addProp,scrollers}){
+  const path=canvasTex(320,768,(g,w,h)=>{
+    g.fillStyle='#9e7967';g.fillRect(0,0,w,h);
+    for(let j=0;j<48;j++)for(let i=-1;i<10;i++){
+      const x=i*32+(j%2)*16;
+      g.fillStyle=['#c99879','#c38b72','#d2a183','#cb9476'][(i+3*j+4)%4];
+      g.fillRect(x+1,j*16+1,31,15);
+    }
+    for(const x of [0,304]){
+      g.fillStyle='#7a5449';g.fillRect(x,0,16,h);
+      g.fillStyle='#ebd7a8';g.fillRect(x+6,0,4,h);
+    }
+    for(let j=0;j<h;j+=96){
+      g.save();g.translate(160,j+48);g.rotate(Math.PI/4);
+      g.fillStyle='#956452';g.fillRect(-11,-11,22,22);
+      g.fillStyle='#efd4a1';g.fillRect(-6,-6,12,12);g.restore();
+    }
+    grain(g,w,h,19);
+  },1,len/12);
+  const grass=canvasTex(256,256,meadow,44/6,(len+70)/6);
+  const winterGrass=canvasTex(256,256,(g,w,h)=>{
+    g.fillStyle='#dce7f3';g.fillRect(0,0,w,h);grain(g,w,h,19);
+  },44/6,(len+70)/6);
+  scrollers.push({tex:path,tile:12},{tex:grass,tile:6},{tex:winterGrass,tile:6});
+  const plants=[];
+  for(const side of [-1,1])for(let j=0;j<Math.ceil(len/18);j++){
+    const trees=new THREE.Mesh(grove(false),surface);
+    trees.name='Park grove';trees.userData.noBake=true;
+    trees.position.set(center+side*(11.6+(j%3)*.9),.14,0);
+    trees.rotation.y=side<0?Math.PI:0;
+    trees.scale.y=.82+.10*(j%4);
+    addProp(trees,13-j*18+(side<0?4:0),18,side,'grove');
+    plants.push(trees);
+  }
+  const gate=parkGate();gate.position.x=center;
+  const entrance=addProp(gate,-32,320,1,'parkGate');
+  return {path,grass,winterGrass,entrance,season(on){for(const p of plants)p.geometry=grove(on);}};
+}

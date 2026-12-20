@@ -70,7 +70,8 @@ export const coinTimeAt=d=>CFG.coinTime*(1-.20*latePressure(d));
 // x центра полосы: 3 полосы дороги через laneWidth, полоса 2 — тротуар
 export const avenue = { mode: 'classic',
   get wide() { return this.mode === 'wide'; },
-  get yard() { return this.mode === 'yard'; },
+  get park() { return this.mode === 'park'; },
+  get yard() { return this.mode === 'yard' || this.park; },
   get classic() { return this.mode === 'classic'; },
   get leftWalk(){return this.classic?-7:this.wide?-3:-1;},
   yardLeft: -1.5, yardCenter: 1, width: 2.8, left: -7.7, center: -2.1 };

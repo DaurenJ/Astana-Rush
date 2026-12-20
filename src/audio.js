@@ -1,6 +1,5 @@
 import { platform } from './platform.js';
-// Звуки: записи из ElevenLabs (assets/sfx, tools/sfx.py); пока файл не загрузился
-// или если его нет — тот же звук синтезируется Web Audio, как раньше.
+// Yandex release: original procedural Web Audio effects only; no recorded third-party samples.
 // Музыка — домбра (щипковые струны по алгоритму Карплуса–Стронга),
 // ритм галопа 6/8 как в кюе, бурдон на квинту и мягкий барабан.
 // Браузер разрешает звук только после касания/клика — вызываем unlock().
@@ -152,52 +151,29 @@ function tick() {
   }
 }
 
-// ---------- записи (ElevenLabs) ----------
-const SFX = ['energyDrink', 'energyJump', 'scooterLoop', 'step1', 'step2', 'step3', 'coin', 'jump', 'land', 'slide', 'lane', 'horn', 'hornBus', 'sms', 'wind', 'shutter',
-  'flutter', 'weddingHorn', 'siren', 'whistle', 'scooterOn', 'scooterOff', 'bonk', 'crash', 'delivery', 'tick', 'timeUp', 'record', 'click'];
-// громкость каждого звука в общем миксе (шаги — фоном, сигналы — заметно)
-const GAIN = { energyDrink: 0.75, energyJump: 0.6, scooterLoop: 0.24, step1: 0.22, step2: 0.22, step3: 0.22, coin: 0.5, jump: 0.35, land: 0.35, slide: 0.45, lane: 0.25, horn: 0.36, hornBus: 0.4,
-  sms: 0.55, wind: 0.55, shutter: 0.5, flutter: 0.55, weddingHorn: 0.32, siren: 0.4, whistle: 0.5, scooterOn: 0.55, scooterOff: 0.5,
-  bonk: 0.6, crash: 0.7, delivery: 0.7, tick: 0.35, timeUp: 0.6, record: 0.7, click: 0.4 };
-const bufs = {};
-function loadSfx() {
-  for (const n of SFX) {
-    fetch(`assets/sfx/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
-      .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)))      // колбэк-форма — для старого Safari
-      .then((b) => { bufs[n] = b; }).catch(() => { /* останется синтез */ });
-  }
-}
-// проиграть запись; false — если её нет (тогда звучит синтез)
-function sample(name, vol = 1, rate = 1, when = 0) {
-  const b = bufs[name];
-  if (!b) return false;
-  const src = ctx.createBufferSource();
-  src.buffer = b; src.playbackRate.value = rate;
-  const g = ctx.createGain(); g.gain.value = vol * (GAIN[name] ?? 0.5);
-  src.connect(g); g.connect(sfxBus);
-  src.start(ctx.currentTime + when);
-  return true;
-}
+// No externally generated audio samples are distributed in this release.
+const sample = () => false;
 const vary = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
-// езда на самокате: петля гула мотора и колёс, высота тона — от скорости
+// Quiet synthetic motor hum; fade and disconnect every completed ride.
 let ride = null;
 function rideSet(on, k) {
   if (!ctx) return;
-  if (on && !ride && bufs.scooterLoop) {
-    const src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = bufs.scooterLoop; src.loop = true;
-    src.loopStart = 0.03; src.loopEnd = bufs.scooterLoop.duration - 0.03;   // без пауз кодировщика на шве
-    g.gain.value = 0; g.gain.setTargetAtTime(GAIN.scooterLoop, ctx.currentTime, 0.08);
-    src.connect(g); g.connect(sfxBus); src.start();
-    ride = { src, g, lastRate:-Infinity };
+  if (on && !ride) {
+    const src = ctx.createOscillator(), g = ctx.createGain(), filter = ctx.createBiquadFilter();
+    src.type = 'triangle'; src.frequency.value = 84;
+    filter.type='lowpass';filter.frequency.value=260;filter.Q.value=.5;
+    src.connect(filter);filter.connect(g);g.connect(sfxBus);
+    g.gain.value=0;g.gain.setTargetAtTime(.034,ctx.currentTime,.08);
+    src.start();ride={src,g,filter,lastRate:-Infinity};
   } else if (!on && ride) {
-    const r = ride; ride = null;
-    r.g.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
-    r.src.stop(ctx.currentTime + 0.6);
+    const r=ride;ride=null;
+    r.g.gain.setTargetAtTime(0,ctx.currentTime,.08);
+    r.src.onended=()=>{r.src.disconnect();r.filter.disconnect();r.g.disconnect();};
+    r.src.stop(ctx.currentTime+.45);
   }
-  if (ride && k !== undefined && ctx.currentTime-ride.lastRate>=.1) {
+  if(ride && k!==undefined && ctx.currentTime-ride.lastRate>=.1){
     ride.lastRate=ctx.currentTime;
-    ride.src.playbackRate.setTargetAtTime(0.85 + 0.35 * k,ctx.currentTime,.2);
+    ride.src.frequency.setTargetAtTime(78+38*Math.max(0,Math.min(1,k)),ctx.currentTime,.2);
   }
 }
 
@@ -249,7 +225,6 @@ export const audio = {
       musicBus.connect(master); sfxBus.connect(master);
       master.connect(comp); comp.connect(ctx.destination);
       if (MUSIC) timer = setInterval(tick, 25);
-      loadSfx();
     }
     if (ctx.state === 'suspended' && !platform.blocked) ctx.resume().catch(() => {});
   },

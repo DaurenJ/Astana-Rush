@@ -21,16 +21,22 @@ adv:{showRewardedVideo:({callbacks:c})=>{sdkCalls.push('reward');c.onOpen();setT
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'),headless=True,args=['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox'])
     page=browser.new_page(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True,locale='en-US')
-    errors=[];bad=[];external=[]
+    errors=[];bad=[];external=[];recorded_requests=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('response',lambda r:bad.append((r.status,r.url)) if r.status>=400 else None)
     page.on('request',lambda r:external.append(r.url) if not r.url.startswith(url) and not r.url.startswith(('data:','blob:')) else None)
+    page.on('request',lambda r:recorded_requests.append(r.url) if '/assets/sfx/' in r.url else None)
     page.add_init_script('window.__ASTANA_TEST__=true')
     page.route('**/sdk.js',lambda r:r.fulfill(status=200,content_type='text/javascript',body=mock))
     page.goto(url+'?debug=1&q=3',wait_until='domcontentloaded')
     page.wait_for_function("window.sdkCalls?.includes('ready') && !document.getElementById('loader')",timeout=90000)
     assert page.locator('#start').inner_text()=='Начать забег'
     assert page.evaluate("sdkCalls.filter(x=>x==='ready').length")==1
+    page.locator('#menu .gearBtn').click()
+    page.locator('#settings .credits summary').click()
+    assert 'Meshy' in page.locator('#settings .credits').inner_text()
+    page.evaluate("window.__game.audio.ride(true,.5);window.__game.audio.ride(false)")
+    page.locator('#settings .close').click()
     page.locator('#start').click()
     page.wait_for_function("sdkCalls.includes('start')")
     page.wait_for_function("window.__game.player.st.distance>2")
@@ -74,7 +80,7 @@ with sync_playwright() as pw:
     page.screenshot(path='/tmp/astana-yg-landscape.png')
     page.wait_for_function("JSON.parse(localStorage.getItem('mockCloud')||'{}').astanaRush?.values?.['astanaRush.progress']",timeout=15000)
     print('PASS browser:',page.evaluate('sdkCalls'), 'wallet',wallet(),'errors',errors,'bad',bad,'external',external)
-    assert not errors and not bad and not external
+    assert not errors and not bad and not external and not recorded_requests
     page.reload(wait_until='domcontentloaded');page.wait_for_function("window.sdkCalls?.includes('ready')",timeout=90000)
     assert wallet()>=balance
     page.set_viewport_size({'width':390,'height':844})

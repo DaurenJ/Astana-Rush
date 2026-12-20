@@ -22,6 +22,9 @@ const css = `
 #game :is(#settings,.setRows) .seg button.on {background:#0b526f;color:white}
 #game :is(#settings,.setRows) .row > small {font-size:var(--caption);line-height:1.4;color:#42596f}
 #game #settings h2 {margin:0 0 14px}
+#settings .credits {margin:10px 0;color:#38526a;text-align:left;font-size:12px;line-height:1.45}
+#settings .credits summary {cursor:pointer;padding:6px 0;font-weight:750}
+#settings .credits p {margin:6px 0;overflow-wrap:anywhere}
 #game #pauseSet {margin:12px 0 4px}
 .gearBtn { position: absolute; top: 14px; left: 14px; z-index: 3; min-width: 44px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px;
   background: rgba(13,58,99,.55); color: #fff; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; pointer-events: auto; }
@@ -55,8 +58,17 @@ function rowsHTML() {
 export function createSettings(root, { audio, perf, onSound }) {
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement('div'); box.id = 'settings'; box.hidden = true;
+  const creditText={
+    ru:['Авторы и лицензии','Часть 3D-моделей создана с Meshy. Модели CC BY 4.0 адаптированы для игры. Звуки синтезированы в игре.'],
+    kk:['Авторлар мен лицензиялар','3D-модельдердің бір бөлігі Meshy көмегімен жасалды. CC BY 4.0 модельдері ойынға бейімделді. Дыбыстар ойын ішінде синтезделеді.'],
+    en:['Credits and licenses','Some 3D models were created with Meshy. CC BY 4.0 assets were adapted for the game. Sounds are synthesized in-game.']
+  }[lang] || [];
   box.innerHTML = `<div class="panel"><h2>${th('Настройки')}</h2>
     ${rowsHTML()}
+    <details class="credits"><summary>${creditText[0]}</summary>
+      <p>${creditText[1]}</p><p>Meshy · CC BY 4.0 · creativecommons.org/licenses/by/4.0/</p>
+      <p>Kenney · Quaternius (CC0) · Mixamo · Three.js (MIT)</p>
+    </details>
     <button class="close" type="button" aria-label="${t('ГОТОВО')}">${th('ГОТОВО')}</button></div>`;
   root.appendChild(box);
   const blocks = [box];

@@ -1,0 +1,16 @@
+Astana Rush — third-party asset notices
+
+Meshy: Some models were created with Meshy and optimized/adapted for gameplay,
+including changes to geometry, materials and animation. For any Meshy assets
+licensed under CC BY 4.0, credit Meshy (https://www.meshy.ai/) and refer to
+https://creativecommons.org/licenses/by/4.0/.
+Private models remain subject to their applicable Meshy license.
+
+Kenney Car Kit and Train Kit — CC0; assets/kenney-LICENSE.txt.
+Quaternius Ultimate Animated Character Pack — CC0; https://quaternius.com/.
+Mixamo — character and animation resources incorporated into the game;
+https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html.
+Three.js — MIT; lib/three-LICENSE.txt.
+
+The Yandex release contains only game-code-generated audio and no ElevenLabs
+recordings. Game art, gameplay and presentation are Astana Rush project assets.

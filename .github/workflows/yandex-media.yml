@@ -1,0 +1,27 @@
+name: Capture Yandex store screenshots
+on:
+  push:
+    branches: ['yandex/**']
+    paths:
+      - 'tools/yandex-media.py'
+      - '.github/workflows/yandex-media.yml'
+  workflow_dispatch:
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --package-lock=false esbuild@0.25.12
+      - run: node tools/bundle-yandex.mjs
+      - run: |
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - run: python tools/yandex-media.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astana-rush-store-screenshots
+          path: store-screenshots/*.png

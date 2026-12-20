@@ -19,30 +19,48 @@ adv:{showRewardedVideo:({callbacks:c})=>{sdkCalls.push('reward');c.onOpen();setT
 })};
 """
 
+
 out=root/'store-screenshots'
 out.mkdir(exist_ok=True)
+# All pictures use the real release renderer and HUD. Test-only invulnerability
+# prevents the run from ending before a location can be photographed.
+# Only unobstructed frames are saved, avoiding intersections with traffic.
+capture_js="""(arg) => {
+ const g=window.__game, p=g.player.st;
+ const clear=()=>!g.track.obstacles.some(o=>Math.abs(o.x-p.x)<2.3 &&
+    o.p.block && o.s<p.distance+3 && o.s+o.p.len>p.distance-13);
+ if(arg.location!==null){g.teleport(arg.location); g.sim(.7,1/30,false)}
+ g.sim(arg.seconds,1/30,false);
+ for(let i=0;i<80&&!clear();i++)g.sim(.13,1/30,false);
+ if(arg.jump&&clear()) {g.act('jump');g.sim(.22,1/60,false)}
+ g.sim(.01,1/60,true);
+ return {distance:Math.round(p.distance),clear:clear(),state:g.state,road:g.avenue.mode};
+}"""
 with sync_playwright() as pw:
     browser=pw.chromium.launch(headless=True,args=['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox'])
-    for device,viewport,scale in [('mobile',{'width':360,'height':640},3),('desktop',{'width':1280,'height':720},1)]:
-        page=browser.new_page(viewport=viewport,device_scale_factor=scale,is_mobile=device=='mobile',has_touch=device=='mobile',locale='ru-RU')
+    for lang in ['ru','en','kk']:
+        page=browser.new_page(viewport={'width':360,'height':640},device_scale_factor=3,is_mobile=True,has_touch=True,locale={'ru':'ru-RU','en':'en-US','kk':'kk-KZ'}[lang])
         errors=[]
         page.on('pageerror',lambda e: errors.append(str(e)))
         page.add_init_script('window.__ASTANA_TEST__=true')
-        page.route('**/sdk.js',lambda r:r.fulfill(status=200,content_type='text/javascript',body=mock))
+        page.route('**/sdk.js',lambda r,lang=lang:r.fulfill(status=200,content_type='text/javascript',body=mock.replace("lang:'ru'",f"lang:'{lang}'")))
         page.goto(url+'?debug=1',wait_until='domcontentloaded')
         page.wait_for_function("window.sdkCalls?.includes('ready') && !document.getElementById('loader')",timeout=90000)
         page.locator('#start').click()
         page.wait_for_function("window.__game.player.st.distance>2")
-        page.evaluate("window.__game.god=true; window.__game.sim(8,1/30,true)")
-        page.wait_for_timeout(700)
-        assert page.evaluate("window.__game.state==='run'")
-        page.screenshot(path=str(out/f'{device}-01.png'),animations='disabled')
-        page.evaluate("window.__game.sim(25,1/30,true)")
-        page.wait_for_timeout(700)
-        assert page.evaluate("window.__game.state==='run'")
-        page.screenshot(path=str(out/f'{device}-02.png'),animations='disabled')
+        page.evaluate("window.__game.god=true")
+        # Capture a variety of actual sections; teleports are only for testing,
+        # and every frame is rendered by the actual game (no synthetic scenery/UI).
+        for n,(location,seconds,jump) in enumerate([(None,7,False),(None,11,True),(680,5,False),(1300,5,True),(1950,4,False),(2650,4,True)],1):
+            result=page.evaluate(capture_js,{'location':location,'seconds':seconds,'jump':jump})
+            if result['state']!='run' or not result['clear']:
+                page.evaluate("window.__game.restart();window.__game.god=true")
+                result=page.evaluate(capture_js,{'location':location,'seconds':2,'jump':jump})
+            if result['state']!='run' or not result['clear']:
+                raise RuntimeError(f'Unusable frame: {lang} {n} {result}')
+            page.screenshot(path=str(out/f'{lang}-{n:02}.png'),animations='disabled')
+            print(lang,n,result,flush=True)
         assert not errors, errors
-        print(device,'captured',page.evaluate('window.__game.player.st.distance'))
         page.close()
     browser.close()
 server.shutdown()

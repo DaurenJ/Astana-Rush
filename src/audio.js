@@ -1,4 +1,5 @@
-// Synthesized game effects. Background music and continuous street noise are disabled.
+// Game effects. Background music and continuous street noise are disabled.
+import { MOTION_PCM, MOTION_SAMPLE_RATE } from "./motion-sfx.js";
 const KEY = 'astanaRush.sound';
 let nextHorn = 0;
 function allowHorn(){
@@ -77,6 +78,17 @@ let strideIndex = 0;
 function movement(key, volume, rate = 1) {
   if (!ctx || paused || !enabled) return;
   let clip = movementClips.get(key);
+  if (!clip && Object.hasOwn(MOTION_PCM, key)) {
+    // Decode once per recording, without loading or decoding files during play.
+    const bytes = atob(MOTION_PCM[key]);
+    clip = ctx.createBuffer(1, bytes.length / 2, MOTION_SAMPLE_RATE);
+    const data = clip.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const pcm = bytes.charCodeAt(i*2) | (bytes.charCodeAt(i*2+1) << 8);
+      data[i] = (pcm >= 32768 ? pcm - 65536 : pcm) / 32768;
+    }
+    movementClips.set(key, clip);
+  }
   if (!clip) {
     const sr = 24000;
     const boost = key === 'boost', lift = boost || key === 'jump';
@@ -116,6 +128,7 @@ function movement(key, volume, rate = 1) {
   source.playbackRate.value = rate;
   gain.gain.value = volume;
   source.connect(gain); gain.connect(sfxBus);
+  source.onended=()=>{source.disconnect();gain.disconnect();};
   source.start();
 }
 
@@ -207,13 +220,13 @@ export const audio = {
   ride(on, k) { rideSet(on, k); },
   // NOMAD ENERGY: открыл банку и выпил; высокий прыжок
   energyDrink() { if (!ctx) return; this.scooterOn(); },
-  energyJump() { movement('boost', .38); },
+  energyJump() { movement('boost', .37); },
   get riding() { return !!ride; },
 
   // ---------- эффекты ----------
   step(vol = 1) {
-    const foot = strideIndex++ % 4;
-    movement(foot, vol * (foot % 2 ? .155 : .17), .97 + Math.random() * .06);
+    const foot = strideIndex++ % 5;
+    movement(foot, vol * (foot % 2 ? .18 : .20), .96 + Math.random() * .08);
   },
   coin(streak = 0) {
     if (!ctx) return;
@@ -221,7 +234,7 @@ export const audio = {
     tone(hz(14 + up), t, 0.09, { type: 'triangle', vol: 0.22 });
     tone(hz(19 + up), t + 0.06, 0.22, { type: 'triangle', vol: 0.2 });
   },
-  jump() { movement('jump', .36); },
+  jump() { movement('jump', .32); },
   land() { movement('land', .31, .96 + Math.random() * .08); },
   slide() {
     if (!ctx) return;

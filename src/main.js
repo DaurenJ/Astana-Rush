@@ -54,8 +54,13 @@ const boot = window.__boot;
 boot.stage = 'WebGL 2';
 let renderer;
 try {
-  const low = new URLSearchParams(location.search).get('q') === '3';
-  renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: low ? 'default' : 'high-performance' });
+  const qualityParams = new URLSearchParams(location.search);
+  const q = qualityParams.get('q');
+  const low = q === '3';
+  // Telegram WebView: не расходуем дополнительные GPU samples на MSAA в авторежиме.
+  // Явные ручные q=0/1 и auto=0 оставляют исходное сглаживание.
+  const tgFast = telegram?.active && !/^[01]$/.test(q ?? '') && qualityParams.get('auto') !== '0';
+  renderer = new THREE.WebGLRenderer({ antialias: !low && !tgFast, powerPreference: low ? 'default' : 'high-performance' });
 } catch (error) {
   boot.fail(error, 1);
   throw error;
@@ -71,7 +76,6 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   if (window.__game) { input.clear(); last = performance.now(); perf.resetClock(); audio.suspend(gamePaused || document.hidden); }
 });
 boot.stage = 'models';
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -91,7 +95,7 @@ sc.left = -8; sc.right = 8; sc.top = 10; sc.bottom = -10; sc.near = 1; sc.far = 
 sun.shadow.bias = -0.0005;
 let W = 0, H = 0;                               // размер холста
 // FPS (?fps=1) и автокачество для слабых телефонов
-const perf = createPerf({ THREE, renderer, sun, getSize: () => [W, H], isRunning: () => state === 'run' && !gamePaused });
+const perf = createPerf({ THREE, renderer, sun, getSize: () => [W, H], isRunning: () => state === 'run' && !gamePaused, telegram: !!telegram?.active });
 scene.add(sun, sun.target);
 const lighting = createLighting(scene, sun, hemi, renderer, CFG.viewDistance);
 
@@ -218,7 +222,7 @@ const events = createEvents({
   scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter,
   ui: {
     bonus: (t, bad) => showBonus(t, bad),
-    addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },
+    baursak: () => collectBaursak(true),
     fine: speedFine,
     flash: () => { hud.flash.classList.remove('on'); void hud.flash.offsetWidth; hud.flash.classList.add('on'); },
     sms: (from, text) => {
@@ -691,7 +695,7 @@ function updateDelivery(dt) {
 // ---------- инспектор ----------
 const SCOOTER_BOOST = 1.35, FINE = 8;
 // длительности бонусов зависят от прокачки в магазине
-let SCOOTER_TIME = 7, BAURSAK_TIME = 8, ENERGY_TIME = 9, CASH_TIME = 8;
+let SCOOTER_TIME = 7, BAURSAK_TIME = 9, ENERGY_TIME = 9, CASH_TIME = 8;
 // карточка «Кэшбэк»: пока действует — монета приносит больше, с заказа возвращается процент
 const CASH_COIN = 45, CASH_ORDER = 0.2;     // монета 5 ₸ + 45 ₸ кэшбэка = ×10
 let cashT = 0, cashSum = 0;
@@ -699,6 +703,19 @@ function applyUpgrades() {
   SCOOTER_TIME = progress.value('scooter'); BAURSAK_TIME = progress.value('baursak');
   ENERGY_TIME = progress.value('energy'); CASH_TIME = progress.value('cashback');
   GUARD_TIME = progress.value('guard');
+}
+// Одинаковая физика высокого прыжка, независимо от источника.
+function activateJumpBoost(duration) {
+  player.st.energy = Math.max(player.st.energy, duration);
+  energyFx.pickup();
+  powerHud();
+  return Math.ceil(player.st.energy);
+}
+function collectBaursak(fromGrandma = false) {
+  const seconds = activateJumpBoost(BAURSAK_TIME);
+  audio.coin(8); audio.delivery();
+  showBonus(t(fromGrandma ? 'Әже: Бауырсақ! Высокий прыжок {0} с' : 'Бауырсақ! Высокий прыжок {0} с', seconds));
+  missionDone(progress.report('baursak', 1));
 }
 // значок действующих усилений (самокат, энергетик) — один на все
 function powerHud() {
@@ -1000,6 +1017,7 @@ function resize() {
   // телефон — весь экран; компьютер — вертикальная колонка 9:16 по центру
   const cw = vw / vh > 9 / 16 ? Math.round(vh * 9 / 16) : vw;
   if (W === cw && H === vh) return;
+  const wasSized = W > 0 && H > 0;
   root.style.width = cw + 'px';
   root.style.height = vh + 'px';
   W = cw; H = vh;
@@ -1009,6 +1027,7 @@ function resize() {
   const v = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(CFG.hfov / 2)) / camera.aspect);
   camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 82);
   camera.updateProjectionMatrix();
+  if (wasSized) { perf.resetClock(); last = performance.now(); }
 }
 addEventListener('resize', resize);
 addEventListener('astana:tg-resize', resize);
@@ -1430,12 +1449,7 @@ function step(dt) {
         }else showBonus(track.word.slice(0,track.letterIndex)+'·'.repeat(track.word.length-track.letterIndex));
       }
       if (pw) runFx.burst(player.st,pw);
-      if (pw === 'baursak') {
-        timeLeft += BAURSAK_TIME;
-        audio.coin(8); audio.delivery();
-        showBonus(t('Бауырсақ! +{0} с', BAURSAK_TIME));
-        missionDone(progress.report('baursak', 1));
-      }
+      if (pw === 'baursak') collectBaursak();
       if (pw === 'scooter' || pw === 'bike') {
         events.onScooter(player.st.distance);
         player.selectRide(pw==='bike',pickup.obj.userData.spin.userData.blue);
@@ -1446,11 +1460,9 @@ function step(dt) {
         missionDone(progress.report('scooter', 1));
       }
       if (pw === 'energy') {
-        player.st.energy = ENERGY_TIME;
-        energyFx.pickup();
+        const seconds = activateJumpBoost(ENERGY_TIME);
         audio.energyDrink();
-        showBonus(pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', ENERGY_TIME));
-        powerHud();
+        showBonus(pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
@@ -1472,8 +1484,8 @@ function step(dt) {
         } else if (r < 0.8) {
           timeLeft += 8; showBonus(t('🎁 Сыйлық! +{0} с', 8));
         } else {
-          player.st.energy = ENERGY_TIME; energyFx.pickup(); powerHud();
-          showBonus(t('🎁 Сыйлық! NOMAD ENERGY {0} с', ENERGY_TIME));
+          const seconds = activateJumpBoost(ENERGY_TIME);
+          showBonus(t('🎁 Сыйлық! NOMAD ENERGY {0} с', seconds));
         }
         missionDone(progress.report('gift', 1));
       }

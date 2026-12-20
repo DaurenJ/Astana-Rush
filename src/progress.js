@@ -11,7 +11,7 @@ export const UPGRADES = {
   scooter: { icon: '🛴', name: 'Прокат', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => t('едет {0} с', v) },
   energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 18000, text: (v) => t('высокий прыжок {0} с', v) },
   cashback: { icon: '💳', name: 'Карточка «Кэшбэк»', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 15000, text: (v) => t('возвращает деньги {0} с', v) },
-  baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 12000, text: (v) => t('+{0} с ко времени', v) },
+  baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 12000, text: (v) => t('высокий прыжок {0} с', v) },
   guard: { icon: '🛡', name: 'Право на ошибку', unit: 'с', max: 4, value: (lv) => 15 - 2 * lv, base: 25000, text: (v) => t('восстанавливается за {0} с', v) },
 };
 const price = (u, lv) => Math.round(u.base * Math.pow(1.85, lv) / 500) * 500;

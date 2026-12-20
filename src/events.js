@@ -186,7 +186,6 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   }
 
   // ---------- әже на скамейке у подъезда: «Балам, жеп кет!» — бауырсақ тому, кто пробежит рядом по тротуару ----------
-  const AZHE_TIME = 6;
   const bubbleTex = (() => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 160;
     const g = c.getContext('2d');
@@ -240,9 +239,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (!azhe.given && Math.abs(ahead) < 1.4 && player.st.lane === 2 && c.state === 'run') {
       azhe.given = true;
       azhe.obj.userData.plate.visible = false;
-      ui.addTime(AZHE_TIME);
-      audio.coin(6); audio.delivery();
-      ui.bonus(t('Әже: «Жеп кет, балам!» Бауырсақ +{0} с', AZHE_TIME));
+      ui.baursak();
     }
     if (ahead < -25) { hideAzhe(); azhe.next = c.d + rnd(900, 1500); }
   }

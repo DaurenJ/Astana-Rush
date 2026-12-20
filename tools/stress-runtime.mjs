@@ -88,6 +88,7 @@ for(let i=0;i<3000&&!ready;i++){await new Promise(r=>setImmediate(r));if(raf.len
 assert(ready,'game did not reach ready state');
 if(process.env.TELEGRAM_TEST){
  assert.equal(doc.documentElement.lang,'en');
+ assert.equal(g.perf.level,2,'Telegram starts with the lighter graphics profile');
  assert.equal(doc.getElementById('game').style.height,'764px');
  assert(tgCalls.includes('ready')&&tgCalls.includes('expand'));
  assert.equal(doc.getElementById('menuInstall').hidden,true);
@@ -122,6 +123,48 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.BAURSAK_TEST){
+ const {makeBaursakPickup}=await import('../src/props.js');
+ const {makeEnergyPickup}=await import('../src/energy.js');
+ const {UPGRADES}=await import('../src/progress.js');
+ for(let lv=0;lv<=5;lv++)assert.equal(UPGRADES.baursak.value(lv),UPGRADES.energy.value(lv));
+ const pick=(type,make)=>{
+  const st=g.player.st,obj=make();
+  g.scene.add(obj);
+  const p={type,lane:st.lane,x:st.x,s:st.distance+.05,obj,taken:false};
+  g.track._powers.push(p);
+  g.sim(1/60,1/60,true);
+  assert(p.taken,type+' pickup not collected');
+ };
+ const st=g.player.st;
+ const before=g.timeLeft;
+ pick('baursak',makeBaursakPickup);
+ assert.equal(st.energy,9,'baursak applies the real energy timer');
+ assert(g.timeLeft<=before,'baursak no longer adds time to the run clock');
+ g.act('jump');const boostVy=st.vy;assert(st.superJump,'baursak enables super jump');
+ g.restart();g.god=true;g.timeLeft=100000;
+ pick('energy',makeEnergyPickup);
+ assert.equal(st.energy,9);
+ g.act('jump');assert.equal(st.vy,boostVy,'both pickups have identical jump physics');
+ g.restart();g.god=true;g.timeLeft=100000;st.energy=15;
+ pick('baursak',makeBaursakPickup);assert(st.energy>14.9,'shorter pickup does not overwrite a longer active effect');
+ g.sim(16,1/30);assert.equal(st.energy,0,'effect expires normally');
+ // Exercise the actual grandmother event rather than only the road pickup.
+ g.events.reset();
+ g.events.debug.azhe.next=0;
+ const context={d:0,speed:0,state:'run',calm:false,allowConvoy:false,canPush:false};
+ for(let d=200;d<4000&&!g.events.debug.azhe.obj;d+=80){context.d=d;g.events.update(1/60,context);}
+ const grandma=g.events.debug.azhe;assert(grandma.obj,'grandmother should be placed');
+ st.lane=2;context.d=grandma.s;
+ const beforeGrandma=g.timeLeft;
+ g.events.update(1/60,context);assert(grandma.given);
+ assert.equal(st.energy,9,'grandmother shares the same boost');
+ assert.equal(g.timeLeft,beforeGrandma,'grandmother should not add time');
+ assert.equal(grandma.obj.userData.plate.visible,false);
+ st.energy=2;g.events.update(1/60,context);assert.equal(st.energy,2,'grandmother reward is one-time');
+ console.log('OK: road baursak and energy pickups, grandmother event, identical jump, upgrades, duration, expiry and no time bonus');
+ process.exit(0);
+}
 function check(){
  assert(g.snowballs.active<=2,'snowball pool overflow');
  assert(g.snowballs.hits<=g.snowballs.courier && g.snowballs.courier<=g.snowballs.throws);

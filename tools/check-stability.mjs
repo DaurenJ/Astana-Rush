@@ -51,18 +51,26 @@ const settings = new Map();
 globalThis.localStorage = {getItem:k=>settings.get(k),setItem:(k,v)=>settings.set(k,v)};
 globalThis.devicePixelRatio = 2;
 globalThis.document={hidden:false};
-async function quality(search) {
+async function quality(search, telegram = false, inputs = Array(100).fill(1/30)) {
+  settings.clear();
   globalThis.location = {search};
   const {createPerf} = await import('../src/perf.js'+search);
   const perf = createPerf({THREE:{},renderer:{shadowMap:{},getPixelRatio(){return 2},setPixelRatio(){}},
-    sun:{shadow:{mapSize:{x:1024,set(x){this.x=x}}}},getSize:()=>[0,0],isRunning:()=>true});
-  for (let i=0;i<100;i++) perf.tick(1/30);
+    sun:{shadow:{mapSize:{x:1024,set(x){this.x=x}}}},getSize:()=>[0,0],isRunning:()=>true, telegram});
+  for (const dt of inputs) perf.tick(dt);
   return perf.level;
 }
-assert.equal(await quality(''),1);
+assert.equal(await quality(''),2); // more responsive to sustained 30 FPS
 assert.equal(await quality('?q=0'),0);
 assert.equal(await quality('?q=3'),3);
 assert.equal(await quality('?q=1.5'),2);
+assert.equal(await quality('?tgDefault',true,[]),2);
+assert.equal(await quality('?tgStable',true,Array(600).fill(1/60)),2);
+assert.equal(await quality('?tgSlow',true,Array(75).fill(1/30)),3);
+assert.equal(await quality('?tgManual&q=0',true,Array(100).fill(.04)),0);
+// A high average FPS can mask a pair of long frames per window.
+const uneven = Array.from({length:3},()=>[...Array(48).fill(1/120),.05,...Array(48).fill(1/120),.05]).flat();
+assert(await quality('?uneven',false,uneven)>0,'repeated long frames must reduce graphics load even with high average FPS');
 const handlers = {};
 const scope = 'https://example.org/game/';
 const store = new Map();
@@ -92,9 +100,10 @@ globalThis.location={search:'?test=stall'};
 const {createPerf}=await import('../src/perf.js?test=stall');
 const perf=createPerf({THREE:{},renderer:{shadowMap:{},getPixelRatio(){return 2},setPixelRatio(){}},sun:{shadow:{mapSize:{x:1024,set(x){this.x=x}}}},getSize:()=>[390,844],isRunning:()=>true});
 for(let n=0;n<3;n++)perf.tick(1.1);
-assert.equal(perf.level,1,'long visible frame stalls must lower quality');
+assert(perf.level>=1,'long visible frame stalls must lower quality');
+const beforeHidden=perf.level;
 perf.resetClock();document.hidden=true;
 for(let n=0;n<5;n++)perf.tick(2);
-assert.equal(perf.level,1,'background time must not lower quality');
+assert.equal(perf.level,beforeHidden,'background time must not lower quality');
 document.hidden=false;
 console.log('OK: module versions, slow boot, recovery, quality and offline fallback');

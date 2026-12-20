@@ -43,9 +43,14 @@ with sync_playwright() as pw:
         errors=[]
         page.on('pageerror',lambda e: errors.append(str(e)))
         page.add_init_script('window.__ASTANA_TEST__=true')
-        page.route('**/sdk.js',lambda r,lang=lang:r.fulfill(status=200,content_type='text/javascript',body=mock.replace("lang:'ru'",f"lang:'{lang}'")))
+        localized_mock=mock.replace("lang:'ru'",f"lang:'{lang}'")
+        page.route('**/sdk.js',lambda r:r.fulfill(status=200,content_type='text/javascript',body=localized_mock))
         page.goto(url+'?debug=1',wait_until='domcontentloaded')
-        page.wait_for_function("window.sdkCalls?.includes('ready') && !document.getElementById('loader')",timeout=90000)
+        try:
+            page.wait_for_function("window.sdkCalls?.includes('ready') && !document.getElementById('loader')",timeout=120000)
+        except Exception:
+            print(lang,'startup error:',errors,page.locator('body').inner_text()[:1500],flush=True)
+            raise
         page.locator('#start').click()
         page.wait_for_function("window.__game.player.st.distance>2")
         page.evaluate("window.__game.god=true")

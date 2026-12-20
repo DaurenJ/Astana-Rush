@@ -123,6 +123,33 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.HARD_MODE_TEST){
+ const {guardRecoveryTime,mistakePenalty,hardStage}=await import('../src/config.js');
+ const {speedAt}=await import('../src/track.js');
+ const {progress}=await import('../src/progress.js');
+ const base=progress.value('guard');
+ for(const distance of [5700,6005,9005,12005]){
+  g.restart();g.god=true;g.timeLeft=10000;
+  g.teleport(distance);g.track.changeRoad(distance);g.track.quiet=true;
+  let k=0;while(g.deliveryS(k)<distance+300)k++;
+  g.dv.k=k;g.dv.phase='idle';g.dv.slow=1;
+  g.player.forceLane(0);g.sim(.6,1/60);
+  const st=g.player.st,before=g.timeLeft,expected=mistakePenalty(0,st.distance,12);
+  g.god=false;g.track.spawn('barrier',0,st.distance+.1);
+  g.sim(1/60,1/60);
+  assert.equal(g.guard,0,'real collision consumes shield at '+distance);
+  const lost=before-g.timeLeft;
+  assert(Math.abs(lost-expected-1/60)<.04,'time penalty mismatch: '+lost+' vs '+expected);
+  const recovery=guardRecoveryTime(base,st.distance);
+  assert(doc.getElementById('guard').textContent.includes(String(recovery)),'guard HUD must show extended recovery');
+  g.god=true;g.sim(.5,1/60);
+  assert(g.guard>0&&g.guard<.52/recovery,'shield recovers using late-game duration');
+  console.log('Hard-mode impact',JSON.stringify({distance,stage:hardStage(distance),speed:Math.round(speedAt(distance)*10)/10,penalty:expected,recovery}));
+ }
+ assert(speedAt(12000)>speedAt(6000)+3);
+ console.log('OK: live collision path and extended shield recovery before/after 6, 9 and 12 km');
+ process.exit(0);
+}
 if(process.env.GROUND_TEST){
  const T=window.__THREE,scene=g.scene,C=g.CFG;
  const left=scene.getObjectByName('City ground left'),right=scene.getObjectByName('City ground right');

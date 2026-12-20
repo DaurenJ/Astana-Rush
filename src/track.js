@@ -3,7 +3,7 @@ import { skipHiddenTransforms, uploadInstances } from './perf.js';
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
-import { CFG, laneX, avenue, BAY, bayOffset } from './config.js';
+import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
@@ -21,7 +21,7 @@ const pick = (weights) => {
 
 // Сложность и скорость от пройденного пути — плавно, без скачков
 export const difficulty = s => THREE.MathUtils.smoothstep(s, 140, 4600);
-export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp));
+export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp)) + lateSpeedBoost(s);
 
 const BLOCKERS = { car: 3, bus: 2 };
 const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
@@ -325,7 +325,7 @@ export function createTrack(scene) {
       return;
     }
     const k=difficulty(s);
-    if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k){
+    if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k+.15*latePressure(s)){
       let kind=avenue.yard ? pick({bench:1,walker:2,planter:1,bins:1,hatch:1}) : pick(WALK_OBST);
       // Оставляем обход к дороге у прохожих и высоких препятствий.
       if(blocked && (kind==='walker'||kind==='meshbox'||kind==='scaffold'))kind='hatch';
@@ -418,7 +418,7 @@ export function createTrack(scene) {
 
   function wideRow(s,d,pace){
     const first=obstacles.length;
-    const open=nextGuide(-2,1),density=.64+.20*difficulty(s)+traffic*(.16-.06*difficulty(s));
+    const open=nextGuide(-2,1),density=Math.min(.98,.64+.20*difficulty(s)+traffic*(.16-.06*difficulty(s))+.11*latePressure(s));
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
       if(lane===open || Math.random()>density)continue;
@@ -477,7 +477,7 @@ export function createTrack(scene) {
   }
 
   function genRow(s, d, speed) {
-    const k = difficulty(s);
+    const k = difficulty(s), late=latePressure(s);
     const types = [null, null, null];
     // пока рядом кортеж — свободна левая полоса (максимум перепрыгнуть)
     const inRoof = roofRun && s > roofRun.from - 25 && s < roofRun.to + 5;
@@ -500,13 +500,13 @@ export function createTrack(scene) {
       const ok = [0, 1, 2].filter((c) => lastPass.every((p) => Math.abs(c - p) <= 1) && !isReserved(c - 1, s) && !(busRight && c === 2));
       if (ok.length && !ok.includes(open)) open = ok[(Math.random() * ok.length) | 0];
     }
-    const emptyChance = 0.46 - 0.34 * k - traffic*(.12-.08*k);
+    const emptyChance = Math.max(.015,0.46 - 0.34 * k - traffic*(.12-.08*k)-.065*late);
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
       if (stopBus && lane === 1) continue;             // тут встанет автобус у остановки
       if (i === open) {
-        if (s>160 && !forced && Math.random() < .16+.31*k) types[i] = pick(ACTIONS);
+        if (s>160 && !forced && Math.random() < .16+.31*k+.22*late) types[i] = pick(ACTIONS);
       } else if (Math.random() > emptyChance) {
         // Дополнительный поток — легковые машины, без новых рядов препятствий.
         const rollType=Math.random();
@@ -522,7 +522,7 @@ export function createTrack(scene) {
     // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
     if (bayOffset(1,s)>0) {
       for(let i=-2;i<=2;i++)addCoin(2,s+i*2,.88);
-    } else if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k) {
+    } else if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k + .12*late) {
       let t = pick(WALK_OBST);
       // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
       // прохожего и сетчатый бокс обойти можно только по дороге — ставим, если правая полоса дороги свободна
@@ -670,12 +670,13 @@ export function createTrack(scene) {
   function farRows(d,speed){
     while(nextFar<d+CFG.viewDistance){
       const s=nextFar,pace=Math.max(speedAt(s),speed);
-      nextFar+=Math.max(rnd(29,37),pace*1.22);
+      const late=latePressure(s);
+      nextFar+=Math.max(rnd(29,37)-3*late,pace*(1.22-.11*late));
       if(inDelivery(s,85) || inDelivery(s+10,85))continue;
       if(Math.random()<.68)farOpen=farOpen===-5?(Math.random()<.5?-6:-4):-5;
       let outside=false;
       for(let lane=-6;lane<=-4;lane++){
-        if(lane===farOpen || Math.random()<.24-.16*traffic)continue;
+        if(lane===farOpen || Math.random()<Math.max(.015,.24-.16*traffic-.08*late))continue;
         const k=.22+.04*(lane+6);
         const car=addObstacle('car',lane,s-k*(s-d));
         car.k=-k;
@@ -708,15 +709,15 @@ export function createTrack(scene) {
     while (!quiet && nextRow < d + CFG.viewDistance) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
-      const pace=Math.max(speedAt(nextRow),speed);
+      const pace=Math.max(speedAt(nextRow),speed),late=latePressure(nextRow);
       if (avenue.yard) {
         yardRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(29,36)-4*difficulty(d),pace*1.18);
+        nextRow += Math.max(rnd(29,36)-4*difficulty(d)-3*late,pace*(1.18-.11*late));
         continue;
       }
       if (avenue.wide) {
         wideRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(32,39)-6*difficulty(d),pace*1.25);
+        nextRow += Math.max(rnd(32,39)-6*difficulty(d)-3*late,pace*(1.25-.12*late));
         continue;
       }
       if (nextRow>=nextRail && launchRow(nextRow)) { nextRow+=64; continue; }
@@ -731,7 +732,7 @@ export function createTrack(scene) {
       }
       const longest = genRow(nextRow, d, pace);
       const k = difficulty(nextRow);
-      const gap = Math.max(THREE.MathUtils.lerp(31, 19, k) + rnd(0, 6), longest + 12, pace*1.17);
+      const gap = Math.max(THREE.MathUtils.lerp(31, 19, k) + rnd(0, 6), longest + 12-2*late, pace*(1.17-.09*late));
       if (Math.random() < 0.7) genChainCoins(nextRow + longest + 3, nextRow + gap - 4);
       nextRow += gap;
     }

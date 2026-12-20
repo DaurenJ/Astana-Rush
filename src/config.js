@@ -53,6 +53,20 @@ export const CFG = {
   edgeGrace: 0.10,        // допуск после схода с крыши
 };
 
+// Late-game marathon: nothing changes before 6 km. Difficulty grows until
+// 12 km, then stays bounded so the route never becomes unplayable.
+export function latePressure(d){
+  return d<6000?0:.35+.65*Math.min(1,(d-6000)/6000);
+}
+export const hardStage=d=>d<6000?0:d<9000?1:d<12000?2:3;
+export const lateSpeedBoost=d=>{
+  const u=Math.max(0,Math.min(1,(d-6000)/6000));
+  return 3.5*u*u*(3-2*u);
+};
+export const guardRecoveryTime=(base,d)=>base+Math.round(18*latePressure(d));
+export const mistakePenalty=(base,d,extra=10)=>base+Math.round(extra*latePressure(d));
+export const coinTimeAt=d=>CFG.coinTime*(1-.20*latePressure(d));
+
 // x центра полосы: 3 полосы дороги через laneWidth, полоса 2 — тротуар
 export const avenue = { mode: 'classic',
   get wide() { return this.mode === 'wide'; },

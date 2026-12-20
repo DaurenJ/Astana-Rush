@@ -1,6 +1,6 @@
 // Astana Rush — этап 1: дорога, персонаж, бег, полосы, прыжок, подкат, камера.
 import * as THREE from 'three';
-import { CFG, avenue, laneX, bayOffset } from './config.js';
+import { CFG, avenue, laneX, bayOffset, hardStage, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
@@ -335,6 +335,7 @@ hud.best.textContent = best + ' ' + t('м');
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
+let announcedHardStage=0;
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
 const cityMoment=$('cityMoment'),cityTitle=$('cityTitle'),cityDetail=$('cityDetail');
 const cityHumor=createCityHumor({t,render(title,detail){
@@ -385,7 +386,7 @@ function newRunProgress() {
   missionT=0;
   finds=fines=solved=0;renderWord();cityHumor.reset();
   speedView=bankView=landingDip=0;
-  jamWarned=-1;
+  jamWarned=-1;announcedHardStage=0;
   perf.beginRun();
   hud.best.style.color='';
   hud.best.textContent=best+' '+t('м');
@@ -633,9 +634,10 @@ function updateDelivery(dt) {
         player.give(left,direct ? delivery.takeOrder() : null);
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave'; dv.switched = false; dv.passed=false;
-        timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
+        const miss=mistakePenalty(CFG.missPenalty,d);
+        timeLeft = Math.max(0.5, timeLeft - miss);
         missOrder();   // опоздание — клиент платит меньше
-        showBonus(t(locker ? '−{0} с · Мимо постамата!' : direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
+        showBonus(t(locker ? '−{0} с · Мимо постамата!' : direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', miss), true);
         audio.bonk();
         updateEarn();
         delivery.miss();
@@ -768,7 +770,7 @@ function updateGuard() {
   const ready = guard >= 1;
   if (hud.guard.classList.contains('ready') !== ready || !hud.guard.hasAttribute('aria-label')) hud.guard.setAttribute('aria-label', ready ? t('Защита активна') : t('Восстановление защиты'));
   hud.guard.classList.toggle('ready', ready);
-  const label = ready ? '🛡 ✓' : t('🛡 {0} с', Math.ceil((1 - guard) * GUARD_TIME));
+  const label = ready ? '🛡 ✓' : t('🛡 {0} с', Math.ceil((1 - guard) * guardRecoveryTime(GUARD_TIME,player.st.distance)));
   if (hud.guard.textContent !== label) hud.guard.textContent = label;
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -785,10 +787,11 @@ function updateInspector(dt) {
   if (ev === 'whistle') { audio.whistle(); showBonus(t('Погоня! Уходи на тротуар')); }
   if (ev === 'dash') showBonus(t('Рывок! Смени полосу или прыгни'));
   if (ev === 'caught' && state === 'run') {
-    timeLeft = Math.max(0.5, timeLeft - FINE);
+    const penalty=mistakePenalty(FINE,d,8);
+    timeLeft = Math.max(0.5, timeLeft - penalty);
     player.stumble();
     audio.whistle(); audio.bonk();
-    showBonus(t('−{0} с · Инспектор задержал!', FINE), true);
+    showBonus(t('−{0} с · Инспектор задержал!', penalty), true);
     shake = 0.5;
     ghostT = 0.6;
   }
@@ -1354,7 +1357,7 @@ function step(dt) {
       ghostT -= dt;
       player.object.visible = ghostT <= 0 || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
     }
-    if (guard < 1) { guard = Math.min(1, guard + dt / GUARD_TIME); updateGuard(); }
+    if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
     else if(dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= dt;
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
@@ -1378,6 +1381,13 @@ function step(dt) {
   player.st.underDeck=avenue.classic && !railUntil && !railGrace &&
     xStreet<-3 && xStreet>-10 && (landmarks.lrtAt(fromD)||landmarks.lrtAt(fromD-25));
   player.update(dt, speed);
+  if(state==='run'){
+    const stage=hardStage(player.st.distance);
+    if(stage>announcedHardStage){
+      announcedHardStage=stage;
+      showBonus(t('🔥 {0} км · Сложность повышена!',stage===1?6:stage===2?9:12));
+    }
+  }
   sounds(dt, wasAir);
   const block500=Math.floor(player.st.distance/500);
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
@@ -1439,18 +1449,22 @@ function step(dt) {
       player.st.scooter = 0; ghostT = 1.2; lastHit = null;
       player.stumble(); audio.bonk(); audio.scooterOff();
       hud.power.classList.remove('show');
-      showBonus(t(player.st.cycling?'Велосипед сломан!':'Самокат разбит!'), true);
+      const penalty=mistakePenalty(0,player.st.distance,6);
+      if(penalty)timeLeft=Math.max(.5,timeLeft-penalty);
+      showBonus(t(player.st.cycling?'Велосипед сломан!':'Самокат разбит!')+(penalty?' · '+t('−{0} с',penalty):''), true);
       shake = 0.7;
       if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
     } else if (lastHit && guard >= 1) {
       // право на ошибку: встал, отряхнулся — но заплатил
       const fine = Math.min(runTotal(),dv.earned, Math.max(GUARD_MIN, round50(dv.earned * GUARD_COST)));
       dv.earned -= fine;
+      const penalty=mistakePenalty(0,player.st.distance,12);
+      if(penalty)timeLeft=Math.max(.5,timeLeft-penalty);
       updateEarn(true);
       guard = 0; updateGuard();
       ghostT = 1.6; lastHit = null;
       player.stumble(); audio.bonk();
-      showBonus(t('Врезался!') + (fine ? ' −' + money(fine) : '') + t(' · ещё раз — и всё'), true);
+      showBonus(t('Врезался!') + (fine ? ' −' + money(fine) : '') + (penalty?' · '+t('−{0} с',penalty):'') + t(' · ещё раз — и всё'), true);
       shake = 0.8;
       if (navigator.vibrate) try { navigator.vibrate(80); } catch { /* */ }
     } else if (lastHit) {
@@ -1525,7 +1539,7 @@ function step(dt) {
       }
       const n = track.collect(hb.x, hb.y, hb.h, player.st.distance, player.st.air);
       if (n) {
-        timeLeft += n * CFG.coinTime;
+        timeLeft += n * coinTimeAt(player.st.distance);
         if (cashT > 0) { const c = n * CASH_COIN; dv.earned += c; cashSum += c; updateEarn(true); }
         coinStreak = performance.now() - lastCoin < 700 ? coinStreak + 1 : 0;
         lastCoin = performance.now();

@@ -811,6 +811,27 @@ export function createWorld(scene) {
   // Спокойная прогулка вне игровых полос. Короткие маршруты вдоль квартала
   // позволяют не заходить в павильоны и не появляться перед самым игроком.
   const walkers=[];
+  const snowPairs=[];
+  let snowWinter=false, lastCourierSnow=-Infinity;
+  let snowThrows=0, courierThrows=0, snowHits=0;
+  // По одному мячу на пару — геометрия/материал общие, частицы заранее в пуле.
+  const ballGeo=new THREE.IcosahedronGeometry(.105,1);
+  const flakeGeo=new THREE.OctahedronGeometry(.038);
+  const snowMat=new THREE.MeshBasicMaterial({color:0xf4fbff});
+  function makeSnowPair(a,b){
+    const ball=new THREE.Mesh(ballGeo,snowMat);
+    ball.visible=false;scene.add(ball);
+    const flakes=Array.from({length:5},()=>{const o=new THREE.Mesh(flakeGeo,snowMat);o.visible=false;scene.add(o);return o;});
+    return {a,b,ball,flakes,center:NaN,phase:'idle',age:0,done:false,
+      start:new THREE.Vector3(),end:new THREE.Vector3(),tmp:new THREE.Vector3(),landing:new THREE.Vector3()};
+  }
+  function clearSnow(pair){
+    pair.ball.visible=false;for(const f of pair.flakes)f.visible=false;
+    pair.phase='idle';pair.age=0;pair.done=false;
+  }
+  function resetSnow(){
+    for(const pair of snowPairs){clearSnow(pair);pair.center=NaN;}
+  }
   const stops=props.filter(p=>p.kind==='stop');
   const cast=['schoolgirl','woman','youth','schoolboy','man','girl','woman','elder'];
   const walkSpacing=13, walkSpan=cast.length*walkSpacing;
@@ -829,6 +850,7 @@ export function createWorld(scene) {
         friend.visible=false;scene.add(friend);
         walkers[walkers.length-1].paired=true;
         walkers.push({...route,paired:true,obj:friend,lateral:.43,phase:route.phase+.36});
+        snowPairs.push(makeSnowPair(walkers[walkers.length-2],walkers[walkers.length-1]));
       }
     }
   }
@@ -837,6 +859,7 @@ export function createWorld(scene) {
     p.center=center;
     const cycle=Math.floor(center/walkSpan);
     p.chat=p.paired && (cycle+p.slot)%2===0;
+    p.snowScene=p.paired && ((cycle+p.slot)%3!==1);
     p.watch=!p.paired && (cycle+p.slot)%3===0;
     const side=p.side;
     const x=side>0 ? (avenue.classic ? 6.86 : 6.06) :
@@ -852,13 +875,15 @@ export function createWorld(scene) {
   const centers=new Float64Array(cast.length);
   let lastCenter=0;
   function resetWalks(d){
+    resetSnow();
+    if(d===0)lastCourierSnow=-Infinity;
     lastCenter=d+14+(cast.length-1)*walkSpacing;
     for(const p of walkers){
       centers[p.slot]=d+p.offset;
       placeWalker(p,centers[p.slot]);
     }
   }
-  function stroll(dt,quality,runnerX,cheering,boost){
+  function stroll(dt,quality,runnerX,cheering,boost,running){
     const spacing=walkSpacing-2.5*boost;
     const poseDelay=quality>=2 ? .05 : 0;
     for(const p of walkers){
@@ -877,6 +902,16 @@ export function createWorld(scene) {
       const interval=ahead>42 ? .14 : ahead>24 ? .10 : ahead>14 ? Math.max(.033,poseDelay) : poseDelay;
       // При разговоре оба остаются на своей стороне тротуара.
       const ped=p.obj.userData.ped;
+      if(snowWinter && running && p.snowScene){
+        // Ребята стоят на тротуаре в 2,8 м друг от друга, не выходя на дорогу.
+        const partner=p.lateral<0?1:-1, obj=p.obj;
+        obj.position.z=-ahead-partner*1.4;
+        obj.rotation.y=Math.atan2(partner*p.side*.7,partner*2.8);
+        obj.visible=obj.position.z<7;
+        p.elapsed+=dt;
+        if(obj.visible && p.elapsed>=interval){p.elapsed=0;ped.wait(passengerTime,p.side);}
+        continue;
+      }
       if((p.chat || p.watch) && ped.greet){
         const obj=p.obj, partner=p.lateral<0?1:-1;
         obj.position.z=-ahead+(p.chat?partner*.26:0);
@@ -915,9 +950,83 @@ export function createWorld(scene) {
     }
   }
 
+  function updateSnow(dt,runnerX,runnerY,running){
+    if(!snowWinter || !running){resetSnow();return;}
+    for(const pair of snowPairs){
+      const {a,b,ball,flakes,start,end,tmp,landing}=pair;
+      if(a.center!==b.center || !a.allowed || !b.allowed || !a.snowScene ||
+        !a.obj.visible || !b.obj.visible){
+        clearSnow(pair);pair.center=NaN;continue;
+      }
+      if(pair.center!==a.center){clearSnow(pair);pair.center=a.center;}
+      const ahead=a.center-dNow;
+      if(pair.phase==='idle' && !pair.done){
+        const cycle=Math.floor(a.center/walkSpan);
+        const wantsCourier=(cycle*7+a.slot*3)%5===0 && dNow-lastCourierSnow>145;
+        const close=Math.abs(runnerX-a.obj.position.x)<8.5 && runnerY<2;
+        const aim=wantsCourier && close;
+        if(ahead<= (aim?14:21) && ahead>4){
+          pair.actor=cycle%2===0?a:b;
+          pair.target=pair.actor===a?b:a;
+          pair.courier=aim;pair.phase='windup';pair.age=0;pair.done=true;
+          pair.aimX=runnerX;pair.aimY=runnerY+.9;
+        }
+      }
+      if(pair.phase==='idle')continue;
+      const actor=pair.actor.obj, target=pair.target.obj, ped=actor.userData.ped;
+      if(pair.phase==='windup'){
+        pair.age+=dt;
+        const x=pair.courier?pair.aimX:target.position.x;
+        const z=pair.courier?0:target.position.z;
+        actor.rotation.y=Math.atan2(x-actor.position.x,z-actor.position.z);
+        ped.snowThrow?.(passengerTime,Math.min(.52,pair.age/.68));
+        if(ped.snowHand)ped.snowHand(ball.position);
+        else {ball.position.set(-.21,.96,.22);actor.localToWorld(ball.position);}
+        ball.visible=true;
+        if(pair.age>=.34){
+          start.copy(ball.position);pair.launchD=dNow;
+          pair.flight=pair.courier?.68:.4;
+          pair.phase='flight';pair.age=0;snowThrows++;
+          if(pair.courier){courierThrows++;lastCourierSnow=dNow;}
+        }
+        continue;
+      }
+      if(pair.phase==='flight'){
+        pair.age+=dt;
+        const u=Math.min(1,pair.age/pair.flight);
+        const x=pair.courier?pair.aimX:target.position.x;
+        const z=pair.courier?0:target.position.z;
+        end.set(x,pair.courier?pair.aimY:target.position.y+.9,z);
+        actor.rotation.y=Math.atan2(x-actor.position.x,z-actor.position.z);
+        ped.snowThrow?.(passengerTime,Math.min(1,.52+pair.age/.68));
+        tmp.copy(start);tmp.z+=dNow-pair.launchD;
+        ball.position.lerpVectors(tmp,end,u);
+        ball.position.y+=Math.sin(Math.PI*u)*(pair.courier?.7:.35);
+        if(u>=1){
+          ball.visible=false;landing.copy(end);pair.hitD=dNow;
+          if(pair.courier){
+            if(Math.abs(runnerX-pair.aimX)<.52 && Math.abs(runnerY+.9-pair.aimY)<.65)snowHits++;
+            else landing.y=CFG.curbHeight+.12;
+          }
+          pair.phase='burst';pair.age=0;
+        }
+        continue;
+      }
+      pair.age+=dt;
+      const u=pair.age/.28;
+      if(u>=1){for(const f of flakes)f.visible=false;pair.phase='idle';continue;}
+      for(let i=0;i<flakes.length;i++){
+        const f=flakes[i], phi=i*2.399;
+        f.visible=true;f.position.set(landing.x+Math.cos(phi)*u*.36,
+          landing.y+Math.sin(Math.PI*u)*.25,landing.z+(dNow-pair.hitD)+Math.sin(phi)*u*.35);
+        f.scale.setScalar(1-u*.77);
+      }
+    }
+  }
+
   // ---------- движение ----------
   let nyTime = 0, passengerTime = 0;
-  function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false, boost=0) {
+  function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false, boost=0, runnerY=0, running=false) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
     dNow = d;
@@ -947,7 +1056,8 @@ export function createWorld(scene) {
       if(p.apron)p.apron.position.z=p.obj.position.z;
     }
     if (dz !== 0) { bendWalks(); plant(); }
-    stroll(dt,quality,runnerX,cheering,boost);
+    stroll(dt,quality,runnerX,cheering,boost,running);
+    updateSnow(dt,runnerX,runnerY,running);
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов
   function refresh(d, fn = clearFn, districtFn = null, keepBuildings = false) {
@@ -1001,6 +1111,7 @@ export function createWorld(scene) {
     syncStreetLights();
   }
   function setWinter(on) {
+    snowWinter=on;if(!on)resetSnow();
     setPeopleWinter(on);
     setBordersWinter(on);
     lawn.material.map=on ? whiteTurf : turf;
@@ -1032,7 +1143,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { traffic, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween };
+  return { traffic, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

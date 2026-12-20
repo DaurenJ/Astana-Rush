@@ -86,6 +86,8 @@ console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initi
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
 function check(){
+ assert(g.snowballs.active<=2,'snowball pool overflow');
+ assert(g.snowballs.hits<=g.snowballs.courier && g.snowballs.courier<=g.snowballs.throws);
  assert.equal(__boot.failed,false);assert(Number.isFinite(g.player.st.x+g.player.st.y+g.player.st.distance+g.timeLeft));
  assert(g.track.obstacles.length<180,'unbounded active obstacles');assert(g.track._powers.length<40,'unbounded pickups');
  for(const o of g.track.obstacles)assert(Number.isFinite(o.s+o.x));
@@ -93,7 +95,7 @@ function check(){
 const seconds=Number(process.env.SECONDS_TO_TEST||60), dt=1/20;
 const modes=new Set(), heapAfterGC=[];let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const start=performance.now();
 for(let i=0;i<seconds/dt;i++){
- if(i%11===0)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
+ if(i%11===0 && !process.env.SNOW_TEST)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
  g.sim(dt,dt,false);now+=dt*1000;
  if(process.env.DENSE)for(let n=0;n<3;n++)g.perf.tick(1/60);
  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
@@ -102,6 +104,12 @@ for(let i=0;i<seconds/dt;i++){
  if(i&&i%12000===0){globalThis.gc?.();heapAfterGC.push(Math.round(process.memoryUsage().heapUsed/1048576));console.log('progress',i*dt,'s',Math.round(g.player.st.distance),'m',Math.round(process.memoryUsage().heapUsed/1048576),'MiB',JSON.stringify(g.track.made))}
 }
 check();
+console.log('Snowball stats',JSON.stringify(g.snowballs));
+if(process.env.SNOW_TEST==='winter'){
+ assert(g.snowballs.throws>0,'winter schoolchildren must throw snowballs');
+ assert(g.snowballs.courier>0,'rare throws toward the courier must occur');
+}
+if(process.env.SNOW_TEST==='summer')assert.equal(g.snowballs.throws,0,'snowballs must not spawn in summer');
 if(process.env.DENSE)assert(g.perf.traffic>0,'dense traffic did not activate');
 console.log(JSON.stringify({seconds,steps,distance:Math.round(g.player.st.distance),maxScene,maxObstacles,maxHeapMiB:Math.round(maxHeap/1048576),heapAfterGC,modes:[...modes],traffic:g.perf.traffic,created:g.track.made,wallSeconds:Math.round((performance.now()-start)/1000)}));
 

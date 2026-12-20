@@ -1325,7 +1325,7 @@ function step(dt) {
   const block500=Math.floor(player.st.distance/500);
   const cheering=state==='run' && block500>0 && player.st.distance%500<55;
   if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
-  world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic);
+  world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left) || placeLabel;
   updateInspector(dt);
@@ -1593,6 +1593,7 @@ window.__game = debugMode ? {
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)
   teleport(d) { player.st.distance = d; world.refresh(d); },
+  get snowballs(){return world.snowStats;},
   god: false,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 } : Object.freeze({

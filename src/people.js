@@ -277,7 +277,24 @@ function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
       plate.position.z+=.08;
     }else plate.position.set(-.25,.95+.17*reach,.32+.25*reach);
   }
-  return {street,wait,greet,receive,treat};
+  // Замах, бросок и возврат в стойку на существующих клипах.
+  function snowThrow(time,progress) {
+    const idle=q.clips.Idle, wave=q.clips.Wave || q.clips.Walk_Carry;
+    const give=q.clips.Walk_Carry || wave;
+    const t=THREE.MathUtils.clamp(progress,0,1);
+    const wind=t<.52;
+    const extra=wind?wave:give;
+    const k=wind?smooth(t,0,.52):smooth(t,.52,1);
+    const weight=wind ? smooth(t,0,.22) : 1-smooth(t,.76,1);
+    pose(idle,idle===q.clips.Walk?.22:time+idlePhase,extra,
+      (extra?.duration||1)*(wind?.2+.42*k:.36+.22*k),weight,0,-.08*Math.sin(Math.PI*t));
+  }
+  function snowHand(out) {
+    if(hand) hand.getWorldPosition(out);
+    else {out.set(-.21,.96,.22);g.localToWorld(out);}
+    return out;
+  }
+  return {street,wait,greet,receive,treat,snowThrow,snowHand};
 }
 
 function makeQ(kind, anim, t) {

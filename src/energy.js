@@ -1,4 +1,4 @@
-// NOMAD ENERGY — банка энергетика (assets/nomad_energy.webp): 6 секунд очень высокого прыжка.
+// NOMAD ENERGY / ҚЫМЫЗ — предметы высокого прыжка, общий эффект вокруг курьера.
 // Здесь только вид: предмет на дороге, «выпил» банку, электрические искры вокруг героя,
 // вспышка при подборе и молния при высоком прыжке. Сама механика — в player.js (st.energy) и main.js.
 import * as THREE from 'three';
@@ -31,6 +31,50 @@ const boltTex = canvasTex(32, 128, (x, w, h) => {
     pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke();
   }
 });
+// Лёгкая общая текстура национальной пиалы: молоко, бирюзовая керамика,
+// золотой орнамент и крупная надпись. Без загрузки новых изображений.
+let bowlTex = null;
+function kumysTex() {
+  if (bowlTex) return bowlTex;
+  bowlTex = canvasTex(256, 256, (c) => {
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    const gold = '#e9bf66', ink = '#123b45';
+    const ellipse = (x,y,rx,ry,fill,stroke,width=2) => {
+      c.beginPath(); c.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+      c.fillStyle=fill;c.fill();
+      if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}
+    };
+    // Подставка и объёмная стенка пиалы.
+    ellipse(128,196,59,13,'#064752',ink,4);
+    const glaze=c.createLinearGradient(21,95,226,194);
+    glaze.addColorStop(0,'#126c79');glaze.addColorStop(.4,'#22a8a8');glaze.addColorStop(.72,'#087687');glaze.addColorStop(1,'#064653');
+    c.beginPath();c.moveTo(20,96);c.bezierCurveTo(25,153,62,195,128,198);
+    c.bezierCurveTo(194,195,231,153,236,96);c.closePath();
+    c.fillStyle=glaze;c.fill();c.strokeStyle=ink;c.lineWidth=5;c.stroke();
+    // Золотая линия и стилизованные завитки кошкар-мүйіз.
+    c.beginPath();c.moveTo(41,143);c.quadraticCurveTo(128,181,215,143);
+    c.strokeStyle=gold;c.lineWidth=3;c.stroke();
+    for(const x of [61,195]){
+      c.save();c.translate(x,150);c.scale(x<128?1:-1,1);
+      c.beginPath();c.moveTo(-15,-11);c.bezierCurveTo(-3,-26,17,-18,12,-6);
+      c.bezierCurveTo(9,4,-4,2,-3,-6);c.bezierCurveTo(-2,-12,6,-9,5,-5);
+      c.strokeStyle=gold;c.lineWidth=3.2;c.stroke();c.restore();
+    }
+    ellipse(128,94,109,36,'#b4ece6',ink,5);
+    ellipse(128,94,99,29,'#e8e4d2',gold,3);
+    const milk=c.createLinearGradient(0,70,0,115);
+    milk.addColorStop(0,'#fffffa');milk.addColorStop(1,'#f3e8cc');
+    ellipse(128,95,93,24,milk,'#d9d1ba',1.5);
+    for(const [x,y,r] of [[75,95,2.4],[96,82,1.8],[155,101,2.5],[182,92,1.5],[144,85,1.6]])
+      ellipse(x,y,r,r*.58,'#fff','#eae0c9',.8);
+    // Читаемая этикетка под краем чаши.
+    c.fillStyle='#fff5d8';c.strokeStyle=ink;c.lineWidth=3;
+    c.font='900 24px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';
+    c.strokeText('ҚЫМЫЗ',128,146);c.fillText('ҚЫМЫЗ',128,146);
+    c.font='700 15px system-ui,sans-serif';c.strokeText('КУМЫС',128,165);c.fillText('КУМЫС',128,165);
+  });
+  return bowlTex;
+}
 const add = (map, color, opacity = 1) => new THREE.SpriteMaterial({ map, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
 const CYAN = 0x4fe3ff, GOLD = 0xffd23f;
 
@@ -46,8 +90,20 @@ export function makeEnergyPickup() {
   return g;
 }
 
+// Та же лёгкая спрайтовая структура, что у NOMAD ENERGY.
+export function makeKumysPickup() {
+  const g = new THREE.Group(), spin = new THREE.Group();
+  const halo = new THREE.Sprite(add(glowTex, GOLD, .48)); halo.scale.setScalar(2.0);
+  const cup = new THREE.Sprite(new THREE.SpriteMaterial({map:kumysTex(),transparent:true,alphaTest:.05}));
+  cup.scale.set(1.65,1.65,1);
+  spin.add(halo,cup);g.add(spin);g.userData.spin=spin;
+  return g;
+}
+
 // ---------- эффекты вокруг героя ----------
 export function createEnergyFx(scene) {
+  // Готовим маленькую текстуру на экране загрузки, а не во время забега.
+  kumysTex();
   const root = new THREE.Group();
   scene.add(root);
   const aura = new THREE.Sprite(add(glowTex, CYAN, 0.0)); aura.scale.set(1.6, 2.4, 1); aura.position.y = 1.0;
@@ -67,8 +123,14 @@ export function createEnergyFx(scene) {
   let flashT = 9, drinkT = 9, boltT = 9, time = 0;
 
   return {
-    // взял банку: вспышка и «глоток»
-    pickup() { flashT = 0; drinkT = 0; },
+    // Показываем именно подобранный напиток; у баурсака только вспышка.
+    pickup(kind = 'energy') {
+      flashT = 0;
+      if (kind === 'baursak') { drinkT = 9; drink.material.opacity = 0; return; }
+      drinkT = 0;
+      drink.material.map = kind === 'kumys' ? kumysTex() : tex();
+      drink.scale.set(kind === 'kumys' ? .58 : .38, kind === 'kumys' ? .58 : .46, 1);
+    },
     // оттолкнулся высоким прыжком: молния от земли
     jump(groundY) { boltT = 0; bolt.userData.g = groundY; },
     reset() { flashT = drinkT = boltT = 9; aura.material.opacity = 0; for (const s of sparks) s.material.opacity = 0; flash.material.opacity = drink.material.opacity = bolt.material.opacity = bolt2.material.opacity = 0; },

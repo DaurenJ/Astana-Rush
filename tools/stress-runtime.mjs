@@ -125,7 +125,7 @@ g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
 if(process.env.BAURSAK_TEST){
  const {makeBaursakPickup}=await import('../src/props.js');
- const {makeEnergyPickup}=await import('../src/energy.js');
+ const {makeEnergyPickup,makeKumysPickup}=await import('../src/energy.js');
  const {UPGRADES}=await import('../src/progress.js');
  for(let lv=0;lv<=5;lv++)assert.equal(UPGRADES.baursak.value(lv),UPGRADES.energy.value(lv));
  const pick=(type,make)=>{
@@ -146,6 +146,16 @@ if(process.env.BAURSAK_TEST){
  pick('energy',makeEnergyPickup);
  assert.equal(st.energy,9);
  g.act('jump');assert.equal(st.vy,boostVy,'both pickups have identical jump physics');
+ // Кумыс uses the same boost, existing upgrade and independent shared texture.
+ const cupA=makeKumysPickup(),cupB=makeKumysPickup();
+ assert.equal(cupA.userData.spin.children[1].material.map,cupB.userData.spin.children[1].material.map);
+ g.restart();g.god=true;g.timeLeft=100000;
+ const beforeKumys=g.timeLeft;
+ pick('kumys',makeKumysPickup);assert.equal(st.energy,9);
+ assert(g.timeLeft<=beforeKumys,'kumys should not add run time');
+ g.act('jump');assert.equal(st.vy,boostVy,'kumys must have identical jump physics');
+ g.restart();g.god=true;g.timeLeft=100000;st.energy=15;
+ pick('kumys',makeKumysPickup);assert(st.energy>14.9,'kumys must not shorten an active boost');
  g.restart();g.god=true;g.timeLeft=100000;st.energy=15;
  pick('baursak',makeBaursakPickup);assert(st.energy>14.9,'shorter pickup does not overwrite a longer active effect');
  g.sim(16,1/30);assert.equal(st.energy,0,'effect expires normally');
@@ -162,7 +172,7 @@ if(process.env.BAURSAK_TEST){
  assert.equal(g.timeLeft,beforeGrandma,'grandmother should not add time');
  assert.equal(grandma.obj.userData.plate.visible,false);
  st.energy=2;g.events.update(1/60,context);assert.equal(st.energy,2,'grandmother reward is one-time');
- console.log('OK: road baursak and energy pickups, grandmother event, identical jump, upgrades, duration, expiry and no time bonus');
+ console.log('OK: road baursak, kumys and energy pickups, grandmother event, identical jump, upgrades, duration, expiry and no time bonus');
  process.exit(0);
 }
 function check(){
@@ -173,10 +183,11 @@ function check(){
  for(const o of g.track.obstacles)assert(Number.isFinite(o.s+o.x));
 }
 const seconds=Number(process.env.SECONDS_TO_TEST||60), dt=1/20;
-const modes=new Set(), heapAfterGC=[];let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const start=performance.now();
+const modes=new Set(), heapAfterGC=[];const spawnedDrinks=new WeakSet(), drinkCounts={energy:0,kumys:0};let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const start=performance.now();
 for(let i=0;i<seconds/dt;i++){
  if(i%11===0 && !process.env.SNOW_TEST)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
  g.sim(dt,dt,false);now+=dt*1000;
+ for(const p of g.track._powers)if((p.type==='energy'||p.type==='kumys')&&!spawnedDrinks.has(p)){spawnedDrinks.add(p);drinkCounts[p.type]++}
  if(process.env.DENSE)for(let n=0;n<3;n++)g.perf.tick(1/60);
  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
  if(i%20===0){modes.add(g.avenue.mode);g.scene.updateMatrixWorld();check();maxScene=Math.max(maxScene,g.scene.children.length);maxObstacles=Math.max(maxObstacles,g.track.obstacles.length);maxHeap=Math.max(maxHeap,process.memoryUsage().heapUsed);}
@@ -191,6 +202,7 @@ if(process.env.SNOW_TEST==='winter'){
 }
 if(process.env.SNOW_TEST==='summer')assert.equal(g.snowballs.throws,0,'snowballs must not spawn in summer');
 if(process.env.DENSE)assert(g.perf.traffic>0,'dense traffic did not activate');
+if(process.env.KUMYS_SPAWN_TEST){assert(drinkCounts.energy>0&&drinkCounts.kumys>0,'both drinks must naturally spawn');console.log('Natural drink spawns',JSON.stringify(drinkCounts));}
 console.log(JSON.stringify({seconds,steps,distance:Math.round(g.player.st.distance),maxScene,maxObstacles,maxHeapMiB:Math.round(maxHeap/1048576),heapAfterGC,modes:[...modes],traffic:g.perf.traffic,created:g.track.made,wallSeconds:Math.round((performance.now()-start)/1000)}));
 
 // Check pause at the real frame entry, not sim() (which intentionally bypasses pause).

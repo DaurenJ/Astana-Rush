@@ -705,14 +705,14 @@ function applyUpgrades() {
   GUARD_TIME = progress.value('guard');
 }
 // Одинаковая физика высокого прыжка, независимо от источника.
-function activateJumpBoost(duration) {
+function activateJumpBoost(duration, kind = 'energy') {
   player.st.energy = Math.max(player.st.energy, duration);
-  energyFx.pickup();
+  energyFx.pickup(kind);
   powerHud();
   return Math.ceil(player.st.energy);
 }
 function collectBaursak(fromGrandma = false) {
-  const seconds = activateJumpBoost(BAURSAK_TIME);
+  const seconds = activateJumpBoost(BAURSAK_TIME, 'baursak');
   audio.coin(8); audio.delivery();
   showBonus(t(fromGrandma ? 'Әже: Бауырсақ! Высокий прыжок {0} с' : 'Бауырсақ! Высокий прыжок {0} с', seconds));
   missionDone(progress.report('baursak', 1));
@@ -1459,10 +1459,10 @@ function step(dt) {
         powerHud();
         missionDone(progress.report('scooter', 1));
       }
-      if (pw === 'energy') {
-        const seconds = activateJumpBoost(ENERGY_TIME);
+      if (pw === 'energy' || pw === 'kumys') {
+        const seconds = activateJumpBoost(ENERGY_TIME, pw);
         audio.energyDrink();
-        showBonus(pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
+        showBonus(pw === 'kumys' ? t('Қымыз! Высокий прыжок {0} с', seconds) : pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {

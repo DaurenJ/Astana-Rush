@@ -9,7 +9,7 @@ const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' 
 // value(lv) — сила бонуса на уровне lv; price(lv) — цена перехода с lv на lv+1
 export const UPGRADES = {
   scooter: { icon: '🛴', name: 'Прокат', unit: 'с', max: 5, value: (lv) => 7 + 1.5 * lv, base: 15000, text: (v) => t('едет {0} с', v) },
-  energy: { icon: '⚡', name: 'NOMAD ENERGY', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 18000, text: (v) => t('высокий прыжок {0} с', v) },
+  energy: { icon: '⚡', name: 'NOMAD ENERGY / Қымыз', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 18000, text: (v) => t('высокий прыжок {0} с', v) },
   cashback: { icon: '💳', name: 'Карточка «Кэшбэк»', unit: 'с', max: 5, value: (lv) => 8 + 1.5 * lv, base: 15000, text: (v) => t('возвращает деньги {0} с', v) },
   baursak: { icon: '🥯', name: 'Бауырсақ', unit: 'с', max: 5, value: (lv) => 9 + 1.5 * lv, base: 12000, text: (v) => t('высокий прыжок {0} с', v) },
   guard: { icon: '🛡', name: 'Право на ошибку', unit: 'с', max: 4, value: (lv) => 15 - 2 * lv, base: 25000, text: (v) => t('восстанавливается за {0} с', v) },
@@ -24,7 +24,7 @@ const POOL = [
   { id: 'earn', run: true, goal: [25000, 40000, 60000], text: (n) => t('Заработай {0} за забег', fmt(n)), reward: 9000 },
   { id: 'coins', run: false, goal: [150, 250, 400], text: (n) => t('Собери {0} монет за день', n), reward: 6000 },
   { id: 'scooter', run: false, goal: [2, 3], text: (n) => t('Прокатись на самокате или велосипеде {0} раза', n), reward: 6000 },
-  { id: 'energy', run: false, goal: [2, 3], text: (n) => t('Выпей NOMAD ENERGY {0} раза', n), reward: 7000 },
+  { id: 'energy', run: false, goal: [2, 3], text: (n) => t('Выпей энергетик или кумыс {0} раза', n), reward: 7000 },
   { id: 'cashback', run: false, goal: [2, 3], text: (n) => t('Подбери карточку «Кэшбэк» {0} раза', n), reward: 6000 },
   { id: 'roof', run: false, goal: [8, 15, 25], text: (n) => t('Запрыгни на крышу машины или автобуса {0} раз', n), reward: 8000 },
   { id: 'baursak', run: false, goal: [2, 4], text: (n) => t('Съешь {0} тарелки бауырсаков', n), reward: 5000 },

@@ -15,6 +15,7 @@ import { createLighting } from './lighting.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
+import { createCityHumor } from './cityHumor.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
@@ -335,6 +336,13 @@ hud.best.textContent = best + ' ' + t('м');
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
+const cityMoment=$('cityMoment'),cityTitle=$('cityTitle'),cityDetail=$('cityDetail');
+const cityHumor=createCityHumor({t,render(title,detail){
+  cityMoment.hidden=!title;
+  if(cityTitle.textContent!==title)cityTitle.textContent=title;
+  if(cityDetail.textContent!==detail)cityDetail.textContent=detail;
+  cityDetail.hidden=!detail;
+},reward(amount){finds+=amount;updateEarn(true);audio.coin(6);}});
 let runEpoch = 0;
 const runTimers = new Set();
 function runLater(fn, ms) {
@@ -375,7 +383,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 function newRunProgress() {
   clearRunTimers();
   missionT=0;
-  finds=fines=solved=0;renderWord();
+  finds=fines=solved=0;renderWord();cityHumor.reset();
   speedView=bankView=landingDip=0;
   jamWarned=-1;
   perf.beginRun();
@@ -874,6 +882,7 @@ function updateEarn(pop = false) {
 
 function gameOver() {
   state = 'over';
+  cityHumor.stop();
   telegram?.setPlaying(false);
   clearRunTimers();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
@@ -1506,6 +1515,15 @@ function step(dt) {
       }
     }
   }
+  // City moments only read existing game state; they never spawn geometry or change movement.
+  const st=player.st,d=st.distance,works=track.works,jam=track.jam;
+  cityHumor.update(dt,{running:state==='run',d,
+    canStart:!tut.active && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
+    winter:weather.winter,rain:weather.rain,wind:events.debug.wind.phase==='gust',
+    works:!!(works&&d>=works.from-65&&d<=works.to+5),jam:!!(jam&&d>=jam.from-65&&d<=jam.to+5),
+    snowHits:world.snowHitCount,jumping:st.air&&st.vy>0&&!st.dropping,
+    sidewalk:!st.air&&!railUntil&&st.laneT>=.98&&(st.lane===2||st.lane===avenue.leftWalk),
+    deliveries:dv.count,deliveryGap:(dvPlan[dv.k]??Infinity)-d});
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   updateCamera(dt);
@@ -1611,7 +1629,7 @@ requestAnimationFrame(frame);
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
-  avenue, deliveryS, landmarks, dv, inspector, weather, lrt, events, turns, startGame, setPause, audio, camera, scene, renderer,
+  avenue, deliveryS, landmarks, dv, inspector, weather, lrt, events, cityHumor, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

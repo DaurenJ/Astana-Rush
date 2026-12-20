@@ -202,6 +202,7 @@ if(process.env.SNOW_TEST==='winter'){
 }
 if(process.env.SNOW_TEST==='summer')assert.equal(g.snowballs.throws,0,'snowballs must not spawn in summer');
 if(process.env.DENSE)assert(g.perf.traffic>0,'dense traffic did not activate');
+if(process.env.HUMOR_TEST){const h=g.cityHumor.stats;assert(h.shown>0,'natural city moments did not appear');assert(h.shown<=9&&h.completed<=h.shown,'city moment repeat/reward overflow');console.log('City moments',JSON.stringify(h));}
 if(process.env.KUMYS_SPAWN_TEST){assert(drinkCounts.energy>0&&drinkCounts.kumys>0,'both drinks must naturally spawn');console.log('Natural drink spawns',JSON.stringify(drinkCounts));}
 console.log(JSON.stringify({seconds,steps,distance:Math.round(g.player.st.distance),maxScene,maxObstacles,maxHeapMiB:Math.round(maxHeap/1048576),heapAfterGC,modes:[...modes],traffic:g.perf.traffic,created:g.track.made,wallSeconds:Math.round((performance.now()-start)/1000)}));
 

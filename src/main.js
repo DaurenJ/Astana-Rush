@@ -1603,7 +1603,6 @@ let lastTick = -1, coinStreak = 0, lastCoin = 0;
 function sounds(dt, wasAir) {
   const st = player.st;
   if (state !== 'run') { audio.ride(false); return; }
-  audio.setTempo(speed);
   if (wasAir && !st.air) {
     if(!corner.reduced.matches) landingDip=.063;
     audio.land();
@@ -1648,7 +1647,6 @@ function renderFrame(now) {
   if (ready) boot.stage = state + '/step';
   if (!gamePaused) step(dt);
   telegram?.setPlaying(state === 'run' && !gamePaused);
-  audio.ambient?.(state === 'run' && !gamePaused, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance),weather.rain,avenue.yard,!!(track.jam && player.st.distance>=track.jam.from-40 && player.st.distance<=track.jam.to));
   if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);
   if (!ready && heroReady && !boot.lost) {

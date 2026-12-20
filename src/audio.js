@@ -1,4 +1,4 @@
-// Original Web Audio score and synthesized effects. No external audio downloads.
+// Synthesized game effects. Background music and continuous street noise are disabled.
 const KEY = 'astanaRush.sound';
 let nextHorn = 0;
 function allowHorn(){
@@ -6,7 +6,7 @@ function allowHorn(){
   nextHorn = ctx.currentTime + 16;
   return true;
 }
-let ctx = null, master, musicBus, sfxBus, comp;
+let ctx = null, master, sfxBus, comp;
 let enabled = true;
 try { enabled = localStorage.getItem(KEY) !== 'off'; } catch { /* */ }
 
@@ -67,10 +67,7 @@ function tone(freq, t, dur, { type = 'sine', vol = 0.3, to = null, attack = 0.00
   g.gain.exponentialRampToValueAtTime(vol, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(bus);
-  if(bus===musicBus){
-    voices.add(o);
-    o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect();};
-  }
+  o.onended=()=>{o.disconnect();g.disconnect();};
   o.start(t); o.stop(t + dur + 0.02);
 }
 
@@ -94,57 +91,7 @@ function noise(t, dur, { vol = 0.3, freq = 1200, q = 0.8, type = 'bandpass', to 
   s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
 }
 
-// Winter Boulevard. Quarter notes follow speed without changing pitch.
-// A small scheduling horizon keeps the rhythm independent of frame jitter.
-const voices=new Set();
-const harmony=[
-  [40,55,59,66],[36,55,59,64],[43,54,59,62],[38,54,57,64],
-  [40,55,59,64],[36,55,59,62],[45,55,60,64],[38,54,57,62]
-];
-let mode='off',paused=false,timer=null,beat=0,nextBeat=0,tempo=100,goal=100;
-function scheduleBeat(t){
-  const bar=Math.floor(beat/4)%8, pos=beat%4;
-  const [root,low,mid,high]=harmony[bar];
-  const play=(midi,vol,dur,attack,delay=0)=>tone(hz(midi-69),t+delay,dur,{vol,attack,bus:musicBus});
-  if(pos===0 || pos===2){
-    tone(92,t,.31,{vol:pos===0 ? .15 : .10,to:48,attack:.014,bus:musicBus});
-    play(root,.13,1.22,.06,.045);
-    if(!pos){
-      play(low,.064,2.45,.13);
-      play(mid,.056,2.21,.15,.026);
-    }
-  }else{
-    play(root+12,.047,.58,.036,.02);
-    if(pos===1 || bar%2===0)play(pos===1?high:mid,.053,1.25,.055,30/tempo);
-  }
-  beat=(beat+1)%32;
-}
-function tick(){
-  if(!ctx || paused || !enabled || mode!=='run' || ctx.state!=='running')return;
-  const now=ctx.currentTime;
-  if(nextBeat<now)nextBeat=now+.025;
-  if(nextBeat>now+.16)return;
-  tempo+=Math.max(-3,Math.min(3,(goal-tempo)*.38));
-  scheduleBeat(nextBeat);
-  nextBeat+=60/tempo;
-}
-function syncScore(){
-  if(!ctx)return;
-  const active=enabled && !paused && mode==='run';
-  if(!active){
-    if(timer!==null){clearInterval(timer);timer=null;}
-    if(mode!=='run'||!enabled){
-      musicBus.gain.setTargetAtTime(0,ctx.currentTime,.012);
-      for(const voice of voices)voice.stop(ctx.currentTime+.06);
-      voices.clear();
-    }
-    return;
-  }
-  if(timer!==null)return;
-  musicBus.gain.setTargetAtTime(.22,ctx.currentTime,.18);
-  tick();
-  timer=setInterval(tick,65);
-}
+let paused=false;
 
 // Quiet synthetic motor hum; fade and disconnect every completed ride.
 let ride = null;
@@ -169,36 +116,6 @@ function rideSet(on, k) {
   }
 }
 
-// Два тихих непрерывных слоя, без новых сетевых ресурсов.
-let ambience=null;
-function ambientSet(on,speed=0,night=false,winter=false,rail=false,rain=false,yard=false,jam=false){
-  if(!ctx)return;
-  if(!on && !ambience)return;
-  if(!ambience){
-    const b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);
-    const d=b.getChannelData(0);
-    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const src=ctx.createBufferSource();src.buffer=b;src.loop=true;
-    const layers=['lowpass','bandpass','highpass'].map(type=>{
-      const f=ctx.createBiquadFilter(),g=ctx.createGain();
-      f.type=type;f.Q.value=.6;g.gain.value=0;
-      src.connect(f);f.connect(g);g.connect(sfxBus);return {f,g};
-    });
-    src.start();ambience={src,layers,last:0};
-  }
-  const now=ctx.currentTime;
-  if(ambience.active===on && (!on || now-ambience.last<.2))return;
-  ambience.active=on;
-  ambience.last=now;
-  const [traffic,wind,drizzle]=ambience.layers;
-  drizzle.f.frequency.setTargetAtTime(3400,now,.2);
-  drizzle.g.gain.setTargetAtTime(on&&rain ? .026 : 0,now,.4);
-  traffic.f.frequency.setTargetAtTime(rail?360:jam?285:yard?155:220,now,.3);
-  wind.f.frequency.setTargetAtTime(winter?680:950,now,.3);
-  traffic.g.gain.setTargetAtTime(on?((night ? .035 : .075)+(rail ? .025:0)+(jam ? .028:0))*(yard ? .45:1):0,now,.35);
-  wind.g.gain.setTargetAtTime(on?(winter?.075:.035)+Math.min(24,Math.max(0,speed))*.002:0,now,.35);
-}
-
 // ---------- публичное ----------
 export const audio = {
   get enabled() { return enabled; },
@@ -212,36 +129,22 @@ export const audio = {
       comp = ctx.createDynamicsCompressor();
       master = ctx.createGain();
       master.gain.value = enabled ? 0.9 : 0;
-      musicBus = ctx.createGain(); musicBus.gain.value = 0;
       sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8;
-      musicBus.connect(master); sfxBus.connect(master);
+      sfxBus.connect(master);
       master.connect(comp); comp.connect(ctx.destination);
-      syncScore();
     }
     if (ctx.state === 'suspended' && !paused && !document.hidden) ctx.resume().catch(() => {});
   },
 
   setEnabled(on) {
     enabled = on;
-    syncScore();
     try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* */ }
     if (master) master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.05);
   },
 
-  // 'menu' | 'run' | 'off'
-  music(m) {
-    if(m===mode)return;
-    mode=m;
-    if(m==='run'){
-      beat=0;tempo=goal=100;nextBeat=(ctx?.currentTime||0)+.045;
-    }
-    syncScore();
-  },
-  // темп растёт вместе со скоростью бега
-  ambient(on,speed,night,winter,rail,rain,yard,jam) { ambientSet(on,speed,night,winter,rail,rain,yard,jam); },
-  setTempo(speed) { goal = 96 + Math.min(28,Math.max(0,speed-8)*1.65); },
-
-  suspend(on) { paused=!!on; syncScore(); if (ctx && ctx.state !== 'closed') (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
+  // Reserved lifecycle hook for a future user-supplied soundtrack.
+  music() {},
+  suspend(on) { paused=!!on; if (ctx && ctx.state !== 'closed') (on ? ctx.suspend() : ctx.resume()).catch(() => {}); },
 
   // самокат: on — едет (k 0..1 — насколько быстро), off — слез
   ride(on, k) { rideSet(on, k); },

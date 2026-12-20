@@ -123,6 +123,84 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.TAXI_TEST){
+ const counts={};
+ for(const mode of ['classic','wide','yard']){
+  g.restart();g.god=true;g.timeLeft=100000;
+  g.teleport(6700);g.selectRoad(6700,mode);g.track.changeRoad(6700);
+  let k=0;while(g.deliveryS(k)<9200)k++;
+  g.dv.k=k;g.dv.phase='idle';g.dv.slow=1;g.track.quiet=false;
+  const seen=new Map();let overlaps=0;
+  for(let i=0;i<1750;i++){
+   g.sim(.05,.05);
+   const cars=g.track.obstacles.filter(o=>o.obj.userData.vehicle);
+   for(const o of cars){
+    const w=o.taxiWeave;if(!w)continue;
+    assert(w.meet>=7000,'no weaving event before threshold');
+    assert.equal(o.obj.userData.model,'taxi','event uses Cobalt taxi');
+    let h=seen.get(o);
+    if(!h){h={meet:Math.round(w.meet),max:0,done:false,signs:new Set()};seen.set(o,h);}
+    h.max=Math.max(h.max,Math.abs(o.x-w.base)/Math.abs(w.dx));
+    h.done ||= w.done;
+    if(o.obj.userData.turnSignal)h.signs.add(o.obj.userData.turnSignal);
+    if(w.done)assert(Math.abs(o.x-w.base)<.01,'returns to lane');
+    if(w.done)continue;
+    for(const other of cars){
+     if(o===other||Math.abs(other.x-o.x)>(other.p.w+o.p.w)/2-.12)continue;
+     if(Math.min(other.s+other.p.len,o.s+o.p.len)-Math.max(other.s,o.s)>.15){
+      if(overlaps<3)console.log('TAXI OVERLAP',mode,Math.round(g.player.st.distance),JSON.stringify([o,other].map(x=>({lane:x.lane,x:x.x,s:x.s,len:x.p.len,k:x.k,type:x.type,merge:x.merge?.source}))));
+      overlaps++;
+     }
+    }
+   }
+  }
+  const events=[...seen.values()].map(h=>({...h,signs:[...h.signs]}));
+  console.log('Taxi events',mode,JSON.stringify(events),'overlaps:',overlaps);
+  if(mode==='yard')assert.equal(events.length,0,'no weaving in narrow yards');
+  else assert(events.some(h=>h.max>.95&&h.done&&h.signs.length===2),mode+' must have a completed two-direction weave');
+  assert.equal(overlaps,0,mode+' weaving taxi must not intersect traffic');
+  counts[mode]=events.length;
+ }
+ console.log('OK: Cobalt weaving after 7 km',JSON.stringify(counts));
+ process.exit(0);
+}
+if(process.env.ONCOMING_TEST){
+ const counts={};
+ const vehicle=o=>['car','bus','truck','police','govcar','wcar','limo','plow','sweeper','tow'].includes(o.type);
+ for(const mode of ['classic','wide','yard']){
+  g.restart();g.god=true;g.timeLeft=100000;
+  g.teleport(10005);g.selectRoad(10005,mode);g.track.changeRoad(10005);
+  let k=0;while(g.deliveryS(k)<11500)k++;
+  g.dv.k=k;g.dv.phase='idle';g.dv.slow=1;g.track.quiet=false;
+  const seen=new WeakSet(),old=new WeakMap();
+  let found=0,approached=0,overlaps=0;
+  for(let i=0;i<700;i++){
+   g.sim(.05,.05);
+   const cars=g.track.obstacles.filter(vehicle);
+   for(const o of cars){
+    if(!o.lateOncoming)continue;
+    assert(o.meet>=10000&&o.k>0&&o.v>0);
+    assert(Math.abs(o.obj.rotation.y)<.01,'new oncoming cars face courier and do not merge');
+    const relevant=mode==='classic'?o.lane>=-1&&o.lane<=1:o.lane>=0;
+    if(relevant&&!seen.has(o)){seen.add(o);found++;}
+    if(relevant&&old.has(o)&&o.s<old.get(o))approached++;
+    old.set(o,o.s);
+    for(const other of cars){
+     if(other===o || Math.abs(other.x-o.x)>(other.p.w+o.p.w)/2-.12)continue;
+     if(Math.min(other.s+other.p.len,o.s+o.p.len)-Math.max(other.s,o.s)>.15){
+      if(overlaps<10)console.log('OVERLAP',mode,Math.round(g.player.st.distance),JSON.stringify([o,other].map(x=>({lane:x.lane,x:x.x,s:x.s,len:x.p.len,k:x.k,v:x.v,type:x.type,meet:x.meet,merge:x.merge?.source,late:x.lateTraffic}))));
+      overlaps++;
+     }
+    }
+   }
+  }
+  assert(found>0&&approached>0,mode+' needs real cars moving toward the courier after 10 km');
+  assert.equal(overlaps,0,mode+' late oncoming cars must not intersect other cars');
+  counts[mode]={found,approached,overlaps};
+ }
+ console.log('OK: late oncoming traffic in all road layouts',JSON.stringify(counts));
+ process.exit(0);
+}
 if(process.env.HARD_MODE_TEST){
  const {guardRecoveryTime,mistakePenalty,hardStage}=await import('../src/config.js');
  const {speedAt}=await import('../src/track.js');
@@ -295,11 +373,13 @@ function check(){
  for(const o of g.track.obstacles)assert(Number.isFinite(o.s+o.x));
 }
 const seconds=Number(process.env.SECONDS_TO_TEST||60), dt=1/20;
+const lateSeen=new WeakSet(), naturalTraffic={taxi:0,oncoming:0};
 const modes=new Set(), heapAfterGC=[];const spawnedDrinks=new WeakSet(), drinkCounts={energy:0,kumys:0};let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const parcelStops=new Set();const start=performance.now();
 for(let i=0;i<seconds/dt;i++){
  if(i%11===0 && !process.env.SNOW_TEST)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
  g.sim(dt,dt,false);now+=dt*1000;
  if(g.dv.locker)parcelStops.add(g.dv.k);
+ if(g.player.st.distance>=6900)for(const o of g.track.obstacles){if((o.taxiWeave||o.lateOncoming)&&!lateSeen.has(o)){lateSeen.add(o);if(o.taxiWeave)naturalTraffic.taxi++;if(o.lateOncoming)naturalTraffic.oncoming++;}}
  for(const p of g.track._powers)if((p.type==='energy'||p.type==='kumys')&&!spawnedDrinks.has(p)){spawnedDrinks.add(p);drinkCounts[p.type]++}
  if(process.env.DENSE)for(let n=0;n<3;n++)g.perf.tick(1/60);
  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
@@ -309,6 +389,8 @@ for(let i=0;i<seconds/dt;i++){
 }
 check();
 console.log('Snowball stats',JSON.stringify(g.snowballs));
+console.log('Natural late traffic',JSON.stringify(naturalTraffic));
+if(g.player.st.distance>13000){assert(naturalTraffic.taxi>0,'natural weaving taxi');assert(naturalTraffic.oncoming>0,'natural late oncoming traffic');}
 if(process.env.SNOW_TEST==='winter'){
  assert(g.snowballs.throws>0,'winter schoolchildren must throw snowballs');
  assert(g.snowballs.courier>0,'rare throws toward the courier must occur');

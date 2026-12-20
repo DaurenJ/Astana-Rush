@@ -7,7 +7,7 @@ import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost } from
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
-import { PROPS, MAKERS, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
+import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeOutfitPickup } from './outfits.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
@@ -102,13 +102,13 @@ export function createTrack(scene) {
     });
   }
   const specialCars=new Set(['wcar','limo','police','govcar']);
-  const take = (type,localTruck=false) => {
-    const model=type==='car'?nextCar():specialCars.has(type)?type:null;
+  const take = (type,localTruck=false,forcedModel=null) => {
+    const model=type==='car'?(forcedModel||nextCar()):specialCars.has(type)?type:null;
     // У стартовых машин отдельный пул, в том числе после рестарта.
-    const key=localTruck?'truck/local':model?'fleet/'+model:type;
+    const key=forcedModel?'fleet/special-'+forcedModel:localTruck?'truck/local':model?'fleet/'+model:type;
     const list = (pools[key] ||= []);
     if (!list.length) made[type] = (made[type] || 0) + 1;
-    const o = list.pop() || (model && makeFleetCar(model)) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    const o = list.pop() || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
     if(o.userData.setSeason) o.userData.setSeason(isWinter());
     if (!o.userData.poolKey && o.isGroup) skipHiddenTransforms(o);
     o.userData.poolKey=key;
@@ -131,7 +131,7 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
-  let firstMerge=true;
+  let firstMerge=true,nextTaxi=7000;
   const powerPool = { letter:[], note:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
@@ -154,7 +154,7 @@ export function createTrack(scene) {
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();
+    clearRows();nextTaxi=7000;
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
@@ -176,9 +176,9 @@ export function createTrack(scene) {
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
   // stop — автобус к остановке (всегда автобус); иначе изредка вместо автобуса спецмашина
-  function addObstacle(type, lane, s, oncoming = 0, stop = false) {
+  function addObstacle(type, lane, s, oncoming = 0, stop = false, forcedModel=null) {
     if (type === 'bus' && !stop && hasTrucks() && Math.random() < 0.3) type = 'truck';
-    const obj = take(type,type==='truck' && s<230);
+    const obj = take(type,type==='truck' && s<230,forcedModel);
     obj.rotation.y = type === 'bus' || type === 'car' || type === 'truck' ? (oncoming ? 0 : Math.PI) : 0;
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
     if(obj.userData.fleet && (type==='wcar' || type==='limo')) obj.rotation.y=Math.PI;
@@ -195,8 +195,98 @@ export function createTrack(scene) {
 
   // попутной машине по пути (от места появления до встречи) ничто не должно мешать в её полосе
   function sameWayOk(lane, from, to) {
-    return !obstacles.some((o) => (o.lane === lane || o.merge?.source === lane) && o.s + o.p.len > from - 4 && o.s < to);
+    return !obstacles.some((o) => (o.lane === lane || o.merge?.source === lane || (!o.taxiWeave?.done&&o.taxiWeave?.source===lane)) && o.s + o.p.len > from - 4 && o.s < to);
   }
+  // After 10 km some formerly static/forward lanes carry opposing traffic.
+  // Solve the entire relative-motion interval before spawning, not just the
+  // starting gap. This also accounts for cars completing a lane change.
+  function lateCorridorClear(lane,start,k,len,d,pace,maxTravel=Infinity){
+    const exit=Math.min(maxTravel,(start-d+len+18)/Math.max(.1,1+k));
+    for(const o of obstacles){
+      if(o.lane!==lane && o.merge?.source!==lane && (o.taxiWeave?.done||o.taxiWeave?.source!==lane))continue;
+      if(o.s+o.p.len<d-18)continue;
+      const ok=o.k||((o.v||0)/Math.max(1,pace));
+      // Buses that brake, and independently paced convoys, may slow down.
+      const check=otherK=>{
+        const end=Math.min(exit,(o.s-d+o.p.len+18)/Math.max(.1,1+otherK));
+        if(end<0)return false;
+        const gap=o.s-start,finish=gap+(k-otherK)*end;
+        return Math.min(gap,finish)<len+2.5 && Math.max(gap,finish)>-o.p.len-2.5;
+      };
+      if(check(ok) || (o.stopAt!==undefined || o.v&&!o.k) && check(0))return false;
+    }
+    return true;
+  }
+  function lateVehicle(type,lane,meet,d,k,pace){
+    const start=meet+k*(meet-d),len=PROPS[type].len;
+    if(!lateCorridorClear(lane,start,k,len,d,pace))return null;
+    const o=addObstacle(type,lane,start,k>0?k*pace:0);
+    o.k=k;o.lateTraffic=true;
+    if(k>0){
+      if(meet>=10000){o.lateOncoming=true;o.meet=meet;}
+      // Existing guide/roof coins must not lead straight through the new car.
+      dropCoins(lane,meet-2,start+o.p.len+3);
+      // On the classic main carriageway the events/roadworks use reservations.
+      if(avenue.classic && lane>=-1 && lane<=1)
+        reserved.push({lane,from:meet-2,to:start+o.p.len+6});
+      if(Math.random()<.24)o.flash={t:-1,at:rnd(28,42)};
+    }
+    return o;
+  }
+  const taxiReserved=(lane,s)=>reserved.some(r=>r.taxi&&r.lane===lane&&s>=r.from&&s<=r.to);
+  const taxiActive=()=>obstacles.some(o=>o.taxiWeave&&!o.taxiWeave.done);
+  // Rare Cobalt taxi: a full left/right weave, then back to its final lane
+  // well before the encounter. Always keep the usual guide lane passable.
+  function tryTaxi(s,d,pace){
+    if(avenue.yard || d<7000 || s<nextTaxi || s-d<96 || inDelivery(s,125) || inDelivery(s-45,75) ||
+       convoy || roofRun&&s<roofRun.to+35 || works&&s<works.to+35 ||
+       jam&&s<jam.to+35)return false;
+    const lanes=avenue.wide?[-2,-1,0,1]:[-1,0,1];
+    const nearStop=avenue.classic&&stopsBetween(s-45,s+25).length>0;
+    const candidates=lanes.flatMap(lane=>lanes.filter(source=>Math.abs(source-lane)===1)
+      .map(source=>({lane,source})));
+    // Prefer a pair on the player's carriageway; don't turn it into an
+    // oncoming vehicle before the ten-kilometre threshold.
+    const shift=Math.floor(Math.random()*candidates.length);
+    for(let i=0;i<candidates.length;i++){
+      const {lane,source}=candidates[(i+shift)%candidates.length];
+      if(nearStop&&(lane===1||source===1))continue;
+      if(taxiReserved(lane,s)||taxiReserved(source,s)||isReserved(lane,s)||isReserved(source,s))continue;
+      const k=-.24,start=s+k*(s-d),len=PROPS.car.len,finishAhead=32;
+      const weaveTravel=(start-d-finishAhead)/Math.max(.1,1+k);
+      if(!lateCorridorClear(lane,start,k,len,d,pace)||!lateCorridorClear(source,start,k,len,d,pace,weaveTravel))continue;
+      const other=lanes.filter(l=>l!==lane&&l!==source);
+      const open=other.length?other.reduce((a,b)=>Math.abs(b-(guideLane??0))<Math.abs(a-(guideLane??0))?b:a):source;
+      const taxi=addObstacle('car',lane,start,0,false,'taxi');
+      taxi.k=k;taxi.taxiWeave={source,base:laneX(lane),dx:laneX(source)-laneX(lane),startAhead:Math.min(116,start-d-2),finishAhead,done:false,meet:s};
+      for(const l of [lane,source])reserved.push({lane:l,from:start-5,to:s+len+6,taxi:true});
+      // Guide points to the free lane, never into the weaving corridor.
+      if(avenue.classic){lastPass=lanes.filter(l=>l!==lane).map(l=>l+1);lastRowS=s;}
+      else guideLane=open;
+      for(let j=-2;j<=2;j++)addCoinRaw(open,s+j*2,.88);
+      nextTaxi=s+rnd(620,970);
+      return true;
+    }
+    return false;
+  }
+  function updateTaxi(o,ahead){
+    const w=o.taxiWeave;if(!w||w.done)return;
+    const u=THREE.MathUtils.clamp((w.startAhead-ahead)/(w.startAhead-w.finishAhead),0,1);
+    const outward=u<.5;
+    const f=outward?THREE.MathUtils.smoothstep(u,0,.5):1-THREE.MathUtils.smoothstep(u,.5,1);
+    const dir=Math.sign(w.dx)*(outward?1:-1);
+    o.x=w.base+w.dx*f;
+    o.obj.rotation.y=Math.PI-dir*.18*Math.abs(Math.sin(u*2*Math.PI));
+    o.obj.userData.turnSignal=u>0&&u<1&&time%.52<.33?-dir:0;
+    if(u>=1){w.done=true;o.x=w.base;o.obj.rotation.y=Math.PI;o.obj.userData.turnSignal=0;}
+  }
+  function wideFlow(lane,s){
+    if(lane<0)return .48;
+    // One of the two normally forward lanes changes direction on long runs.
+    // The segment changes naturally, but only if the corridor is clear.
+    return s>=10000&&lane===Math.floor((s-10000)/900)%2 ? .50:-.28;
+  }
+
   // монеты в полосе, по которой проедет машина, убираем
   function dropCoins(lane, from, to) {
     coins = coins.filter((c) => {
@@ -342,7 +432,10 @@ export function createTrack(scene) {
   let traffic=0;
   function yardRow(s,d,pace){
     const open=nextGuide(0,1),blocked=1-open;
-    if(blocked===0){
+    if(s>=10000){
+      const k=blocked===0?.34:.38;
+      if(!lateVehicle('car',blocked,s,d,k,pace))lateVehicle('cones',blocked,s,d,0,pace);
+    }else if(blocked===0){
       const k=.2;
       addObstacle('car',0,s+k*(s-d),1).k=k;
     }else addObstacle(Math.random()<.84+.16*traffic?'car':'cones',1,s);
@@ -378,7 +471,8 @@ export function createTrack(scene) {
     for(const other of obstacles){
       if(other===o)continue;
       if(other.lane!==source && other.lane!==o.lane &&
-        other.merge?.source!==source && other.merge?.source!==o.lane)continue;
+        other.merge?.source!==source && other.merge?.source!==o.lane &&
+        other.taxiWeave?.source!==source && other.taxiWeave?.source!==o.lane)continue;
       if(other.v && !other.k || other.stopAt!==undefined){
         if(other.s+other.p.len>d+finish-5 && other.s<meet+12)return;
         continue;
@@ -421,19 +515,21 @@ export function createTrack(scene) {
     const open=nextGuide(-2,1),density=Math.min(.98,.64+.20*difficulty(s)+traffic*(.16-.06*difficulty(s))+.11*latePressure(s));
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
-      if(lane===open || Math.random()>density)continue;
+      if(lane===open || taxiReserved(lane,s) || Math.random()>density)continue;
+      const k=wideFlow(lane,s);
+      const car=s>=10000||s>=7000&&taxiActive()?lateVehicle(pick(BLOCKERS),lane,s,d,k,pace):
+        addObstacle(pick(BLOCKERS),lane,s+k*(s-d),k>0?1:0);
+      if(!car)continue;
+      car.k=k;
       if(lane===-2)left=true;
       if(lane===1)right=true;
-      // Для каждого направления один коэффициент, чтобы машины не догоняли друг друга.
-      const k=lane<0 ? .48:-.28;
-      const car=addObstacle(pick(BLOCKERS),lane,s+k*(s-d),lane<0?1:0);
-      car.k=k;
     }
     // Только внутри пары полос одного направления. Сосед может быть
     // свободной дорожкой с монетами: к встрече машина уже покинет её.
     for(let i=first;i<obstacles.length;i++){
       const car=obstacles[i];
       const source=car.lane<0 ? -3-car.lane : 1-car.lane;
+      if(s>=10000 && (car.lateOncoming || Math.sign(wideFlow(source,s))!==Math.sign(car.k)))continue;
       planMerge(car,d,s,source);
     }
     sidewalkRow(s,-3,left,d,pace);
@@ -600,6 +696,12 @@ export function createTrack(scene) {
       // Машины и автобусы едут. Скорость — доля от скорости игрока (o.k), поэтому
       // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
       const moving = s>=115 && (t==='car'||t==='bus');
+      if(moving && (s>=10000 || s>=7000&&taxiActive())){
+        const k=Math.random()<(s>=10000?.88:.55) ? (t==='bus'?.42:.52) : -.24;
+        const o=lateVehicle(k>0?'car':t,lane,s,d,k,speed);
+        if(o&&k<0)longest=Math.max(longest,o.p.len);
+        continue;
+      }
       const sameLen = d + (s - d) * (1 - (t === 'bus' ? 0.22 : 0.3));
       // попутной нужен свободный путь в полосе; если занят — пусть едет навстречу
       const oncoming = moving && (Math.random() < 0.3 + 0.25 * k || !sameWayOk(lane, sameLen, s + PROPS[t].len));
@@ -619,6 +721,7 @@ export function createTrack(scene) {
         o.k = -kk;
         if (t === 'car' && Math.random() < 0.3) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
       } else {
+        if(s>=10000 && !lateCorridorClear(lane,s,0,PROPS[t].len,d,speed))continue;
         addObstacle(t, lane, s);
         // монеты на крыше — повод запрыгнуть
         if (t === 'car' && Math.random() < 0.45) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
@@ -677,9 +780,14 @@ export function createTrack(scene) {
       let outside=false;
       for(let lane=-6;lane<=-4;lane++){
         if(lane===farOpen || Math.random()<Math.max(.015,.24-.16*traffic-.08*late))continue;
-        const k=.22+.04*(lane+6);
-        const car=addObstacle('car',lane,s-k*(s-d));
-        car.k=-k;
+        if(s>=10000){
+          const car=lateVehicle('car',lane,s,d,.38+.04*(lane+6),pace);
+          if(!car)continue;
+        }else{
+          const k=.22+.04*(lane+6);
+          const car=addObstacle('car',lane,s-k*(s-d));
+          car.k=-k;
+        }
         if(lane===-6)outside=true;
       }
       sidewalkRow(s,-7,outside,d,pace);
@@ -710,6 +818,9 @@ export function createTrack(scene) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
       const pace=Math.max(speedAt(nextRow),speed),late=latePressure(nextRow);
+      if(nextRow>=7000 && tryTaxi(nextRow,d,pace)){
+        nextRow+=Math.max(29,pace*1.22);continue;
+      }
       if (avenue.yard) {
         yardRow(nextRow, d, pace);
         nextRow += Math.max(rnd(29,36)-4*difficulty(d)-3*late,pace*(1.18-.11*late));
@@ -750,7 +861,8 @@ export function createTrack(scene) {
         }
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
-      if(o.merge)updateMerge(o,o.s-d,dt);
+      if(o.taxiWeave)updateTaxi(o,o.s-d);
+      else if(o.merge)updateMerge(o,o.s-d,dt);
       if(o.bayAt!==undefined){
         // Задняя ось проходит начало отгона до полного смещения к бордюру.
         const u=THREE.MathUtils.clamp((o.s-o.bayAt+20)/18,0,1);

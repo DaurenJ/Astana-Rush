@@ -335,7 +335,7 @@ hud.best.textContent = best + ' ' + t('м');
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
-let announcedHardStage=0;
+let announcedHardStage=0,announcedOncoming=false;
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
 const cityMoment=$('cityMoment'),cityTitle=$('cityTitle'),cityDetail=$('cityDetail');
 const cityHumor=createCityHumor({t,render(title,detail){
@@ -386,7 +386,7 @@ function newRunProgress() {
   missionT=0;
   finds=fines=solved=0;renderWord();cityHumor.reset();
   speedView=bankView=landingDip=0;
-  jamWarned=-1;announcedHardStage=0;
+  jamWarned=-1;announcedHardStage=0;announcedOncoming=false;
   perf.beginRun();
   hud.best.style.color='';
   hud.best.textContent=best+' '+t('м');
@@ -1382,6 +1382,9 @@ function step(dt) {
     xStreet<-3 && xStreet>-10 && (landmarks.lrtAt(fromD)||landmarks.lrtAt(fromD-25));
   player.update(dt, speed);
   if(state==='run'){
+    if(player.st.distance>=10000&&!announcedOncoming){
+      announcedOncoming=true;showBonus(t('⚠️ 10 км · Встречный поток!'));
+    }
     const stage=hardStage(player.st.distance);
     if(stage>announcedHardStage){
       announcedHardStage=stage;
@@ -1425,6 +1428,10 @@ function step(dt) {
   }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic);
 
+  if (state === 'run' && dv.phase==='idle' && player.st.distance>=6900) {
+    const taxi=track.obstacles.find(o=>o.taxiWeave&&!o.taxiWarned&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
+    if(taxi){taxi.taxiWarned=true;showBonus(t('🚕 Осторожно, такси перестраивается!'));}
+  }
   if (state === 'run') {
     const hb = player.hitbox();
     lastHit = (debugMode && window.__game?.god) || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);

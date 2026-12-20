@@ -123,6 +123,39 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.PARCEL_TEST){
+ assert(g.dv.locker && g.dv.item.name==='Посылка','forced parcel order has a locker destination');
+ for(const left of [false,true]){
+  if(left){g.restart();g.god=true;g.timeLeft=100000;}
+  g.dv.left=left;
+  const lane=left?g.avenue.leftWalk:2;
+  g.player.forceLane(lane);
+  g.sim(.7,1/60);
+  g.teleport(g.deliveryS(0)-.75);
+  const price=g.dv.price,before=g.dv.earned;
+  g.sim(.5,1/60);
+  assert.equal(g.dv.phase,'hand');assert.equal(g.dv.count,1);
+  assert.equal(g.dv.earned-before,price,'parcel paid exactly once without customer tip');
+  assert(g.delivery.locker.angle<-.5,'real hinged locker opens');
+  g.sim(.4,1/60);
+  assert.equal(g.delivery.locker.filled,true);
+  assert.equal(g.delivery.locker.parcelInside,true);
+  g.sim(.55,1/60);
+  assert.equal(g.dv.count,1,'no repeated parcel payment');
+  assert(Math.abs(g.delivery.locker.angle)<.08,'door closes after depositing');
+ }
+ g.restart();g.god=true;g.timeLeft=100000;
+ assert.equal(g.delivery.locker.filled,false,'restart resets locker');
+ g.teleport(g.deliveryS(0)-.75);
+ g.sim(.15,1/60);
+ assert.equal(g.dv.phase,'leave');assert.equal(g.dv.count,0);
+ assert.equal(g.dv.earned,0);assert.equal(g.delivery.locker.filled,false);
+ g.teleport(g.deliveryS(0)+31);g.sim(.1,1/60);
+ assert.equal(g.dv.k,1);assert.equal(g.dv.locker,false,'missed parcel does not force repeated lockers');
+ assert.equal(g.dv.earned,0);
+ console.log('OK: actual parcel delivery on both sidewalks, hinged door, deposit, closure, one payment, missed order and reset');
+ process.exit(0);
+}
 if(process.env.BAURSAK_TEST){
  const {makeBaursakPickup}=await import('../src/props.js');
  const {makeEnergyPickup,makeKumysPickup}=await import('../src/energy.js');
@@ -183,10 +216,11 @@ function check(){
  for(const o of g.track.obstacles)assert(Number.isFinite(o.s+o.x));
 }
 const seconds=Number(process.env.SECONDS_TO_TEST||60), dt=1/20;
-const modes=new Set(), heapAfterGC=[];const spawnedDrinks=new WeakSet(), drinkCounts={energy:0,kumys:0};let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const start=performance.now();
+const modes=new Set(), heapAfterGC=[];const spawnedDrinks=new WeakSet(), drinkCounts={energy:0,kumys:0};let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const parcelStops=new Set();const start=performance.now();
 for(let i=0;i<seconds/dt;i++){
  if(i%11===0 && !process.env.SNOW_TEST)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
  g.sim(dt,dt,false);now+=dt*1000;
+ if(g.dv.locker)parcelStops.add(g.dv.k);
  for(const p of g.track._powers)if((p.type==='energy'||p.type==='kumys')&&!spawnedDrinks.has(p)){spawnedDrinks.add(p);drinkCounts[p.type]++}
  if(process.env.DENSE)for(let n=0;n<3;n++)g.perf.tick(1/60);
  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
@@ -202,6 +236,7 @@ if(process.env.SNOW_TEST==='winter'){
 }
 if(process.env.SNOW_TEST==='summer')assert.equal(g.snowballs.throws,0,'snowballs must not spawn in summer');
 if(process.env.DENSE)assert(g.perf.traffic>0,'dense traffic did not activate');
+if(process.env.PARCEL_SPAWN_TEST){assert(parcelStops.size>0,'parcel lockers must naturally appear in routes');console.log('Natural locker stops',parcelStops.size);}
 if(process.env.HUMOR_TEST){const h=g.cityHumor.stats;assert(h.shown>0,'natural city moments did not appear');assert(h.shown<=9&&h.completed<=h.shown,'city moment repeat/reward overflow');console.log('City moments',JSON.stringify(h));}
 if(process.env.KUMYS_SPAWN_TEST){assert(drinkCounts.energy>0&&drinkCounts.kumys>0,'both drinks must naturally spawn');console.log('Natural drink spawns',JSON.stringify(drinkCounts));}
 console.log(JSON.stringify({seconds,steps,distance:Math.round(g.player.st.distance),maxScene,maxObstacles,maxHeapMiB:Math.round(maxHeap/1048576),heapAfterGC,modes:[...modes],traffic:g.perf.traffic,created:g.track.made,wallSeconds:Math.round((performance.now()-start)/1000)}));
@@ -224,6 +259,7 @@ for(let r=0;r<cycles;r++){
  for(let i=0;i<1600 && g.state!=='over';i++){
   if(i%17===0)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
   g.sim(dt,dt,false);now+=dt*1000;
+ if(g.dv.locker)parcelStops.add(g.dv.k);
   for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
   if(i%20===0)check();
  }

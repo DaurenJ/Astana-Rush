@@ -428,12 +428,11 @@ function beginRun() {
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   selectRoad(0,randomRoad(true));
-  firstStop();
   state = 'run'; runT = 0;
   telegram?.setPlaying(true);
   newRunProgress();
   rollWeather();
-  assignOrder(-1); updateEarn();    // первый заказ уже в сумке
+  assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
   input.clear();
@@ -555,11 +554,19 @@ function randomRoad(first=false){
 function firstStop(){
   stops.length=0;
   dv.left=avenue.classic && new URLSearchParams(location.search).has('crossing') ? true : Math.random()<.5;
-  delivery.renew(landmarks.districtAt(deliveryS(0)),directOrder(0));
+  setStopKind();
+  delivery.renew(landmarks.districtAt(deliveryS(0)),directOrder(0),null,dv.locker);
+}
+// Ensure parcel routes appear even if a long series of missed food orders would
+// otherwise keep the same overdue cargo forever. A new order never grants money.
+function setStopKind(){
+  dv.locker=dv.item?.name==='Посылка';
+  if(dv.locker)dv.nextLocker=dv.k+3+Math.floor(Math.random()*3);
 }
 const WALK = 2; // полоса-тротуар у домов
 // Редкая гонка до прилавка. Считаем путь, чтобы ускорения не сокращали шанс победы.
 const rivalDemo=new URLSearchParams(location.search).get('rival');
+const lockerDemo=debugMode&&new URLSearchParams(location.search).has('locker');
 const raceGoal=18;
 let rivalRace=null,skipRestaurant=false;
 function startRace(ahead){
@@ -605,8 +612,9 @@ function deliverySeconds(d){
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
   const left = !!dv.left;
-  const direct = directOrder(dv.k);
+  const locker=!!dv.locker, direct = locker || directOrder(dv.k);
   const onWalk = player.st.lane === (left ? avenue.leftWalk : WALK);
+  const readyWalk=onWalk&&(!locker||(!player.st.air&&player.st.laneT>=.8&&player.st.ground<.5));
   if(dv.phase==='idle' && state==='run'){
     dv.notice=avenue.classic ? Math.max(130,Math.min(200,speed*6.8)) :
       Math.max(95,Math.min(145,speed*(avenue.wide?5.2:4.4)));
@@ -617,17 +625,17 @@ function updateDelivery(dt) {
   }
   if(dv.phase==='approach' && state==='run')advanceRace(ahead,onWalk);
   if (dv.phase === 'approach') {
-    dvHint(direct?'Клиент':'Прилавок',left,onWalk,ahead);
+    dvHint(locker?'Постамат':direct?'Клиент':'Прилавок',left,readyWalk,ahead);
     if (ahead <= 1.2) {
       dvHint('');
-      if (onWalk) {                            // встал к прилавку — передача сама
+      if (readyWalk) {                         // встал к прилавку — передача сама
         dv.phase = 'hand'; dv.t = 0; dv.passed = false;
         player.give(left,direct ? delivery.takeOrder() : null);
       } else {                                 // пробежал мимо — штраф, заказ остаётся
-        dv.phase = 'leave'; dv.switched = false;
+        dv.phase = 'leave'; dv.switched = false; dv.passed=false;
         timeLeft = Math.max(0.5, timeLeft - CFG.missPenalty);
         missOrder();   // опоздание — клиент платит меньше
-        showBonus(t(direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
+        showBonus(t(locker ? '−{0} с · Мимо постамата!' : direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', CFG.missPenalty), true);
         audio.bonk();
         updateEarn();
         delivery.miss();
@@ -651,11 +659,11 @@ function updateDelivery(dt) {
       timeLeft += seconds;
       // оплата за заказ в тенге + иногда чаевые
       const pay = dv.price;
-      const tip = Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
+      const tip = !locker && Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
       dv.earned += pay + tip;
       if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; runLater(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
       const badge=dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
-      showBonus(dv.item.icon+' '+badge+t('+{0} · Жеткізілді! +{1} с', money(pay), seconds));
+      showBonus(dv.item.icon+' '+badge+t(locker?'+{0} · Посылка в постамате! +{1} с':'+{0} · Жеткізілді! +{1} с', money(pay), seconds));
       if (tip) runLater(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
       missionDone(progress.report('deliv', dv.count, true));
       missionDone(progress.report('earn', dv.earned, true));
@@ -681,12 +689,23 @@ function updateDelivery(dt) {
     const departing=rivalRace?.lost ? rivalRace : null;
     rivalRace=null;
     dv.phase = 'idle'; dv.k++; dv.mark = dv.bag;
+    if(dv.locker && !dv.passed){
+      // Don't turn the whole route into lockers after a single missed parcel.
+      // The missed delivery still incurred its normal time penalty and no pay.
+      assignOrder(dv.k-1);updateEarn();
+    }
+    if(dv.k>=dv.nextLocker && dv.item.name!=='Посылка'){
+      // The previous delivery was missed (no payout); dispatch a fresh parcel.
+      assignOrder(dv.k-1);updateEarn();
+      showBonus(t('📦 Новый заказ: посылка в постамат'));
+    }
     if(dv.tier!=='normal' && state==='run'){
       const detail=dv.tier==='vip' ? t('VIP ×2 · +5 с') : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
       showBonus(dv.item.icon+' '+t(dv.item.name)+' · '+detail);
     }
     dv.left = Math.random()<.5;
-    delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k),departing);
+    setStopKind();
+    delivery.renew(landmarks.districtAt(deliveryS(dv.k)), directOrder(dv.k),departing,dv.locker);
   }
   // у прилавка подходит шагом (только если бежит по тротуару), на передаче почти стоит
   const target = dv.phase === 'approach' && onWalk ? THREE.MathUtils.clamp(ahead / 22, CFG.deliverySlow, 1)
@@ -821,10 +840,10 @@ const cargo = [
   { icon:'📦', name:'Посылка', seconds:2, rate:1.05 }
 ];
 function assignOrder(k) {
-  if(k<0) Object.assign(dv,{streak:0,bestStreak:0,expressDone:0,vipDone:0});
+  if(k<0) Object.assign(dv,{streak:0,bestStreak:0,expressDone:0,vipDone:0,nextLocker:1+Math.floor(Math.random()*2)});
   const n=k+1;
-  const choices=cargo.filter(item=>item!==dv.item);
-  dv.item=choices[Math.floor(Math.random()*choices.length)];
+  const choices=cargo.filter(item=>item!==dv.item && !(k<0 && rivalDemo && item.name==='Посылка'));
+  dv.item=(k<0&&lockerDemo)||n>=dv.nextLocker?cargo[3]:choices[Math.floor(Math.random()*choices.length)];
   dv.tier=k<0?'normal':['normal','express','vip','normal','express'][Math.floor(Math.random()*5)];
   dv.base=orderPrice(k);
   dv.remaining=0;
@@ -863,7 +882,7 @@ function renderOrder(){
   const tier=dv.tier==='vip'?'VIP ':dv.tier==='express'?'⏱'+Math.ceil(dv.remaining)+' ':'';
   hud.order.textContent=dv.item.icon+' '+tier+money(dv.price)+(dv.surge?' ⚡':'');
   hud.order.dataset.tier=dv.tier;
-  hud.order.title=t(dv.item.name)+' · '+money(dv.price);
+  hud.order.title=t(dv.item.name)+(dv.item.name==='Посылка'?' · '+t('Постамат'):'')+' · '+money(dv.price);
   hud.deliv.textContent=String(dv.count)+(dv.streak?' ×'+dv.multiplier.toFixed(1):'');
 }
 function recordDelivery(d){
@@ -989,7 +1008,6 @@ function resetRun() {
   newRunProgress();
   tut.stop(); track.quiet = false;
   rivalRace=null;skipRestaurant=false;
-  firstStop();
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   events.reset();
@@ -997,7 +1015,7 @@ function resetRun() {
   clearTimeout(smsTimer);
   hud.sms.classList.remove('show');
   rollWeather();
-  assignOrder(-1); updateEarn();    // первый заказ уже в сумке
+  assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   guard = 1; updateGuard(); player.object.visible = true;
   player.st.energy = 0; energyFx.reset();
@@ -1082,7 +1100,7 @@ function updateCamera(dt) {
   const u=turning ? Math.min(1,dv.t/CORNER_TIME) : 0;
   const side=dv.left ? -1 : 1;
   // На передаче приблизить руки и упаковку, затем отпустить камеру к повороту.
-  if(directOrder(dv.k) && (dv.phase==='hand'||turning) && !corner.reduced.matches){
+  if((dv.locker||directOrder(dv.k)) && (dv.phase==='hand'||turning) && !corner.reduced.matches){
     const focus=turning ? 1-THREE.MathUtils.smootherstep(u,0,.42)
       : THREE.MathUtils.smootherstep(dv.t,0,.45);
     camera.position.x+=(player.st.x+side*.58-camera.position.x)*focus;
@@ -1629,7 +1647,7 @@ requestAnimationFrame(frame);
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
-  avenue, deliveryS, landmarks, dv, inspector, weather, lrt, events, cityHumor, turns, startGame, setPause, audio, camera, scene, renderer,
+  avenue, deliveryS, landmarks, dv, delivery, inspector, weather, lrt, events, cityHumor, turns, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

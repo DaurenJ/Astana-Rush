@@ -8,6 +8,7 @@ import { createVenues } from './venues.js';
 export { setKioskModel } from './venues.js';
 import { makeTakeaway, makeSnack, makeBag, BAGS } from './courier.js';
 import { makePed } from './people.js';
+import { createParcelLocker } from './parcelLocker.js';
 
 const SKINS = [0xd9a77e, 0xc68f63, 0xe3b590, 0xb07a52];
 const CLOTHES = [0xe94f37, 0x3b6bd6, 0x2a9d5c, 0x7b4fc9, 0xf09a2a, 0x2b2f3a, 0xffffff];
@@ -256,6 +257,8 @@ export function createDelivery(scene) {
   const kiosk=venues.root;
   kiosk.position.x=counterX;
   root.add(kiosk);
+  const lockerModel=createParcelLocker();
+  lockerModel.root.position.set(laneX+1.55,.15,0);root.add(lockerModel.root);
   const lamp=new THREE.PointLight(0xffdfae,5,4.5,1.5);
   lamp.position.set(.34,2.46,0);
   kiosk.add(lamp);
@@ -263,10 +266,11 @@ export function createDelivery(scene) {
   // продавец за прилавком, лицом к улице
   let person = makePerson();
   root.add(person);
-  let customer = false, departed = false;
+  let customer = false, locker = false, departed = false;
   const orders=[makeSnack('coffee'),makeSnack('doner'),makeTakeaway(),makeTakeaway(true)];
   let orderIndex=-1;
   function takeOrder(){
+    if(locker)return lockerModel.take();
     if(!customer)return null;
     const choices=orders.filter((_,i)=>i!==orderIndex);
     const item=choices[Math.floor(Math.random()*choices.length)];
@@ -340,7 +344,7 @@ export function createDelivery(scene) {
   }
 
   // новая точка: другое заведение и продавец, новый заказ на прилавке
-  function renew(district = 'left', direct = false, departing=null) {
+  function renew(district = 'left', direct = false, departing=null, isLocker=false) {
     clearDeparture();
     if(departing){
       const vehicle=departing.robot?rover:rider;
@@ -353,7 +357,10 @@ export function createDelivery(scene) {
     root.add(nextBag);
     nextBag.position.set(counterX+.1,1.28,-.9);
     nextBag.rotation.set(0,0,0);
-    customer = direct;
+    locker = isLocker;
+    customer = direct || locker;
+    lockerModel.reset(locker ? Math.floor(Math.random()*2) : 0);
+    lockerModel.root.visible=locker;
     departed = false;
     kiosk.visible = sign.visible = signPole.visible = !customer;
     if (flight) { flight.bag.removeFromParent(); flight = null; }
@@ -367,6 +374,7 @@ export function createDelivery(scene) {
       person.traverse((o) => { if (o.material) o.material.dispose(); });
     }
     person = makePerson(customer);
+    person.visible=!locker;
     personPos();
     root.add(person);
     pendingDistrict=customer ? null : district;
@@ -408,9 +416,10 @@ export function createDelivery(scene) {
     ring.scale.setScalar(pulse);
     ring.visible = arrow.visible = !missed && !held && !flight;
     guideM.opacity = missed ? 0 : 0.35 + 0.25 * Math.abs(Math.sin(time * 5));
-    arrow.position.set(counterX + 0.2, 2.25 + 0.18 * Math.abs(Math.sin(time * 4)), 0);
+    arrow.position.set(counterX + (locker?.6:.2), (locker?2.75:2.25) + 0.18 * Math.abs(Math.sin(time * 4)), 0);
     arrow.rotation.y = time * 2;
-    if(root.visible && ahead<55 && person.userData.ped?.receive){
+    if(locker && root.visible)lockerModel.update(dt);
+    if(!locker && root.visible && ahead<55 && person.userData.ped?.receive){
       const progress=held ? 1 : flight ? Math.min(1,flight.t+dt/(customer ? .34:.45)) : -1;
       // В локальных координатах поворот к приближающемуся курьеру зеркален.
       const side=left ? -1 : 1;
@@ -421,22 +430,24 @@ export function createDelivery(scene) {
     if (flight) {
       flight.t=Math.min(1,flight.t+dt/(customer ? .34 : .45));
       const u=flight.t,e=u*u*(3-2*u);
-      person.userData.hands.getWorldPosition(to);
+      if(locker)lockerModel.target(to);
+      else person.userData.hands.getWorldPosition(to);
       flight.bag.position.lerpVectors(flight.from,to,e);
       flight.bag.position.y+=Math.sin(Math.PI*u)*(customer ? .045 : .32);
       const angle=customer ? (left ? .2 : -.2) : (left ? Math.PI/2 : -Math.PI/2);
-      facing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,angle);
+      if(locker)lockerModel.targetRotation(facing);
+      else facing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,angle);
       flight.bag.quaternion.slerpQuaternions(flight.fromQ,facing,e);
       if(u>=1){
-        person.userData.hands.attach(flight.bag);
-        flight.bag.position.set(0,0,0);
+        if(locker)lockerModel.insert(flight.bag);
+        else {person.userData.hands.attach(flight.bag);flight.bag.position.set(0,0,0);}
         held = flight.bag;
         flight = null;
       }
     }
   }
 
-  return { update, racePose, handover, takeOrder, renew, miss, depart() { departed = true; root.visible = false; } };
+  return { update, racePose, handover, takeOrder, renew, miss, get locker(){return locker?lockerModel.stats:null;}, depart() { departed = true; root.visible = false; } };
 }
 
 

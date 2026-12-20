@@ -24,6 +24,7 @@ jobs:
       - run: |
           pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y ffmpeg
           ffmpeg -version
       - run: python tools/yandex-video.py ${{ matrix.lang }}
       - uses: actions/upload-artifact@v4

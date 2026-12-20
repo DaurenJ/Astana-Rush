@@ -28,7 +28,7 @@ const nodes=new Map(),doc=new Element('document');
 doc.getElementById=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)};
 doc.createElement=tag=>new Element(tag);doc.createElementNS=(ns,tag)=>new Element(tag);doc.documentElement=new Element('html');doc.body=new Element('body');doc.head=new Element('head');doc.hidden=false;
 globalThis.document=doc;globalThis.window=globalThis;globalThis.self=globalThis;
-globalThis.location=new URL('http://audit.local/index.html?'+(process.env.NORMAL?'':'debug=1&')+(process.env.QUERY||''));
+globalThis.location=new URL('http://audit.local/index.html?'+(process.env.NORMAL?'':'debug=1&')+(process.env.OUTFIT_TEST?'light=day':process.env.QUERY||''));
 globalThis.Path2D=class{moveTo(){} lineTo(){} closePath(){} arc(){} bezierCurveTo(){} quadraticCurveTo(){} rect(){}}; const NativeRequest=globalThis.Request; globalThis.Request=class extends NativeRequest{constructor(input,init){super(typeof input==="string"?new URL(input,location.href):input,init)}};
 globalThis.innerWidth=390;globalThis.innerHeight=844;globalThis.devicePixelRatio=2;
 globalThis.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
@@ -124,6 +124,36 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.OUTFIT_TEST){
+ const original=g.player.outfit,collect=g.track.collectPower;
+ const mesh=g.player.object.getObjectByName('Ch31_Sweater');
+ assert(mesh);
+ let model=mesh;while(model && !model.userData.outfitRig)model=model.parent;
+ const rig=model.userData.outfitRig;
+ assert(rig?.head && rig.neck && rig.parts.sweater);
+ const flash=doc.getElementById('flash');
+ for(const [winter,night,rain,mode] of [[true,false,false,'snow'],[false,true,true,'rain'],[false,false,false,'sun'],[false,true,false,'mild']]){
+   g.weather.set(winter,night,rain);
+   const before=rig.head.children.length-rig.extras.filter(e=>e.parent===rig.head).length;
+   let first;
+   for(let i=0;i<3;i++){
+     g.track.collectPower=()=>({type:'outfit'});
+     g.sim(.016,.016);g.track.collectPower=collect;
+     assert.equal(g.player.outfit.id,mode+(i%2));
+     assert(!flash.classList.contains('on'));
+     assert(g.player.object.visible && !model.parent.visible);
+     assert.equal(rig.head.children.length,before+({snow:1,rain:1,sun:2,mild:0})[mode]);
+     if(!i)first=mesh.material;
+     if(i===2)assert.equal(mesh.material,first);
+     g.sim(.1,.02);
+     assert(model.parent.visible);
+   }
+ }
+ g.restart();assert.equal(g.player.outfit,original);
+ assert(model.parent.visible);
+ console.log('OK: weather pickups, local blink, accessories, cache, wardrobe reset');
+ process.exit(0);
+}
 if(process.env.PARK_TEST){
  assert(g.avenue.park,'use QUERY=park=1');
  const groves=()=>g.scene.children.filter(o=>o.name==='Park grove');
@@ -146,7 +176,7 @@ if(process.env.PARK_TEST){
    }
  }
  assert(seen>0);
- g.startGame();g.sim(.1,.05);
+ g.restart();g.sim(.1,.05);
  assert.equal(groves().length,count);
  assert(g.avenue.park);
  assert.equal(g.scene.children.filter(o=>o.name==='Park entrance').length,1);

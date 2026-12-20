@@ -378,7 +378,10 @@ export function createPlayer(scene) {
   let hero = null, heroDress = null;
   // одежда: образ можно сменить и до загрузки модели — применится, когда она появится
   let outfitRig = null, outfit = OUTFITS[0];
-  function setOutfit(o) {
+  let blinkLeft=0;
+  function setOutfit(o,blink=false) {
+    blinkLeft=blink && hero ? .065 : 0;
+    if(hero)hero.holder.visible=!blinkLeft;
     outfit = o;
     applyOutfit(outfitRig, o);
   }
@@ -738,6 +741,8 @@ export function createPlayer(scene) {
     st.laneT = 0;
   }
   function reset() {
+    blinkLeft=0;
+    if(hero)hero.holder.visible=true;
     takeaway?.removeFromParent();
     takeaway=null;
     Object.assign(st, { railX:null, lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
@@ -774,6 +779,10 @@ export function createPlayer(scene) {
 
   const baseUpdate = update;
   function updateAll(dt, speed) {
+    if(blinkLeft>0){
+      blinkLeft=Math.max(0,blinkLeft-dt);
+      if(!blinkLeft && hero)hero.holder.visible=true;
+    }
     baseUpdate(dt, speed);
     if (hero) updateHero(dt, speed);
     else st.footstep=Math.floor(st.phase/Math.PI)!==Math.floor((st.phase-dt*speed*.42)/Math.PI);

@@ -33,7 +33,7 @@ import { createTutorial } from './tutorial.js';
 import { createPerf, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
 import { t, th, applyStatic } from './i18n.js';
-import { OUTFITS, outfitById } from './outfits.js';
+import { OUTFITS, outfitById, weatherOutfit } from './outfits.js';
 import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
 import { leaderboard } from './leaderboard.js';
@@ -1539,12 +1539,10 @@ function step(dt) {
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
-        // смена одежды на бегу: случайный другой образ до конца забега
-        const pool = OUTFITS.filter((o) => o.id !== player.outfit.id && (!o.goal || progress.owns(o.id)));
-        const o = pool[(Math.random() * pool.length) | 0];
-        player.setOutfit(o);
-        replay(hud.flash,'on'); audio.coin(12);
-        showBonus('👕 ' + t('Новый образ: {0}', t(o.name)) + (progress.owns(o.id) ? '' : ' · ' + t('купи в гардеробе')));
+        const o=weatherOutfit(weather,period,player.outfit);
+        player.setOutfit(o,!corner.reduced.matches);
+        audio.coin(12);
+        showBonus('👕 '+t(o.name));
       }
       if (pw === 'gift') {
         // новогодний подарок: деньги, время или бонус

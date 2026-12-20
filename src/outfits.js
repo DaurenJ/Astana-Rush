@@ -18,6 +18,30 @@ export const OUTFITS = [
   { id:'capital', name:'Астана', goal:'Уровень 10', sweater:0x082955, collar:0xffd45f, pants:0x091830, shoes:0xffcc43, hat:'takiya', hatColor:0x009eae, metal:true },
 ];
 export const outfitById = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0];
+// Temporary pickup sets never change shop ownership. Alternate palettes on repeated pickups.
+const weatherSets = {
+  snow: [0xd13437,0x197caa].map((sweater,i)=>({
+    ...outfitById('winter'),id:'snow'+i,name:'Куртка и шапка',sweater,padded:true,
+    hatColor:i?0x182f57:0x803039,fur:0xf1e5ce
+  })),
+  rain: [0xffc21b,0x00bfa8].map((sweater,i)=>({
+    id:'rain'+i,name:'Дождевик',sweater,hat:'hood',hatColor:sweater,
+    collar:0xdfffff,pants:0x132c4c,shoes:sweater
+  })),
+  sun: [0xfff3d7,0x32bfe0].map((sweater,i)=>({
+    ...outfitById('summer'),id:'sun'+i,name:'Летняя форма и очки',sweater,
+    pants:i?0xf1dcad:0x284363,hat:'cap',hatColor:i?0xffffff:0x1488bc
+  })),
+  mild: [0x9d54df,0x17ac92].map((sweater,i)=>({
+    id:'mild'+i,name:'Лёгкая форма',sweater,collar:0xf1fffe,pants:0x202b48,shoes:0xffffff
+  }))
+};
+export function weatherOutfit(weather,period,current){
+  const sets=weatherSets[weather.winter?'snow':weather.rain?'rain':
+    !weather.night && period==='day'?'sun':'mild'];
+  return sets[current.id===sets[0].id?1:0];
+}
+
 // цвета для кружков в магазине и для значка на дороге
 export const swatch = (o) => [o.sweater ?? 0x1b9fd6, o.pants ?? 0x2d3a4f, o.shoes ?? 0xe8e8e8].map((c) => '#' + c.toString(16).padStart(6, '0'));
 
@@ -25,7 +49,17 @@ export const swatch = (o) => [o.sweater ?? 0x1b9fd6, o.pants ?? 0x2d3a4f, o.shoe
 function makeHat(kind, color, metal, furColor = 0x8c6a4c) {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ color, roughness: metal ? 0.3 : 0.75, metalness: metal ? 0.8 : 0 });
-  if (kind === 'cap') {
+  if (kind === 'hood') {
+    // Open towards +Z (the face), with a rounded shoulder flap and a short peak.
+    m.side=THREE.DoubleSide;m.roughness=.42;
+    const shell=new THREE.Mesh(new THREE.SphereGeometry(1,20,12,2.35,Math.PI*2-1.56,0,2.28),m);
+    shell.scale.set(.145,.184,.166);shell.position.set(0,-.075,.012);
+    const flap=new THREE.Mesh(new THREE.CylinderGeometry(.11,.167,.12,18,1,true,.78,Math.PI*2-1.56),m);
+    flap.position.set(0,-.19,-.005);
+    const brim=new THREE.Mesh(new THREE.SphereGeometry(1,14,6),m);
+    brim.scale.set(.113,.018,.094);brim.position.set(0,.02,.091);
+    g.add(shell,flap,brim);
+  } else if (kind === 'cap') {
     const crown = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), m);
     crown.scale.set(1, 0.8, 1.08);
     const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), m);
@@ -55,6 +89,8 @@ function makeGlasses() {
   const m = new THREE.MeshStandardMaterial({ color: 0x0d0f14, roughness: 0.15, metalness: 0.6 });
   for (const sx of [-1, 1]) {
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.032, 0.01), m);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(.009,.012,.145),m);
+    arm.position.set(.083*sx,.002,-.071);g.add(arm);
     lens.position.set(sx * 0.036, 0, 0); g.add(lens);
   }
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.006, 0.006), m); g.add(bridge);
@@ -64,8 +100,9 @@ function makeGlasses() {
 // Запоминает исходные материалы модели и находит кость головы
 export function prepareOutfits(model) {
   const parts = {};
-  let head = null;
+  let head = null, neck=null;
   model.traverse((o) => {
+    if(o.isBone && !neck && /Neck$/.test(o.name))neck=o;
     if (o.isBone && !head && /Head$/.test(o.name)) head = o;
     if (!o.isMesh) return;
     const k = /Sweater/i.test(o.name) ? 'sweater' : /Collar/i.test(o.name) ? 'collar' : /Pants/i.test(o.name) ? 'pants'
@@ -74,12 +111,20 @@ export function prepareOutfits(model) {
   });
   const ws = new THREE.Vector3();
   if (head) { model.updateMatrixWorld(true); head.getWorldScale(ws); }
-  return { parts, head, k: head ? 1 / ws.x : 1, extras: [] };
+  return { parts, head, neck, cache:new WeakMap(), k: head ? 1 / ws.x : 1, extras: [] };
 }
 
 // Надеть образ: цвета частей + головной убор/очки
 export function applyOutfit(rig, o) {
   if (!rig) return;
+  for(const e of rig.extras)e.removeFromParent();
+  const cached=rig.cache.get(o);
+  if(cached){
+    for(const [key,p] of Object.entries(rig.parts))p.mesh.material=cached.materials[key];
+    rig.extras=cached.extras;
+    for(const e of rig.extras)(e.userData.atNeck?rig.neck:rig.head).add(e);
+    return;
+  }
   for (const [k, p] of Object.entries(rig.parts)) {
     const c = o[k];
     if (c === undefined) { p.mesh.material = p.orig; continue; }
@@ -90,8 +135,19 @@ export function applyOutfit(rig, o) {
     m.metalness = o.metal && k !== 'hair' ? 0.7 : 0;
     p.mesh.material = m;
   }
-  for (const e of rig.extras) e.removeFromParent();
   rig.extras = [];
+  const materials={};
+  for(const [key,p] of Object.entries(rig.parts))materials[key]=p.mesh.material;
+  rig.cache.set(o,{materials,extras:rig.extras});
+  if(o.padded && rig.neck){
+    const collar=new THREE.Group();collar.userData.atNeck=true;
+    const fabric=new THREE.MeshStandardMaterial({color:o.sweater,roughness:.93});
+    for(let i=0;i<2;i++){
+      const band=new THREE.Mesh(new THREE.TorusGeometry(.108-i*.012,.039,8,20),i?new THREE.MeshStandardMaterial({color:o.fur}):fabric);
+      band.rotation.x=Math.PI/2;band.position.y=i*.047-.02;collar.add(band);
+    }
+    collar.scale.setScalar(rig.k);rig.neck.add(collar);rig.extras.push(collar);
+  }
   if (!rig.head) return;
   if (o.hat) {
     const hat = makeHat(o.hat, o.hatColor ?? 0x222222, o.metal, o.fur);

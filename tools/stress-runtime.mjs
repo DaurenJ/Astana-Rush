@@ -50,7 +50,7 @@ let now=0, timerId=0;const timers=new Map();
 globalThis.setTimeout=(f,ms=0,...args)=>{const id=++timerId;timers.set(id,{at:now+ms,f:()=>f(...args)});return id};
 globalThis.clearTimeout=id=>timers.delete(id);
 globalThis.setInterval=()=>0;globalThis.clearInterval=()=>{};
-let raf=null;globalThis.requestAnimationFrame=f=>(raf=f,1);
+let raf=[];globalThis.requestAnimationFrame=f=>(raf.push(f),raf.length);
 globalThis.__boot={stage:'boot',failed:false,lost:false,fail(e){this.failed=true;throw e},context(v){this.lost=v}};
 let ready=false;globalThis.__loadDone=()=>{ready=true};globalThis.__loadProgress=()=>{};
 const lib=pathToFileURL(resolve(root,'lib/three.module.min.js')).href;
@@ -61,16 +61,53 @@ registerHooks({resolve(specifier,context,nextResolve){
  return nextResolve(specifier,context);
 }});
 let rnd=Number(process.env.SEED||42);Math.random=()=>((rnd=(Math.imul(rnd,1664525)+1013904223)>>>0)/4294967296);
+let tgApp, tgCalls, tgEvents;
+if(process.env.TELEGRAM_TEST){
+ tgCalls=[];tgEvents={};
+ globalThis.dispatchEvent=e=>{for(const fn of doc.handlers[e.type]||[])fn(e)};
+ tgApp={initData:'mock',initDataUnsafe:{user:{language_code:'en'}},isActive:true,isFullscreen:false,viewportStableHeight:844,safeAreaInset:{top:30,bottom:18},contentSafeAreaInset:{top:32},
+  isVersionAtLeast:()=>true,onEvent(e,fn){(tgEvents[e]??=[]).push(fn)},emit(e,data){for(const fn of tgEvents[e]||[])fn(data)},
+  requestFullscreen(){tgCalls.push('fullscreen');this.isFullscreen=true;this.emit('fullscreenChanged')},
+  exitFullscreen(){tgCalls.push('exitFullscreen');this.isFullscreen=false;this.emit('fullscreenChanged')},
+  openTelegramLink(url){tgCalls.push(url)}};
+ for(const key of ['ready','expand','setHeaderColor','setBackgroundColor','setBottomBarColor','disableVerticalSwipes','enableVerticalSwipes','enableClosingConfirmation','disableClosingConfirmation'])tgApp[key]=()=>tgCalls.push(key);
+ globalThis.Telegram={WebApp:tgApp};
+ await import('../src/telegram-bridge.js');
+ await globalThis.__astanaTelegramReady;
+ assert(globalThis.__astanaTelegram?.active);
+}
 await import('../src/main.js');
 const g=window.__game;
 assert(g);
 function frame(dt){
  now+=dt*1000;
  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
- if(raf){const fn=raf;raf=null;fn(performance.now()+now)}
+ if(raf.length){const fns=raf;raf=[];for(const fn of fns)fn(performance.now()+now)}
 }
-for(let i=0;i<3000&&!ready;i++){await new Promise(r=>setImmediate(r));if(raf)frame(.016)}
+for(let i=0;i<3000&&!ready;i++){await new Promise(r=>setImmediate(r));if(raf.length)frame(.016)}
 assert(ready,'game did not reach ready state');
+if(process.env.TELEGRAM_TEST){
+ assert.equal(doc.documentElement.lang,'en');
+ assert.equal(doc.getElementById('game').style.height,'764px');
+ assert(tgCalls.includes('ready')&&tgCalls.includes('expand'));
+ assert.equal(doc.getElementById('menuInstall').hidden,true);
+ g.startGame();assert.equal(g.state,'run');assert(tgCalls.includes('fullscreen')&&tgCalls.includes('disableVerticalSwipes'));
+ for(let i=0;i<30;i++)frame(1/60);
+ tgApp.emit('deactivated');assert.equal(doc.getElementById('pause').hidden,false);
+ const distance=g.player.st.distance;for(let i=0;i<60;i++)frame(1/60);
+ assert.equal(g.player.st.distance,distance);assert(tgCalls.includes('enableVerticalSwipes'));
+ tgApp.emit('activated');assert.equal(doc.getElementById('pause').hidden,false);
+ g.setPause(false);
+ for(let i=0;i<60;i++)frame(1/60);
+ assert(g.player.st.distance>distance,'manual resume should continue run');
+ tgApp.viewportStableHeight=790;tgApp.emit('viewportChanged',{isStateStable:true});frame(1/60);
+ assert.equal(doc.getElementById('game').style.height,'710px');
+ assert(globalThis.__astanaTelegram.share('Test run'));
+ assert(tgCalls.some(v=>v.includes('https%3A%2F%2Ft.me%2FAstanaRushBot')));
+ assert.equal(__boot.failed,false);
+ console.log('OK: production main + mocked Telegram SDK (language, safe viewport, fullscreen, game swipe controls, background pause, resume, resize and chat share)');
+ process.exit(0);
+}
 if(process.env.NORMAL){
  assert(Object.isFrozen(g));assert.equal(g.sim,undefined);assert.equal(g.god,undefined);
  for(const fn of doc.getElementById('start').handlers.click||[])fn();

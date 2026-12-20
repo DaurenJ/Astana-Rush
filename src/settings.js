@@ -31,9 +31,11 @@ const css = `
 
 // во весь экран: Android и компьютер умеют, iPhone — нет (только через установку на главный экран)
 const de = document.documentElement;
-const fsOk = !!(de.requestFullscreen || de.webkitRequestFullscreen) && !/iPhone|iPod/.test(navigator.userAgent);
-const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const tg = globalThis.__astanaTelegram;
+const fsOk = tg?.active ? tg.fullscreenAvailable : !!(de.requestFullscreen || de.webkitRequestFullscreen) && !/iPhone|iPod/.test(navigator.userAgent);
+const isFs = () => tg?.active ? tg.fullscreen : !!(document.fullscreenElement || document.webkitFullscreenElement);
 async function setFs(on) {
+  if (tg?.active) { tg.setFullscreen(on); return; }
   try {
     if (on && !isFs()) {
       await (de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen());
@@ -48,7 +50,7 @@ function rowsHTML() {
   const row = (key,title,content) => `<div class="row"><b>${th(title)}</b><div class="seg" data-k="${key}" role="group" aria-label="${t(title)}">${content}</div></div>`;
   const languages = LANGS.map(([id,n]) => `<button type="button" data-v="${id}">${n}</button>`).join('');
   return row('lang','Язык',languages) + row('sound','Звук',onOff) +
-    (fsOk ? row('fs','Во весь экран',onOff) : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
+    (fsOk ? row('fs','Во весь экран',onOff) : tg?.active ? '' : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
 }
 
 export function createSettings(root, { audio, perf, onSound }) {
@@ -60,6 +62,7 @@ export function createSettings(root, { audio, perf, onSound }) {
   root.appendChild(box);
   const blocks = [box];
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, render);
+  if (tg?.active) window.addEventListener('astana:tg-fullscreen', render);
   function render() {
     const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0' };
     for (const el of blocks) for (const seg of el.querySelectorAll('.seg')) for (const b of seg.children) {

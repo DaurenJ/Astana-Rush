@@ -10,7 +10,7 @@ function detect() {
     if (s === 'ru' || s === 'kk') return 'kr';                 // отдельных русского и казахского больше нет
     if (s && LANGS.some((l) => l[0] === s)) return s;
   } catch { /* */ }
-  const n = (navigator.language || 'ru').toLowerCase();
+  const n = (globalThis.__astanaTelegram?.language || navigator.language || 'ru').toLowerCase();
   if (n.startsWith('kk') || n.startsWith('ru') || n.startsWith('uk') || n.startsWith('be')) return 'kr';
   return 'en';
 }

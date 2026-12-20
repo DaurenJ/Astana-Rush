@@ -51,8 +51,10 @@ export function drawResult({ dist, earned, deliv, coins, record }) {
 }
 
 export async function shareResult(res) {
+  const message = t('Я пробежал {0} м и заработал {1} в Astana Rush! Сможешь больше?', res.dist, res.earned);
+  if (globalThis.__astanaTelegram?.share(message)) return 'shared';
   const cv = drawResult(res);
-  const text = t('Я пробежал {0} м и заработал {1} в Astana Rush! Сможешь больше?', res.dist, res.earned) + ' ' + URL_GAME;
+  const text = message + ' ' + URL_GAME;
   const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
   const file = new File([blob], 'astana-rush.png', { type: 'image/png' });
   try {

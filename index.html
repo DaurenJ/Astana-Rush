@@ -25,7 +25,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Astana Rush">
   <meta name="claude:search" content="Astana Rush — мобильный 3D-раннер в духе бесконечного бега по улицам Астаны, этап 1: базовая механика. Парень в голубой худи с жёлтым рюкзаком бежит по трёхполосной дороге, свайпами меняет полосу, прыгает и делает подкат. Вертикальный экран, яркая стилизованная графика.">
+  <script src="./src/telegram-bridge.js?v=56.53"></script>
   <style>
+    html.telegram-mini-app body { box-sizing:border-box; height:var(--ar-tg-height,100%); padding:var(--ar-tg-top,0px) var(--ar-tg-right,0px) var(--ar-tg-bottom,0px) var(--ar-tg-left,0px); }
+    html.telegram-mini-app :is(#loader,#recovery) { inset:var(--ar-tg-top,0px) var(--ar-tg-right,0px) auto var(--ar-tg-left,0px); height:calc(var(--ar-tg-height,100vh) - var(--ar-tg-top,0px) - var(--ar-tg-bottom,0px)); box-sizing:border-box; }
+    html.telegram-mini-app #loader .lwrap { width:min(82%,380px); max-height:100%; }
+    html.telegram-mini-app #loader img { width:min(100%, calc(var(--ar-tg-height,100vh) * .46)); margin-inline:auto; }
     html, body { margin: 0; height: 100%; background: #0f1a2a; overflow: hidden; }
     #loader { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #fff; text-align: center;
       background: radial-gradient(120% 80% at 50% 30%, #2a86d4, #0c3f74 70%); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition: opacity .45s; }
@@ -247,7 +252,7 @@
       #runBar #earnBox.pop {animation:none}
     }
   </style>
-  <link rel="stylesheet" href="./src/interface.css?v=56.52">
+  <link rel="stylesheet" href="./src/interface.css?v=56.53">
   <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
   <style>
     #recovery {position:fixed;inset:0;z-index:999;background:#0f1a2af7;color:white;overflow:auto;text-align:center;font:16px/1.45 system-ui;padding:15vh 20px 20px}
@@ -257,7 +262,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.52</strong><p></p>
+    <strong>ASTANA RUSH · v56.53</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -286,9 +291,18 @@
         'NOMAD ENERGY — jump higher than a bus', 'Baursak gives you extra time', 'The traffic cop takes your time — get off the road',
         'Hand over orders at the sidewalk stalls', 'Upgrade bonuses in the shop', 'Grab 👕 to change clothes on the run']
     };
+    if (L === 'kr') L = 'kk';
     var tips = TIPS[L] || TIPS.ru;
     var W = { ru: ['Загрузка… ', 'Поехали!'], kk: ['Жүктелуде… ', 'Кеттік!'], en: ['Loading… ', 'Let’s go!'] }[L] || ['Загрузка… ', 'Поехали!'];
     var ti = Math.floor(Math.random() * tips.length); tip.textContent = tips[ti];
+    window.__astanaTelegramReady?.then(function () {
+      var pref; try { pref = localStorage.getItem('astanaRush.lang'); } catch(e) {}
+      var n = window.__astanaTelegram?.language;
+      if (pref || !n || done) return;
+      n = n.toLowerCase(); L = n.indexOf('kk') === 0 ? 'kk' : /^(ru|uk|be)/.test(n) ? 'ru' : 'en';
+      tips = TIPS[L]; W = {ru:['Загрузка… ','Поехали!'],kk:['Жүктелуде… ','Кеттік!'],en:['Loading… ','Let’s go!']}[L];
+      ti %= tips.length; tip.textContent = tips[ti];
+    });
     var tipT = setInterval(function () { ti = (ti + 1) % tips.length; tip.style.opacity = 0; setTimeout(function () { tip.textContent = tips[ti]; tip.style.opacity = 1; }, 250); }, 2600);
     var shown = 0, real = 0, start = performance.now(), done = false;
     // пока грузится код — полоса ползёт сама (до 25%), дальше — по настоящим файлам
@@ -321,7 +335,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.52', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.53', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -368,49 +382,50 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=56.52",
-    "./src/bake.js": "./src/bake.js?v=56.52",
-    "./src/carsprites.js": "./src/carsprites.js?v=56.52",
-    "./src/city.js": "./src/city.js?v=56.52",
-    "./src/facadeLights.js": "./src/facadeLights.js?v=56.52",
-    "./src/config.js": "./src/config.js?v=56.52",
-    "./src/courier.js": "./src/courier.js?v=56.52",
-    "./src/districts.js": "./src/districts.js?v=56.52",
-    "./src/delivery.js": "./src/delivery.js?v=56.52",
-    "./src/runFx.js": "./src/runFx.js?v=56.52",
-    "./src/energy.js": "./src/energy.js?v=56.52",
-    "./src/fleet.js": "./src/fleet.js?v=56.52",
-    "./src/events.js": "./src/events.js?v=56.52",
-    "./src/i18n.js": "./src/i18n.js?v=56.52",
-    "./src/input.js": "./src/input.js?v=56.52",
-    "./src/inspector.js": "./src/inspector.js?v=56.52",
-    "./src/install.js": "./src/install.js?v=56.52",
-    "./src/landmarks.js": "./src/landmarks.js?v=56.52",
-    "./src/lbui.js": "./src/lbui.js?v=56.52",
-    "./src/leaderboard.js": "./src/leaderboard.js?v=56.52",
-    "./src/lrt.js": "./src/lrt.js?v=56.52",
-    "./src/lighting.js": "./src/lighting.js?v=56.52",
-    "./src/main.js": "./src/main.js?v=56.52",
-    "./src/newyear.js": "./src/newyear.js?v=56.52",
-    "./src/outfits.js": "./src/outfits.js?v=56.52",
-    "./src/park.js": "./src/park.js?v=56.52",
-    "./src/people.js": "./src/people.js?v=56.52",
-    "./src/perf.js": "./src/perf.js?v=56.52",
-    "./src/player.js": "./src/player.js?v=56.52",
-    "./src/progress.js": "./src/progress.js?v=56.52",
-    "./src/props.js": "./src/props.js?v=56.52",
-    "./src/retarget.js": "./src/retarget.js?v=56.52",
-    "./src/settings.js": "./src/settings.js?v=56.52",
-    "./src/share.js": "./src/share.js?v=56.52",
-    "./src/shop.js": "./src/shop.js?v=56.52",
-    "./src/track.js": "./src/track.js?v=56.52",
-    "./src/trees.js": "./src/trees.js?v=56.52",
-    "./src/turns.js": "./src/turns.js?v=56.52",
-    "./src/tutorial.js": "./src/tutorial.js?v=56.52",
-    "./src/venues.js": "./src/venues.js?v=56.52",
-    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.52",
-    "./src/weather.js": "./src/weather.js?v=56.52",
-    "./src/world.js": "./src/world.js?v=56.52"
+    "./src/audio.js": "./src/audio.js?v=56.53",
+    "./src/bake.js": "./src/bake.js?v=56.53",
+    "./src/carsprites.js": "./src/carsprites.js?v=56.53",
+    "./src/city.js": "./src/city.js?v=56.53",
+    "./src/facadeLights.js": "./src/facadeLights.js?v=56.53",
+    "./src/config.js": "./src/config.js?v=56.53",
+    "./src/courier.js": "./src/courier.js?v=56.53",
+    "./src/districts.js": "./src/districts.js?v=56.53",
+    "./src/delivery.js": "./src/delivery.js?v=56.53",
+    "./src/runFx.js": "./src/runFx.js?v=56.53",
+    "./src/energy.js": "./src/energy.js?v=56.53",
+    "./src/fleet.js": "./src/fleet.js?v=56.53",
+    "./src/events.js": "./src/events.js?v=56.53",
+    "./src/i18n.js": "./src/i18n.js?v=56.53",
+    "./src/input.js": "./src/input.js?v=56.53",
+    "./src/inspector.js": "./src/inspector.js?v=56.53",
+    "./src/install.js": "./src/install.js?v=56.53",
+    "./src/landmarks.js": "./src/landmarks.js?v=56.53",
+    "./src/lbui.js": "./src/lbui.js?v=56.53",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=56.53",
+    "./src/lrt.js": "./src/lrt.js?v=56.53",
+    "./src/lighting.js": "./src/lighting.js?v=56.53",
+    "./src/main.js": "./src/main.js?v=56.53",
+    "./src/telegram-bridge.js": "./src/telegram-bridge.js?v=56.53",
+    "./src/newyear.js": "./src/newyear.js?v=56.53",
+    "./src/outfits.js": "./src/outfits.js?v=56.53",
+    "./src/park.js": "./src/park.js?v=56.53",
+    "./src/people.js": "./src/people.js?v=56.53",
+    "./src/perf.js": "./src/perf.js?v=56.53",
+    "./src/player.js": "./src/player.js?v=56.53",
+    "./src/progress.js": "./src/progress.js?v=56.53",
+    "./src/props.js": "./src/props.js?v=56.53",
+    "./src/retarget.js": "./src/retarget.js?v=56.53",
+    "./src/settings.js": "./src/settings.js?v=56.53",
+    "./src/share.js": "./src/share.js?v=56.53",
+    "./src/shop.js": "./src/shop.js?v=56.53",
+    "./src/track.js": "./src/track.js?v=56.53",
+    "./src/trees.js": "./src/trees.js?v=56.53",
+    "./src/turns.js": "./src/turns.js?v=56.53",
+    "./src/tutorial.js": "./src/tutorial.js?v=56.53",
+    "./src/venues.js": "./src/venues.js?v=56.53",
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.53",
+    "./src/weather.js": "./src/weather.js?v=56.53",
+    "./src/world.js": "./src/world.js?v=56.53"
   }
 }</script>
   <style>
@@ -487,7 +502,7 @@
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
         <div class="menuContact">
           <a href="mailto:astanarush@gmail.com" dir="ltr"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</a>
-          <span class="version">v56.52</span>
+          <span class="version">v56.53</span>
         </div>
       </div>
     </div>
@@ -536,7 +551,7 @@
     <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
   <script type="module">
-    import('./src/main.js').catch(error => window.__boot.fail(error));
+    Promise.resolve(window.__astanaTelegramReady).then(() => import('./src/main.js')).catch(error => window.__boot.fail(error));
   </script>
   <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">
     <div style="margin:0 12px 22px;max-width:360px;padding:16px 16px 12px;border-radius:18px;background:#fff;color:#10233d;font:15px/1.4 system-ui,sans-serif;text-align:center">

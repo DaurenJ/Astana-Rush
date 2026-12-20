@@ -46,6 +46,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const root = document.getElementById('game');
+const telegram = window.__astanaTelegram;
 const debugMode = new URLSearchParams(location.search).get('debug') === '1';
 
 // ---------- рендер ----------
@@ -408,7 +409,7 @@ for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e
 progress.onChange(updateMenuWallet);
 function startGame() {
   if (!ready || boot.failed || boot.lost) return;
-  try { beginRun(); } catch (error) { boot.fail(error); }
+  try { beginRun(); if (state === 'run') telegram?.enterGame(); } catch (error) { boot.fail(error); }
 }
 function beginRun() {
   if (shop.open || settings.open_ || lbui.open_) return;
@@ -417,6 +418,7 @@ function beginRun() {
   selectRoad(0,randomRoad(true));
   firstStop();
   state = 'run'; runT = 0;
+  telegram?.setPlaying(true);
   newRunProgress();
   rollWeather();
   assignOrder(-1); updateEarn();    // первый заказ уже в сумке
@@ -431,8 +433,9 @@ $('start').addEventListener('click', startGame);
 function setPause(on) {
   if (state !== 'run' && on) return;
   gamePaused = on;
+  telegram?.setPlaying(state === 'run' && !on);
   input.clear();
-  audio.suspend(on || document.hidden || boot.lost);
+  audio.suspend(on || document.hidden || telegram?.foreground === false || boot.lost);
   perf.resetClock();
   $('pause').hidden = !on;
   if (on) settings.render();
@@ -450,6 +453,7 @@ function returnToMenu(){
   if(state!=='over'||shop.open||settings.open_||lbui.open_)return;
   restart();
   state = 'menu';
+  telegram?.setPlaying(false);
   player.st.menu = true;
   root.classList.add('menu');
   audio.music('menu');
@@ -853,6 +857,7 @@ function updateEarn(pop = false) {
 
 function gameOver() {
   state = 'over';
+  telegram?.setPlaying(false);
   clearRunTimers();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
@@ -990,9 +995,11 @@ addEventListener('keydown', (e) => {
 });
 
 function resize() {
-  const vw = innerWidth, vh = innerHeight;
+  const safe = telegram?.viewport();
+  const vw = safe?.width ?? innerWidth, vh = safe?.height ?? innerHeight;
   // телефон — весь экран; компьютер — вертикальная колонка 9:16 по центру
   const cw = vw / vh > 9 / 16 ? Math.round(vh * 9 / 16) : vw;
+  if (W === cw && H === vh) return;
   root.style.width = cw + 'px';
   root.style.height = vh + 'px';
   W = cw; H = vh;
@@ -1004,6 +1011,7 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+addEventListener('astana:tg-resize', resize);
 resize();
 
 let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0;
@@ -1076,12 +1084,15 @@ function updateCamera(dt) {
   lighting.follow(player.st.x);
 }
 
-let last = performance.now(), paused = false, hintShown = true;
-document.addEventListener('visibilitychange', () => {
-  paused = document.hidden; last = performance.now(); perf.resetClock();
-  if (document.hidden) { audio.suspend(true); setPause(true); }
-  else audio.suspend(gamePaused || boot.lost);         // свернули игру — пауза, вернёмся сами
-});
+let last = performance.now(), paused = document.hidden || telegram?.foreground === false, hintShown = true;
+function syncVisibility() {
+  paused = document.hidden || telegram?.foreground === false;
+  last = performance.now(); perf.resetClock();
+  if (paused) { audio.suspend(true); setPause(true); telegram?.setPlaying(false); }
+  else audio.suspend(gamePaused || boot.lost); // после возврата продолжаем только вручную
+}
+document.addEventListener('visibilitychange', syncVisibility);
+telegram?.onActivity(syncVisibility);
 
 // один шаг игры (без отрисовки)
 function selectRoad(d, mode) {
@@ -1543,6 +1554,7 @@ function renderFrame(now) {
   perf.tick(raw);
   if (ready) boot.stage = state + '/step';
   if (!gamePaused) step(dt);
+  telegram?.setPlaying(state === 'run' && !gamePaused);
   audio.ambient?.(state === 'run' && !gamePaused, speed, period === 'night', weather.winter, avenue.classic && landmarks.lrtAt(player.st.distance),weather.rain,avenue.yard,!!(track.jam && player.st.distance>=track.jam.from-40 && player.st.distance<=track.jam.to));
   if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);

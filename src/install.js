@@ -7,6 +7,7 @@ export function setupInstall() {
   const btn = document.getElementById('menuInstall');
   const ios = document.getElementById('iosInstall');
   const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+  if (globalThis.__astanaTelegram?.active) { if (btn) btn.hidden = true; return; }
   if (!btn || standalone) return;
   let prompt = null;
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; btn.hidden = false; });

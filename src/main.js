@@ -159,11 +159,18 @@ const vehicleFx=createVehicleFx(scene);
 const landmarks = createLandmarks(scene);
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
 const dvPlan = [];
+// Diagnostic routes keep their own exact first-stop scenarios.
+const routeParams=new URLSearchParams(location.search);
+const fixedStopDemo=['crossing','rival','locker','bridge','skyline','lrt'].some(k=>routeParams.has(k));
 function deliveryS(k) {
   while (dvPlan.length <= k) {
-    let s = dvPlan.length ? dvPlan[dvPlan.length - 1] + CFG.deliveryEvery : CFG.deliveryFirst;
+    const prev=dvPlan.at(-1)??0;
+    let s = dvPlan.length ? prev + CFG.deliveryEvery : CFG.deliveryFirst;
     s+=Math.round((Math.random()-.5)*(dvPlan.length?160:90));
     while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35)) s += 60;
+    // Если ТРЦ попадает в этот отрезок, следующая доставка — у его входа.
+    const mall=fixedStopDemo?null:landmarks.megaStopBetween(prev+240,s+260);
+    if(mall!==null)s=mall;
     dvPlan.push(s);
   }
   return dvPlan[k];
@@ -541,7 +548,7 @@ const stops=[];
 function directOrder(k){
   while(stops.length<=k){
     const i=stops.length;
-    stops.push(i===0 && rivalDemo ? false : i>=2 && stops[i-1]===stops[i-2] ? !stops[i-1] : Math.random()<.5);
+    stops.push(!fixedStopDemo&&landmarks.megaAt(deliveryS(i)) ? true : i===0 && rivalDemo ? false : i>=2 && stops[i-1]===stops[i-2] ? !stops[i-1] : Math.random()<.5);
   }
   return stops[k];
 }
@@ -562,6 +569,8 @@ function firstStop(){
 // Ensure parcel routes appear even if a long series of missed food orders would
 // otherwise keep the same overdue cargo forever. A new order never grants money.
 function setStopKind(){
+  dv.mega=!fixedStopDemo&&landmarks.megaAt(deliveryS(dv.k));
+  if(dv.mega)dv.left=false;
   dv.locker=dv.item?.name==='Посылка';
   if(dv.locker)dv.nextLocker=dv.k+3+Math.floor(Math.random()*3);
 }
@@ -627,7 +636,7 @@ function updateDelivery(dt) {
   }
   if(dv.phase==='approach' && state==='run')advanceRace(ahead,onWalk);
   if (dv.phase === 'approach') {
-    dvHint(locker?'Постамат':direct?'Клиент':'Прилавок',left,readyWalk,ahead);
+    dvHint(dv.mega?'MEGA Silk Way':locker?'Постамат':direct?'Клиент':'Прилавок',left,readyWalk,ahead);
     if (ahead <= 1.2) {
       dvHint('');
       if (readyWalk) {                         // встал к прилавку — передача сама

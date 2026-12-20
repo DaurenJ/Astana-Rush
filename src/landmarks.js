@@ -418,6 +418,131 @@ function nurAlem() {
   return g;
 }
 
+// MEGA Silk Way — самостоятельная стилизованная геометрия по мотивам
+// реального ТРЦ: панорамное остекление, волнообразный козырёк и центральный вход.
+function megaSilkWay(){
+  const g=new THREE.Group(),W=39;
+  const stone=M({color:0xe5dfce,roughness:.72});
+  const roof=M({color:0xf5f1e2,roughness:.39,metalness:.15,side:THREE.DoubleSide});
+  const soffit=M({color:0xd2a66a,roughness:.48,metalness:.13,side:THREE.DoubleSide});
+  const frame=M({color:0xdce6e8,roughness:.32,metalness:.38});
+  const dark=M({color:0x203648,roughness:.45});
+  const led=M({color:0xffe6b5,emissive:0xffbf62,emissiveIntensity:.38});
+  led.userData.nightEdge=true;
+  const block=(mat,x,y,z,w,h,d)=>g.add(mesh(new THREE.BoxGeometry(w,h,d),mat,x,y+h/2,z));
+  const front=x=>16+4.4*Math.cos(x/W*Math.PI/2);
+  const top=x=>13.4+3.75*Math.cos(x/W*Math.PI/2)+.95*Math.sin(x/W*Math.PI);
+  // Панели остекления и мягко освещённые интерьеры — всего два атласа.
+  function glassMap(night){
+    return canvasTex(1024,384,(c,w,h)=>{
+      const grad=c.createLinearGradient(0,0,w*.28,h);
+      if(night){grad.addColorStop(0,'#17151a');grad.addColorStop(.48,'#b98246');grad.addColorStop(1,'#ffe4af');}
+      else {grad.addColorStop(0,'#c8e7ef');grad.addColorStop(.28,'#7fa9bd');grad.addColorStop(.63,'#34566d');grad.addColorStop(1,'#a2aeb4');}
+      c.fillStyle=grad;c.fillRect(0,0,w,h);
+      const nx=40,ny=7,dx=w/nx,dy=h/ny;
+      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+        const x=i*dx,y=j*dy;
+        c.fillStyle=night?((i*13+j*7)%11<3?'#111c2a':'#e9b364') : ((i*7+j*11)%13<5?'#223c5544':'#edfcff20');
+        c.fillRect(x+2,y+2,dx-4,dy-4);
+        if(j>=4){
+          c.fillStyle=night?'#ffe7a7':'#d0b78c';
+          c.fillRect(x+5,y+dy*.24,dx-10,dy*.18);
+        }
+      }
+      c.fillStyle=night?'#21252a':'#b4c6c8';
+      for(let i=0;i<=nx;i++)c.fillRect(i*dx-1.1,0,2.2,h);
+      for(let j=0;j<=ny;j++)c.fillRect(0,j*dy-1.6,w,3.2);
+      for(const j of [3,5])c.fillRect(0,j*dy-3,w,6);
+    });
+  }
+  const glass=M({map:glassMap(false),emissiveMap:glassMap(true),emissiveIntensity:.82,roughness:.27,metalness:.21,side:THREE.DoubleSide});
+  glass.userData.nightWindows=true;
+  function surface(mat,fn,nx=36,ny=1){
+    const p=[],uv=[],indices=[];
+    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+      const u=i/nx,v=j/ny;p.push(...fn((u*2-1)*W,v));uv.push(u,v);
+    }
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;
+      indices.push(a,b,d,a,d,c);
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
+    g.add(mesh(geo,mat));
+  }
+  // Глухой объём за стеклом: боковые стены не прозрачные, ничего не просвечивает.
+  block(dark,0,.22,-1,77,12.1,31.8);
+  for(const x of [-38.75,38.75])block(stone,x,.25,0,.6,12.8,34);
+  block(stone,0,.2,-17,78,12.8,1);
+  surface(glass,(x,v)=>[x,.45+v*(top(x)-1.13),front(x)],40,7);
+  surface(stone,(x,v)=>[x,.18+.29*v,front(x)+.015],40,1);
+  surface(stone,(x,v)=>[x,12.85+v*Math.max(0,top(x)-.17-12.85),-17.2],40,1);
+  for(const sign of [-1,1]){
+    const x=sign*38.96,h=top(x)-.33;
+    block(stone,x,12.65,-.2,.4,Math.max(.2,h-12.65),34.2);
+  }
+  // Козырёк нависает над входом; верхняя и нижняя плоскости имеют реальные объёмы.
+  const roofZ=(x,v)=>THREE.MathUtils.lerp(-18.4,front(x)+4.0,v);
+  const roofY=(x,v)=>top(x)-.8*Math.sin(v*Math.PI)+.35*(1-v);
+  surface(roof,(x,v)=>[x,roofY(x,v),roofZ(x,v)],40,5);
+  surface(soffit,(x,v)=>[x,roofY(x,v)-.52,roofZ(x,v)],40,5);
+  surface(roof,(x,v)=>[x,top(x)-.52+.52*v,front(x)+4.0],40,1);
+  surface(led,(x,v)=>[x,top(x)-.57+.10*v,front(x)+4.025],40,1);
+  // Верхний светящийся кант и белые ребра главного входа.
+  function rod(mat,a,b,r){
+    const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),axis=B.clone().sub(A);
+    const o=mesh(new THREE.CylinderGeometry(r*.78,r,axis.length(),9),mat);
+    o.position.copy(A).addScaledVector(axis,.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize());g.add(o);
+  }
+  for(const x of [-29,-15,15,29]){
+    const z=front(x)+2.6,h=top(x)-.58;
+    rod(frame,[x,.3,z],[x,h*.62,z],.38);
+    for(const k of [-1,1])rod(frame,[x,h*.62,z],[x+k*3.7,h-.08,z-.8],.22);
+  }
+  // Витражный главный вход, двери и прозрачные полосы по обеим сторонам.
+  const entry=M({color:0x203c50,roughness:.22,metalness:.25,emissive:0x08151b});
+  block(frame,0,.3,20.48,15.6,4.5,.42);
+  for(let j=-3;j<=3;j++){
+    block(entry,j*2.07,.44,20.73,1.88,4.02,.15);
+    block(frame,j*2.07,.44,20.85,.075,4,.12);
+    block(led,j*2.07,2.05,20.87,.62,.065,.065);
+  }
+  block(roof,0,4.75,21.17,17.5,.32,3.3);
+  block(led,0,4.71,22.84,17.5,.095,.065);
+  // Самостоятельно нарисованная вывеска — без фотографий/растровых фасадов.
+  const logoMap=canvasTex(1024,224,(c,w,h)=>{
+    c.clearRect(0,0,w,h);
+    const colors=['#f14c48','#f7a833','#f8d645','#77bf59','#2eb8c7','#3484bd','#7662a8','#c24e87'];
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,b=a+.58,cx=108,cy=112;
+      c.fillStyle=colors[i];c.beginPath();c.moveTo(cx,cy);
+      c.lineTo(cx+Math.cos(a)*90,cy+Math.sin(a)*90);
+      c.lineTo(cx+Math.cos(b)*57,cy+Math.sin(b)*57);c.closePath();c.fill();
+    }
+    c.textBaseline='middle';c.textAlign='left';c.font='900 110px sans-serif';
+    c.strokeStyle='#f9eedc';c.lineWidth=7;c.strokeText('MEGA SILK WAY',220,115,785);
+    c.fillStyle='#dc3035';c.fillText('MEGA SILK WAY',220,115,785);
+  });
+  const logo=M({map:logoMap,emissiveMap:logoMap,emissive:0x7d7d7d,emissiveIntensity:.65,transparent:true,alphaTest:.28,side:THREE.DoubleSide});
+  logo.userData.nightEdge=true;
+  g.add(mesh(new THREE.PlaneGeometry(26,5.68),logo,0,10.35,20.85));
+  // Площадка перед зданием: ровный уровень земли, швы и небольшие клумбы.
+  const paving=canvasTex(128,128,(c,w,h)=>{
+    c.fillStyle='#d5cfc3';c.fillRect(0,0,w,h);c.strokeStyle='#b9b2a7';c.lineWidth=1.3;
+    for(let i=0;i<4;i++){c.beginPath();c.moveTo(0,i*32);c.lineTo(w,i*32);c.stroke();c.beginPath();c.moveTo(i*32,0);c.lineTo(i*32,h);c.stroke();}
+  },15,4);
+  block(M({map:paving,roughness:.94}),0,0,5,83,.18,45.8);
+  // Небольшая зона на входе не заходит на игровой тротуар.
+  block(stone,0,.18,21.96,19,.14,2.8);
+  const plants=M({color:0x718970,roughness:1});
+  for(const x of [-32,32]){
+    block(stone,x,.18,24,7,.47,1.8);
+    block(plants,x,.65,24,6.6,.13,1.45);
+  }
+  g.userData={h:18,name:'MEGA SILK WAY',ru:'ТРЦ MEGA Silk Way · EXPO',mega:true};
+  return g;
+}
+
 // =================== ещё левый берег ===================
 
 // Пирамида — Дворец мира и согласия: светлый камень, верхушка из сине-жёлтого витража, на зелёном холме
@@ -771,6 +896,7 @@ const POOLS = {
     { make: cathedral, x: 36 },
   ],
 };
+const MEGA = {make:megaSilkWay,x:37};
 const BRIDGE = { river:true };
 const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
@@ -782,7 +908,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
-  for (const r of [...POOLS.left, ...POOLS.right]) {
+  for (const r of [...POOLS.left, ...POOLS.right, MEGA]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
     const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
     skipHiddenTransforms(obj);
@@ -795,11 +921,14 @@ export function createLandmarks(scene) {
   }
 
   const skylinePreview=new URLSearchParams(location.search).get('skyline')==='1';
+  const megaPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('mega')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
-  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0;
+  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false;
   function reset() {
+    expoPlanned=false;
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
+    if(megaPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===nurAlem));return;}
     if(skylinePreview && !earlyBridge){
       planZone('left',0,POOLS.left.find(r=>r.make===abuDhabiPlaza));
       return;
@@ -817,11 +946,21 @@ export function createLandmarks(scene) {
       pick.unshift(next);
     }
     if (first) pick.unshift(first);
+    // На первом левобережном участке обязательно будет EXPO, но порядок
+    // остальных достопримечательностей остаётся случайным.
+    if(district==='left'&&!expoPlanned&&!skylinePreview&&!earlyBridge&&!pick.some(r=>r.make===nurAlem)){
+      pick[pick.length-1]=POOLS.left.find(r=>r.make===nurAlem);
+      if(first)pick.splice(1,0,pick.pop());else pick.unshift(pick.pop());
+    }
     if (first && earlyBridge) pick.length=0;
     lastUsed[district] = pick.map((r) => r.make);
     let s = from + (first ? 160 : 240);
     for (const r of pick) {
       plan.push({ ...r, s, side: Math.sign(r.x), district });
+      if(r.make===nurAlem){
+        expoPlanned=true;
+        plan.push({...MEGA,s:s+155,side:1,district});
+      }
       s += rnd(520, 640);
     }
     const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
@@ -994,6 +1133,13 @@ export function createLandmarks(scene) {
     }
     return lo;
   }
+  function megaStopBetween(lo,hi){
+    ensure(hi);
+    for(let i=firstAt(lo);i<plan.length&&plan[i].s<=hi;i++)
+      if(plan[i].make===megaSilkWay)return plan[i].s;
+    return null;
+  }
+  function megaAt(s){return megaStopBetween(s-.1,s+.1)!==null;}
   function update(d) {
     ensure(d);
     let label = null;
@@ -1017,7 +1163,7 @@ export function createLandmarks(scene) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.6);
       }
-      if (ahead < 240 && ahead > 40) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
+      if (!label && ahead < 240 && ahead > 40) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
 
     }
     if (waterS !== null && Math.abs(waterS - d) < 400) {
@@ -1090,7 +1236,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
 }
 
 

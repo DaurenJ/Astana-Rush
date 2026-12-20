@@ -124,6 +124,56 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.MEGA_TEST){
+ const {Box3}=window.__THREE;
+ const verifyPlan=()=>{
+   // Generate delivery/landmark routes naturally, well beyond the initial zone.
+   const stops=Array.from({length:18},(_,k)=>g.deliveryS(k));
+   assert(stops.every((s,i)=>i===0||s>stops[i-1]),'delivery distances increase');
+   const plan=g.landmarks.plan;
+   const malls=plan.filter(it=>it.make?.name==='megaSilkWay'&&it.s<stops.at(-1)-100);
+   assert(malls.length>0,'MEGA should appear on the first left-bank route');
+   for(const mall of malls){
+     const i=plan.indexOf(mall);
+     assert.equal(plan[i-1].make?.name,'nurAlem');
+     assert.equal(mall.s-plan[i-1].s,155);
+     assert.equal(mall.side,1);assert.equal(mall.district,'left');
+     assert(g.landmarks.megaAt(mall.s));
+     assert(g.landmarks.clear(1,mall.s,'building'));
+     assert(stops.includes(mall.s),'real planned delivery at every MEGA entrance');
+   }
+   return malls[0];
+ };
+ const mall=verifyPlan();
+ const isPreview=new URLSearchParams(location.search).has('mega');
+ if(isPreview){
+   assert.equal(g.deliveryS(0),mall.s);
+   assert.equal(g.dv.mega,true);assert.equal(g.dv.left,false);
+   assert.equal(g.landmarks.update(mall.s-200).name,'НҰР ӘЛЕМ · EXPO');
+   assert.equal(g.landmarks.update(mall.s-100).name,'MEGA SILK WAY');
+   const building=g.scene.children.find(o=>o.userData.mega);
+   assert(building?.visible);
+   const bounds=new Box3().setFromObject(building);
+   assert(bounds.min.x>g.CFG.roadHalf+g.CFG.sidewalk-.02,'mall does not overlap the playable sidewalk');
+   assert(bounds.max.y>=16&&bounds.max.y<22,'low wide retail building');
+   let meshes=0;const materials=new Set();
+   building.traverse(o=>{if(o.isMesh){meshes++;for(const m of [].concat(o.material))materials.add(m);}});
+   assert(meshes<=18,'mobile-friendly baked geometry');
+   g.landmarks.setNight(true,0x101c36);g.landmarks.update(mall.s-90);
+   assert([...materials].some(m=>m.userData.nightEdge&&m.emissiveIntensity>2),'night roofline');
+   assert([...materials].some(m=>m.userData.nightWindows&&m.userData.baseE.getHex()!==0),'lit glass');
+   g.landmarks.setNight(false,0xcfe8f7);g.landmarks.update(mall.s-90);
+   assert([...materials].some(m=>m.userData.nightWindows&&m.userData.baseE.getHex()===0));
+   g.player.forceLane(2);g.sim(.7,1/60);
+   g.teleport(mall.s-.75);const before=g.dv.earned;
+   g.sim(.5,1/60);
+   assert.equal(g.dv.phase,'hand');assert.equal(g.dv.count,1);assert(g.dv.earned>before);
+   console.log('MEGA preview',JSON.stringify({distance:mall.s,meshes,minX:bounds.min.x,maxY:bounds.max.y,deliveryPaid:g.dv.earned-before}));
+ }
+ for(let i=0;i<6;i++){g.restart();g.god=true;g.timeLeft=100000;verifyPlan();}
+ console.log('OK: paired EXPO landmarks, guaranteed planned MEGA delivery, low mesh count and night lighting');
+ process.exit(0);
+}
 if(process.env.TAXI_TEST){
  const counts={};
  for(const mode of ['classic','wide','yard']){

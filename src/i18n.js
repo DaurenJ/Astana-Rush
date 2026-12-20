@@ -485,6 +485,7 @@ const EN = {
   'Концертный зал «Казахстан»': 'Kazakhstan Concert Hall',
   'Ботанический сад': 'Botanical garden',
   'Шар «Нур Алем», EXPO-2017': 'Nur Alem sphere, EXPO-2017',
+  'ТРЦ MEGA Silk Way · EXPO':'MEGA Silk Way Mall · EXPO',
   'Дворец мира и согласия': 'Palace of Peace and Reconciliation',
   'Монумент «Казах Ели», площадь Независимости': 'Kazakh Eli monument, Independence Square',
   'Жилой комплекс на улице Достық': 'Residential towers on Dostyq Street',
@@ -685,6 +686,7 @@ const KR = {
   'Мечеть Хазрет Султан': 'Мечеть Әзірет Сұлтан',
   'Триумфальная арка': 'Арка «Мәңгілік Ел»',
   'Шар «Нур Алем», EXPO-2017': '«Нұр Әлем», EXPO-2017',
+  'ТРЦ MEGA Silk Way · EXPO':'MEGA Silk Way СОО · EXPO',
 };
 
 const DICT = { en: EN, kr: KR };

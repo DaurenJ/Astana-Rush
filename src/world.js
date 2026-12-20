@@ -1166,6 +1166,25 @@ export function createWorld(scene) {
     drifts.forEach((d,i) => d.visible = on && (avenue.classic || i === 0));
   }
 
+  // The rare cash case originates at an actual visible tall building's roof.
+  // Cached bounds already exist from setBuilding; no frame-by-frame mesh traversal.
+  function roofSource(at){
+    let best=null,score=Infinity;
+    for(const p of buildingProps){
+      if(!p.obj.visible||!p.current||avenue.classic&&p.side<0)continue;
+      const b=p.current,bounds=b.userData.streetBounds?.[p.side];
+      if(!bounds)continue;
+      const y=b.position.y+bounds.max.y;
+      if(y<24)continue;
+      const s=dNow-p.obj.position.z-b.position.z;
+      const offset=Math.abs(s-at);
+      if(offset>17)continue;
+      const x=p.obj.position.x+(p.side>0?bounds.min.x:bounds.max.x)-p.side*.55;
+      if(offset<score){score=offset;best={x,y,s};}
+    }
+    return best;
+  }
+
   // В пределах видимости находится максимум одна остановка с каждой стороны.
   function stopsBetween(a,b){
     return BAY.right>=a && BAY.right<=b ? [BAY.right] : [];
@@ -1190,7 +1209,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { traffic, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

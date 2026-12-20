@@ -203,6 +203,7 @@ world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
 track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
+track.setRoofSource(world.roofSource);
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
 const player = createPlayer(scene);
@@ -335,7 +336,7 @@ hud.best.textContent = best + ' ' + t('м');
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
-let announcedHardStage=0,announcedOncoming=false;
+let announcedHardStage=0,announcedOncoming=false,announcedTaxi=false;
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
 const cityMoment=$('cityMoment'),cityTitle=$('cityTitle'),cityDetail=$('cityDetail');
 const cityHumor=createCityHumor({t,render(title,detail){
@@ -386,7 +387,7 @@ function newRunProgress() {
   missionT=0;
   finds=fines=solved=0;renderWord();cityHumor.reset();
   speedView=bankView=landingDip=0;
-  jamWarned=-1;announcedHardStage=0;announcedOncoming=false;
+  jamWarned=-1;announcedHardStage=0;announcedOncoming=false;announcedTaxi=false;
   perf.beginRun();
   hud.best.style.color='';
   hud.best.textContent=best+' '+t('м');
@@ -1428,9 +1429,11 @@ function step(dt) {
   }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic);
 
-  if (state === 'run' && dv.phase==='idle' && player.st.distance>=6900) {
-    const taxi=track.obstacles.find(o=>o.taxiWeave&&!o.taxiWarned&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
-    if(taxi){taxi.taxiWarned=true;showBonus(t('🚕 Осторожно, такси перестраивается!'));}
+  if (state === 'run' && dv.phase==='idle') {
+    const taxi=!announcedTaxi&&track.obstacles.find(o=>o.taxiWeave&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
+    if(taxi){announcedTaxi=true;showBonus(t('🚕 Осторожно, такси перестраивается!'));}
+    const falling=track._powers.find(p=>p.type==='suitcase'&&!p.warned&&p.s-player.st.distance<110);
+    if(falling){falling.warned=true;showBonus(t('💼 Чемодан с деньгами падает с крыши!'));}
   }
   if (state === 'run') {
     const hb = player.hitbox();
@@ -1487,6 +1490,11 @@ function step(dt) {
         finds+=pickup.value;
         updateEarn(true);audio.coin(6);
         showBonus('💵 +'+money(pickup.value));
+      }
+      if(pw==='suitcase'){
+        finds+=pickup.value;
+        updateEarn(true);audio.coin(12);audio.delivery();
+        showBonus(t('💼 Чемодан! +{0}',money(pickup.value)));
       }
       if(pw==='letter'){
         renderWord();audio.coin(4+track.letterIndex);

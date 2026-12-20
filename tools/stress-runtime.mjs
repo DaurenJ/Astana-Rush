@@ -128,8 +128,8 @@ if(process.env.TAXI_TEST){
  const counts={};
  for(const mode of ['classic','wide','yard']){
   g.restart();g.god=true;g.timeLeft=100000;
-  g.teleport(6700);g.selectRoad(6700,mode);g.track.changeRoad(6700);
-  let k=0;while(g.deliveryS(k)<9200)k++;
+  g.teleport(0);g.selectRoad(0,mode);g.track.changeRoad(0);
+  let k=0;while(g.deliveryS(k)<2400)k++;
   g.dv.k=k;g.dv.phase='idle';g.dv.slow=1;g.track.quiet=false;
   const seen=new Map();let overlaps=0;
   for(let i=0;i<1750;i++){
@@ -137,13 +137,13 @@ if(process.env.TAXI_TEST){
    const cars=g.track.obstacles.filter(o=>o.obj.userData.vehicle);
    for(const o of cars){
     const w=o.taxiWeave;if(!w)continue;
-    assert(w.meet>=7000,'no weaving event before threshold');
+    assert(w.meet>=0);
     assert.equal(o.obj.userData.model,'taxi','event uses Cobalt taxi');
     let h=seen.get(o);
-    if(!h){h={meet:Math.round(w.meet),max:0,done:false,signs:new Set()};seen.set(o,h);}
+    if(!h){h={meet:Math.round(w.meet),max:0,done:false,signs:new Set(),legs:w.legs,previous:o.x};seen.set(o,h);}
     h.max=Math.max(h.max,Math.abs(o.x-w.base)/Math.abs(w.dx));
     h.done ||= w.done;
-    if(o.obj.userData.turnSignal)h.signs.add(o.obj.userData.turnSignal);
+    if(Math.abs(o.x-h.previous)>.0001)h.signs.add(Math.sign(o.x-h.previous));h.previous=o.x;
     if(w.done)assert(Math.abs(o.x-w.base)<.01,'returns to lane');
     if(w.done)continue;
     for(const other of cars){
@@ -157,12 +157,48 @@ if(process.env.TAXI_TEST){
   }
   const events=[...seen.values()].map(h=>({...h,signs:[...h.signs]}));
   console.log('Taxi events',mode,JSON.stringify(events),'overlaps:',overlaps);
-  if(mode==='yard')assert.equal(events.length,0,'no weaving in narrow yards');
-  else assert(events.some(h=>h.max>.95&&h.done&&h.signs.length===2),mode+' must have a completed two-direction weave');
+  assert(events.some(h=>h.meet<600&&h.max>.95&&h.done&&h.signs.length===2),mode+' must have a completed early weave');
   assert.equal(overlaps,0,mode+' weaving taxi must not intersect traffic');
   counts[mode]=events.length;
  }
- console.log('OK: Cobalt weaving after 7 km',JSON.stringify(counts));
+ console.log('OK: Cobalt weaving from the beginning',JSON.stringify(counts));
+ process.exit(0);
+}
+if(process.env.SUITCASE_TEST){
+ const seen=new Set();let picked=false,observedFall=false,landed=false;
+ let target=null,startY=null;
+ const money=()=>Number(doc.getElementById('earn').textContent.replace(/[^0-9]/g,''));
+ for(let i=0;i<10000&&!picked;i++){
+  const before=money();
+  g.sim(.05,.05);
+  if(target?.taken){
+   const after=money();
+   assert(after-before>=target.value,'cash suitcase reward credited');
+   assert(target.value>=10000&&target.value<=20000);
+   const again=g.track.collectPower(target.x,0,1.75,target.s);
+   assert(!again||again!==target,'cannot collect the same case twice');
+   console.log('Suitcase picked',JSON.stringify({distance:Math.round(target.s),roofHeight:target.roof.y,reward:target.value,credited:after-before}));
+   picked=true;break;
+  }
+  const p=g.track._powers.find(x=>x.type==='suitcase'&&!x.taken);
+  if(!p){if(target){target=null;startY=null;}continue;}
+  if(target!==p){
+   target=p;seen.add(p);startY=p.obj.position.y;
+   assert(p.roof.y>=24,'actual tall building roof');
+   assert(Math.abs(p.roof.s-p.s)<=17);
+   assert(startY>p.roof.y*.85,'appears high above street');
+   assert.equal(g.track.collectPower(p.x,0,1.75,p.s),null,'not collectible before falling');
+  }
+  if(p.obj.position.y<startY-2)observedFall=true;
+  if(!p.landed)continue;
+  landed=true;assert(Math.abs(p.obj.position.x-p.x)<.001);
+  // Approach naturally; select the lane before reaching the pickup.
+  g.player.forceLane(p.lane);
+ }
+ console.log('Case diagnostics',JSON.stringify({seen:seen.size,observedFall,landed,picked,d:g.player.st.distance}));
+ assert(picked&&observedFall&&landed,'rare suitcase must naturally spawn, fall, land and be collected');
+ assert.equal(__boot.failed,false);
+ console.log('OK: natural skyscraper suitcase, fall, pickup and reward');
  process.exit(0);
 }
 if(process.env.ONCOMING_TEST){
@@ -374,13 +410,14 @@ function check(){
  for(const o of g.track.obstacles)assert(Number.isFinite(o.s+o.x));
 }
 const seconds=Number(process.env.SECONDS_TO_TEST||60), dt=1/20;
-const lateSeen=new WeakSet(), naturalTraffic={taxi:0,oncoming:0};
+const lateSeen=new WeakSet(), casesSeen=new WeakSet(), naturalTraffic={taxi:0,oncoming:0,suitcase:0};
 const modes=new Set(), heapAfterGC=[];const spawnedDrinks=new WeakSet(), drinkCounts={energy:0,kumys:0};let steps=0, maxScene=0, maxObstacles=0, maxHeap=0;const parcelStops=new Set();const start=performance.now();
 for(let i=0;i<seconds/dt;i++){
  if(i%11===0 && !process.env.SNOW_TEST)g.act(['left','right','jump','slide'][Math.floor(Math.random()*4)]);
  g.sim(dt,dt,false);now+=dt*1000;
  if(g.dv.locker)parcelStops.add(g.dv.k);
- if(g.player.st.distance>=6900)for(const o of g.track.obstacles){if((o.taxiWeave||o.lateOncoming)&&!lateSeen.has(o)){lateSeen.add(o);if(o.taxiWeave)naturalTraffic.taxi++;if(o.lateOncoming)naturalTraffic.oncoming++;}}
+ for(const o of g.track.obstacles){if((o.taxiWeave||o.lateOncoming)&&!lateSeen.has(o)){lateSeen.add(o);if(o.taxiWeave)naturalTraffic.taxi++;if(o.lateOncoming)naturalTraffic.oncoming++;}}
+ for(const p of g.track._powers)if(p.type==='suitcase'&&!casesSeen.has(p)){casesSeen.add(p);naturalTraffic.suitcase++;}
  for(const p of g.track._powers)if((p.type==='energy'||p.type==='kumys')&&!spawnedDrinks.has(p)){spawnedDrinks.add(p);drinkCounts[p.type]++}
  if(process.env.DENSE)for(let n=0;n<3;n++)g.perf.tick(1/60);
  for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.f()}
@@ -391,7 +428,7 @@ for(let i=0;i<seconds/dt;i++){
 check();
 console.log('Snowball stats',JSON.stringify(g.snowballs));
 console.log('Natural late traffic',JSON.stringify(naturalTraffic));
-if(g.player.st.distance>13000){assert(naturalTraffic.taxi>0,'natural weaving taxi');assert(naturalTraffic.oncoming>0,'natural late oncoming traffic');}
+if(g.player.st.distance>13000){assert(naturalTraffic.taxi>0,'natural weaving taxi');assert(naturalTraffic.oncoming>0,'natural late oncoming traffic');assert(naturalTraffic.suitcase>0,'natural falling suitcase');}
 if(process.env.SNOW_TEST==='winter'){
  assert(g.snowballs.throws>0,'winter schoolchildren must throw snowballs');
  assert(g.snowballs.courier>0,'rare throws toward the courier must occur');

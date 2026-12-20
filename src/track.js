@@ -70,6 +70,34 @@ function makeToken(note){
   return root;
 }
 
+// A rare lightweight 3D pickup, stored in the same pool as other bonuses.
+function makeSuitcase(){
+  const root=new THREE.Group(),spin=new THREE.Group(),lid=new THREE.Group();
+  root.add(spin);spin.add(lid);lid.position.set(0,.38,-.37);
+  const shell=new THREE.MeshStandardMaterial({color:0x182e3c,roughness:.56,metalness:.18});
+  const metal=new THREE.MeshStandardMaterial({color:0xe6b34d,roughness:.4,metalness:.5});
+  const cash=new THREE.MeshStandardMaterial({color:0x56bd84,roughness:.8,emissive:0x103525});
+  const strap=new THREE.MeshStandardMaterial({color:0xf6e6b9,roughness:.83});
+  const box=(parent,w,h,l,x,y,z,mat)=>{
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+  };
+  box(spin,1.37,.38,.77,0,.19,0,shell);
+  box(lid,1.37,.12,.77,0,.06,.37,shell);
+  for(const x of [-.51,.51]){
+    box(spin,.11,.42,.79,x,.21,0,metal);
+    box(lid,.11,.14,.79,x,.06,.37,metal);
+  }
+  box(spin,.36,.1,.09,0,.19,.46,metal);
+  for(const x of [-.39,0,.39]){
+    box(spin,.31,.15,.52,x,.41,0,cash);
+    box(spin,.095,.16,.53,x,.41,0,strap);
+  }
+  const halo=new THREE.Mesh(new THREE.RingGeometry(.77,.88,24),new THREE.MeshBasicMaterial({color:0xffd65b,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));
+  halo.rotation.x=-Math.PI/2;halo.position.y=.065;halo.visible=false;root.add(halo);
+  root.userData.spin=spin;root.userData.lid=lid;root.userData.halo=halo;
+  return root;
+}
+
 export function createTrack(scene) {
   let word='',letterIndex=0,nextLetter=0,nextNote=0;
   function newWord(){
@@ -131,8 +159,9 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
-  let firstMerge=true,nextTaxi=7000;
-  const powerPool = { letter:[], note:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], cashback: [], outfit: [], gift: [] };
+  let firstMerge=true,nextTaxi=0,nextSuitcase=0;
+  let roofSource=()=>null;
+  const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -154,7 +183,7 @@ export function createTrack(scene) {
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();nextTaxi=7000;
+    clearRows();nextTaxi=0;nextSuitcase=rnd(1350,2600);
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
@@ -215,6 +244,11 @@ export function createTrack(scene) {
       };
       if(check(ok) || (o.stopAt!==undefined || o.v&&!o.k) && check(0))return false;
     }
+    for(const p of powers){
+      if(p.type!=='suitcase'||p.taken||p.lane!==lane)continue;
+      const gap=p.s-start,finish=gap+k*exit;
+      if(Math.min(gap,finish)<len+2 && Math.max(gap,finish)>-2)return false;
+    }
     return true;
   }
   function lateVehicle(type,lane,meet,d,k,pace){
@@ -235,36 +269,36 @@ export function createTrack(scene) {
   }
   const taxiReserved=(lane,s)=>reserved.some(r=>r.taxi&&r.lane===lane&&s>=r.from&&s<=r.to);
   const taxiActive=()=>obstacles.some(o=>o.taxiWeave&&!o.taxiWeave.done);
-  // Rare Cobalt taxi: a full left/right weave, then back to its final lane
-  // well before the encounter. Always keep the usual guide lane passable.
+  const protectedMotion=()=>taxiActive()||powers.some(p=>p.type==='suitcase'&&!p.taken);
+  // Impatient Cobalt taxi: two or four fast lane changes, then back to its
+  // final lane. Keep a readable route around it, including in narrow yards.
   function tryTaxi(s,d,pace){
-    if(avenue.yard || d<7000 || s<nextTaxi || s-d<96 || inDelivery(s,125) || inDelivery(s-45,75) ||
+    if(s<nextTaxi || s-d<81 || inDelivery(s,95) || inDelivery(s-40,65) ||
        convoy || roofRun&&s<roofRun.to+35 || works&&s<works.to+35 ||
        jam&&s<jam.to+35)return false;
-    const lanes=avenue.wide?[-2,-1,0,1]:[-1,0,1];
+    const lanes=avenue.yard?[0,1]:avenue.wide?[-2,-1,0,1]:[-1,0,1];
     const nearStop=avenue.classic&&stopsBetween(s-45,s+25).length>0;
     const candidates=lanes.flatMap(lane=>lanes.filter(source=>Math.abs(source-lane)===1)
       .map(source=>({lane,source})));
-    // Prefer a pair on the player's carriageway; don't turn it into an
-    // oncoming vehicle before the ten-kilometre threshold.
+    // Try a random adjacent pair; both swept corridors must be clear.
     const shift=Math.floor(Math.random()*candidates.length);
     for(let i=0;i<candidates.length;i++){
       const {lane,source}=candidates[(i+shift)%candidates.length];
       if(nearStop&&(lane===1||source===1))continue;
       if(taxiReserved(lane,s)||taxiReserved(source,s)||isReserved(lane,s)||isReserved(source,s))continue;
-      const k=-.24,start=s+k*(s-d),len=PROPS.car.len,finishAhead=32;
+      const k=-.24,start=s+k*(s-d),len=PROPS.car.len,finishAhead=avenue.yard?34:d<6000?23:19;
       const weaveTravel=(start-d-finishAhead)/Math.max(.1,1+k);
       if(!lateCorridorClear(lane,start,k,len,d,pace)||!lateCorridorClear(source,start,k,len,d,pace,weaveTravel))continue;
       const other=lanes.filter(l=>l!==lane&&l!==source);
       const open=other.length?other.reduce((a,b)=>Math.abs(b-(guideLane??0))<Math.abs(a-(guideLane??0))?b:a):source;
       const taxi=addObstacle('car',lane,start,0,false,'taxi');
-      taxi.k=k;taxi.taxiWeave={source,base:laneX(lane),dx:laneX(source)-laneX(lane),startAhead:Math.min(116,start-d-2),finishAhead,done:false,meet:s};
+      taxi.k=k;taxi.taxiWeave={source,base:laneX(lane),dx:laneX(source)-laneX(lane),startAhead:Math.min(116,start-d-2),finishAhead,legs:Math.random()<.48?4:2,signal:Math.random()<.3,done:false,meet:s};
       for(const l of [lane,source])reserved.push({lane:l,from:start-5,to:s+len+6,taxi:true});
       // Guide points to the free lane, never into the weaving corridor.
       if(avenue.classic){lastPass=lanes.filter(l=>l!==lane).map(l=>l+1);lastRowS=s;}
       else guideLane=open;
       for(let j=-2;j<=2;j++)addCoinRaw(open,s+j*2,.88);
-      nextTaxi=s+rnd(620,970);
+      nextTaxi=s+rnd(250,470);
       return true;
     }
     return false;
@@ -272,12 +306,13 @@ export function createTrack(scene) {
   function updateTaxi(o,ahead){
     const w=o.taxiWeave;if(!w||w.done)return;
     const u=THREE.MathUtils.clamp((w.startAhead-ahead)/(w.startAhead-w.finishAhead),0,1);
-    const outward=u<.5;
-    const f=outward?THREE.MathUtils.smoothstep(u,0,.5):1-THREE.MathUtils.smoothstep(u,.5,1);
+    const leg=Math.min(w.legs-1,Math.floor(u*w.legs));
+    const phase=u*w.legs-leg,outward=leg%2===0;
+    const eased=THREE.MathUtils.smoothstep(phase,0,1),f=outward?eased:1-eased;
     const dir=Math.sign(w.dx)*(outward?1:-1);
     o.x=w.base+w.dx*f;
-    o.obj.rotation.y=Math.PI-dir*.18*Math.abs(Math.sin(u*2*Math.PI));
-    o.obj.userData.turnSignal=u>0&&u<1&&time%.52<.33?-dir:0;
+    o.obj.rotation.y=Math.PI-dir*.30*Math.sin(phase*Math.PI);
+    o.obj.userData.turnSignal=w.signal&&u>0&&u<1&&time%.52<.33?-dir:0;
     if(u>=1){w.done=true;o.x=w.base;o.obj.rotation.y=Math.PI;o.obj.userData.turnSignal=0;}
   }
   function wideFlow(lane,s){
@@ -390,6 +425,40 @@ export function createTrack(scene) {
 
   }
 
+  function trySuitcase(s,lane,d,pace){
+    const at=s-8;
+    if(avenue.yard||at<nextSuitcase||at-d<79||inDelivery(at,115)||
+       convoy||roofRun&&s<roofRun.to+30||works&&s<works.to+30||jam&&s<jam.to+30||
+       isReserved(lane,at)||powers.some(p=>!p.taken&&Math.abs(p.s-at)<8)||
+       !lateCorridorClear(lane,at,0,2,d,pace))return;
+    const roof=roofSource(at);
+    if(!roof)return;
+    const obj=powerPool.suitcase.pop()||makeSuitcase();
+    obj.userData.lid.rotation.x=0;
+    scene.add(obj);
+    const value=[10000,15000,20000][Math.floor(Math.random()*3)];
+    powers.push({type:'suitcase',lane,x:laneX(lane,at),s:at,obj,value,taken:false,
+      roof,startD:d,landD:at-34,landed:false});
+    reserved.push({lane,from:at-3,to:at+3});
+    nextSuitcase=at+rnd(3300,5100);
+  }
+
+  function animateSuitcase(p,d){
+    const u=THREE.MathUtils.clamp((d-p.startD)/Math.max(1,p.landD-p.startD),0,1);
+    const glide=THREE.MathUtils.smoothstep(u,0,1);
+    const bounce=Math.max(0,1-(d-p.landD)/5);
+    p.landed=u>=1;
+    const x=THREE.MathUtils.lerp(p.roof.x,p.x,glide);
+    const y=p.landed ? Math.abs(Math.sin(bounce*2*Math.PI))*.28*bounce : p.roof.y*(1-u*u);
+    const s=THREE.MathUtils.lerp(p.roof.s,p.s,glide);
+    p.obj.position.set(x,y,d-s);
+    const spin=p.obj.userData.spin;
+    spin.position.y=.04;
+    spin.rotation.set(p.landed?0:u*4*Math.PI, p.landed?Math.sin(time*2)*.3:u*3*Math.PI, p.landed?0:Math.sin(u*Math.PI)*.55);
+    p.obj.userData.lid.rotation.x=p.landed?-1.48*THREE.MathUtils.smoothstep(d-p.landD,0,4):0;
+    const halo=p.obj.userData.halo;halo.visible=p.landed;halo.scale.setScalar(1+.06*Math.sin(time*5));
+  }
+
   // Ведущая дорожка из монет: между рядами достаточно одного свайпа.
   function nextGuide(min,max){
     if(guideLane===null)guideLane=THREE.MathUtils.clamp(0,min,max);
@@ -425,23 +494,28 @@ export function createTrack(scene) {
       for(let j=0;j<3;j++)addCoin(lane,s+j*2,.88);
     }
   }
-  function guideCoins(s,open){
+  function guideCoins(s,open,d,pace){
     rewards(s,open+1);
+    trySuitcase(s,open,d,pace);
     for(let j=-2;j<=2;j++)addCoin(open,s+j*2,.88);
   }
   let traffic=0;
   function yardRow(s,d,pace){
     const open=nextGuide(0,1),blocked=1-open;
-    if(s>=10000){
+    if(taxiReserved(blocked,s)||isReserved(blocked,s)){
+      // A weaving taxi or rare pickup already uses this corridor.
+    }else if(s>=10000){
       const k=blocked===0?.34:.38;
       if(!lateVehicle('car',blocked,s,d,k,pace))lateVehicle('cones',blocked,s,d,0,pace);
+    }else if(protectedMotion()){
+      lateVehicle('car',blocked,s,d,blocked===0?.2:0,pace);
     }else if(blocked===0){
       const k=.2;
       addObstacle('car',0,s+k*(s-d),1).k=k;
     }else addObstacle(Math.random()<.84+.16*traffic?'car':'cones',1,s);
     sidewalkRow(s,-1,blocked===0,d,pace);
     sidewalkRow(s,2,blocked===1,d,pace);
-    guideCoins(s,open);
+    guideCoins(s,open,d,pace);
   }
   // На широких улицах автобусы у павильонов стоят носом по ходу потока.
 
@@ -517,7 +591,7 @@ export function createTrack(scene) {
     for(const lane of [-2,-1,0,1]){
       if(lane===open || taxiReserved(lane,s) || Math.random()>density)continue;
       const k=wideFlow(lane,s);
-      const car=s>=10000||s>=7000&&taxiActive()?lateVehicle(pick(BLOCKERS),lane,s,d,k,pace):
+      const car=s>=10000||protectedMotion()?lateVehicle(pick(BLOCKERS),lane,s,d,k,pace):
         addObstacle(pick(BLOCKERS),lane,s+k*(s-d),k>0?1:0);
       if(!car)continue;
       car.k=k;
@@ -534,7 +608,7 @@ export function createTrack(scene) {
     }
     sidewalkRow(s,-3,left,d,pace);
     sidewalkRow(s,2,right,d,pace);
-    guideCoins(s,open);
+    guideCoins(s,open,d,pace);
   }
 
   // Свободный объезд справа. Банка стоит на крыше, а не под автобусом.
@@ -696,8 +770,8 @@ export function createTrack(scene) {
       // Машины и автобусы едут. Скорость — доля от скорости игрока (o.k), поэтому
       // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
       const moving = s>=115 && (t==='car'||t==='bus');
-      if(moving && (s>=10000 || s>=7000&&taxiActive())){
-        const k=Math.random()<(s>=10000?.88:.55) ? (t==='bus'?.42:.52) : -.24;
+      if(moving && (s>=10000 || protectedMotion())){
+        const k=Math.random()<(s>=10000?.88:.30+.25*difficulty(s)) ? (t==='bus'?.42:.52) : -.24;
         const o=lateVehicle(k>0?'car':t,lane,s,d,k,speed);
         if(o&&k<0)longest=Math.max(longest,o.p.len);
         continue;
@@ -721,7 +795,7 @@ export function createTrack(scene) {
         o.k = -kk;
         if (t === 'car' && Math.random() < 0.3) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
       } else {
-        if(s>=10000 && !lateCorridorClear(lane,s,0,PROPS[t].len,d,speed))continue;
+        if((s>=10000||protectedMotion()) && !lateCorridorClear(lane,s,0,PROPS[t].len,d,speed))continue;
         addObstacle(t, lane, s);
         // монеты на крыше — повод запрыгнуть
         if (t === 'car' && Math.random() < 0.45) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
@@ -744,6 +818,7 @@ export function createTrack(scene) {
     // Монеты и бонус показывают объезд, если в ряду начинается колонна на крыше.
     if(roofRun && roofRun.from===s)open=roofRun.open;
     rewards(s, open);
+    trySuitcase(s,open-1,d,speed);
     // монеты: дуга над препятствием в открытой полосе или цепочка после ряда
     const oLane = open - 1, ot = types[open];
     if (ot && !isReserved(oLane, s)) {
@@ -818,7 +893,7 @@ export function createTrack(scene) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
       const pace=Math.max(speedAt(nextRow),speed),late=latePressure(nextRow);
-      if(nextRow>=7000 && tryTaxi(nextRow,d,pace)){
+      if(alive && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
       }
       if (avenue.yard) {
@@ -954,6 +1029,11 @@ export function createTrack(scene) {
     for (const p of powers) {
       const z = -(p.s - d);
       if (z > 8 || p.taken) { scene.remove(p.obj); powerPool[p.type].push(p.obj); continue; }
+      if(p.type==='suitcase'){
+        animateSuitcase(p,d);
+        powers[pWrite++]=p;
+        continue;
+      }
       p.obj.position.set(p.x, p.y ?? (p.lane === 2 || p.lane===avenue.leftWalk || (avenue.classic && (p.lane===-3||p.lane===-2)) ? CFG.curbHeight : 0), z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
@@ -1031,7 +1111,7 @@ export function createTrack(scene) {
   // подобрал самокат?
   function collectPower(px, py, ph, d) {
     for (const p of powers) {
-      if (p.taken || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > (p.y||0)+1.6 || py+ph < (p.y||0)) continue;
+      if (p.taken || p.type==='suitcase'&&!p.landed || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > (p.y||0)+1.6 || py+ph < (p.y||0)) continue;
       p.taken = true;
       if(p.type==='letter' && p.value===word[letterIndex]){
         letterIndex++;
@@ -1189,7 +1269,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

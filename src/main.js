@@ -1606,6 +1606,7 @@ function sounds(dt, wasAir) {
   if (wasAir && !st.air) {
     if(!corner.reduced.matches) landingDip=.063;
     audio.land();
+    if (st.slideT > 0) audio.slide();
     runFx.burst(st,'land',weather.winter);
   }
   // на самокате — гул мотора вместо шагов

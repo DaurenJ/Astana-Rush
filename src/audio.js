@@ -72,7 +72,7 @@ function tone(freq, t, dur, { type = 'sine', vol = 0.3, to = null, attack = 0.00
 }
 
 let noiseBuf = null;
-function noise(t, dur, { vol = 0.3, freq = 1200, q = 0.8, type = 'bandpass', to = null, bus = sfxBus } = {}) {
+function noise(t, dur, { scrape = false, vol = 0.3, freq = 1200, q = 0.8, type = 'bandpass', to = null, bus = sfxBus } = {}) {
   if (!noiseBuf) {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -85,8 +85,17 @@ function noise(t, dur, { vol = 0.3, freq = 1200, q = 0.8, type = 'bandpass', to 
   f.frequency.setValueAtTime(freq, t);
   if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
   const g = ctx.createGain();
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  if (scrape) {
+    // Contact, sustained friction, then release as the courier slows down.
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol * .55, t + .045);
+    g.gain.linearRampToValueAtTime(vol, t + .17);
+    g.gain.linearRampToValueAtTime(vol * .42, t + .28);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+  } else {
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
   s.connect(f); f.connect(g); g.connect(bus);
   s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
 }
@@ -179,7 +188,9 @@ export const audio = {
   },
   slide() {
     if (!ctx) return;
-    noise(ctx.currentTime, 0.45, { vol: 0.16, freq: 1800, to: 600, q: 0.6 });
+    const t = ctx.currentTime;
+    noise(t, .40, { scrape: true, vol: .48, freq: 1250, to: 480, q: 1.05 });
+    noise(t, .095, { vol: .16, freq: 2300, to: 1050, q: .85 });
   },
   lane() {
     if (!ctx) return;

@@ -275,11 +275,13 @@ export function createTrack(scene) {
     if(front && meet>=10000 && type==='bus')type='car';
     const model=type==='car'?nextCar():null;
     const fast=isCobalt(model), heavy=type==='bus';
-    const k=front ? (fast?rnd(.78,1.05):heavy?rnd(.29,.46):rnd(.38,.76))
-      : -(fast?rnd(.43,.56):heavy?rnd(.11,.21):rnd(.16,.39));
-    const scale=avenue.yard ? .67 : 1;
-    return lateVehicle(type,lane,meet,d,k*scale,pace,model) ||
-      lateVehicle(type,lane,meet,d,(front ? .55 : -.22)*scale,pace,model);
+    const k=front ? (fast?rnd(1.02,1.34):heavy?rnd(.42,.62):rnd(.58,.97))
+      : -(fast?rnd(.52,.68):heavy?rnd(.19,.32):rnd(.26,.49));
+    const scale=avenue.yard ? .78 : 1;
+    // A fast follower must still enter in the distance, outside the dodge zone.
+    const planned=front?k*scale:Math.max(k*scale,38/Math.max(38,meet-d)-1);
+    return lateVehicle(type,lane,meet,d,planned,pace,model) ||
+      lateVehicle(type,lane,meet,d,(front ? .72 : fast ? -.43 : heavy ? -.25 : -.34)*scale,pace,model);
   }
   const taxiReserved=(lane,s)=>reserved.some(r=>r.taxi&&r.lane===lane&&s>=r.from&&s<=r.to);
   const taxiActive=()=>obstacles.some(o=>o.taxiWeave&&!o.taxiWeave.done);
@@ -300,7 +302,7 @@ export function createTrack(scene) {
       const {lane,source}=candidates[(i+shift)%candidates.length];
       if(nearStop&&(lane===1||source===1))continue;
       if(taxiReserved(lane,s)||taxiReserved(source,s)||isReserved(lane,s)||isReserved(source,s))continue;
-      const k=-Math.min(rnd(.44,.57),1-46/(s-d)),start=s+k*(s-d),len=PROPS.car.len,finishAhead=avenue.yard?29:d<6000?23:19;
+      const k=-Math.min(rnd(.53,.66),1-46/(s-d)),start=s+k*(s-d),len=PROPS.car.len,finishAhead=avenue.yard?29:d<6000?23:19;
       const weaveTravel=(start-d-finishAhead)/Math.max(.1,1+k);
       if(!lateCorridorClear(lane,start,k,len,d,pace)||!lateCorridorClear(source,start,k,len,d,pace,weaveTravel))continue;
       const other=lanes.filter(l=>l!==lane&&l!==source);
@@ -312,7 +314,7 @@ export function createTrack(scene) {
       if(avenue.classic){lastPass=lanes.filter(l=>l!==lane).map(l=>l+1);lastRowS=s;}
       else guideLane=open;
       for(let j=-2;j<=2;j++)addCoinRaw(open,s+j*2,.88);
-      nextTaxi=s+rnd(175,315);
+      nextTaxi=s+rnd(155,260);
       return true;
     }
     return false;
@@ -584,7 +586,7 @@ export function createTrack(scene) {
   // lane — полоса встречи с игроком. Начинаем в соседней только при свободном
   // коридоре до конца манёвра, не меняя проход, монеты и тайминг ряда.
   function planMerge(o,d,meet,source){
-    if(o.type!=='car' || !o.k || o.merge || meet-d<98 || (!firstMerge && !isCobalt(o.obj.userData.model) && Math.random()>.56))return;
+    if(o.type!=='car' || !o.k || o.merge || meet-d<98 || (!firstMerge && !isCobalt(o.obj.userData.model) && Math.random()>.71))return;
     const front=o.k>0;
     const finish=front?46:32;
     const travel=(o.s-d-finish)/(1+o.k);
@@ -606,8 +608,8 @@ export function createTrack(scene) {
       if(Math.min(gap,endGap)<o.p.len+4 && Math.max(gap,endGap)>-other.p.len-4)return;
     }
     const quick=isCobalt(o.obj.userData.model);
-    const start=finish+(quick?(front?30:17):(front?40:29));
-    const warning=front?42:quick?11:21;
+    const start=finish+(quick?(front?30:14):(front?40:29));
+    const warning=front?42:quick?8:17;
     if(o.s-d<start+warning)return;
     const from=laneX(source),dx=laneX(o.lane)-from;
     firstMerge=false;
@@ -637,7 +639,7 @@ export function createTrack(scene) {
 
   function wideRow(s,d,pace){
     const first=obstacles.length;
-    const open=nextGuide(-2,1),density=Math.min(.98,.64+.20*difficulty(s)+traffic*(.16-.06*difficulty(s))+.11*latePressure(s));
+    const open=nextGuide(-2,1),density=Math.min(.98,.84+.09*difficulty(s)+traffic*.07+.11*latePressure(s));
     let left=false,right=false;
     for(const lane of [-2,-1,0,1]){
       if(lane===open || taxiReserved(lane,s) || Math.random()>density)continue;
@@ -718,7 +720,7 @@ export function createTrack(scene) {
       const ok = [0, 1, 2].filter((c) => lastPass.every((p) => Math.abs(c - p) <= 1) && !isReserved(c - 1, s) && !(busRight && c === 2));
       if (ok.length && !ok.includes(open)) open = ok[(Math.random() * ok.length) | 0];
     }
-    const emptyChance = Math.max(.015,0.46 - 0.34 * k - traffic*(.12-.08*k)-.065*late);
+    const emptyChance = Math.max(.015,0.19 - 0.12 * k - traffic*.06-.065*late);
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
@@ -728,7 +730,7 @@ export function createTrack(scene) {
       } else if (Math.random() > emptyChance) {
         // Дополнительный поток — легковые машины, без новых рядов препятствий.
         const rollType=Math.random();
-        types[i] = rollType < .10+.10*traffic ? 'car' : rollType < .64+.08*traffic ? pick(BLOCKERS) : pick(ACTIONS);
+        types[i] = rollType < .38+.10*traffic ? 'car' : rollType < .86+.06*traffic ? pick(BLOCKERS) : pick(ACTIONS);
       }
     }
     // совсем пустой ряд в начале — нормально, но не подряд
@@ -816,9 +818,9 @@ export function createTrack(scene) {
       const lane = i - 1;
       // Машины и автобусы едут. Скорость — доля от скорости игрока (o.k), поэтому
       // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
-      const moving = s>=115 && (t==='car'||t==='bus');
+      const moving = s>=95 && (t==='car'||t==='bus');
       if(moving){
-        const front=Math.random()<(s>=10000?.88:.30+.25*k);
+        const front=Math.random()<(s>=10000?.88:.43+.19*k);
         const o=movingVehicle(t,lane,s,d,front,speed) ||
           (!front?movingVehicle(t,lane,s,d,true,speed):null);
         if(!o || o.k>0)continue;
@@ -877,12 +879,12 @@ export function createTrack(scene) {
     while(nextFar<d+CFG.viewDistance){
       const s=nextFar,pace=Math.max(speedAt(s),speed);
       const late=latePressure(s);
-      nextFar+=Math.max(rnd(29,37)-3*late,pace*(1.22-.11*late));
-      if(inDelivery(s,85) || inDelivery(s+10,85))continue;
+      nextFar+=Math.max(rnd(22,28)-2*late,pace*(1.11-.06*late));
+      if(inDelivery(s,62) || inDelivery(s+10,62))continue;
       if(Math.random()<.68)farOpen=farOpen===-5?(Math.random()<.5?-6:-4):-5;
       let outside=false;
       for(let lane=-6;lane<=-4;lane++){
-        if(lane===farOpen || Math.random()<Math.max(.015,.24-.16*traffic-.08*late))continue;
+        if(lane===farOpen || Math.random()<Math.max(.015,.09-.07*traffic-.04*late))continue;
         const car=movingVehicle('car',lane,s,d,s>=10000,pace);
         if(!car)continue;
         if(s<10000 && isCobalt(car.obj.userData.model))
@@ -927,19 +929,19 @@ export function createTrack(scene) {
       }
       // Leave a clear lead-in for the first weaving taxi on driving routes.
       if(nextTaxi===0 && nextRow<81){
-        guideCoins(nextRow,0,d,pace);nextRow=96;continue;
+        guideCoins(nextRow,0,d,pace);nextRow=87;continue;
       }
       if(alive && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
       }
       if (avenue.yard) {
         yardRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(29,36)-4*difficulty(d)-3*late,pace*(1.18-.11*late));
+        nextRow += Math.max(rnd(23,29)-3*difficulty(d)-2*late,pace*(1.13-.07*late));
         continue;
       }
       if (avenue.wide) {
         wideRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(32,39)-6*difficulty(d)-3*late,pace*(1.25-.12*late));
+        nextRow += Math.max(rnd(24,30)-4*difficulty(d)-2*late,pace*(1.15-.08*late));
         continue;
       }
       if (nextRow>=nextRail && launchRow(nextRow)) { nextRow+=64; continue; }
@@ -954,7 +956,7 @@ export function createTrack(scene) {
       }
       const longest = genRow(nextRow, d, pace);
       const k = difficulty(nextRow);
-      const gap = Math.max(THREE.MathUtils.lerp(31, 19, k) + rnd(0, 6), longest + 12-2*late, pace*(1.17-.09*late));
+      const gap = Math.max(THREE.MathUtils.lerp(24, 18, k) + rnd(0, 5), longest + 12-2*late, pace*(1.17-.09*late));
       if (Math.random() < 0.7) genChainCoins(nextRow + longest + 3, nextRow + gap - 4);
       nextRow += gap;
     }

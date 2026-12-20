@@ -15,7 +15,7 @@ import { createLighting } from './lighting.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
-import { createCityHumor } from './cityHumor.js';
+import { createCityHumor, createStreetTalk } from './cityHumor.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
@@ -32,7 +32,7 @@ import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { createPerf, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
-import { t, th, applyStatic } from './i18n.js';
+import { lang, t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById, weatherOutfit } from './outfits.js';
 import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
@@ -345,6 +345,7 @@ hud.best.textContent = best + ' ' + t('м');
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
 let announcedHardStage=0,announcedOncoming=false,announcedTaxi=false;
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
+const streetTalk=createStreetTalk($('streetTalk'),new THREE.Vector3(),lang==='en');
 const cityMoment=$('cityMoment'),cityTitle=$('cityTitle'),cityDetail=$('cityDetail');
 const cityHumor=createCityHumor({t,render(title,detail){
   cityMoment.hidden=!title;
@@ -392,7 +393,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 function newRunProgress() {
   clearRunTimers();
   missionT=0;
-  finds=fines=solved=0;renderWord();cityHumor.reset();
+  finds=fines=solved=0;renderWord();cityHumor.reset();streetTalk.reset();
   speedView=bankView=landingDip=0;
   jamWarned=-1;announcedHardStage=0;announcedOncoming=false;announcedTaxi=false;
   perf.beginRun();
@@ -922,7 +923,7 @@ function updateEarn(pop = false) {
 
 function gameOver() {
   state = 'over';
-  cityHumor.stop();
+  cityHumor.stop();streetTalk.stop();
   telegram?.setPlaying(false);
   clearRunTimers();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
@@ -1594,6 +1595,7 @@ function step(dt) {
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   updateCamera(dt);
   const moving = state === 'run' && dv.phase === 'idle';
+  streetTalk.update(dt,moving && !tut.active && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
   runFx.update(dt,moving ? speed : 0,moving ? scooterK : 0,perf.level);
   updateTreeBillboards(camera);
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0);

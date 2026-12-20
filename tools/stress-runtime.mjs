@@ -124,6 +124,32 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.FLOW_TEST){
+ const voices=new Set();
+ for(const mode of ['classic','wide','yard','park']){
+  g.restart();g.god=true;g.timeLeft=100000;g.selectRoad(0,mode);
+  const cars=new Set(),speech=new Set(),durations=new Map();let visible=0,closing=0;
+  for(let i=0;i<1200;i++){
+   g.sim(.05,.05);
+   for(const o of g.track.obstacles){
+    if(!o.k || !['car','truck','bus'].includes(o.type) || o.s<g.player.st.distance || o.s-g.player.st.distance>80)continue;
+    visible++;cars.add(o);closing+=Math.abs(o.k);
+   }
+   const bubble=doc.getElementById('streetTalk');
+   if(!bubble.hidden && bubble.textContent){
+     assert(!bubble.style.transform.includes('NaN'));
+     speech.add(bubble.textContent);voices.add(bubble.dataset.kind);
+     durations.set(bubble.textContent,(durations.get(bubble.textContent)||0)+1);
+     if(mode==='park')assert.equal(bubble.dataset.kind,'walk');
+   }
+  }
+  console.log(mode,cars.size,+(visible/1200).toFixed(2),+(closing/Math.max(visible,1)).toFixed(2),[...durations.values()].map(n=>n/20));
+  if(mode==='park')assert.equal(cars.size,0);
+  assert(speech.size>1);
+ }
+ assert(voices.has('car') && voices.has('walk'));
+ process.exit(0);
+}
 if(process.env.ROVER_TEST){
  for(const mode of ['classic','wide','yard','park']){
   g.restart();g.god=true;g.timeLeft=100000;

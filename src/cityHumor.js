@@ -84,3 +84,82 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
   reset();
   return {update,reset,stop,get stats(){return {shown,completed,active:active?.kind??null}}};
 }
+
+// A single screen-space balloon follows an existing speaker. Independent
+// phrase selection keeps dialogue from changing the generated route.
+const chatter={
+  walk:[
+    ['Куда он так бежит?', 'Where’s he off to?'],
+    ['Ауру ма өзі?!', 'Is he for real?!'],
+    ['Он что, пешком до EXPO?', 'All the way to EXPO?!'],
+    ['Жел қуып келе ме?', 'Is the wind chasing him?'],
+    ['Мой донер несёт!', 'That’s my doner!'],
+    ['Ой, мынау ұшты ғой!', 'Whoa, he’s flying!'],
+    ['Даже ветер отстал!', 'Even the wind gave up!'],
+    ['Әй, бауырым, асықпа!', 'Easy there, bro!']
+  ],
+  car:[
+    ['Шеф, до Хан Шатыра?', 'Need a lift?'],
+    ['Әй, жол бер!', 'Hey, make way!'],
+    ['Он меня обогнал?!', 'Did he just pass me?!'],
+    ['Бауырым, такси керек пе?', 'Need a taxi, bro?'],
+    ['Я тоже на заказ!', 'I’m on delivery too!'],
+    ['Жаяу тезірек қой!', 'Faster on foot!'],
+    ['Брат, по счётчику?', 'Want the meter on?'],
+    ['Мәссаған, жүйрік екен!', 'Wow, he’s quick!']
+  ]
+};
+export function createStreetTalk(node,point,english){
+  let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
+  const cursor={walk:0,car:1};
+  function stop(){node.hidden=true;speaker=actor=null;}
+  function reset(){stop();wait=2.8;tries=0;age=0;wantCar=false;}
+  function project(obj,car,camera){
+    point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);
+    return Math.abs(point.x)<.95 && point.z<1 && point.z>0 && point.y<.45 && point.y>-.22;
+  }
+  function update(dt,allowed,walkers,obstacles,camera,w,h,speed){
+    if(!allowed){stop();wait=Math.max(wait,1);return;}
+    wait-=dt;
+    if(!speaker && wait>0)return;
+    camera.updateMatrixWorld();
+    if(!speaker){
+      wait=.24;tries++;
+      for(let pass=0;pass<(tries<5?1:2) && !speaker;pass++){
+        const car=pass===0?wantCar:!wantCar;
+        for(const entry of car?obstacles:walkers){
+          if(car && (entry.type!=='car'||!entry.k||entry.taxiWeave))continue;
+          const obj=entry.obj,z=-obj.position.z;
+          if(!obj.visible || z<(car && entry.k>0?40:25) || z>55 || !project(obj,car,camera))continue;
+          if(Math.abs(point.x)<.13 || z<speed*(car?1+entry.k:1.1)*1.35+9)continue;
+          tries=0;
+          actor=entry;speaker=obj;age=0;wantCar=!car;
+          const kind=car?'car':'walk',lines=chatter[kind];
+          node.textContent=lines[cursor[kind]%lines.length][english?1:0];
+          // Cycle through every line before repeating a punchline.
+          cursor[kind]++;
+          node.dataset.detached="no";node.dataset.kind=kind;node.hidden=false;wait=6.5+(cursor[kind]%4)*.75;
+          break;
+        }
+      }
+    }
+    if(!speaker)return;
+    age+=dt;
+    const car=node.dataset.kind==='car';
+    if(age>2.15){stop();return;}
+    if(node.dataset.detached==='yes' || !speaker.visible || speaker.position.z>-4 ||
+       (car && !obstacles.includes(actor)) || !project(speaker,car,camera)){
+      node.dataset.detached='yes';
+      node.style.opacity=String(Math.min(1,Math.max(0,(1.7-age)*6)));
+      if(age>=1.7)stop();
+      return;
+    }
+    const x=(1+point.x)*.5,y=(1-point.y)*.5;
+    const left=x<.5,edge=left?Math.max(.01,Math.min(.15,x-.16)):Math.max(.53,Math.min(.67,x-.16));
+    node.style.setProperty('--tip',Math.max(14,Math.min(86,(x-edge)*312.5)).toFixed(1)+'%');
+    node.style.transform='translate3d('+Math.round(edge*w)+'px,'+Math.round(y*h-8)+'px,0) translateY(-100%)';
+    node.style.opacity=String(Math.min(1,age*9,(2.15-age)*6));
+  }
+  reset();
+  return {reset,stop,update};
+}

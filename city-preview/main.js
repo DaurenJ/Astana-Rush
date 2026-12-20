@@ -25,7 +25,9 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0xb7cfde);
 scene.fog=new THREE.Fog(0xb7cfde,65,164);
 const camera=new THREE.PerspectiveCamera(66,1,.15,200);
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+let renderer;
+try { renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'}); } catch(error) { console.warn('WebGL unavailable: using 2D city preview'); }
+if(!renderer){ await import('./fallback.js?v=2'); } else {
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -318,3 +320,5 @@ function frame(t){
 }
 boot().catch(e=>{$('loading').textContent='Не удалось загрузить город. Обновите страницу.';console.error(e);});
 requestAnimationFrame(frame);
+
+}

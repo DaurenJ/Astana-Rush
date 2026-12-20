@@ -34,6 +34,7 @@ with sync_playwright() as pw:
     assert page.evaluate("sdkCalls.filter(x=>x==='ready').length")==1
     page.locator('#menu .gearBtn').click()
     page.locator('#settings .credits summary').click()
+    page.locator('#settings .credits[open] p').first.wait_for(state='visible')
     assert 'Meshy' in page.locator('#settings .credits').inner_text()
     page.evaluate("window.__game.audio.ride(true,.5);window.__game.audio.ride(false)")
     page.locator('#settings .close').click()

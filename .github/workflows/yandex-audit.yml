@@ -20,8 +20,8 @@ jobs:
       - run: npm install --no-save --package-lock=false esbuild@0.25.12
       - run: node tools/bundle-yandex.mjs
       - run: python tools/yandex-browser.py
-      - run: python tools/package-yandex.py Astana-Rush-Yandex-v56.50.zip
+      - run: python tools/package-yandex.py Astana-Rush-Yandex-v56.51.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Astana-Rush-Yandex-v56.50
-          path: Astana-Rush-Yandex-v56.50.zip
+          name: Astana-Rush-Yandex-v56.51
+          path: Astana-Rush-Yandex-v56.51.zip

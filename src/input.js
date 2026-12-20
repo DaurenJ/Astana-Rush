@@ -26,7 +26,7 @@ export function createInput(el) {
   };
   addEventListener('keydown',e=>{
     const a=keys[e.code];
-    if(!a || e.target.closest?.('input,textarea,select,[contenteditable=true]') ||
+    if(!a || e.target.closest?.('input,textarea,select,summary,[contenteditable=true]') ||
        (e.code==='Space' && e.target.closest?.('button')))return;
     e.preventDefault();
     if(!e.repeat)push(a);
@@ -34,7 +34,7 @@ export function createInput(el) {
 
   let threshold=CFG.swipeMin;
   el.addEventListener('pointerdown',e=>{
-    if(id!==null || !e.isPrimary || e.button!==0 || e.target.closest('button,input,textarea,select'))return;
+    if(id!==null || !e.isPrimary || e.button!==0 || e.target.closest('button,input,textarea,select,summary'))return;
     id=e.pointerId; sx=e.clientX; sy=e.clientY; fired=false;
     threshold=Math.max(16,Math.min(CFG.swipeMin,el.clientWidth*.056));
     el.setPointerCapture?.(id);

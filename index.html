@@ -249,7 +249,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.50-yg</strong><p></p>
+    <strong>ASTANA RUSH · v56.51-yg</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -321,7 +321,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.50-yg', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.51-yg', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -439,7 +439,7 @@
         <p class="ctrl" data-t>Игровая валюта, не реальные деньги</p>
         <div class="menuContact">
           <span dir="ltr" style="color:#b6fff4;font-size:13px;user-select:text"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</span>
-          <span class="version">v56.50-yg</span>
+          <span class="version">v56.51-yg</span>
         </div>
       </div>
     </div>

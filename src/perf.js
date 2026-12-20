@@ -1,9 +1,8 @@
 // Плавность на телефоне: счётчик FPS (по ссылке ?fps=1) и автокачество.
 // Стабильность важнее пиковой частоты: реагируем и на неровное время кадра.
-// В Telegram стартуем с низкого профиля (сохраняются тени, здания и механики).
-// Повышение качества возможно только между забегами после длительной стабильности.
-// Ступень запоминается на телефоне; ?q=0..3 задаёт её вручную.
-const KEY = 'astanaRush.quality';
+// В Telegram первый кадр прогревается в лёгком профиле. До снятия загрузчика
+// возвращаем высокое качество; во время игры меняем его по фактическому FPS.
+// ?q=0..3 задаёт профиль вручную, ?auto=0 фиксирует высокий.
 const params = new URLSearchParams(location.search);
 
 export const LEVELS = [
@@ -17,15 +16,9 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
   // ?q=0..3 фиксирует качество. ?auto=0 сохраняет максимум.
   const fixed = /^[0-3]$/.test(params.get('q') ?? '');
   const manual = fixed || params.get('auto') === '0';
-  const key = telegram ? KEY + '.telegram.v2' : KEY;
-  const floor = telegram ? 1 : 0; // для WebView автоматический максимум — средний профиль
   let level = fixed ? Number(params.get('q')) : telegram && !manual ? 2 : 0;
-  if (!manual) {
-    try {
-      const saved = localStorage.getItem(key);
-      if (/^[0-3]$/.test(saved ?? '')) level = Math.max(floor, Number(saved));
-    } catch {}
-  }
+  let loaded = false;
+  // Старый сохранённый профиль больше не ограничивает качество новой сессии.
   const showFps = params.has('fps');
 
   function apply() {
@@ -51,16 +44,20 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
   }
 
   let frames = 0, acc = 0, slow = 0, worst = 0, late = 0, fps = 60;
-  let stable = 0, retry = false, downgraded = false, qualityCooldown = 0;
+  let stable = 0, qualityCooldown = 0;
+  const recoveryBase = telegram ? 24 : 18;
+  let recoveryWait = recoveryBase, upgradeAge = Infinity;
   function changeLevel(next) {
+    if (level === next) return;
     level = next;
     apply();
-    try { localStorage.setItem(key, String(level)); } catch {}
   }
   let running = false, stalls = 0, peak = 0;
   // Отдельно от графики: добавляем поток только после устойчивых замеров.
   let traffic=0, good=0, bad=0, cooldown=0;
   function sampleTraffic(){
+    // Сначала чёткое изображение, затем дополнительная плотность NPC/машин.
+    if(!manual && level!==0){traffic=good=bad=0;return;}
     if(fps<51 || worst>=.08 || late>=2 || level===3){
       if(traffic>0)cooldown=12;
       traffic=good=bad=0;
@@ -80,10 +77,17 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
     }
   }
   return {
+    finishLoading() {
+      // Вызывается после первого успешного кадра. Если профиль изменился,
+      // загрузчик останется до следующего успешного рендера в высоком качестве.
+      if (loaded) return false;
+      loaded = true;
+      frames = acc = slow = worst = late = stable = qualityCooldown = 0;
+      if (manual || level === 0) return false;
+      changeLevel(0);
+      return true;
+    },
     beginRun() {
-      // Переключение теней может потребовать пересборки шейдеров.
-      if (retry && !manual && level > floor) changeLevel(level - 1);
-      retry = downgraded = false;
       traffic=good=bad=0;
       frames = acc = slow = worst = late = stalls = peak = stable = qualityCooldown = 0;
     },
@@ -116,26 +120,39 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
       if (acc < .85) return; // замер меньше секунды
 
       fps = frames / acc;
+      const hadTraffic=traffic>0;
       if(active)sampleTraffic();
+      const shedTraffic=hadTraffic&&traffic===0;
       // Реагируем на 2 плохих окна даже при высоком среднем FPS: редкий
       // длинный кадр заметнее среднего. После смены качества ждём 1.7 с,
       // чтобы не принять пересборку теней за новую постоянную просадку.
-      if (!manual && active) {
+      if (!manual && loaded && active) {
         qualityCooldown = Math.max(0, qualityCooldown - acc);
+        upgradeAge += acc;
         const uneven = late >= 2 || worst >= .09;
         const severe = fps < 36 || worst >= .25;
         const poor = fps < 52 || uneven;
         slow = poor ? slow + 1 : Math.max(0, slow - 1);
+        // Даем потоку время уменьшиться до снижения чёткости, кроме тяжёлого фриза.
+        if (shedTraffic && !severe) {qualityCooldown=Math.max(qualityCooldown,2.6);slow=0;}
         stable = fps >= 58 && worst < .03 && late === 0 ? stable + acc : 0;
         if (qualityCooldown === 0 && (slow >= 2 || severe) && level < 3) {
+          // Если улучшение не выдержало реальной нагрузки, следующая проба
+          // позже. Не прыгаем между профилями каждые несколько секунд.
+          if (upgradeAge < 12) recoveryWait = Math.min(90, recoveryWait * 2);
+          upgradeAge = Infinity;
           changeLevel(level + 1);
-          downgraded = true;
           qualityCooldown = 1.7;
           traffic=good=bad=0;cooldown=12;
           slow = stable = 0;
+        } else if (qualityCooldown === 0 && stable >= recoveryWait && level > 0) {
+          changeLevel(level - 1);
+          upgradeAge = 0;
+          qualityCooldown = 3;
+          traffic=good=bad=0;cooldown=12;
+          slow = stable = 0;
         }
-        if (poor) retry = false;
-        if (!downgraded && stable >= (telegram ? 35 : 25) && level > floor) retry = true;
+        if (stable >= recoveryWait && level === 0) recoveryWait = recoveryBase;
       }
       if (box) {
         const i = renderer.info.render, [w, h] = getSize(), pr = renderer.getPixelRatio();

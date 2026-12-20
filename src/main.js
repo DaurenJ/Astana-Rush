@@ -1628,9 +1628,14 @@ function renderFrame(now) {
   if (ready) boot.stage = state + '/render';
   renderer.render(scene, camera);
   if (!ready && heroReady && !boot.lost) {
-    ready = true;
-    boot.stage = 'ready';
-    window.__loadDone?.();
+    if (perf.finishLoading()) {
+      // Показываем меню только после успешного кадра в высоком качестве.
+      boot.stage = 'graphics';
+    } else {
+      ready = true;
+      boot.stage = 'ready';
+      window.__loadDone?.();
+    }
   }
   const meters = Math.floor(player.st.distance);
   if (meters !== shownDistance) {

@@ -51,12 +51,20 @@ const settings = new Map();
 globalThis.localStorage = {getItem:k=>settings.get(k),setItem:(k,v)=>settings.set(k,v)};
 globalThis.devicePixelRatio = 2;
 globalThis.document={hidden:false};
-async function quality(search, telegram = false, inputs = Array(100).fill(1/30)) {
+async function qualityFixture(search, telegram = false) {
   settings.clear();
+  settings.set('astanaRush.quality.telegram.v2','3'); // previous version's low quality must not persist
   globalThis.location = {search};
   const {createPerf} = await import('../src/perf.js'+search);
-  const perf = createPerf({THREE:{},renderer:{shadowMap:{},getPixelRatio(){return 2},setPixelRatio(){}},
-    sun:{shadow:{mapSize:{x:1024,set(x){this.x=x}}}},getSize:()=>[0,0],isRunning:()=>true, telegram});
+  const renderer={shadowMap:{},ratio:1,getPixelRatio(){return this.ratio},setPixelRatio(v){this.ratio=v}};
+  const sun={shadow:{mapSize:{x:1024,set(x){this.x=x}}}};
+  const perf = createPerf({THREE:{PCFSoftShadowMap:2,PCFShadowMap:1},renderer,
+    sun,getSize:()=>[0,0],isRunning:()=>true, telegram});
+  return {perf,renderer,sun};
+}
+async function quality(search, telegram = false, inputs = Array(100).fill(1/30)) {
+  const {perf}=await qualityFixture(search,telegram);
+  perf.finishLoading();
   for (const dt of inputs) perf.tick(dt);
   return perf.level;
 }
@@ -64,9 +72,46 @@ assert.equal(await quality(''),2); // more responsive to sustained 30 FPS
 assert.equal(await quality('?q=0'),0);
 assert.equal(await quality('?q=3'),3);
 assert.equal(await quality('?q=1.5'),2);
-assert.equal(await quality('?tgDefault',true,[]),2);
-assert.equal(await quality('?tgStable',true,Array(600).fill(1/60)),2);
-assert.equal(await quality('?tgSlow',true,Array(75).fill(1/30)),3);
+assert.equal(await quality('?tgDefault',true,[]),0);
+assert.equal(await quality('?tgStable',true,Array(600).fill(1/60)),0);
+assert.equal(await quality('?tgSlow',true,Array(240).fill(1/30)),3);
+{
+  const {perf,renderer,sun}=await qualityFixture('?tgWarmup',true);
+  assert.equal(perf.level,2);
+  assert.equal(renderer.ratio,1.25);
+  assert.equal(sun.shadow.mapSize.x,512);
+  for(let i=0;i<240;i++)perf.tick(1/20);
+  assert.equal(perf.level,2,'loading frames must not affect runtime quality');
+  assert.equal(perf.finishLoading(),true);
+  assert.equal(perf.level,0);assert.equal(renderer.ratio,2);
+  assert.equal(sun.shadow.mapSize.x,1024);assert.equal(renderer.shadowMap.type,2);
+  assert.equal(perf.finishLoading(),false,'do not repeat graphics warm-up');
+  perf.beginRun();
+  for(let i=0;i<210;i++)perf.tick(1/30);
+  assert.equal(perf.level,3);
+  for(let i=0;i<60*78;i++)perf.tick(1/60);
+  assert.equal(perf.level,0,'stable gameplay restores the high profile');
+  assert.equal(renderer.ratio,2);
+  assert.equal(sun.castShadow,true);
+}
+{
+  // Quality receives priority over optional added traffic on a recovered device.
+  const {perf}=await qualityFixture('?recoverPriority',true);perf.finishLoading();
+  for(let i=0;i<210;i++)perf.tick(1/30);
+  assert(perf.level>0);
+  for(let i=0;i<60*20;i++)perf.tick(1/60);
+  assert.equal(perf.traffic,0);
+}
+{
+  const {perf}=await qualityFixture('?qualityFirst',true);perf.finishLoading();
+  for(let i=0;i<60*12;i++)perf.tick(1/60);
+  assert(perf.traffic>0);
+  for(let i=0;i<45*2;i++)perf.tick(1/45);
+  assert.equal(perf.traffic,0,'shed optional extra traffic first');
+  assert.equal(perf.level,0,'short mild load spike must not lower graphics immediately');
+  for(let i=0;i<45*5;i++)perf.tick(1/45);
+  assert(perf.level>0,'persistent slowdown still triggers adaptive quality');
+}
 assert.equal(await quality('?tgManual&q=0',true,Array(100).fill(.04)),0);
 // A high average FPS can mask a pair of long frames per window.
 const uneven = Array.from({length:3},()=>[...Array(48).fill(1/120),.05,...Array(48).fill(1/120),.05]).flat();
@@ -99,6 +144,7 @@ settings.clear();
 globalThis.location={search:'?test=stall'};
 const {createPerf}=await import('../src/perf.js?test=stall');
 const perf=createPerf({THREE:{},renderer:{shadowMap:{},getPixelRatio(){return 2},setPixelRatio(){}},sun:{shadow:{mapSize:{x:1024,set(x){this.x=x}}}},getSize:()=>[390,844],isRunning:()=>true});
+perf.finishLoading();
 for(let n=0;n<3;n++)perf.tick(1.1);
 assert(perf.level>=1,'long visible frame stalls must lower quality');
 const beforeHidden=perf.level;

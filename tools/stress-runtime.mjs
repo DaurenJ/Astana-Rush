@@ -54,7 +54,7 @@ let raf=[];globalThis.requestAnimationFrame=f=>(raf.push(f),raf.length);
 globalThis.__boot={stage:'boot',failed:false,lost:false,fail(e){this.failed=true;throw e},context(v){this.lost=v}};
 let ready=false;globalThis.__loadDone=()=>{ready=true};globalThis.__loadProgress=()=>{};
 const lib=pathToFileURL(resolve(root,'lib/three.module.min.js')).href;
-const wrapper='data:text/javascript,'+encodeURIComponent('export * from '+JSON.stringify(lib)+';export class WebGLRenderer {constructor(){this.domElement=document.createElement("canvas");this.shadowMap={};this.info={memory:{geometries:0,textures:0},render:{calls:0,triangles:0}};this.ratio=1}setPixelRatio(v){this.ratio=v}getPixelRatio(){return this.ratio}setSize(){}render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}');
+const wrapper='data:text/javascript,'+encodeURIComponent('export * from '+JSON.stringify(lib)+';export class WebGLRenderer {constructor(){this.domElement=document.createElement("canvas");this.shadowMap={};this.info={memory:{geometries:0,textures:0},render:{calls:0,triangles:0}};this.ratio=1;this.firstRatios=[]}setPixelRatio(v){this.ratio=v}getPixelRatio(){return this.ratio}setSize(){}render(scene,camera){if(this.firstRatios.length<8&&this.firstRatios.at(-1)!==this.ratio)this.firstRatios.push(this.ratio);scene.updateMatrixWorld();camera.updateMatrixWorld()}}');
 registerHooks({resolve(specifier,context,nextResolve){
  if(specifier==='three')return {url:wrapper,shortCircuit:true};
  if(specifier.startsWith('three/addons/'))return {url:pathToFileURL(resolve(root,'lib/jsm',specifier.slice(13))).href,shortCircuit:true};
@@ -88,7 +88,8 @@ for(let i=0;i<3000&&!ready;i++){await new Promise(r=>setImmediate(r));if(raf.len
 assert(ready,'game did not reach ready state');
 if(process.env.TELEGRAM_TEST){
  assert.equal(doc.documentElement.lang,'en');
- assert.equal(g.perf.level,2,'Telegram starts with the lighter graphics profile');
+ assert.equal(g.perf.level,0,'Telegram enters the menu with high graphics');
+ assert.deepEqual(g.renderer.firstRatios.slice(-2),[1.25,2],'low warm-up followed by a real high-quality frame before menu');
  assert.equal(doc.getElementById('game').style.height,'764px');
  assert(tgCalls.includes('ready')&&tgCalls.includes('expand'));
  assert.equal(doc.getElementById('menuInstall').hidden,true);

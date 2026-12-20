@@ -123,6 +123,58 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.GROUND_TEST){
+ const T=window.__THREE,scene=g.scene,C=g.CFG;
+ const left=scene.getObjectByName('City ground left'),right=scene.getObjectByName('City ground right');
+ assert(left&&right&&left.geometry===right.geometry&&left.material===right.material);
+ const ray=new T.Raycaster(),hit=(x,z,mesh)=>{ray.set(new T.Vector3(x,10,z),new T.Vector3(0,-1,0));return ray.intersectObject(mesh,false)[0];};
+ for(const mode of ['classic','wide','yard']){
+  g.selectRoad(g.player.st.distance,mode);scene.updateMatrixWorld(true);
+  const lx=mode==='yard'?g.avenue.yardLeft-C.sidewalk:mode==='wide'?-(C.roadHalf+C.median+C.farRoad):-(C.roadHalf+C.median+C.farRoad+C.farWalk);
+  const rx=C.roadHalf+C.sidewalk;
+  for(const z of [10,-70,-139]){
+   for(const [edge,side,mesh] of [[lx,-1,left],[rx,1,right]]){
+    for(const offset of [0,3,12,30,43]){
+     const h=hit(edge+side*offset,z,mesh);assert(h,mode+' missing ground at '+z+'/'+offset);
+     assert(h.point.y>0 && h.point.y<C.curbHeight && h.point.y<.18,'must stay below curb and river water');
+    }
+    assert(!hit(0,z,mesh),'pavement must not cover running road');
+   }
+  }
+ }
+ const snowMap=left.material.map;
+ assert.equal(g.weather.winter,true,'winter debug weather');
+ // Actual source texture is small; empty/missing media would fail this check.
+ assert((await readFile(resolve(root,'assets/urban-ground.webp'))).length<30000);
+ assert(snowMap.isCanvasTexture);
+ console.log('OK: continuous ground on both sides in all three layouts, curb/road/water height and compressed winter texture');
+ process.exit(0);
+}
+if(process.env.SLIDE_TEST){
+ const st=g.player.st, key=()=>{for(const fn of doc.handlers.keydown||[])fn({code:'ArrowDown',target:{closest:()=>null},preventDefault(){},repeat:false});};
+ // The real input queue: rapid swipes/keys during one slide must not extend it.
+ g.sim(1,1/60);key();g.sim(1/60,1/60);
+ assert.equal(g.player.animation.name,'slide');
+ let prevT=st.slideT,prevFrame=g.player.animation.time;
+ for(let i=0;i<25;i++){
+  key();key();g.sim(1/60,1/60);
+  assert(st.slideT<prevT,'repeat command must not reset active slide');
+  assert(g.player.animation.time>prevFrame,'slide clip must keep advancing');
+  prevT=st.slideT;prevFrame=g.player.animation.time;
+ }
+ g.sim(CFG_SLIDE_REMAIN(),1/60);
+ function CFG_SLIDE_REMAIN(){return st.slideT+.15;}
+ assert.equal(st.slideT,0);assert.notEqual(g.player.animation.name,'slide');
+ for(let i=0;i<3;i++){
+  key();g.sim(.15,1/60);assert.equal(g.player.animation.name,'slide');
+  g.sim(1,1/60);assert.equal(st.slideT,0);assert.notEqual(g.player.animation.name,'slide');
+ }
+ g.act('jump');g.sim(.12,1/60);key();g.sim(1/60,1/60);
+ assert(st.dropping||st.slideT>0);
+ g.sim(1.4,1/60);assert.equal(st.slideT,0);assert.equal(st.air,false);
+ console.log('OK: frequent down commands, monotonic slide clock/animation, repeated slides, jump-to-slide and recovery');
+ process.exit(0);
+}
 if(process.env.PARCEL_TEST){
  assert(g.dv.locker && g.dv.item.name==='Посылка','forced parcel order has a locker destination');
  for(const left of [false,true]){

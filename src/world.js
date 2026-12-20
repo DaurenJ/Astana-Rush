@@ -309,8 +309,8 @@ export function createWorld(scene) {
   // газон за тротуаром и земля до горизонта
   const turf=canvasTex(256,256,meadow,300,300);
   const whiteTurf=canvasTex(256,256,(g,w,h)=>{
-    g.fillStyle='#eff5fc';g.fillRect(0,0,w,h);
-    grain(g,w,h,13);
+    g.fillStyle='#d1dae0';g.fillRect(0,0,w,h);
+    grain(g,w,h,24);
   },300,300);
   scrollers.push({tex:whiteTurf,tile:6});
   scrollers.push({tex:turf,tile:6});
@@ -321,6 +321,49 @@ export function createWorld(scene) {
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(0, -0.025, -250);
   scene.add(lawn);
+
+  // Hardscape beneath the city blocks. Previously the almost white snow plane
+  // merged with the façades and fog. Two continuous, shared-material planes
+  // overlap the outer sidewalks, including bus bays, and remain below river water.
+  const FORECOURT_WIDTH=44, FORECOURT_LENGTH=len+70, FORECOURT_TILE=4;
+  const frontageSummer=canvasTex(256,256,(g,w,h)=>{
+    g.fillStyle='#aaa69b';g.fillRect(0,0,w,h);
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+      const v=155+((i*17+j*23)%24);
+      g.fillStyle='rgb('+v+','+(v-3)+','+(v-10)+')';
+      g.fillRect(i*64+1,j*64+1,62,62);
+    }
+    grain(g,w,h,18);
+  },FORECOURT_WIDTH/FORECOURT_TILE,FORECOURT_LENGTH/FORECOURT_TILE);
+  const frontageSnow=canvasTex(256,256,(g,w,h)=>{
+    g.fillStyle='#a6a7a4';g.fillRect(0,0,w,h);grain(g,w,h,29);
+  },FORECOURT_WIDTH/FORECOURT_TILE,FORECOURT_LENGTH/FORECOURT_TILE);
+  // Optional compressed texture: fallback is immediately usable, even offline.
+  const groundArt=new Image();
+  groundArt.onload=()=>{
+    const c=frontageSnow.image;
+    c.getContext('2d').drawImage(groundArt,0,0,c.width,c.height);
+    frontageSnow.needsUpdate=true;
+  };
+  groundArt.src='assets/urban-ground.webp';
+  scrollers.push({tex:frontageSummer,tile:FORECOURT_TILE},{tex:frontageSnow,tile:FORECOURT_TILE});
+  const frontageMat=new THREE.MeshStandardMaterial({map:frontageSummer,roughness:1});
+  const frontageGeom=new THREE.PlaneGeometry(FORECOURT_WIDTH,FORECOURT_LENGTH);
+  const frontage=[-1,1].map(side=>{
+    const mesh=new THREE.Mesh(frontageGeom,frontageMat);
+    mesh.name=side<0?'City ground left':'City ground right';
+    mesh.rotation.x=-Math.PI/2;
+    mesh.position.set(0,CFG.curbHeight-.055,NEAR-FORECOURT_LENGTH/2);
+    mesh.receiveShadow=true;scene.add(mesh);return mesh;
+  });
+  function alignFrontage(){
+    const leftOuter=avenue.yard?avenue.yardLeft-CFG.sidewalk:
+      avenue.wide?-(medR+CFG.farRoad):-leftEdge;
+    const rightOuter=CFG.roadHalf+CFG.sidewalk;
+    frontage[0].position.x=leftOuter+.45-FORECOURT_WIDTH/2;
+    frontage[1].position.x=rightOuter-.45+FORECOURT_WIDTH/2;
+  }
+  alignFrontage();
 
   // ---------- придорожные объекты ----------
   // Каждый объект знает свою сторону и вид; когда уезжает за камеру, его
@@ -693,7 +736,7 @@ export function createWorld(scene) {
       p.side>0 ? CFG.roadHalf+CFG.sidewalk+4+half+p.gap : -(leftEdge+3+half+p.gap);
   }
   const baseGeo=new THREE.BoxGeometry(1,1,1);
-  const baseMat=new THREE.MeshStandardMaterial({color:0x999893,roughness:1});
+  const baseMat=new THREE.MeshStandardMaterial({color:0x85837c,roughness:1});
   function setBuilding(p) {
     if (p.current) { p.obj.remove(p.current); pools[p.current.userData.district].push(p.current); }
     const b = takeBuilding(districtAt(dNow - p.obj.position.z));
@@ -707,6 +750,7 @@ export function createWorld(scene) {
     const shift = b.position.z = (Math.random() - 0.5) * 3;
     if(!p.base){
       p.base=new THREE.Mesh(baseGeo,baseMat);
+      p.base.receiveShadow=true;
       p.obj.add(p.base);
     }
     const {min,max}=bounds;
@@ -1115,6 +1159,8 @@ export function createWorld(scene) {
     setPeopleWinter(on);
     setBordersWinter(on);
     lawn.material.map=on ? whiteTurf : turf;
+    frontageMat.map=on?frontageSnow:frontageSummer;
+    frontageMat.needsUpdate=true;
     medMat.map = on ? medSnow : medTex;
     medMat.needsUpdate = true;
     drifts.forEach((d,i) => d.visible = on && (avenue.classic || i === 0));
@@ -1126,6 +1172,7 @@ export function createWorld(scene) {
   }
 
   function changeRoad(d) {
+    alignFrontage();
     positionMasts();
     for (const part of yardParts) part.visible = avenue.yard;
     for (const part of wideParts) part.visible = avenue.wide;

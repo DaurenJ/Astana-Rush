@@ -235,11 +235,12 @@ export function createPlayer(scene) {
       }
     } else if (a === 'slide') {
       if (st.air) { // в воздухе — резко вниз и подкат сразу после приземления
+        if(st.dropping)return;
         st.edgeTime=0;
         st.dropping = true;
         st.vy = Math.min(st.vy, -v0 * 0.8);
         st.slideAfterLand = true;
-      } else {
+      } else if(st.slideT<=0) {
         st.slideT = CFG.slideTime;
       }
     }
@@ -533,7 +534,7 @@ export function createPlayer(scene) {
     a.reset().setEffectiveWeight(0).play();
     if (strideChange) a.time=(phase%1)*a.getClip().duration;
     if (name==='jump') a.paused=true; // выбор кадра определяется траекторией
-    if (name==='slide') a.setDuration(CFG.slideTime);
+    if (name==='slide') {a.setDuration(CFG.slideTime);a.paused=true;}
     if (name==='give') a.setDuration(GIVE_TIME);
     if (name==='stumble') a.setDuration(STUMBLE_TIME);
     for (const item of hero.layers) item.from=item.weight;
@@ -633,7 +634,8 @@ export function createPlayer(scene) {
       stride && hero.current==='slide' ? .14 : .105;
     playHero(hero.actions[want] ? want : speed<WALK_BELOW ? 'walk':'run',fade);
     blendActions(dt);
-    const {jump,walk,run}=hero.actions;
+    const {jump,slide,walk,run}=hero.actions;
+    if(slide && hero.current==='slide')slide.time=slide.getClip().duration*THREE.MathUtils.clamp(1-st.slideT/CFG.slideTime,0,.999);
     if(run) {
       const target=1.02+.56*THREE.MathUtils.smoothstep(speed,6,24);
       run.timeScale+=(target-run.timeScale)*(1-Math.exp(-dt*12));
@@ -778,7 +780,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

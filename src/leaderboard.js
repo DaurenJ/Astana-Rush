@@ -9,6 +9,7 @@ const PROJECT = 'astana-rush-e2bc8';
 const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
 const FS = `https://firestore.googleapis.com/v1/${DOCS}`;
 const KEY = 'astanaRush.lb';
+const PREVIEW_KEY='astanaRush.top5.v1';
 const MIN_DIST = 150;                     // с какой дистанции предлагаем попасть в таблицу
 
 let S = {};
@@ -71,9 +72,9 @@ function docWrite(path, d) {
   };
 }
 
-async function query(parent, field, limit = 50) {
+async function query(parent, field, limit = 50, signal) {
   const r = await fetch(`${FS}${parent}:runQuery?key=${API_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
     body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'scores' }], orderBy: [{ field: { fieldPath: field }, direction: 'DESCENDING' }], limit } }),
   });
   if (!r.ok) throw new Error('query ' + r.status);
@@ -94,6 +95,25 @@ async function rankOf(parent, field, value) {
   if (!r.ok) throw new Error('rank ' + r.status);
   const j = await r.json();
   return 1 + +(j[0]?.result?.aggregateFields?.n?.integerValue || 0);
+}
+
+// Public, read-only preview for the boot screen. It neither signs in nor submits
+// scores, and asks Firestore for only five rows. A recent cache works offline.
+function previewRows(rows){
+  return (Array.isArray(rows)?rows:[]).filter(r=>Number.isFinite(r?.dist)&&r.dist>=0)
+    .slice(0,5).map(r=>({name:cleanName(r.name).name||'?',dist:Math.floor(r.dist)}));
+}
+export function cachedTop5(){
+  try{
+    const c=JSON.parse(localStorage.getItem(PREVIEW_KEY)||'null');
+    if(c && Number.isFinite(c.at) && Date.now()-c.at<7*86400000 && Array.isArray(c.rows))return previewRows(c.rows);
+  }catch{}
+  return null;
+}
+export async function loadTop5(signal){
+  const rows=previewRows(await query('', 'dist',5,signal));
+  try{localStorage.setItem(PREVIEW_KEY,JSON.stringify({at:Date.now(),rows}));}catch{}
+  return rows;
 }
 
 export const leaderboard = {

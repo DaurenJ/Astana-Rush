@@ -12,7 +12,7 @@ export function createInput(el) {
     id=null;
   }
   function push(a){
-    if (a==='slide') jumpLeft=0;
+    if (a==='slide') {jumpLeft=0;if(queue.includes('slide'))return;}
     // Разворот отменяет ещё не начатые шаги в прежнюю сторону.
     if (lateral(a)) {
       for(let i=queue.length-1;i>=0;i--)
@@ -75,7 +75,7 @@ export function createInput(el) {
         i--;
         continue;
       }
-      if(a==='slide')jumpLeft=0;
+      if(a==='slide'){jumpLeft=0;if(st.air?st.dropping:st.slideT>0){i--;continue;}}
       return a;
     }
   }

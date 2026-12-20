@@ -1647,7 +1647,7 @@ requestAnimationFrame(frame);
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
-  avenue, deliveryS, landmarks, dv, delivery, inspector, weather, lrt, events, cityHumor, turns, startGame, setPause, audio, camera, scene, renderer,
+  avenue, deliveryS, landmarks, dv, delivery, inspector, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

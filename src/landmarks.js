@@ -543,6 +543,139 @@ function megaSilkWay(){
   return g;
 }
 
+// Keruen на Достык: отдельный архитектурный силуэт, не копия модели MEGA.
+// Стеклянный атриум, стальные колонны, зелёная вывеска и площадь с фонтаном.
+function keruen(){
+  const g=new THREE.Group();
+  const stone=M({color:0xd7d5cf,roughness:.72}),silver=M({color:0xe0e6e9,roughness:.32,metalness:.43});
+  const dark=M({color:0x293e4e,roughness:.42});
+  const led=M({color:0xffe3bc,emissive:0xffbd77,emissiveIntensity:.38});
+  led.userData.nightEdge=true;
+  const block=(m,x,y,z,w,h,d)=>g.add(mesh(new THREE.BoxGeometry(w,h,d),m,x,y+h/2,z));
+  function rod(m,a,b,r){
+    const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);
+    const o=mesh(new THREE.CylinderGeometry(r,r,v.length(),9),m);
+    o.position.copy(A).addScaledVector(v,.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());g.add(o);
+  }
+  function glassTex(night){
+    return canvasTex(1024,384,(c,w,h)=>{
+      const gr=c.createLinearGradient(0,0,w*.35,h);
+      if(night){gr.addColorStop(0,'#314151');gr.addColorStop(.45,'#dca96c');gr.addColorStop(1,'#ffe1a4');}
+      else{gr.addColorStop(0,'#bce0ea');gr.addColorStop(.32,'#80b1c9');gr.addColorStop(.7,'#345a75');gr.addColorStop(1,'#91aebe');}
+      c.fillStyle=gr;c.fillRect(0,0,w,h);
+      const cols=32,rows=6,dx=w/cols,dy=h/rows;
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        c.fillStyle=night?((i*11+j*19)%9<2?'#202b36':'#dcb678'):((i*5+j*13)%8<3?'#f4ffff30':'#163e5a25');
+        c.fillRect(i*dx+2,j*dy+2,dx-4,dy-4);
+        if(j>=3){
+          c.fillStyle=night?'#ffedbb':'#d4bf99';
+          c.fillRect(i*dx+6,j*dy+dy*.2,dx-12,dy*.12);
+        }
+      }
+      c.fillStyle=night?'#25343b':'#c1d1d6';
+      for(let i=0;i<=cols;i++)c.fillRect(i*dx-1,0,2,h);
+      for(let j=0;j<=rows;j++)c.fillRect(0,j*dy-1,w,2);
+      for(const j of [2,4])c.fillRect(0,j*dy-3,w,6);
+    });
+  }
+  const glass=M({map:glassTex(false),emissiveMap:glassTex(true),emissiveIntensity:.82,roughness:.24,metalness:.28,side:THREE.DoubleSide});
+  glass.userData.nightWindows=true;
+  // Каменные боковые объёмы, широкие застеклённые витрины и ровный цоколь.
+  block(dark,0,.22,-2.6,69,10.9,28.6);
+  block(stone,0,.1,-3.2,71,.55,30.6);
+  for(const x of [-34.5,34.5]){
+    block(stone,x,.55,-3.4,.9,10.6,29.2);
+    block(glass,x,.9,-3.2,1.04,9.2,25.4);
+  }
+  block(stone,0,.55,-17.25,70,10.6,.65);
+  for(const x of [-24.6,24.6]){
+    block(glass,x,.6,11.9,19.4,9.95,1);
+    block(silver,x,10.65,12.1,20,.57,1.8);
+    for(const y of [3.9,7.2])block(silver,x,y,12.45,19.5,.15,.22);
+  }
+  // Выступающая панорамная центральная часть в виде гранёного полукруга.
+  const P=15.6,front=x=>14.6+2.25*Math.cos(x/P*Math.PI/2);
+  const pos=[],uv=[],idx=[];
+  for(let j=0;j<=2;j++)for(let i=0;i<=24;i++){
+    const x=(i/12-1)*P,y=.6+j/2*11.6;
+    pos.push(x,y,front(x)-.09*y);uv.push(i/24,j/2);
+  }
+  for(let j=0;j<2;j++)for(let i=0;i<24;i++){
+    const a=j*25+i,b=a+1,c=a+25,d=b+25;idx.push(a,b,d,a,d,c);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+  g.add(mesh(geo,glass));
+  for(const x of [-15,-10,-5,5,10,15]){
+    rod(silver,[x,.56,front(x)+.15],[x,12.2,front(x)-.94],.19);
+  }
+  for(const y of [4.3,8.15,12.2])for(let i=0;i<16;i++){
+    const a=(i/8-1)*P,b=((i+1)/8-1)*P;
+    rod(y===12.2?silver:dark,[a,y,front(a)-.09*y+.06],[b,y,front(b)-.09*y+.06],y===12.2?.19:.075);
+  }
+  // Свод большого атриума: половина эллипсоида с геометрическими рёбрами.
+  block(silver,0,11.12,-2.1,70.3,.48,31.4);
+  const domeTex=canvasTex(256,128,(c,w,h)=>{
+    const gr=c.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#e0edf0');gr.addColorStop(1,'#61869e');
+    c.fillStyle=gr;c.fillRect(0,0,w,h);c.fillStyle='#becbd1';
+    for(let i=0;i<16;i++)c.fillRect(i*w/16,0,1.3,h);
+    for(let j=0;j<5;j++)c.fillRect(0,j*h/5,w,1.5);
+  });
+  const domeMat=M({map:domeTex,roughness:.28,metalness:.28,side:THREE.DoubleSide});
+  const dome=mesh(new THREE.SphereGeometry(1,40,15,0,Math.PI*2,0,Math.PI*.5),domeMat,0,11.55,-1.6);
+  dome.scale.set(30,5.6,14.1);g.add(dome);
+  // Стальной козырёк и колонны перед главным входом.
+  block(silver,0,5.6,17.2,25.4,.48,5.3);
+  block(led,0,5.59,19.9,25.4,.09,.09);
+  for(const x of [-11.3,-6.1,6.1,11.3]){
+    rod(silver,[x,.35,19.1],[x,5.6,19.1],.25);
+    block(stone,x,.18,19.1,.85,.17,.85);
+  }
+  block(dark,0,.3,16.6,12.9,4.25,.7);
+  for(let i=-3;i<=3;i++){
+    block(glass,i*1.74,.43,17.03,1.58,3.99,.1);
+    block(silver,i*1.74,.43,17.13,.075,3.99,.08);
+  }
+  block(led,0,4.52,17.15,12.9,.09,.08);
+  // Зелёная надпись характерна для оригинального Keruen; рисуем свой атлас.
+  const logoMap=canvasTex(768,224,(c,w,h)=>{
+    c.clearRect(0,0,w,h);
+    const cols=['#79aa36','#f6c437','#ec7e2e','#df5352','#a14e9b','#3f97c5'];
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      c.fillStyle=cols[i];c.beginPath();c.moveTo(105,105);
+      c.lineTo(105+Math.cos(a)*74,105+Math.sin(a)*74);
+      c.lineTo(105+Math.cos(a+.78)*52,105+Math.sin(a+.78)*52);c.closePath();c.fill();
+    }
+    c.textAlign='left';c.textBaseline='middle';c.font='900 142px sans-serif';
+    c.strokeStyle='#e2eed5';c.lineWidth=7;c.strokeText('КЕРУЕН',205,112,550);
+    c.fillStyle='#67b43b';c.fillText('КЕРУЕН',205,112,550);
+  });
+  const logo=M({map:logoMap,emissiveMap:logoMap,emissive:0x6e9b56,emissiveIntensity:.7,transparent:true,alphaTest:.29,side:THREE.DoubleSide});
+  logo.userData.nightEdge=true;
+  g.add(mesh(new THREE.PlaneGeometry(24,7),logo,0,12.15,16.9));
+  // Площадь: плитка, ступени и гранитное кольцо небольшого фонтана.
+  // Всё снаружи игровой полосы, без дополнительной физики или частиц.
+  const paving=canvasTex(128,128,(c,w,h)=>{
+    c.fillStyle='#bfc4c1';c.fillRect(0,0,w,h);c.strokeStyle='#969d9d';c.lineWidth=1.2;
+    for(let i=0;i<4;i++){c.beginPath();c.moveTo(0,i*32);c.lineTo(w,i*32);c.stroke();c.beginPath();c.moveTo(i*32,0);c.lineTo(i*32,h);c.stroke();}
+  },13,4);
+  block(M({map:paving,roughness:.96}),0,0,3.6,76,.18,49.4);
+  block(stone,0,.18,19.4,25,.14,4.1);
+  block(stone,0,.32,18.4,23,.14,2.1);
+  const water=M({color:0x70bbd3,roughness:.18,metalness:.25,emissive:0x0c2936});
+  const rim=mesh(new THREE.TorusGeometry(2.04,.17,7,36),stone,0,.46,25.35);rim.rotation.x=-Math.PI/2;g.add(rim);
+  g.add(mesh(new THREE.CylinderGeometry(2.02,2.13,.28,36),stone,0,.25,25.35));
+  g.add(mesh(new THREE.CylinderGeometry(1.91,1.91,.06,36),water,0,.435,25.35));
+  const plant=M({color:0x658b70,roughness:1});
+  for(const x of [-18,18,-31,31]){
+    block(stone,x,.18,24.1,4.2,.48,1.8);
+    block(plant,x,.66,24.1,3.9,.18,1.48);
+  }
+  g.userData={h:17.5,name:'КЕРУЕН',ru:'ТРЦ Keruen · Достық',keruen:true};
+  return g;
+}
+
 // =================== ещё левый берег ===================
 
 // Пирамида — Дворец мира и согласия: светлый камень, верхушка из сине-жёлтого витража, на зелёном холме
@@ -897,6 +1030,7 @@ const POOLS = {
   ],
 };
 const MEGA = {make:megaSilkWay,x:37};
+const KERUEN = {make:keruen,x:38};
 const BRIDGE = { river:true };
 const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
 const RIVER_HALF = 95;
@@ -908,7 +1042,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
-  for (const r of [...POOLS.left, ...POOLS.right, MEGA]) {
+  for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
     const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
     skipHiddenTransforms(obj);
@@ -922,12 +1056,14 @@ export function createLandmarks(scene) {
 
   const skylinePreview=new URLSearchParams(location.search).get('skyline')==='1';
   const megaPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('mega')==='1';
+  const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
-  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false;
+  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
   function reset() {
-    expoPlanned=false;
+    expoPlanned=keruenPlanned=false;
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
+    if(keruenPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===baiterek));return;}
     if(megaPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===nurAlem));return;}
     if(skylinePreview && !earlyBridge){
       planZone('left',0,POOLS.left.find(r=>r.make===abuDhabiPlaza));
@@ -946,11 +1082,18 @@ export function createLandmarks(scene) {
       pick.unshift(next);
     }
     if (first) pick.unshift(first);
-    // На первом левобережном участке обязательно будет EXPO, но порядок
-    // остальных достопримечательностей остаётся случайным.
-    if(district==='left'&&!expoPlanned&&!skylinePreview&&!earlyBridge&&!pick.some(r=>r.make===nurAlem)){
-      pick[pick.length-1]=POOLS.left.find(r=>r.make===nurAlem);
-      if(first)pick.splice(1,0,pick.pop());else pick.unshift(pick.pop());
+    // В первом левобережном районе встречаются обе узнаваемые пары.
+    // Остальные здания и порядок сохраняются случайными. Не вытесняем
+    // специально выбранный дебютный объект или уже выбранную пару.
+    if(district==='left'&&!skylinePreview&&!earlyBridge){
+      const priority=[...(!expoPlanned?[nurAlem]:[]),...(!keruenPlanned?[baiterek]:[])];
+      for(const make of priority){
+        if(pick.some(r=>r.make===make))continue;
+        let replace=-1;
+        for(let i=pick.length-1;i>=0;i--)if(pick[i]!==first&&!priority.includes(pick[i].make)){replace=i;break;}
+        if(replace>=0)pick[replace]=POOLS.left.find(r=>r.make===make);
+        else pick.push(POOLS.left.find(r=>r.make===make));
+      }
     }
     if (first && earlyBridge) pick.length=0;
     lastUsed[district] = pick.map((r) => r.make);
@@ -960,6 +1103,10 @@ export function createLandmarks(scene) {
       if(r.make===nurAlem){
         expoPlanned=true;
         plan.push({...MEGA,s:s+155,side:1,district});
+      }
+      if(r.make===baiterek){
+        keruenPlanned=true;
+        plan.push({...KERUEN,s:s+170,side:1,district});
       }
       s += rnd(520, 640);
     }
@@ -1133,13 +1280,21 @@ export function createLandmarks(scene) {
     }
     return lo;
   }
-  function megaStopBetween(lo,hi){
+  function mallBetween(lo,hi,make=null){
     ensure(hi);
-    for(let i=firstAt(lo);i<plan.length&&plan[i].s<=hi;i++)
-      if(plan[i].make===megaSilkWay)return plan[i].s;
+    for(let i=firstAt(lo);i<plan.length&&plan[i].s<=hi;i++){
+      const it=plan[i];
+      if(make?it.make===make:it.make===megaSilkWay||it.make===keruen)return it;
+    }
     return null;
   }
+  function megaStopBetween(lo,hi){return mallBetween(lo,hi,megaSilkWay)?.s??null;}
   function megaAt(s){return megaStopBetween(s-.1,s+.1)!==null;}
+  function mallStopBetween(lo,hi){return mallBetween(lo,hi)?.s??null;}
+  function mallAt(s){
+    const it=mallBetween(s-.1,s+.1);
+    return it?.make===megaSilkWay?'MEGA Silk Way':it?.make===keruen?'Keruen':null;
+  }
   function update(d) {
     ensure(d);
     let label = null;
@@ -1236,7 +1391,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
 }
 
 

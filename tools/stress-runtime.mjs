@@ -124,34 +124,42 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
-if(process.env.MEGA_TEST){
+if(process.env.MEGA_TEST||process.env.KERUEN_TEST){
  const {Box3}=window.__THREE;
+ const types=[
+   {make:'megaSilkWay',previous:'nurAlem',gap:155,name:'MEGA Silk Way',flag:'mega',prevLabel:'НҰР ӘЛЕМ · EXPO',label:'MEGA SILK WAY'},
+   {make:'keruen',previous:'baiterek',gap:170,name:'Keruen',flag:'keruen',prevLabel:'БӘЙТЕРЕК',label:'КЕРУЕН'}
+ ];
  const verifyPlan=()=>{
-   // Generate delivery/landmark routes naturally, well beyond the initial zone.
    const stops=Array.from({length:18},(_,k)=>g.deliveryS(k));
    assert(stops.every((s,i)=>i===0||s>stops[i-1]),'delivery distances increase');
    const plan=g.landmarks.plan;
-   const malls=plan.filter(it=>it.make?.name==='megaSilkWay'&&it.s<stops.at(-1)-100);
-   assert(malls.length>0,'MEGA should appear on the first left-bank route');
-   for(const mall of malls){
-     const i=plan.indexOf(mall);
-     assert.equal(plan[i-1].make?.name,'nurAlem');
-     assert.equal(mall.s-plan[i-1].s,155);
-     assert.equal(mall.side,1);assert.equal(mall.district,'left');
-     assert(g.landmarks.megaAt(mall.s));
-     assert(g.landmarks.clear(1,mall.s,'building'));
-     assert(stops.includes(mall.s),'real planned delivery at every MEGA entrance');
+   const result={};
+   for(const type of types){
+     const malls=plan.filter(it=>it.make?.name===type.make&&it.s<stops.at(-1)-100);
+     assert(malls.length>0,type.name+' appears on the first left-bank route');
+     for(const mall of malls){
+       const i=plan.indexOf(mall);
+       assert.equal(plan[i-1].make?.name,type.previous);
+       assert.equal(mall.s-plan[i-1].s,type.gap);
+       assert.equal(mall.side,1);assert.equal(mall.district,'left');
+       assert.equal(g.landmarks.mallAt(mall.s),type.name);
+       assert(g.landmarks.clear(1,mall.s,'building'));
+       assert(stops.includes(mall.s),'real planned delivery at '+type.name+' entrance, distance '+mall.s);
+     }
+     result[type.flag]=malls[0];
    }
-   return malls[0];
+   return result;
  };
- const mall=verifyPlan();
- const isPreview=new URLSearchParams(location.search).has('mega');
- if(isPreview){
+ const malls=verifyPlan();
+ const type=types.find(t=>new URLSearchParams(location.search).has(t.flag));
+ if(type){
+   const mall=malls[type.flag];
    assert.equal(g.deliveryS(0),mall.s);
-   assert.equal(g.dv.mega,true);assert.equal(g.dv.left,false);
-   assert.equal(g.landmarks.update(mall.s-200).name,'НҰР ӘЛЕМ · EXPO');
-   assert.equal(g.landmarks.update(mall.s-100).name,'MEGA SILK WAY');
-   const building=g.scene.children.find(o=>o.userData.mega);
+   assert.equal(g.dv.mall,type.name);assert.equal(g.dv.left,false);
+   assert.equal(g.landmarks.update(mall.s-type.gap-45).name,type.prevLabel);
+   assert.equal(g.landmarks.update(mall.s-100).name,type.label);
+   const building=g.scene.children.find(o=>o.userData[type.flag]);
    assert(building?.visible);
    const bounds=new Box3().setFromObject(building);
    assert(bounds.min.x>g.CFG.roadHalf+g.CFG.sidewalk-.02,'mall does not overlap the playable sidewalk');
@@ -168,10 +176,10 @@ if(process.env.MEGA_TEST){
    g.teleport(mall.s-.75);const before=g.dv.earned;
    g.sim(.5,1/60);
    assert.equal(g.dv.phase,'hand');assert.equal(g.dv.count,1);assert(g.dv.earned>before);
-   console.log('MEGA preview',JSON.stringify({distance:mall.s,meshes,minX:bounds.min.x,maxY:bounds.max.y,deliveryPaid:g.dv.earned-before}));
+   console.log(type.name+' preview',JSON.stringify({distance:mall.s,meshes,minX:bounds.min.x,maxY:bounds.max.y,deliveryPaid:g.dv.earned-before}));
  }
  for(let i=0;i<6;i++){g.restart();g.god=true;g.timeLeft=100000;verifyPlan();}
- console.log('OK: paired EXPO landmarks, guaranteed planned MEGA delivery, low mesh count and night lighting');
+ console.log('OK: paired EXPO and Baiterek landmarks, deliveries at both malls, low mesh count and night lighting');
  process.exit(0);
 }
 if(process.env.TAXI_TEST){

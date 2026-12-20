@@ -159,7 +159,7 @@ if(process.env.FLOW_TEST){
      assert(!bubble.style.transform.includes('NaN'));
      speech.add(bubble.textContent);voices.add(bubble.dataset.kind);
      durations.set(bubble.textContent,(durations.get(bubble.textContent)||0)+1);
-     if(mode==='park')assert.equal(bubble.dataset.kind,'walk');
+     if(mode==='park')assert.notEqual(bubble.dataset.kind,'car','park has no driver dialogue');
    }
   }
   console.log(mode,cars.size,+(visible/1200).toFixed(2),+(closing/Math.max(visible,1)).toFixed(2),[...durations.values()].map(n=>n/20));

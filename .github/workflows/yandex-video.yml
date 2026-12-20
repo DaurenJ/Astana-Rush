@@ -1,0 +1,34 @@
+name: Capture localized gameplay videos
+on:
+  push:
+    branches: ['yandex/**']
+    paths:
+      - 'tools/yandex-video.py'
+      - '.github/workflows/yandex-video.yml'
+  workflow_dispatch:
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [ru, en, kk]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --package-lock=false esbuild@0.25.12
+      - run: node tools/bundle-yandex.mjs
+      - run: |
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          ffmpeg -version
+      - run: python tools/yandex-video.py ${{ matrix.lang }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astana-gameplay-${{ matrix.lang }}
+          path: |
+            store-videos/*-gameplay-horizontal.mp4
+            store-videos/*-preview.jpg

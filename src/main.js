@@ -1326,7 +1326,7 @@ function step(dt) {
     if(railInput(a) || medianInput(a))continue;
     player.act(a);
     if (!was.air && player.st.air) {
-      audio.jump();
+      if (!player.st.superJump) audio.jump();
       runFx.burst(player.st,'jump',weather.winter);
     }
     else if (!was.slide && player.st.slideT > 0) audio.slide();

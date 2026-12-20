@@ -71,6 +71,54 @@ function tone(freq, t, dur, { type = 'sine', vol = 0.3, to = null, attack = 0.00
   o.start(t); o.stop(t + dur + 0.02);
 }
 
+// Short mono Foley buffers. Render each variation once, then play one source per action.
+const movementClips = new Map();
+let strideIndex = 0;
+function movement(key, volume, rate = 1) {
+  if (!ctx || paused || !enabled) return;
+  let clip = movementClips.get(key);
+  if (!clip) {
+    const sr = 24000;
+    const boost = key === 'boost', lift = boost || key === 'jump';
+    const land = key === 'land', turn = key === 'turn';
+    const duration = boost ? .39 : lift ? .265 : turn ? .145 : land ? .19 : .135;
+    clip = ctx.createBuffer(1, Math.ceil(duration * sr), sr);
+    const data = clip.getChannelData(0);
+    const pitch = [1, .89, 1.07, .95][key] ?? (land ? .79 : 1);
+    const roll = land ? .032 : lift ? .019 : .022 * pitch;
+    let low = 0, mid = 0, high = 0, phase = 0, peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / sr, u = t / duration;
+      const white = Math.random() * 2 - 1;
+      low += .063 * pitch * (white - low);
+      mid += .23 * pitch * (white - mid);
+      high += .57 * (white - high);
+      // Heel impact followed by a quieter forefoot contact.
+      const heel = Math.min(1,t/.003) * Math.exp(-t/(land ? .041 : .023));
+      const toe = t < roll ? 0 : Math.min(1,(t-roll)/.005) * Math.exp(-(t-roll)/.023);
+      phase += 2*Math.PI * pitch * (126 + 135*Math.exp(-t/.012)) / sr;
+      const body = .48*Math.sin(phase) + .21*Math.sin(phase*2.28) + low;
+      let sample = turn ? 0 : body*(heel + .46*toe) + (mid-low)*(.81*heel + toe);
+      sample += (high-mid)*(.19*heel + .39*toe);
+      // Cloth and air movement swell after push-off and taper to silence.
+      if (lift || turn) {
+        const sweep = Math.sin(Math.PI*Math.pow(u,.70)) ** 2;
+        sample += sweep*((mid-low)*.86 + (high-mid)*(.12 + u*(boost ? .95 : .38)));
+      }
+      data[i] = sample * Math.min(1,(duration-t)/.012);
+      peak = Math.max(peak, Math.abs(data[i]));
+    }
+    for (let i=0; i<data.length; i++) data[i] /= Math.max(.01,peak);
+    movementClips.set(key, clip);
+  }
+  const source = ctx.createBufferSource(), gain = ctx.createGain();
+  source.buffer = clip;
+  source.playbackRate.value = rate;
+  gain.gain.value = volume;
+  source.connect(gain); gain.connect(sfxBus);
+  source.start();
+}
+
 let noiseBuf = null;
 function noise(t, dur, { scrape = false, vol = 0.3, freq = 1200, q = 0.8, type = 'bandpass', to = null, bus = sfxBus } = {}) {
   if (!noiseBuf) {
@@ -159,14 +207,13 @@ export const audio = {
   ride(on, k) { rideSet(on, k); },
   // NOMAD ENERGY: открыл банку и выпил; высокий прыжок
   energyDrink() { if (!ctx) return; this.scooterOn(); },
-  energyJump() { if (!ctx) return; this.jump(); },
+  energyJump() { movement('boost', .38); },
   get riding() { return !!ride; },
 
   // ---------- эффекты ----------
   step(vol = 1) {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    noise(t, 0.06, { vol: 0.09 * vol, freq: 420 + Math.random() * 120, q: 1.2, type: 'lowpass' });
+    const foot = strideIndex++ % 4;
+    movement(foot, vol * (foot % 2 ? .155 : .17), .97 + Math.random() * .06);
   },
   coin(streak = 0) {
     if (!ctx) return;
@@ -174,28 +221,15 @@ export const audio = {
     tone(hz(14 + up), t, 0.09, { type: 'triangle', vol: 0.22 });
     tone(hz(19 + up), t + 0.06, 0.22, { type: 'triangle', vol: 0.2 });
   },
-  jump() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    noise(t, 0.22, { vol: 0.12, freq: 600, to: 2400, q: 0.7 });
-    tone(220, t, 0.16, { type: 'sine', vol: 0.08, to: 420 });
-  },
-  land() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    tone(140, t, 0.12, { vol: 0.25, to: 70 });
-    noise(t, 0.08, { vol: 0.12, freq: 500, type: 'lowpass' });
-  },
+  jump() { movement('jump', .36); },
+  land() { movement('land', .31, .96 + Math.random() * .08); },
   slide() {
     if (!ctx) return;
     const t = ctx.currentTime;
     noise(t, .40, { scrape: true, vol: .48, freq: 1250, to: 480, q: 1.05 });
     noise(t, .095, { vol: .16, freq: 2300, to: 1050, q: .85 });
   },
-  lane() {
-    if (!ctx) return;
-    noise(ctx.currentTime, 0.12, { vol: 0.06, freq: 900, to: 1800, q: 0.9 });
-  },
+  lane() { movement('turn', .135); },
   horn(big = false) {
     if (!allowHorn()) return;
     const t = ctx.currentTime, base = big ? 196 : 370;

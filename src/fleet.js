@@ -40,7 +40,7 @@ const paint = new THREE.MeshStandardMaterial({
 // отражения, с резкой линией горизонта и эффектом Френеля. Одна программа
 // на весь поток машин, несколько операций на пиксель, ни одной текстуры.
 // Почти чёрные части (шины, решётки) почти не блестят.
-paint.onBeforeCompile = shader => {
+function glossShader(shader) {
   Object.assign(shader.uniforms, skyReflection);
   shader.fragmentShader = 'uniform vec3 uEnvTop, uEnvHorizon, uEnvGround; uniform float uEnvStrength;\n' +
     shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -55,8 +55,18 @@ paint.onBeforeCompile = shader => {
         outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
       }
       #include <opaque_fragment>`);
-};
-paint.customProgramCacheKey = () => 'fleetPaint2';
+}
+const glossKey = () => 'skyGloss2';
+// Тот же блеск для кузовов из props.js (автобусы, грузовики, спецтехника).
+export function skyGloss(material) {
+  if (!material?.isMeshStandardMaterial || material.transparent) return material;
+  if (material.onBeforeCompile === glossShader) return material;
+  if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return material;
+  material.onBeforeCompile = glossShader;
+  material.customProgramCacheKey = glossKey;
+  return material;
+}
+skyGloss(paint);
 const traffic = ['camry','cobalt','k5','sonata','byd','taxi','tucson','cruiser','crossover',
   'camry','cobalt','taxi','camry','byd','cruiser','sonata'];
 const bag = [];

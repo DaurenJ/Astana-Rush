@@ -86,6 +86,32 @@ function frame(dt){
 }
 for(let i=0;i<3000&&!ready;i++){await new Promise(r=>setImmediate(r));if(raf.length)frame(.016)}
 assert(ready,'game did not reach ready state');
+if(process.env.WARM_MENU)for(let i=0;i<24;i++)frame(1/60);
+if(process.env.POOL_TEST){
+ const {track,scene}=g;
+ for(let i=0;i<24;i++)frame(1/60);
+ const keys=['rover','truck','truck','hatch','plow','plow','plow','sweeper','sweeper','trench'];
+ const spawn=()=>keys.map((key,i)=>track.spawn(key,0,i===1?100:300+i*15).obj);
+ track.changeRoad(0);
+ const before={...track.made}, start=scene.children.length;
+ const t=process.hrtime.bigint(), first=spawn();
+ const elapsed=Number(process.hrtime.bigint()-t)/1e6;
+ console.log('First traffic batch ms',elapsed);
+ assert.equal(scene.children.length,start+first.length);
+ assert.equal(new Set(first).size,keys.length);
+ for(const obj of first)assert.equal(obj.parent,scene);
+ assert.equal(first[1].userData.poolKey,'truck/local');
+ assert.equal(first[2].userData.poolKey,'truck');
+ assert.deepEqual(track.made,before);
+ for(let i=0;i<12;i++){
+   track.changeRoad(0);
+   for(const obj of first)assert.equal(obj.parent,null);
+   for(const obj of spawn())assert(first.includes(obj));
+   assert.deepEqual(track.made,before);
+ }
+ console.log('OK: traffic warmup, separate local trucks and reuse across 12 road resets');
+ process.exit(0);
+}
 if(process.env.TELEGRAM_TEST){
  assert.equal(doc.documentElement.lang,'en');
  assert.equal(g.perf.level,0,'Telegram enters the menu with high graphics');

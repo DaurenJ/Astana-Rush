@@ -1676,6 +1676,7 @@ function renderFrame(now) {
       window.__loadDone?.();
     }
   }
+  if (ready && state === 'menu') track.warmTraffic();
   const meters = Math.floor(player.st.distance);
   if (meters !== shownDistance) {
     shownDistance = meters;

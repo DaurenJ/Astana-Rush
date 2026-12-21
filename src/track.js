@@ -131,13 +131,34 @@ export function createTrack(scene) {
     });
   }
   const specialCars=new Set(['wcar','limo','police','govcar']);
+  function buildObstacle(type,localTruck=false,model=null,forcedModel=null){
+    made[type] = (made[type] || 0) + 1;
+    return (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+  }
+  // По одной модели в кадре меню. Не добавляем заготовки в сцену.
+  // Размеры колонн соответствуют spawnConvoy в events.js.
+  const warmQueue=['truck/local','rover','truck','bus','hatch','plow','sweeper','plow','sweeper','plow','trench'];
+  let warmIndex=0;
+  function warmTraffic(){
+    if(warmIndex>=warmQueue.length)return;
+    const key=warmQueue[warmIndex++];
+    const local=key==='truck/local', type=local?'truck':key;
+    const pool=pools[key] ||= [];
+    const target=key==='plow'?3:key==='sweeper'?2:1;
+    if(pool.length>=target)return;
+    const obj=buildObstacle(type,local);
+    obj.traverse(child=>{
+      const geo=child.geometry;
+      if(geo && !geo.boundingSphere && !child.isSkinnedMesh)geo.computeBoundingSphere();
+    });
+    pool.push(obj);
+  }
   const take = (type,localTruck=false,forcedModel=null) => {
     const model=type==='car'?(forcedModel||nextCar()):specialCars.has(type)?type:null;
     // Одинаковые модели переиспользуются и в потоке, и в манёврах такси.
     const key=localTruck?'truck/local':model?'fleet/'+model:type;
     const list = (pools[key] ||= []);
-    if (!list.length) made[type] = (made[type] || 0) + 1;
-    const o = list.pop() || (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    const o = list.pop() || buildObstacle(type,localTruck,model,forcedModel);
     if(type==='rover'){
       o.name='Crossing courier';
       o.scale.setScalar(1.22);
@@ -1319,7 +1340,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { warmTraffic, setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

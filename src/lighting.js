@@ -1,14 +1,31 @@
 import { uploadInstances } from './perf.js';
+import { weatherState } from './weather.js';
 // Свет степного неба. Один купол с текстурой, без полноэкранных фильтров.
+// Цветокоррекция — только через свет, туман и экспозицию: ни одного лишнего прохода.
 import * as THREE from 'three';
 
 const palettes = {
-  day:    ['#1759ac','#388ad8','#85c6f0','#cae7fa','#e4f2fc'],
+  day:    ['#1657aa','#3489d8','#7fc1ef','#c3e3f8','#dcedfa'],
   snow:   ['#486fa6','#7898be','#a5c4df','#d5e4ed','#eef5f8'],
   dawn:   ['#385494','#737fc2','#c4afd0','#ffccae','#ffe8cd'],
   sunset: ['#283d88','#7267aa','#d58498','#ffad71','#ffe1a2'],
   night:  ['#050f29','#0c1b42','#1e3362','#454779','#786084'],
-  polar:  ['#101c38','#1c2c4c','#344569','#565979','#89768a']
+  polar:  ['#0e1933','#1a2946','#30405f','#4b5270','#6f6a82'],
+  // дождь: низкая серая облачность; ночью — подсветка города снизу
+  rain:   ['#4f5e73','#6a7b91','#8d9db0','#adb9c6','#bfc9d3'],
+  rainnight:['#070c18','#0f1729','#1d273b','#2e374c','#423f52']
+};
+// Свет по режимам: небо, отражение от земли, солнце/луна, экспозиция, сила тени.
+// Ночь чуть темнее и холоднее, чтобы читались фонари; дождь — рассеянный свет.
+const LIGHT = {
+  day:      {sky:0xd8ecff,ground:0x8d8376,hemi:1.12,sun:0xfff0d4,power:2.42,exp:1.04,shade:1,   contact:.52,fog:.48},
+  snow:     {sky:0xe7efff,ground:0xc7d8ed,hemi:1.27,sun:0xfff5e9,power:1.42,exp:1.01,shade:.82, contact:.5, fog:.36},
+  dawn:     {sky:0xffe7f2,ground:0xc18d75,hemi:1.48,sun:0xffd1a2,power:1.85,exp:1.08,shade:1,   contact:.5, fog:.48},
+  sunset:   {sky:0xffe7f2,ground:0xc18d75,hemi:1.48,sun:0xffae68,power:1.85,exp:1.08,shade:1,   contact:.5, fog:.48},
+  night:    {sky:0x8ea6e6,ground:0x6f5d5c,hemi:1,   sun:0xa9c3ff,power:.6, exp:1.1, shade:.6,  contact:.44,fog:.4},
+  polar:    {sky:0x93a8dc,ground:0x6f7895,hemi:.96, sun:0xb4c8ff,power:.56,exp:1.08,shade:.55, contact:.42,fog:.36},
+  rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xdfe8f2,power:.95,exp:1,  shade:.38, contact:.64,fog:.3},
+  rainnight:{sky:0x8c9fcf,ground:0x6b5e5c,hemi:.94, sun:0x9fb6e6,power:.45,exp:1.08,shade:.4,  contact:.5, fog:.32}
 };
 const W = 2048, H = 512, horizon = H * 0.8;
 
@@ -68,7 +85,7 @@ function makeSky(scene) {
     [0,0.52,0.79,0.95,1].forEach((p,i)=>gradient.addColorStop(p,colors[i]));
     ctx.fillStyle=gradient; ctx.fillRect(0,0,W,H);
     const dusk=mode==='sunset', warm=dusk||mode==='dawn';
-    const dark=mode==='night'||mode==='polar';
+    const dark=mode==='night'||mode==='polar'||mode==='rainnight';
     const x=W*(dusk?0.789:0.711), y=horizon-(dusk?36:62);
     if(warm) {
       const glow=ctx.createRadialGradient(x,y,6,x,y,156);
@@ -77,13 +94,15 @@ function makeSky(scene) {
       ctx.fillStyle=glow; ctx.fillRect(0,0,W,H);
       ctx.fillStyle='#fffee9'; ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill();
     }
-    const base=dark?[56,68,105]:warm?[129,100,147]:[166,194,220];
-    const lit=dark?[117,124,162]:warm?[255,213,174]:[255,255,252];
-    const alpha=dark?(winter?0.56:0.17):winter?0.78:0.69;
+    const wet=mode==='rain'||mode==='rainnight';
+    const base=mode==='rainnight'?[38,42,58]:wet?[112,124,141]:dark?[56,68,105]:warm?[129,100,147]:[166,194,220];
+    const lit=mode==='rainnight'?[92,86,100]:wet?[192,201,212]:dark?[117,124,162]:warm?[255,213,174]:[255,255,252];
+    const alpha=wet?0.9:dark?(winter?0.56:0.17):winter?0.78:0.69;
+    const low=wet||winter?94:126;
     const data=pixels.data;
     for(let i=0;i<field.length;i++) {
       const row=i>>10, v=field[i];
-      const density=THREE.MathUtils.smoothstep(v,winter?94:126,171);
+      const density=THREE.MathUtils.smoothstep(v,low,171);
       const light=THREE.MathUtils.clamp(0.82+(field[i>=2048?i-2048:i]-v)*0.022-(v-143)*0.006,0,1);
       for(let k=0;k<3;k++) data[4*i+k]=base[k]+(lit[k]-base[k])*light;
       data[4*i+3]=255*density*alpha*Math.min(1,row/28,(191-row)/22);
@@ -101,7 +120,7 @@ function makeContacts(scene) {
   grad.addColorStop(0,'#ffffff'); grad.addColorStop(0.48,'#ffffffc0'); grad.addColorStop(1,'#ffffff00');
   g.fillStyle=grad; g.fillRect(0,0,64,64);
   const geo=new THREE.PlaneGeometry(1,1); geo.rotateX(-Math.PI/2);
-  const mat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),color:0x101931,
+  const mat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),color:0x101931,fog:false,
     depthWrite:false,transparent:true,toneMapped:false,opacity:0.52});
   const batch=new THREE.InstancedMesh(geo,mat,48);
   batch.name='Contact shadows'; batch.count=0; batch.frustumCulled=false;
@@ -113,7 +132,8 @@ function makeContacts(scene) {
     batch.setMatrixAt(batch.count++,matrix);
   }
   const vehicles=new Set(['car','bus','truck','tow','plow','sweeper','police','govcar','wcar','limo']);
-  return (st,objects,curb,quality) => {
+  const people=new Set(['walker','scooter']);
+  const update=(st,objects,curb,quality) => {
     batch.count=0;
     const h=Math.max(0,st.y-st.ground);
     const scale=1/(1+h*0.24);
@@ -121,11 +141,16 @@ function makeContacts(scene) {
     for(const o of objects) {
       if(batch.count>=48) break;
       const z=o.obj.position.z;
-      if(!o.obj.visible || z>8 || z<-(quality>=2?32:62) || !vehicles.has(o.type)) continue;
+      if(!o.obj.visible || z>8 || z<-(quality>=2?32:62)) continue;
+      // прохожие тоже «стоят» на земле: маленькое круглое пятно, только вблизи
+      if(people.has(o.type)) { if(z>-36) add(o.x,Math.max(0,o.obj.position.y),z,0.95,0.95); continue; }
+      if(!vehicles.has(o.type)) continue;
       add(o.x,0,z,o.p.w*1.48,o.p.len*1.23);
     }
     uploadInstances(batch);
   };
+  update.tone=(opacity,night)=>{ mat.opacity=opacity; mat.color.setHex(night?0x0a0f22:0x101931); };
+  return update;
 }
 
 export function createLighting(scene,sun,hemi,renderer,range) {
@@ -136,20 +161,25 @@ export function createLighting(scene,sun,hemi,renderer,range) {
   sun.shadow.camera.updateProjectionMatrix();
   function set(winter,night,period) {
     const warm=!night && (period==='dawn'||period==='sunset');
-    const mode=night?(winter?'polar':'night'):warm?period:winter?'snow':'day';
+    // дождь бывает только без снега; переключается в weather.set до вызова set()
+    const wet=weatherState.rain && !winter;
+    const mode=wet?(night?'rainnight':'rain'):night?(winter?'polar':'night'):warm?period:winter?'snow':'day';
+    const L=LIGHT[mode];
     const horizonColor=palettes[mode][4];
     scene.background=new THREE.Color(horizonColor);
     scene.fog.color.set(horizonColor);
-    scene.fog.near=range*(winter?0.36:night?0.4:0.48);
+    scene.fog.near=range*L.fog;
     paint(mode,winter);
-    hemi.color.set(night?0x91a8e2:warm?0xffe7f2:winter?0xe7efff:0xdaeeff);
-    hemi.groundColor.set(night?0x8b685c:winter?0xc7d8ed:warm?0xc18d75:0x91867b);
-    hemi.intensity=night?1.1:warm?1.48:winter?1.27:1.18;
-    sun.color.set(night?0xacc8ff:mode==='sunset'?0xffae68:warm?0xffd1a2:winter?0xfff5e9:0xffeed2);
-    sun.intensity=night?0.66:warm?1.85:winter?1.42:2.32;
-    renderer.toneMappingExposure=night?1.12:warm?1.08:winter?1.01:1.04;
-    if(warm) direction.set(mode==='sunset'?-5:5,7,-12);
-    else direction.set(-8,night?10:13,night?-6:6);
+    hemi.color.set(L.sky);
+    hemi.groundColor.set(L.ground);
+    hemi.intensity=L.hemi;
+    sun.color.set(L.sun);
+    sun.intensity=L.power;
+    sun.shadow.intensity=L.shade;
+    renderer.toneMappingExposure=L.exp;
+    contacts.tone(L.contact,night);
+    if(warm && !wet) direction.set(period==='sunset'?-5:5,7,-12);
+    else direction.set(-8,night?10:wet?16:13,night?-6:6);
     return horizonColor;
   }
   function follow(x) {

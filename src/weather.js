@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 
 const N = 1400;
+// Текущая погода для модулей, которые читают её внутри onChange (свет неба).
+export const weatherState = { rain: false, winter: false, night: false };
 export function createWeather(scene) {
   // снежинки — точки в коробке вокруг игрока; мир едет на нас, снег тоже
   const pos = new Float32Array(N * 3), sinPhase = new Float32Array(N), cosPhase = new Float32Array(N);
@@ -70,6 +72,7 @@ export function createWeather(scene) {
     set(v, n = night, rainOn=false) {
       on = !!v; night = !!n;
       wet=!!rainOn&&!on;
+      weatherState.rain=wet; weatherState.winter=on; weatherState.night=night;
       rain.visible=wet;
       rain.material.opacity=night ? .43 : .32;
       flakes.visible = on;

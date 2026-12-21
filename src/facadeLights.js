@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { skyReflection } from './lighting.js';
 
 const night = { value: 0 };
 export function setFacadeNight(on) { night.value = on ? 1 : 0; }
@@ -7,14 +6,12 @@ export function setFacadeNight(on) { night.value = on ? 1 : 0; }
 // Общая программа для всех домов. Свет добавляется до тональной коррекции и тумана.
 function facadeShader(shader) {
   shader.uniforms.uFacadeNight = night;
-  Object.assign(shader.uniforms, skyReflection);
   shader.vertexShader = 'attribute vec4 facadeCoord; varying vec4 vFacade;\n' +
     shader.vertexShader.replace('#include <project_vertex>', `
       #include <project_vertex>
       vFacade = facadeCoord;
     `);
   shader.fragmentShader = 'uniform float uFacadeNight; varying vec4 vFacade;\n' +
-    'uniform vec3 uEnvTop, uEnvHorizon, uEnvGround, uSunDir, uSunColor; uniform float uEnvStrength, uSunGlint;\n' +
     shader.fragmentShader.replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
       // Объём без лишних проходов: низ дома в мягкой тени тротуара и соседей,
@@ -22,19 +19,6 @@ function facadeShader(shader) {
       if (vFacade.w > 0.2 && vFacade.w < 0.8) {
         float hf = vFacade.y;
         diffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.16, hf)) * (0.97 + 0.07 * smoothstep(0.55, 1.0, hf));
-        // Стёкла отражают небо (днём голубое, на закате оранжевое) и ловят блик
-        // солнца. Стекло узнаём по цвету: голубовато-серое, не светлое.
-        vec3 gc = diffuseColor.rgb;
-        float gl = smoothstep(0.012, 0.06, gc.b - gc.r) * (1.0 - smoothstep(0.32, 0.55, dot(gc, vec3(0.2126, 0.7152, 0.0722))));
-        if (gl > 0.0) {
-          vec3 vd = normalize(vViewPosition);
-          vec3 rw = inverseTransformDirection(reflect(-vd, normal), viewMatrix);
-          float f1 = 1.0 - clamp(dot(normal, vd), 0.0, 1.0);
-          vec3 skyR = mix(uEnvHorizon, uEnvTop, smoothstep(0.02, 0.7, rw.y));
-          vec3 envR = mix(uEnvGround, skyR, smoothstep(-0.03, 0.03, rw.y));
-          float glint = pow(max(dot(rw, uSunDir), 0.0), 80.0) * uSunGlint;
-          totalEmissiveRadiance += gl * ((0.1 + 0.55 * f1 * f1 * f1) * uEnvStrength * envR + glint * uSunColor);
-        }
       }
       if (uFacadeNight > 0.0 && vFacade.w > 0.2 && vFacade.w < 0.8) {
         float height01 = vFacade.y;

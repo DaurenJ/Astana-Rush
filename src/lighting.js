@@ -69,6 +69,13 @@ function cloudField() {
 // Купол виден изнутри, поэтому на экране рисунок зеркален: +x в текстуре — левее на экране.
 // Высоты в пикселях текстуры (≈5.7 px на градус).
 const AHEAD = W * 0.75, BEHIND = W * 0.25;
+// Какие силуэты скрыть: здание уже стоит на улице (см. landmarks.js).
+const hidden = new Set();
+let repaint = null;
+export function setSkylineHidden(keys) {
+  hidden.clear(); for (const k of keys) hidden.add(k);
+  repaint?.();
+}
 function skylinePath(ctx, base) {
   const P = (pts, x0) => { ctx.beginPath(); ctx.moveTo(x0 + pts[0][0], base - pts[0][1]); for (const [x, y] of pts.slice(1)) ctx.lineTo(x0 + x, base - y); ctx.closePath(); ctx.fill(); };
   const R = (x, w, h) => ctx.fillRect(x - w / 2, base - h, w, h);
@@ -95,34 +102,42 @@ function blocks(ctx, base, from, to, seed, hMin, hMax, windows) {
 function landmarksAt(ctx, base, x0, gold, night, windows) {
   const { P, R } = skylinePath(ctx, base);
   // Абу-Даби Плаза: самая высокая, тонкая, со ступенчатым скосом
-  P([[-7,0],[-7,46],[-4,52],[0,60],[3,56],[7,48],[7,0]], x0 - 64);
+  if (!hidden.has('plaza')) P([[-7,0],[-7,46],[-4,52],[0,60],[3,56],[7,48],[7,0]], x0 - 64);
   // «Северное сияние»: три башни с волнистыми срезами
-  P([[-5,0],[-5,34],[0,38],[5,33],[5,0]], x0 - 102); P([[-5,0],[-5,41],[0,46],[5,40],[5,0]], x0 - 92); P([[-4,0],[-4,29],[0,33],[4,28],[4,0]], x0 - 83);
+  if (!hidden.has('lights')) { P([[-5,0],[-5,34],[0,38],[5,33],[5,0]], x0 - 102); P([[-5,0],[-5,41],[0,46],[5,40],[5,0]], x0 - 92); P([[-4,0],[-4,29],[0,33],[4,28],[4,0]], x0 - 83); }
   // «Изумрудные башни»: две призмы с наклонной кровлей
   P([[-5,0],[-5,38],[5,44],[5,0]], x0 + 34); P([[-4,0],[-4,30],[4,35],[4,0]], x0 + 46);
   // Хазрет Султан: купол на барабане и четыре минарета
-  R(x0 - 150, 22, 12); ctx.beginPath(); ctx.ellipse(x0 - 150, base - 12, 10, 11, 0, Math.PI, 0); ctx.fill();
-  for (const dx of [-15, -10, 10, 15]) { R(x0 - 150 + dx, 2, 26); P([[-1.4,26],[0,30],[1.4,26]], x0 - 150 + dx); }
+  if (!hidden.has('mosque')) {
+    R(x0 - 150, 22, 12); ctx.beginPath(); ctx.ellipse(x0 - 150, base - 12, 10, 11, 0, Math.PI, 0); ctx.fill();
+    for (const dx of [-15, -10, 10, 15]) { R(x0 - 150 + dx, 2, 26); P([[-1.4,26],[0,30],[1.4,26]], x0 - 150 + dx); }
+  }
   // Хан Шатыр: шатёр с вогнутыми стенками и смещённой вершиной со шпилем
   const tent = () => { ctx.beginPath(); ctx.moveTo(x0 + 66, base); ctx.quadraticCurveTo(x0 + 92, base - 8, x0 + 102, base - 40);
     ctx.lineTo(x0 + 104, base - 40); ctx.quadraticCurveTo(x0 + 110, base - 10, x0 + 136, base); ctx.closePath(); ctx.fill(); };
-  tent(); R(x0 + 103, 1, 46);
+  const khan = !hidden.has('khan');
+  if (khan) { tent(); R(x0 + 103, 1, 46); }
   // Пирамида
-  P([[-15,0],[0,19],[15,0]], x0 + 156);
+  if (!hidden.has('pyramid')) P([[-15,0],[0,19],[15,0]], x0 + 156);
   // Байтерек: ствол, «крона» веером и золотой шар
-  R(x0, 3, 30);
-  P([[-1.5,27],[-8,36],[-6,40],[0,33],[6,40],[8,36],[1.5,27]], x0);
+  const bai = !hidden.has('baiterek');
+  if (bai) {
+    R(x0, 3, 30);
+    P([[-1.5,27],[-8,36],[-6,40],[0,33],[6,40],[8,36],[1.5,27]], x0);
+  }
   const fill = ctx.fillStyle;
   ctx.fillStyle = gold;
-  ctx.beginPath(); ctx.arc(x0, base - 39.5, 4.2, 0, Math.PI * 2); ctx.fill();
+  if (bai) { ctx.beginPath(); ctx.arc(x0, base - 39.5, 4.2, 0, Math.PI * 2); ctx.fill(); }
   if (night) {
-    const glow = ctx.createRadialGradient(x0, base - 39.5, 2, x0, base - 39.5, 16);
-    glow.addColorStop(0, '#ffd97a88'); glow.addColorStop(1, '#ffd97a00');
-    ctx.fillStyle = glow; ctx.fillRect(x0 - 16, base - 56, 32, 32);
+    if (bai) {
+      const glow = ctx.createRadialGradient(x0, base - 39.5, 2, x0, base - 39.5, 16);
+      glow.addColorStop(0, '#ffd97a88'); glow.addColorStop(1, '#ffd97a00');
+      ctx.fillStyle = glow; ctx.fillRect(x0 - 16, base - 56, 32, 32);
+    }
     // контурная подсветка Хан Шатыра и огни башен
-    ctx.fillStyle = '#9fd8ff40'; tent();
+    if (khan) { ctx.fillStyle = '#9fd8ff40'; tent(); }
     ctx.fillStyle = windows[0];
-    for (const [x, top] of [[-64, 52], [-92, 40], [-102, 33], [34, 37], [46, 29]])
+    for (const [x, top] of [...(hidden.has('plaza') ? [] : [[-64, 52]]), ...(hidden.has('lights') ? [] : [[-92, 40], [-102, 33]]), [34, 37], [46, 29]])
       for (let y = 4; y < top; y += 3) for (let dx = -3; dx <= 3; dx += 2) if (((x * 7 + y * 13 + dx * 5) & 7) < 2) ctx.fillRect(x0 + x + dx, base - y, 1, 1);
   }
   ctx.fillStyle = fill;
@@ -177,16 +192,14 @@ function makeSky(scene) {
   layer.width=1024; layer.height=192;
   const lc=layer.getContext('2d'), pixels=lc.createImageData(1024,192);
   let previous='';
-  return function paint(mode,winter) {
-    const key=mode+String(winter);
-    if(previous===key) return;
-    previous=key;
+  let current=null;
+  // Сборка неба из готового слоя облаков: дёшево, вызывается и при смене силуэта.
+  function compose(mode) {
     const colors=palettes[mode];
     const gradient=ctx.createLinearGradient(0,0,0,horizon);
     [0,0.52,0.79,0.95,1].forEach((p,i)=>gradient.addColorStop(p,colors[i]));
     ctx.fillStyle=gradient; ctx.fillRect(0,0,W,H);
     const dusk=mode==='sunset', warm=dusk||mode==='dawn';
-    const dark=mode==='night'||mode==='polar'||mode==='rainnight';
     const x=W*(dusk?0.789:0.711), y=horizon-(dusk?36:62);
     if(warm) {
       const glow=ctx.createRadialGradient(x,y,6,x,y,156);
@@ -195,6 +208,18 @@ function makeSky(scene) {
       ctx.fillStyle=glow; ctx.fillRect(0,0,W,H);
       ctx.fillStyle='#fffee9'; ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill();
     }
+    ctx.drawImage(layer,0,horizon-384,W,384);
+    paintSkyline(ctx,mode);
+    texture.needsUpdate=true;
+  }
+  repaint=()=>{ if(current) compose(current); };
+  return function paint(mode,winter) {
+    const key=mode+String(winter);
+    if(previous===key) return;
+    previous=key;
+    current=mode;
+    const dusk=mode==='sunset', warm=dusk||mode==='dawn';
+    const dark=mode==='night'||mode==='polar'||mode==='rainnight';
     const wet=mode==='rain'||mode==='rainnight';
     const base=mode==='rainnight'?[38,42,58]:wet?[112,124,141]:dark?[56,68,105]:warm?[129,100,147]:[166,194,220];
     const lit=mode==='rainnight'?[92,86,100]:wet?[192,201,212]:dark?[117,124,162]:warm?[255,213,174]:[255,255,252];
@@ -209,9 +234,7 @@ function makeSky(scene) {
       data[4*i+3]=255*density*alpha*Math.min(1,row/28,(191-row)/22);
     }
     lc.putImageData(pixels,0,0);
-    ctx.drawImage(layer,0,horizon-384,W,384);
-    paintSkyline(ctx,mode);
-    texture.needsUpdate=true;
+    compose(mode);
   };
 }
 

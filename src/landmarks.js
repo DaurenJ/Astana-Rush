@@ -1,5 +1,6 @@
 import { skipHiddenTransforms } from './perf.js';
 import { lightFacades } from './facadeLights.js';
+import { setSkylineHidden } from './lighting.js';
 // Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
 // остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
@@ -1295,8 +1296,23 @@ export function createLandmarks(scene) {
     const it=mallBetween(s-.1,s+.1);
     return it?.make===megaSilkWay?'MEGA Silk Way':it?.make===keruen?'Keruen':null;
   }
+  // Силуэт на горизонте (lighting.js) не дублирует здание, которое уже стоит на улице:
+  // пока оно впереди и ещё ~800 м после него, его дальняя копия в небе скрыта.
+  const SKYLINE_KEY = new Map([[baiterek,'baiterek'],[khanShatyr,'khan'],[abuDhabiPlaza,'plaza'],
+    [northernLights,'lights'],[hazretSultan,'mosque'],[pyramid,'pyramid']]);
+  let skylineKey = '';
+  function syncSkyline(d) {
+    const hide = [];
+    for (let i=firstAt(d-800);i<plan.length && plan[i].s<=d+600;i++) {
+      const k = SKYLINE_KEY.get(plan[i].make);
+      if (k && !hide.includes(k)) hide.push(k);
+    }
+    const key = hide.sort().join();
+    if (key !== skylineKey) { skylineKey = key; setSkylineHidden(hide); }
+  }
   function update(d) {
     ensure(d);
+    syncSkyline(d);
     let label = null;
     waterS = null;
     for (const o of objs.values()) o.obj.visible = false;

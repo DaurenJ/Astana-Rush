@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { convertClips, alignPeopleClips } from './retarget.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let src = null, clips = {};
 // горожане Quaternius (assets/people/*.glb): у каждого свой скелет и анимации Idle/Walk/Walk_Carry/SitDown
@@ -65,6 +66,15 @@ const dyes = {
   youth: [[185,78,21],[65,54,157],[32,52,93]],
   woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105],[36,53,91]]
 };
+// Комплекты для мужчины из Meshy: куртка, брюки, футболка под курткой.
+// Серый пуховик и синие джинсы в текстуре разделяются по цвету, лицо и волосы не трогаем.
+const MAN_OUTFITS = [
+  { shirt:[24,99,99],  jacket:[32,44,72],  pants:[30,30,34] },    // тёмно-синий пуховик, чёрные брюки
+  { shirt:[127,54,40], jacket:[28,28,30],  pants:[78,80,84] },    // чёрная куртка, серые брюки
+  { shirt:[200,190,170], jacket:[74,80,52], pants:null },         // хаки, джинсы
+  { shirt:[32,52,93],  jacket:[96,34,40],  pants:[26,26,30] },    // бордовая куртка, чёрные джинсы
+  { shirt:[24,99,99],  jacket:[140,112,80], pants:[58,58,62] },   // бежевое пальто, тёмно-серые брюки
+];
 function coat(q, material, kind, variant) {
   if (!variant || !material.map || !dyes[kind]) return material;
   const cache = q.variants ||= [];
@@ -75,9 +85,25 @@ function coat(q, material, kind, variant) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(material.map.image,0,0,384,384);
     const data = ctx.getImageData(0,0,384,384), pixels = data.data;
-    const dye = dyes[kind][variant-1];
+    const outfit = kind==='man' ? MAN_OUTFITS[variant-1] : null;
+    const dye = outfit ? outfit.shirt : dyes[kind][variant-1];
     for (let i=0; i<pixels.length; i+=4) {
       const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
+      if (outfit) {
+        const hi=Math.max(r,g,b), lo=Math.min(r,g,b), avg=(r+g+b)/3;
+        // серый пуховик: почти без цвета, средняя яркость (волосы и обувь темнее)
+        if (hi-lo<=20 && avg>=46 && avg<=104 && b>=r-4) {
+          const k=avg/68;
+          for(let j=0;j<3;j++) pixels[i+j]=Math.min(255,outfit.jacket[j]*k*1.35);
+          continue;
+        }
+        // джинсы: тёмно-синие
+        if (outfit.pants && r<42 && g<70 && b>=44 && b-r>=28) {
+          const k=b/68;
+          for(let j=0;j<3;j++) pixels[i+j]=Math.min(255,outfit.pants[j]*k*1.5);
+          continue;
+        }
+      }
       const cloth = kind==='woman' ? r>85 && r>=g && r-g<39 && g-b>=0 && g-b<38 && r-b<56
         : b-r>22 && b-g>12 && (kind==='man' ? b>85 && b<150 : b>104);
       if (!cloth) continue;
@@ -99,6 +125,17 @@ function coat(q, material, kind, variant) {
 let winter=false;
 export function setPeopleWinter(on) { winter=on; }
 const knit = new THREE.TorusGeometry(.149,.045,6,20);
+// шапка: купол и отворот; координаты в пространстве кости головы
+const hatY=.168, hatZ=.012;
+// Одна сетка на все шапки: купол и отворот слиты, один вызов отрисовки на человека.
+const beanie = (() => {
+  const crown = new THREE.SphereGeometry(.156,14,8,0,Math.PI*2,0,Math.PI/2).toNonIndexed();
+  crown.scale(1,1.3,1.12); crown.translate(0,hatY,0);
+  const cuff = new THREE.TorusGeometry(.152,.028,6,18).toNonIndexed();
+  cuff.rotateX(Math.PI/2); cuff.scale(1.02,1.15,1.12); cuff.translate(0,hatY+.008,0);
+  for (const g of [crown,cuff]) g.deleteAttribute('uv');
+  return mergeGeometries([crown,cuff]);
+})();
 const parcel = new THREE.BoxGeometry(.235,.275,.144);
 const handle = new THREE.TorusGeometry(.065,.009,4,10,Math.PI);
 const packBody=new THREE.CapsuleGeometry(.144,.135,4,12);
@@ -159,6 +196,16 @@ function dress(g,root,kind,anim) {
     scarf.visible=winter;
     neck.add(scarf);
   }
+  // Зимой мужчины в вязаной шапке (в цвет шарфа, иногда тёмной). Видна только зимой.
+  let hat;
+  const head=root.getObjectByName('mixamorigHead');
+  if(head && kind==='man' && scarf){
+    const wool=Math.random()<.45 ? roleMat('knit',pick([0x2b2f36,0x3a3f48,0x1f2a3a])) : scarf.material;
+    hat=new THREE.Mesh(beanie,wool);
+    hat.position.z=hatZ; hat.rotation.x=-.12;   // чуть на затылок: лоб открыт
+    hat.visible=winter;
+    head.add(hat);
+  }
   if(wrist && anim!=='offer' && !student && Math.random()<.48){
     bag=new THREE.Group();
     const paper=new THREE.Mesh(parcel,roleMat('paper',pick([0xd8a861,0x227b76,0x924559])));
@@ -170,6 +217,7 @@ function dress(g,root,kind,anim) {
   }
   return (phase)=>{
     if(scarf) scarf.visible=winter;
+    if(hat) hat.visible=winter;
     if(bag){
       wrist.getWorldPosition(bag.position);
       g.worldToLocal(bag.position);
@@ -307,7 +355,7 @@ function makeQ(kind, anim, t) {
   if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
-  const variant = pupil(kind) ? dyes[base].length : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : Math.floor(Math.random()*3)) : 0;
+  const variant = pupil(kind) ? dyes[base].length : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : base==='man' ? Math.floor(Math.random()*(MAN_OUTFITS.length+1)) : Math.floor(Math.random()*3)) : 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;

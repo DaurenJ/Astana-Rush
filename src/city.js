@@ -78,9 +78,20 @@ function litTexture(rx, ry) {
     c.width = c.height = 512;                       // 8×8 окон
     const g = c.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
-    const warm = ['#ffd58a', '#ffe2a8', '#ffc670', '#fff1cf', '#cfe6ff'];
+    const warm = ['#ffd58a', '#ffe2a8', '#ffc670', '#fff1cf', '#ffb85c'];
+    let seed = 913;
+    const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216;
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      if (Math.random() < 0.45) { g.fillStyle = warm[(Math.random() * warm.length) | 0]; g.fillRect(x * 64 + 17, y * 64 + 13, 30, 36); }
+      if (r() >= 0.45) continue;
+      const X = x * 64 + 17, Y = y * 64 + 13, kind = r();
+      // свет из глубины комнаты: ярче внизу у подоконника
+      const col = kind < 0.08 ? '#9fc2ff' : warm[(r() * warm.length) | 0];
+      const grad = g.createLinearGradient(0, Y, 0, Y + 36);
+      grad.addColorStop(0, col + (kind < 0.3 ? '99' : 'cc')); grad.addColorStop(1, col);
+      g.fillStyle = grad; g.fillRect(X, Y, 30, 36);
+      if (kind > 0.55) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(X, Y, 8, 36); g.fillRect(X + 22, Y, 8, 36); }   // шторы
+      else if (kind > 0.4) { g.fillStyle = 'rgba(0,0,0,0.45)'; for (let k = 0; k < 18; k += 4) g.fillRect(X, Y + k, 30, 2); }   // жалюзи
+      if (r() < 0.25) { g.fillStyle = 'rgba(30,20,10,0.6)'; g.fillRect(X + 4 + r() * 16, Y + 26, 7, 10); }   // цветок на подоконнике
     }
     return c;
   })();
@@ -118,7 +129,7 @@ function applyNight(m, on) {
 }
 export function setCityNight(on) {
   setFacadeNight(on);
-  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.16 : 0);
+  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.035 : 0);   // лёгкий отсвет стен, окна — в шейдере
   nightOn = on;
   if (retail) retail.emissiveIntensity = on ? 0.88 : 0.18;
   for (const m of FACADES) if (!!m.userData.lightsOn !== on) applyNight(m, on);
@@ -687,7 +698,9 @@ export function setCityModels(models) {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       o.material.roughness = 0.75; o.material.metalness = 0;
-      o.material.emissiveMap = o.material.map;            // ночью окна слегка светятся
+      // ночью светятся только окна: маску стекла строит шейдер фасада (facadeLights.js)
+      o.material.userData.meshyWindows = true;
+      o.material.emissiveMap = o.material.map;
       o.material.emissive = new THREE.Color(0);
       CM_NIGHT.push(o.material);
       o.castShadow = false; o.receiveShadow = false;

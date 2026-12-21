@@ -37,6 +37,22 @@ function facadeShader(shader) {
                   + trim * (0.42 * crown * rib + 0.22 * smoothstep(0.97,0.99,height01));
         float fadeF = 1.0 - smoothstep(85.0, 285.0, length(vViewPosition));
         totalEmissiveRadiance += glow * (0.13 + 0.67 * diffuseColor.rgb) * fadeF;
+        #ifdef FACADE_WINDOWS
+        // Окна в текстуре Meshy: голубовато-серое стекло на светлой или кирпичной
+        // стене. Светим только стекло, по квартирам вразнобой, тёплым светом.
+        vec3 base = diffuseColor.rgb;
+        float lumW = dot(base, vec3(0.2126, 0.7152, 0.0722));
+        float glass = smoothstep(0.012, 0.06, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW));
+        float heightM = (vFacade.w - 0.25) * 800.0;
+        // сплошное бирюзовое остекление офисов: ячейки мельче, свет тусклее и холоднее
+        float office = smoothstep(0.08, 0.2, base.g - base.r);
+        vec2 cell = floor(vec2(vFacade.x * mix(70.0, 120.0, office), vFacade.y * heightM / mix(3.1, 1.6, office)));
+        float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float on = step(mix(0.5, 0.62, office), rnd) * smoothstep(0.03, 0.08, vFacade.y);
+        vec3 tint = fract(rnd * 7.13) > 0.88 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.86, 0.62), fract(rnd * 3.7));
+        tint = mix(tint, vec3(0.78, 0.86, 0.95), office);
+        totalEmissiveRadiance += tint * glass * on * (0.5 + 0.6 * fract(rnd * 5.3)) * mix(1.0, 0.32, office) * (0.35 + 0.65 * fadeF);
+        #endif
       }
     `);
 }
@@ -59,6 +75,7 @@ export function lightFacades(root, style = 'warm') {
       if (!m?.isMeshStandardMaterial || m.transparent || m.userData.led) continue;
       if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && m.onBeforeCompile !== facadeShader) continue;
       m.onBeforeCompile = facadeShader;
+      if (m.userData.meshyWindows && !('FACADE_WINDOWS' in (m.defines || {}))) { m.defines = { ...m.defines, FACADE_WINDOWS: '' }; m.needsUpdate = true; }
       active = true;
     }
     if (!active || geo.hasAttribute('facadeCoord')) return;
@@ -73,7 +90,8 @@ export function lightFacades(root, style = 'warm') {
       data[i*4] = pack(phase / 32);
       data[i*4+1] = pack((p.y - bounds.min.y) / (size.y || 1));
       data[i*4+2] = style === 'cool' ? 65535 : 0;
-      data[i*4+3] = 32768;
+      // w: метка фасада (0.25…0.5) и заодно высота дома для шага этажей в шейдере
+      data[i*4+3] = pack(0.25 + Math.min(size.y, 200) / 800);
     }
     geo.setAttribute('facadeCoord', new THREE.BufferAttribute(data,4,true));
   });

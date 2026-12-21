@@ -106,11 +106,11 @@ function blocks(ctx, base, from, to, seed, hMin, hMax, windows) {
 function landmarksAt(ctx, base, x0, gold, night, windows) {
   const { P, R } = skylinePath(ctx, base);
   // Абу-Даби Плаза: самая высокая, тонкая, со ступенчатым скосом
-  if (!hidden.has('plaza')) P([[-7,0],[-7,46],[-4,52],[0,60],[3,56],[7,48],[7,0]], x0 - 64);
+  if (!hidden.has('plaza')) P([[-7,0],[-7,46],[-4,52],[0,60],[3,56],[7,48],[7,0]], x0 - 28);
   // «Северное сияние»: три башни с волнистыми срезами
   if (!hidden.has('lights')) { P([[-5,0],[-5,34],[0,38],[5,33],[5,0]], x0 - 102); P([[-5,0],[-5,41],[0,46],[5,40],[5,0]], x0 - 92); P([[-4,0],[-4,29],[0,33],[4,28],[4,0]], x0 - 83); }
   // «Изумрудные башни»: две призмы с наклонной кровлей
-  P([[-5,0],[-5,38],[5,44],[5,0]], x0 + 34); P([[-4,0],[-4,30],[4,35],[4,0]], x0 + 46);
+  P([[-5,0],[-5,38],[5,44],[5,0]], x0 + 22); P([[-4,0],[-4,30],[4,35],[4,0]], x0 + 34);
   // Хазрет Султан: купол на барабане и четыре минарета
   if (!hidden.has('mosque')) {
     R(x0 - 150, 22, 12); ctx.beginPath(); ctx.ellipse(x0 - 150, base - 12, 10, 11, 0, Math.PI, 0); ctx.fill();
@@ -141,7 +141,7 @@ function landmarksAt(ctx, base, x0, gold, night, windows) {
     // контурная подсветка Хан Шатыра и огни башен
     if (khan) { ctx.fillStyle = '#9fd8ff40'; tent(); }
     ctx.fillStyle = windows[0];
-    for (const [x, top] of [...(hidden.has('plaza') ? [] : [[-64, 52]]), ...(hidden.has('lights') ? [] : [[-92, 40], [-102, 33]]), [34, 37], [46, 29]])
+    for (const [x, top] of [...(hidden.has('plaza') ? [] : [[-28, 52]]), ...(hidden.has('lights') ? [] : [[-92, 40], [-102, 33]]), [22, 37], [34, 29]])
       for (let y = 4; y < top; y += 3) for (let dx = -3; dx <= 3; dx += 2) if (((x * 7 + y * 13 + dx * 5) & 7) < 2) ctx.fillRect(x0 + x + dx, base - y, 1, 1);
   }
   ctx.fillStyle = fill;
@@ -298,6 +298,8 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     scene.background=new THREE.Color(horizonColor);
     scene.fog.color.set(horizonColor);
     scene.fog.near=range*L.fog;
+    // Keep the last street façades distinct without spawning more scenery.
+    scene.fog.far=range*(wet ? 1.05 : 1.17);
     paint(mode,winter);
     hemi.color.set(L.sky);
     hemi.groundColor.set(L.ground);

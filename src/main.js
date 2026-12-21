@@ -272,7 +272,7 @@ weather.onChange((on, night, rain) => {
   setCityNight(night);
   setVehiclesNight(night,period);
   landmarks.setNight(night, fogC);
-  courierLight.intensity = courierBase = night ? 7 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
+  courierLight.intensity = courierBase = night ? (on ? 2.4 : 7) : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
 });
 const WINTER_CHANCE = 0.33, NIGHT_CHANCE = 0.25;
 // ночью курьера мягко подсвечивает «свет витрин» — чтобы его было видно
@@ -1496,7 +1496,7 @@ function step(dt) {
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left) || placeLabel;
   updateInspector(dt);
   weather.update(dt, speed, player.st.x,perf.level);
-  courierLight.intensity=courierBase+world.syncStreetLights(player.st.x,perf.level)*3.2;
+  courierLight.intensity=courierBase+world.syncStreetLights(player.st.x,perf.level)*(weather.winter && weather.night ? 1.35 : 3.2);
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
     const tr = turns.update(dt, { d: player.st.distance, state, lane: player.st.lane });

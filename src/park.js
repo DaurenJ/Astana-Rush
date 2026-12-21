@@ -351,11 +351,11 @@ export function createParkPath({center,len,canvasTex,grain,meadow,addProp,scroll
     }
     grain(g,w,h,19);
   },1,len/12);
-  const grass=canvasTex(256,256,meadow,44/6,(len+70)/6);
+  const grass=canvasTex(256,256,meadow,44/18,(len+70)/18);
   const winterGrass=canvasTex(256,256,(g,w,h)=>{
     g.fillStyle='#dce7f3';g.fillRect(0,0,w,h);grain(g,w,h,19);
   },44/6,(len+70)/6);
-  scrollers.push({tex:path,tile:12},{tex:grass,tile:6},{tex:winterGrass,tile:6});
+  scrollers.push({tex:path,tile:12},{tex:grass,tile:18},{tex:winterGrass,tile:6});
   const plants=[];
   for(const side of [-1,1])for(let j=0;j<Math.ceil(len/18);j++){
     const trees=new THREE.Mesh(grove(false),surface);

@@ -98,6 +98,18 @@ function meadow(g,w,h){
     g.fillStyle=i%2?'#284c2814':'#e3e99316';
     g.fillRect(i*w/4,0,w/4,h);
   }
+  // Broad, seamless changes in grass colour, baked once at load time.
+  for(let i=0;i<8;i++){
+    const x=(i*.618%1)*w,y=(i*.37%1)*h,r=w*(.2+.07*(i%3));
+    for(const dx of [-w,0,w])for(const dy of [-h,0,h]){
+      const a=x+dx,b=y+dy;
+      if(a+r<0||b+r<0||a-r>w||b-r>h)continue;
+      const wash=g.createRadialGradient(a,b,0,a,b,r);
+      wash.addColorStop(0,i%2?'#2763419c':'#c9c65c96');
+      wash.addColorStop(1,i%2?'#27634100':'#c9c65c00');
+      g.fillStyle=wash;g.fillRect(a-r,b-r,2*r,2*r);
+    }
+  }
   let seed=51;
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)/16777216;
   for(const tint of ['#38552c52','#ddeb814a','#39704055']){
@@ -375,13 +387,13 @@ export function createWorld(scene) {
   const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
   // газон за тротуаром и земля до горизонта
-  const turf=canvasTex(256,256,meadow,300,300);
+  const turf=canvasTex(256,256,meadow,100,100);
   const whiteTurf=canvasTex(256,256,(g,w,h)=>{
     g.fillStyle='#d1dae0';g.fillRect(0,0,w,h);
     grain(g,w,h,24);
   },300,300);
   scrollers.push({tex:whiteTurf,tile:6});
-  scrollers.push({tex:turf,tile:6});
+  scrollers.push({tex:turf,tile:18});
   const lawn = new THREE.Mesh(
     new THREE.PlaneGeometry(1800, 1800),
     new THREE.MeshStandardMaterial({ map:turf, roughness:1 }),

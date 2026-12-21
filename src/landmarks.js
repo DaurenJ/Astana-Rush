@@ -51,6 +51,9 @@ function fromModel(src, H) {
     if (!o.isMesh) return;
     o.castShadow = false; o.receiveShadow = false;
     o.material = o.material.clone();
+    // Loaded landmarks use the same distance haze as procedural ones.
+    o.material.fog = false;
+    if (o.material.map && !o.material.emissiveMap) o.material.emissiveMap = o.material.map;
     o.material.userData.base = o.material.color.clone();
     o.material.userData.baseE = (o.material.emissive || new THREE.Color(0)).clone();
   });
@@ -1327,6 +1330,7 @@ export function createLandmarks(scene) {
   // пока оно впереди и ещё ~800 м после него, его дальняя копия в небе скрыта.
   const SKYLINE_KEY = new Map([[baiterek,'baiterek'],[khanShatyr,'khan'],[abuDhabiPlaza,'plaza'],
     [northernLights,'lights'],[hazretSultan,'mosque'],[pyramid,'pyramid']]);
+  let nightHaze = false;
   let skylineKey = '';
   function syncSkyline(d) {
     const hide = [];
@@ -1356,7 +1360,7 @@ export function createLandmarks(scene) {
       o.obj.position.set(it.x, 0, -ahead);
       // дымка: чем дальше, тем ближе к цвету неба
       const dist = Math.hypot(it.x, ahead);
-      const f = THREE.MathUtils.clamp((dist - 70) / 420, 0, 0.78);
+      const f = THREE.MathUtils.smoothstep(dist, 85, 515) * (nightHaze ? 0.56 : 0.78);
       for (const m of o.mats) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.6);
@@ -1422,6 +1426,7 @@ export function createLandmarks(scene) {
 
   // ночь: дымка к ночному небу, здания подсвечены прожекторами снизу
   function setNight(on, skyColor) {
+    nightHaze = on;
     SKY.set(skyColor);
     setBridgeNight(on);
     for (const o of objs.values()) for (const m of o.mats) {
@@ -1431,7 +1436,7 @@ export function createLandmarks(scene) {
       }
       if(m.userData.nightEdge)m.emissiveIntensity=on?2.4:.38;
       m.userData.baseEday ||= m.userData.baseE.clone();
-      m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(0.32).add(m.userData.baseEday) : m.userData.baseEday);
+      m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(0.47).add(m.userData.baseEday) : m.userData.baseEday);
     }
   }
 

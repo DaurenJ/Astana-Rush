@@ -2318,6 +2318,7 @@ export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, poli
 // Кузова транспорта отражают небо так же, как основной поток машин.
 // Материалы общие, поэтому шейдер назначается каждому только один раз.
 function glossy(obj) {
+  obj.userData.glossyBody = true;
   obj.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) skyGloss(m); });
   return obj;
 }

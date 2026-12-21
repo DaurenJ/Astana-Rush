@@ -2,6 +2,7 @@
 // Так у машины или дома вместо 10–30 вызовов отрисовки остаётся 3–6 — это главное для телефонов.
 // Не трогаем: скелетные и инстанс-меши, меши с массивом материалов и всё, что помечено userData.keep
 // (или лежит внутри помеченной группы) — подвижные части: двери, крылья, руки, ковш и т.п.
+import { skyGloss } from './fleet.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -21,11 +22,15 @@ function plain(m) {
   return m.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors && !m.userData.live &&
     m.emissive.getHex() === 0 && !m.alphaMap && !m.normalMap;
 }
-function sharedMat(m) {
+function sharedMat(m, body) {
   const r = m.roughness < 0.55 ? 0.35 : 0.8, mt = m.metalness < 0.3 ? 0 : 0.6;   // крупные корзины — меньше материалов
-  const key = r + '|' + mt + '|' + (m.flatShading ? 1 : 0) + '|' + m.side;
+  const key = (body ? 'vehicle|' : '') + r + '|' + mt + '|' + (m.flatShading ? 1 : 0) + '|' + m.side;
   let s = shared.get(key);
-  if (!s) shared.set(key, (s = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: mt, flatShading: m.flatShading, side: m.side })));
+  if (!s) {
+    s = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: mt, flatShading: m.flatShading, side: m.side });
+    if (body) skyGloss(s);
+    shared.set(key,s);
+  }
   return s;
 }
 
@@ -70,7 +75,7 @@ export function bake(root, opt = {}) {
       for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
       if (g.attributes.color) g.deleteAttribute('color');
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      material = sharedMat(material);
+      material = sharedMat(material, root.userData.glossyBody);
     }
     const sig = Object.keys(g.attributes).sort().join(',');
     const key = material.uuid + '|' + sig + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0);

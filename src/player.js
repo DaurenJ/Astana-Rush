@@ -552,7 +552,8 @@ export function createPlayer(scene) {
     if (name==='jump') a.paused=true; // выбор кадра определяется траекторией
     if (name==='slide') {a.setDuration(CFG.slideTime);a.paused=true;}
     if (name==='give') a.setDuration(GIVE_TIME);
-    if (name==='stumble') a.setDuration(STUMBLE_TIME);
+    if (name==='stumble') a.setDuration(contact?.duration ?? STUMBLE_TIME);
+    if (name==='fall') a.setDuration(contact?.fallTime ?? 1.2);
     for (const item of hero.layers) item.from=item.weight;
     hero.fadeTime=0;
     hero.fadeDuration=fade;
@@ -762,6 +763,63 @@ export function createPlayer(scene) {
     if(hero.current==='give') takeFromBack(bag,scale,elapsed);
   }
 
+  // Удар хранит только числа, без ссылок на машины, которые возвращаются в пул.
+  let contact=null;
+  function react(hit,speed,side=false){
+    if(!hit){contact=null;return;}
+    const heavy=['bus','truck','plow','sweeper','tow'].includes(hit.type);
+    const kind=side?'side':heavy?'heavy':hit.type==='walker'?'walker':
+      hit.p.top?'car':hit.p.y0>.55?'high':hit.p.block?'solid':'trip';
+    const dir=Math.sign(st.x-hit.x)||Math.sign(st.fromX-hit.x)||(st.x>0?-1:1);
+    const closing=Math.max(0,speed+(hit.k?hit.k*speed:hit.v||0));
+    const force=.65+.35*THREE.MathUtils.smoothstep(closing,5,32);
+    const trip=kind==='trip', brush=kind==='walker'||side;
+    const duration=side ? .36 : brush ? .46 : trip ? .57 : heavy ? .72 : .6;
+    contact={kind,dir,force,age:0,duration,
+      fallTime:trip ? .96 : brush?1.22:heavy?1.16:1.04,
+      // Скользим только при спотыкании или касании прохожего.
+      coast:trip ? .25 : brush ? .12 : 0, drift:trip?Math.min(.88,speed*.058):brush ? .13 : 0,
+      shake:(side ? .33 : brush ? .27 : trip ? .49 : heavy ? .85 : .63)*force,
+      buzz:Math.round((brush?24:trip?38:heavy?85:54)*force)};
+    return contact;
+  }
+
+  // Средняя скорость за кадр по кривой торможения с конечным путём.
+  function coastSpeed(dt){
+    if(!contact?.coast || contact.age>=contact.coast || dt<=0)return 0;
+    const a=1-contact.age/contact.coast,b=Math.max(0,a-dt/contact.coast);
+    return contact.drift*(a*a-b*b)/dt;
+  }
+
+  function contactPose(h){
+    if(!contact || (hero.current!=='stumble' && hero.current!=='fall'))return;
+    const {age,dir,force,kind,duration}=contact;
+    const fatal=hero.current==='fall';
+    const t=age/(fatal?contact.fallTime:duration);
+    const weight=force*(reducedMotion.matches ? .32 : 1);
+    const kick=weight*smooth(t,0,.14)*(1-smooth(t,.18,.64));
+    const settle=weight*smooth(t,.12,.55)*(fatal?1:1-smooth(t,.55,1));
+    const twist=dir*(kick+.64*settle);
+    if(kind==='walker'||kind==='side'){
+      // Уводим плечо от контакта и разворачиваемся в сторону отскока.
+      h.position.x=dir*(.13*kick+.21*settle);
+      h.rotation.z=-dir*.16*kick;
+      h.rotation.y-=twist*(kind==='side' ? .49 : .78);
+    }else if(kind==='trip'){
+      // Нога задержалась, центр тяжести продолжает двигаться вперёд.
+      h.rotation.x-=.24*kick;
+      h.rotation.y+=.17*twist;
+      h.position.z-=.09*kick;
+    }else{
+      // Прямой удар отбрасывает назад. У высокого препятствия пригибаем голову.
+      const push=kind==='heavy'?1:kind==='car' ? .72 : .52;
+      h.position.z+=push*(.32*kick+.23*settle);
+      h.rotation.x+=push*.21*kick;
+      h.rotation.y-=twist*push*.42;
+      if(kind==='high' && hero.head)hero.head.rotateX(.28*kick);
+    }
+  }
+
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
     const want = st.celebrate ? 'victory' : st.menu ? 'idle' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
@@ -804,6 +862,7 @@ export function createPlayer(scene) {
       heroDress.bag.scale.setScalar(heroDress.scale * Math.max(0.001, back));
     }
     const h = hero.holder;
+    h.position.x=0;h.rotation.z=0;
     // курьер всегда спиной к камере — как в забеге
     h.rotation.y = 0;
     if (st.celebrate) { h.rotation.x = 0; h.position.set(0, 0, 0); return; }
@@ -821,11 +880,16 @@ export function createPlayer(scene) {
       ridePose(hero, hero.ride, st.slideT > 0);
     }else h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
     followMotion(dt,speed);
+    contactPose(h);
   }
 
   function celebrate() { st.celebrate = true; }
   // споткнулся (инспектор остановил, разбил самокат)
-  function stumble() { st.stumbleT = STUMBLE_TIME; }
+  function stumble(hit=null,speed=0) {
+    const response=react(hit,speed);
+    st.stumbleT=response?.duration ?? STUMBLE_TIME;
+    return response;
+  }
 
   // передать сумку: курьер останавливается и протягивает руку
   let takeaway=null;
@@ -857,9 +921,13 @@ export function createPlayer(scene) {
   }
 
   // столкновение: падение, мир останавливается (это делает main)
-  function die() {
+  function die(hit,speed) {
+    const response=react(hit,speed);
     st.dead = true;
+    st.vy=Math.min(0,st.vy);
+    st.stumbleT=0;
     st.slideT = 0; st.slideAfterLand = false;
+    return response;
   }
   function setGround(h) { st.ground = h; }
   // принудительно перейти в полосу (к точке доставки)
@@ -870,15 +938,18 @@ export function createPlayer(scene) {
   }
 
   // задел машину боком при смене полосы — отскок обратно в прежнюю полосу
-  function bounce() {
+  function bounce(hit,speed) {
+    const response=react(hit,speed,true);
     motion.stepScale=1;
-    st.stumbleT = STUMBLE_TIME;
+    st.stumbleT=response.duration;
     st.fromX = st.x;
     st.lane = st.prevLane ?? 0;
     st.prevLane=st.lane;
     st.laneT = 0;
+    return response;
   }
   function reset() {
+    contact=null;
     restoreArms();clearGesture();
     blinkLeft=0;
     if(hero)hero.holder.visible=true;
@@ -922,6 +993,10 @@ export function createPlayer(scene) {
       blinkLeft=Math.max(0,blinkLeft-dt);
       if(!blinkLeft && hero)hero.holder.visible=true;
     }
+    if(contact){
+      contact.age+=dt;
+      if(!st.dead && contact.age>=contact.duration)contact=null;
+    }
     baseUpdate(dt, speed);
     surroundings(dt,speed,objects,wind);
     if (hero) updateHero(dt, speed);
@@ -929,7 +1004,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

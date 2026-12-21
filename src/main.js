@@ -1040,6 +1040,7 @@ function resetRun() {
   hud.bonus.classList.remove("pop");
   crossingRequest=null;
   railUntil=railGrace=0;
+  rebound=null;
   player.reset();
   selectRoad(0,randomRoad(true));
   track.reset();
@@ -1353,6 +1354,15 @@ function medianHeight(x){
   return CFG.curbHeight*THREE.MathUtils.smoothstep(edge,-.95,.95);
 }
 
+function collisionFeedback(response,fatal=false){
+  const {kind,force,buzz}=response;
+  shake=response.shake*(fatal?1:.77);
+  audio.impact(kind,force,fatal);
+  if(!corner.reduced.matches && navigator.vibrate){
+    try { navigator.vibrate(Math.round(buzz*(fatal?1:.72))); } catch { /* необязательная вибрация */ }
+  }
+}
+
 function step(dt) {
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked){input.clear();crossingRequest=null;}
@@ -1417,7 +1427,7 @@ function step(dt) {
     const sec = Math.ceil(timeLeft);
     if (timeLeft < 10 && sec !== lastTick) { lastTick = sec; audio.tickLow(); }
   } else {
-    speed = Math.max(0, speed - dt * (endReason === 'time' ? 14 : 60)); // после удара — резко, без времени — плавно
+    speed = endReason==='crash' ? player.coastSpeed(dt) : Math.max(0,speed-dt*14);
     deadT += dt;
     if (state === 'dead' && deadT > 1.4) gameOver();
   }
@@ -1492,17 +1502,16 @@ function step(dt) {
   }
   if (state === 'run') {
     const hb = player.hitbox();
-    lastHit = (debugMode && window.__game?.god) || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY);
+    if(player.st.laneT===1 || player.st.lane!==player.st.prevLane)rebound=null;
+    lastHit = (debugMode && window.__game?.god) || ghostT > 0 || railGrace>0 ? null : track.hit(hb.x,hb.y,hb.h,player.st.distance,fromD,fromX,fromY,rebound);
     // удар в бок во время смены полосы (мы уже поравнялись с машиной) — только отскок
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
     if (side) {
       input.clear();
-      player.bounce();
-      audio.bonk();
-      shake = 0.5;
+      rebound=lastHit;
+      collisionFeedback(player.bounce(lastHit,speed));
       lastHit = null;
-      if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* */ }
     } else if (lastHit && lastHit.p.top && (player.st.scooter > 0 || guard >= 1)) {
       // врезался в машину/автобус, но есть защита — не проходим сквозь, а забираемся на крышу
       const top = Math.max(...lastHit.p.top.map((r) => r[2]));
@@ -1511,14 +1520,13 @@ function step(dt) {
     }
     if (lastHit && player.st.scooter > 0) {
       // самокат принимает удар на себя: разбит, курьер спотыкается и бежит дальше
-      player.st.scooter = 0; ghostT = 1.2; lastHit = null;
-      player.stumble(); audio.bonk(); audio.scooterOff();
+      player.st.scooter = 0; ghostT = 1.2;
+      collisionFeedback(player.stumble(lastHit,speed));
+      lastHit=null;audio.scooterOff();
       hud.power.classList.remove('show');
       const penalty=mistakePenalty(0,player.st.distance,6);
       if(penalty)timeLeft=Math.max(.5,timeLeft-penalty);
       showBonus(t(player.st.cycling?'Велосипед сломан!':'Самокат разбит!')+(penalty?' · '+t('−{0} с',penalty):''), true);
-      shake = 0.7;
-      if (navigator.vibrate) try { navigator.vibrate(60); } catch { /* */ }
     } else if (lastHit && guard >= 1) {
       // право на ошибку: встал, отряхнулся — но заплатил
       const fine = Math.min(runTotal(),dv.earned, Math.max(GUARD_MIN, round50(dv.earned * GUARD_COST)));
@@ -1527,17 +1535,15 @@ function step(dt) {
       if(penalty)timeLeft=Math.max(.5,timeLeft-penalty);
       updateEarn(true);
       guard = 0; updateGuard();
-      ghostT = 1.6; lastHit = null;
-      player.stumble(); audio.bonk();
+      ghostT = 1.6;
+      collisionFeedback(player.stumble(lastHit,speed));
+      lastHit=null;
       showBonus(t('Врезался!') + (fine ? ' −' + money(fine) : '') + (penalty?' · '+t('−{0} с',penalty):'') + t(' · ещё раз — и всё'), true);
-      shake = 0.8;
-      if (navigator.vibrate) try { navigator.vibrate(80); } catch { /* */ }
     } else if (lastHit) {
       state = 'dead'; endReason = 'crash';
-      audio.crash();
-      player.die();
-      shake = 1;
-      if (navigator.vibrate) try { navigator.vibrate(120); } catch { /* */ }
+      deadT=0;
+      input.clear();
+      collisionFeedback(player.die(lastHit,speed),true);
     } else {
       const pickup = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);
       const pw = pickup?.type;
@@ -1634,6 +1640,7 @@ function step(dt) {
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0);
   updateCarSprites(camera);
 }
+let rebound=null;
 let lastHit = null, placeLabel = null, shownLabel = null;
 let lastTick = -1, coinStreak = 0, lastCoin = 0;
 

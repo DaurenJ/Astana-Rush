@@ -1156,8 +1156,10 @@ export function createTrack(scene) {
   }
 
   // Пересечение игрока с препятствиями. Возвращает препятствие или null.
-  function hit(px, py, ph, d, fromD=d, fromX=px, fromY=py) {
+  function hit(px, py, ph, d, fromD=d, fromX=px, fromY=py, rebound=null) {
     for (const o of obstacles) {
+      // Одна и та же боковина не должна перезапускать отскок каждый кадр.
+      if(o===rebound)continue;
       const p = o.p;
       if (o.s > d + .3) continue;
       let x=px,y=py;

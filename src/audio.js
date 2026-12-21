@@ -320,6 +320,28 @@ export const audio = {
     tone(300, t, 0.18, { type: 'triangle', vol: 0.25, to: 160 });
     noise(t, 0.1, { vol: 0.15, freq: 800 });
   },
+  impact(kind,force,fatal) {
+    if (!ctx) return;
+    const t=ctx.currentTime, level=force*(fatal?1:.72);
+    if(kind==='walker'||kind==='side'){
+      // Шорох одежды и короткий глухой толчок плечом.
+      noise(t,.14,{vol:.13*level,freq:1250,to:540,q:.65});
+      tone(155,t,.1,{vol:.14*level,to:86});
+    }else if(kind==='trip'){
+      noise(t,.15,{scrape:true,vol:.19*level,freq:1750,to:650,q:.8});
+      tone(128,t+.115,.13,{vol:.23*level,to:58});
+      noise(t+.12,.09,{vol:.12*level,freq:610});
+    }else{
+      const heavy=kind==='heavy';
+      tone(heavy?112:165,t,heavy ? .34 : .21,{vol:.34*level,to:heavy?42:72});
+      noise(t,.18,{vol:.23*level,freq:heavy?830:1340,to:300,q:.55});
+      if(heavy || kind==='car')noise(t+.025,.16,{vol:.09*level,freq:3600,to:1600,q:1.6});
+    }
+    if(fatal){
+      tone(95,t+.32,.26,{vol:.19*level,to:42});
+      this.music('off');
+    }
+  },
   crash() {
     if (!ctx) return;
     const t = ctx.currentTime;

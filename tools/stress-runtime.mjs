@@ -150,6 +150,66 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.CONTROLS_TEST){
+ const {createInput}=await import('../src/input.js');
+ const el=new Element(), input=createInput(el);
+ el.clientWidth=390;
+ const swipe=(dx,dy)=>{
+   const e={pointerId:1,isPrimary:true,button:0,target:{closest:()=>false},preventDefault(){},clientX:100,clientY:120};
+   el.handlers.pointerdown[0](e);
+   e.clientX+=dx;e.clientY+=dy;
+   el.handlers.pointermove[0](e);
+   el.handlers.pointerup[0](e);
+ };
+ const p=g.player,s=p.st;
+ g.selectRoad(0,'classic');
+ for(const action of ['jump','slide']){
+   p.reset();
+   swipe(40,0);swipe(40,0);swipe(40,0);
+   swipe(0,action==='slide'?50:-50);
+   assert.equal(input.next(s),'right');p.act('right');
+   assert.equal(input.next(s),action);
+   assert.equal(input.next(s),undefined);
+   p.update(.15,14);
+   assert.equal(input.next(s),'right');
+   assert.equal(input.next(s),undefined);
+ }
+ const arms=[];
+ p.object.traverse(o=>{if(o.isBone && /(?:Left|Right)Arm$/.test(o.name))arms.push(o)});
+ assert(arms.length>=2);
+ for(const hz of [30,60,90,120]){
+   p.reset();s.menu=false;
+   const dt=1/hz;
+   p.act('right');
+   for(let i=0;i<Math.round(.05*hz);i++)p.update(dt,16);
+   const x=s.x;
+   assert(x>0 && x<1.1);
+   p.act('left');
+   assert.equal(s.x,x);
+   let elapsed=0,prev=x;
+   while(s.laneT<1 && elapsed<.2){
+     p.update(dt,16);elapsed+=dt;
+     assert(s.x<=prev && s.x>=0);
+     prev=s.x;
+   }
+   assert.equal(s.x,0);
+   assert(elapsed<=.1);
+   p.act('right');p.update(.10,16);
+   assert(s.laneT<1);
+   p.update(.05,16);
+   assert.equal(s.laneT,1);
+   p.act('jump');
+   for(let i=0;i<hz*2;i++){
+     if(i===Math.round(hz*.35))p.act('slide');
+     p.update(dt,26);
+     for(const arm of arms)assert(Math.abs(arm.quaternion.length()-1)<.001);
+   }
+   assert.equal(s.air,false);assert.equal(s.slideT,0);
+   console.log('OK reversal',hz,'Hz',Math.round(elapsed*1000),'ms');
+ }
+ console.log('OK: pointer queue, reversal, full step, arm rotations and slide recovery');
+ process.exit(0);
+}
 if(process.env.FRAME_TEST){
  const times=[],slow=[],n=Number(process.env.STEPS||1500),dt=1/60;
  for(const mode of ['classic','wide','yard','park']){

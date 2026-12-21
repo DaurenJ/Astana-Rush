@@ -212,7 +212,7 @@ export function createPlayer(scene) {
   const motion={};
   function resetMotion(){
     selectRide(false);
-    Object.assign(motion,{steer:0,shoulder:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
+    Object.assign(motion,{stepScale:1,steer:0,shoulder:0,launch:v0,impact:0,age:1,giveSide:1,unloading:false,compression:0,sway:0,bob:0});
     st.footstep=false;
   }
   resetMotion();
@@ -221,7 +221,17 @@ export function createPlayer(scene) {
     if (st.dead) return;
     if (a === 'left' || a === 'right') {
       const to = Math.max(avenue.leftWalk, Math.min(2, st.lane + (a === 'left' ? -1 : 1)));   // 2 — тротуар
-      if (to !== st.lane) { st.prevLane = st.lane; st.fromX = st.x; st.lane = to; st.laneT = 0; }
+      if (to !== st.lane) {
+        // Обратный свайп до конца шага: отсчитываем путь от текущей позиции.
+        const reverse=st.railX==null && st.laneT<1 && to===st.prevLane;
+        motion.stepScale=1;
+        if(reverse){
+          const back=laneX(to,st.distance);
+          const span=Math.abs(laneX(st.lane,st.distance)-back);
+          motion.stepScale=THREE.MathUtils.clamp(Math.abs(st.x-back)/Math.max(.01,span),.45,1);
+        }
+        st.prevLane=st.lane; st.fromX=st.x; st.lane=to; st.laneT=0;
+      }
     } else if (a === 'jump') {
       if (!st.air || st.edgeTime>0) {
         st.edgeTime=0;
@@ -264,7 +274,8 @@ export function createPlayer(scene) {
     const acrossCurb=avenue.classic && st.railX==null && Math.abs(st.prevLane-st.lane)===1 &&
       (Math.min(st.prevLane,st.lane)===-2 || Math.min(st.prevLane,st.lane)===-4);
     const laneTime=acrossCurb ? CFG.laneTime*Math.abs(laneX(st.prevLane)-laneX(st.lane))/CFG.laneWidth : CFG.laneTime;
-    st.laneT = Math.min(1, st.laneT + dt / (st.railX!=null ? .29 : laneTime));
+    st.laneT = Math.min(1, st.laneT + dt / (st.railX!=null ? .29 : laneTime*motion.stepScale));
+    if(st.laneT===1)motion.stepScale=1;
     const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
     const target = st.railX ?? laneX(st.lane,st.distance);
     st.x = st.fromX + (target - st.fromX) * e;
@@ -306,7 +317,7 @@ export function createPlayer(scene) {
     st.wJump += ((st.air ? 1 : 0) - st.wJump) * k;
     st.wSlide += ((st.slideT > 0 ? 1 : 0) - st.wSlide) * k;
 
-    const targetLean=st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT) : 0;
+    const targetLean=st.laneT<1 ? Math.sign(target-st.fromX)*Math.sin(Math.PI*st.laneT)*Math.min(1,Math.abs(target-st.fromX)/CFG.laneWidth) : 0;
     // Смотрим вдоль изгиба тротуара с небольшим опережением.
     // На выходе из кармана уклон меняет знак, на прямом участке он нулевой.
     let bend=0, heading=0, curve=0;
@@ -585,6 +596,23 @@ export function createPlayer(scene) {
     bag.quaternion.slerp(upright,u);
   }
 
+  // Отклоняем плечо в плоскости экрана относительно исходной позы клипа.
+  // Возвращаем кость перед следующим шагом микшера, в том числе на паузе клипа.
+  const balanceAxis=new THREE.Vector3(), parentQ=new THREE.Quaternion(), deltaQ=new THREE.Quaternion();
+  const leftBase=new THREE.Quaternion(), rightBase=new THREE.Quaternion();
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  function balanceArm(arm,base,angle){
+    base.copy(arm.quaternion);
+    arm.parent.getWorldQuaternion(parentQ);
+    balanceAxis.set(0,0,1).applyQuaternion(parentQ.invert());
+    arm.quaternion.premultiply(deltaQ.setFromAxisAngle(balanceAxis,angle));
+  }
+  function restoreArms(){
+    if(!hero?.balanced)return;
+    hero.rig.LeftArm[0].quaternion.copy(leftBase);
+    hero.rig.RightArm[0].quaternion.copy(rightBase);
+    hero.balanced=false;
+  }
   function followMotion(dt,speed) {
     const h=hero.holder, r=hero.rig;
     const active=['run','walk','jump'].includes(hero.current) && hero.ride<.01;
@@ -612,6 +640,16 @@ export function createPlayer(scene) {
         hero.head.rotateX(-hit*.09-(run ? .05*pace : 0));
       }
       absorbLanding(hit);
+      if(!reducedMotion.matches){
+        // Наружная рука уравновешивает шаг. В верхней точке прыжка приподнимаем обе.
+        const spread=.23*st.wJump*(1-Math.abs(flight))+.11*hit+.12*st.wSlide;
+        const side=.27*steer+.09*trail;
+        if(spread+Math.abs(side)>.002){
+          balanceArm(r.LeftArm[0],leftBase,-spread-Math.max(0,side));
+          balanceArm(r.RightArm[0],rightBase,spread+Math.max(0,-side));
+          hero.balanced=true;
+        }
+      }
     }
     if(!heroDress) return;
     const bag=heroDress.bag, scale=heroDress.scale;
@@ -640,7 +678,7 @@ export function createPlayer(scene) {
     const {jump,slide,walk,run}=hero.actions;
     if(slide && hero.current==='slide')slide.time=slide.getClip().duration*THREE.MathUtils.clamp(1-st.slideT/CFG.slideTime,0,.999);
     if(run) {
-      const target=1.02+.56*THREE.MathUtils.smoothstep(speed,6,24);
+      const target=1.02+.56*THREE.MathUtils.smoothstep(speed,6,24)+.10*THREE.MathUtils.smoothstep(speed,24,32);
       run.timeScale+=(target-run.timeScale)*(1-Math.exp(-dt*12));
     }
     if(walk) walk.timeScale=THREE.MathUtils.clamp(speed/1.7,.6,1.85);
@@ -654,6 +692,7 @@ export function createPlayer(scene) {
     }
     const cycle=hero.actions[hero.current];
     const before=cycle?.time || 0;
+    restoreArms();
     hero.mixer.update(dt);
     if(stride && cycle && motion.age>.105){
       // Касание носком примерно на 30% и 80% цикла обеих анимаций.
@@ -729,11 +768,13 @@ export function createPlayer(scene) {
   // принудительно перейти в полосу (к точке доставки)
   function forceLane(l) {
     if (st.lane === l) return;
+    motion.stepScale=1;
     st.prevLane = st.lane; st.fromX = st.x; st.lane = l; st.laneT = 0;
   }
 
   // задел машину боком при смене полосы — отскок обратно в прежнюю полосу
   function bounce() {
+    motion.stepScale=1;
     st.stumbleT = STUMBLE_TIME;
     st.fromX = st.x;
     st.lane = st.prevLane ?? 0;
@@ -741,6 +782,7 @@ export function createPlayer(scene) {
     st.laneT = 0;
   }
   function reset() {
+    restoreArms();
     blinkLeft=0;
     if(hero)hero.holder.visible=true;
     takeaway?.removeFromParent();

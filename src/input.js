@@ -18,6 +18,12 @@ export function createInput(el) {
       for(let i=queue.length-1;i>=0;i--)
         if(lateral(queue[i]) && queue[i]!==a) queue.splice(i,1);
     }
+    // Прыжок и подкат должны пройти даже при серии из трёх боковых свайпов.
+    if(queue.length===3 && !lateral(a)){
+      for(let i=queue.length-1;i>=0;i--){
+        if(lateral(queue[i])){queue.splice(i,1);break;}
+      }
+    }
     if(queue.length<3)queue.push(a);
   }
   const keys = {

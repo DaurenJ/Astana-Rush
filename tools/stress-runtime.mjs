@@ -124,6 +124,38 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.BUILDER_TEST){
+ const obj=g.scene.getObjectByName('Site engineer');assert(obj);
+ const plans=obj.getObjectByName('Floor plan'),tube=obj.getObjectByName('Rolled drawings');
+ const head=obj.getObjectByName('mixamorig1Head'),helmet=obj.getObjectByName('Ch17_Helmet');
+ assert(head && helmet && obj.getObjectByName('Safety glasses'));
+ const kinds=new Set(),words=new Set(),samples={};
+ let lastZ=0,previous='',prevD=0;
+ for(let i=0;i<1800;i++){
+  g.sim(.05,.05);
+  const bubble=doc.getElementById('streetTalk');
+  if(!bubble.hidden && ['rush','plans'].includes(bubble.dataset.kind))words.add(bubble.textContent);
+  if(!obj.visible){previous='';continue;}
+  const job=obj.userData.job,d=g.player.st.distance;
+  if(!kinds.has(job))console.log('Builder pose',job,Math.round(d));
+  kinds.add(job);
+  assert.equal(plans.visible,job==='plans');
+  assert.equal(tube.visible,job==='rush');
+  const handProp=plans.visible?plans:tube;
+  assert(handProp.position.y>.35 && handProp.position.y<1.95);
+  if(previous===job && Math.abs(obj.position.z-lastZ)<3){
+    const pace=(obj.position.z-lastZ-d+prevD)/.05;
+    assert(Math.abs(pace-(job==='rush'?3.25:0))<.01);
+    samples[job]=(samples[job]||0)+1;
+  }
+  previous=job;lastZ=obj.position.z;prevD=d;
+ }
+ console.log('Engineer',samples,[...words]);
+ assert(samples.rush>5 && samples.plans>5);
+ g.restart();g.sim(.2,.05);
+ assert.equal(g.scene.children.filter(o=>o.name==='Site engineer').length,1);
+ process.exit(0);
+}
 if(process.env.REPLY_TEST){
  const venue=location.searchParams.get('venue');
  const node=doc.getElementById('streetTalk');

@@ -1989,6 +1989,84 @@ export function setWorkerModel(gltf) {
   gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.geometry) o.geometry.userData.shared = true; } });
   WORKER = { scene: gltf.scene, clips: Object.fromEntries(gltf.animations.map((c) => [c.name, c])) };
 }
+// One reusable site engineer. Only the clone gets a company uniform.
+export function makeSiteEngineer(){
+  if(!WORKER?.clips.run || !WORKER.clips.give)return null;
+  const body=SkeletonUtils.clone(WORKER.scene),g=new THREE.Group();
+  const head=body.getObjectByName('mixamorig1Head'),hand=body.getObjectByName('mixamorig1RightHand');
+  if(!head || !hand)return null;
+  const navy=mat('siteBlue',{color:0x102e56}),white=mat('siteWhite',{color:0xf7fafc});
+  const orange=mat('siteOrange',{color:0xff7905});
+  body.traverse(m=>{
+    if(!m.isMesh)return;
+    if(m.name.endsWith('_Helmet'))m.material=white;
+    if(m.name.endsWith('_Shirt'))m.material=orange;
+    if(m.name.endsWith('_Pants'))m.material=navy;
+    if(!m.name.endsWith('_Vest'))return;
+    const geo=m.geometry.clone(),pos=geo.attributes.position;
+    geo.computeBoundingBox();
+    const {min,max}=geo.boundingBox,uv=new Float32Array(pos.count*2);
+    for(let i=0;i<pos.count;i++){
+      uv[2*i]=(pos.getX(i)-min.x)/(max.x-min.x);
+      uv[2*i+1]=(pos.getY(i)-min.y)/(max.y-min.y);
+    }
+    geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+    const map=canvasTex(128,128,c=>{
+      c.fillStyle='#133664';c.fillRect(0,0,128,128);
+      c.fillStyle='#ff8907';c.fillRect(0,0,128,31);
+      for(const x of [17,101])c.fillRect(x,0,10,128);
+      c.fillStyle='#e1f0ec';for(const y of [30,106])c.fillRect(0,y,128,8);
+      c.fillStyle='#092442';c.fillRect(62,0,4,128);
+      c.fillStyle='#91b9ce';for(const x of [32,72])c.fillRect(x,48,24,3);
+    });
+    m.geometry=geo;m.material=new THREE.MeshStandardMaterial({map,roughness:.75});
+  });
+  const goggles=new THREE.Group(),amber=mat('safetyAmber',{color:0xffb519,roughness:.17,metalness:.28});
+  goggles.add(box(.18,.014,.018,navy,0,.018,0));
+  for(const side of [-1,1]){
+    goggles.add(box(.081,.043,.014,amber,side*.044,-.005,0),box(.012,.015,.122,navy,side*.087,.011,-.055));
+  }
+  bake(goggles,{collapse:true});
+  goggles.name='Safety glasses';goggles.scale.setScalar(100);goggles.position.set(0,10,11);
+  head.add(goggles);
+  const roll=new THREE.Group(),sheet=new THREE.Group();
+  const tube=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.58,12),white);
+  tube.rotation.x=Math.PI/2;roll.add(tube);
+  for(const z of [-.17,.17])roll.add(box(.092,.092,.018,navy,0,0,z));
+  bake(roll,{collapse:true});
+  const plan=canvasTex(256,160,c=>{
+    c.fillStyle='#effaff';c.fillRect(0,0,256,160);
+    c.strokeStyle='#8fc9dd';c.lineWidth=1;
+    for(let x=8;x<256;x+=16)c.strokeRect(x,8,16,144);
+    c.strokeStyle='#126596';c.lineWidth=5;
+    for(const r of [[16,16,224,128],[16,16,84,84],[100,16,54,64],[154,16,86,64],[154,80,86,64]])c.strokeRect(...r);
+  });
+  sheet.add(box(.57,.018,.38,navy));
+  const paper=new THREE.Mesh(new THREE.PlaneGeometry(.54,.35),new THREE.MeshStandardMaterial({map:plan}));
+  paper.rotation.x=-Math.PI/2;paper.position.y=.011;sheet.add(paper);
+  roll.name='Rolled drawings';sheet.name='Floor plan';
+  g.name='Site engineer';g.add(body,roll,sheet);
+  const mixer=new THREE.AnimationMixer(body);
+  const run=mixer.clipAction(WORKER.clips.run).play(),read=mixer.clipAction(WORKER.clips.give).play();
+  const tmp=new THREE.Vector3();
+  g.userData.engineer=(time,busy)=>{
+    run.setEffectiveWeight(busy?0:1);read.setEffectiveWeight(busy?1:0);
+    run.time=(time*1.09)%WORKER.clips.run.duration;
+    read.time=WORKER.clips.give.duration*(.39+.055*Math.sin(time*2));
+    mixer.update(0);
+    roll.visible=!busy;sheet.visible=busy;
+    if(busy){head.rotateX(.31+.065*Math.sin(time*2));head.rotateY(.18*Math.sin(time*1.7));}
+    hand.getWorldPosition(tmp);g.worldToLocal(tmp);
+    if(busy){
+      sheet.position.copy(tmp);sheet.position.x+=.16;sheet.position.z+=.09;
+      sheet.rotation.x=-.32+.06*Math.sin(time*2);
+    }else{
+      roll.position.copy(tmp);roll.rotation.x=.38+.14*Math.cos(time*8);
+    }
+  };
+  return g;
+}
+
 function mixamoWorker(clip, phase = 0) {
   const o = SkeletonUtils.clone(WORKER.scene);
   o.userData.keep = true;

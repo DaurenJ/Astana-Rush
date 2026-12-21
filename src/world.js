@@ -905,9 +905,21 @@ export function createWorld(scene) {
     }
   }
   for (const p of walkers) skipHiddenTransforms(p.obj);
+  function installEngineer(obj){
+    const p=walkers.find(w=>w.slot===4);
+    if(!obj || !p || p.engineer)return;
+    p.regular=p.obj;p.engineer=obj;
+    skipHiddenTransforms(obj);obj.visible=false;scene.add(obj);
+    placeWalker(p,p.center);
+  }
   function placeWalker(p,center){
     p.center=center;
     const cycle=Math.floor(center/walkSpan);
+    if(p.engineer){
+      p.obj.visible=false;
+      if(dNow===0)p.visits=0;
+      p.obj=p.regular;
+    }
     p.chat=p.paired && (cycle+p.slot)%2===0;
     p.snowScene=p.paired && ((cycle+p.slot)%3!==1);
     p.watch=!p.paired && (cycle+p.slot)%3===0;
@@ -919,6 +931,17 @@ export function createWorld(scene) {
     p.allowed=!clearFn(side,center,'stroll') && !clearFn(side,center-6,'stroll') &&
       !clearFn(side,center+6,'stroll') && !stops.some(stop=>stop.side===side &&
         stop.obj.visible && Math.abs(dNow-stop.obj.position.z-center)<BAY.end+7);
+    if(p.engineer && p.allowed){
+      const visit=p.visits||0;p.visits=visit+1;
+      if(visit%2===0){
+        p.obj=p.engineer;
+        p.obj.position.copy(p.regular.position);
+        p.busy=visit%4===2;
+        p.obj.userData.job=p.busy?'plans':'rush';
+        p.obj.rotation.y=p.busy?-.85:0;
+        p.travel=-6;
+      }
+    }
     p.elapsed=1;
   }
   // Те же восемь групп. Паре назначаем одну точку за пределами видимости.
@@ -951,6 +974,17 @@ export function createWorld(scene) {
       }
       const interval=ahead>42 ? .14 : ahead>24 ? .10 : ahead>14 ? Math.max(.033,poseDelay) : poseDelay;
       // При разговоре оба остаются на своей стороне тротуара.
+      if(p.obj===p.engineer){
+        const obj=p.obj;
+        if(!p.busy && running)p.travel+=dt*3.25;
+        obj.position.z=-ahead+(p.busy?0:p.travel);
+        obj.visible=obj.position.z<7;
+        p.elapsed+=dt;
+        if(obj.visible && p.elapsed>=(p.busy?interval:Math.min(interval,.04))){
+          p.elapsed=0;obj.userData.engineer(passengerTime,p.busy);
+        }
+        continue;
+      }
       const ped=p.obj.userData.ped;
       if(snowWinter && running && p.snowScene){
         // Ребята стоят на тротуаре в 2,8 м друг от друга, не выходя на дорогу.
@@ -1229,7 +1263,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

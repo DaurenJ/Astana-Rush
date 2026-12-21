@@ -19,7 +19,7 @@ import { createCityHumor, createStreetTalk } from './cityHumor.js';
 import { createTurns } from './turns.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
-import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, setWorkProps } from './props.js';
+import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, makeSiteEngineer, setWorkProps } from './props.js';
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createRunFx } from './runFx.js';
 import { createEnergyFx } from './energy.js';
@@ -314,9 +314,10 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
     loadDone();
     workerGltf.then(w => {
       if (w) {
-        const clips=convertClips(g.animations,rest,w.scene,['idle','wave']);
+        const clips=convertClips(g.animations,rest,w.scene,['idle','wave','run','give']);
         alignPeopleClips(rest,w.scene,clips);
         setWorkerModel({scene:w.scene,animations:clips});
+        world.installEngineer(makeSiteEngineer());
       }
     }).catch(e => console.warn('worker', e));
     police.then(p => {

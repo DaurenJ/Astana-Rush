@@ -88,6 +88,18 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
 // A single screen-space balloon follows an existing speaker. Independent
 // phrase selection keeps dialogue from changing the generated route.
 const chatter={
+  rush:[
+    ['Планёрка через минуту!', 'Site meeting in a minute!'],
+    ['Прораб көрмесін!', 'Hope the boss doesn’t see me!'],
+    ['Я на объект! А ты куда?', 'Off to the site! You?'],
+    ['Бетон келіп қалыпты!', 'Concrete is here already!']
+  ],
+  plans:[
+    ['Сдать вчера? Как обычно!', 'Due yesterday? As usual!'],
+    ['Сызба тағы өзгерді ме?', 'New drawings again?'],
+    ['Тут же стена была…', 'There was a wall here…'],
+    ['Астана ұйықтайды, мен жоқ!', 'Astana sleeps. I don’t!']
+  ],
   walk:[
     ['Куда он так бежит?', 'Where’s he off to?'],
     ['Ауру ма өзі?!', 'Is he for real?!'],
@@ -149,7 +161,7 @@ const replies={
 };
 export function createStreetTalk(node,point,english){
   let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
-  const cursor={walk:0,car:1};
+  const cursor={walk:0,car:1,rush:0,plans:0};
   let reaction=null;
   function stop(){node.hidden=true;speaker=actor=reaction=null;}
   function reply(kind,person,left){
@@ -192,16 +204,17 @@ export function createStreetTalk(node,point,english){
     camera.updateMatrixWorld();
     if(!speaker){
       wait=.24;tries++;
-      for(let pass=0;pass<(tries<5?1:2) && !speaker;pass++){
-        const car=pass===0?wantCar:!wantCar;
+      for(let pass=-1;pass<(tries<5?1:2) && !speaker;pass++){
+        const car=pass<0?false:pass===0?wantCar:!wantCar;
         for(const entry of car?obstacles:walkers){
+          if(pass<0 && !entry.obj.userData.job)continue;
           if(car && (entry.type!=='car'||!entry.k||entry.taxiWeave))continue;
           const obj=entry.obj,z=-obj.position.z;
           if(!obj.visible || z<(car && entry.k>0?40:25) || z>55 || !project(obj,car,camera))continue;
           if(Math.abs(point.x)<.13 || z<speed*(car?1+entry.k:1.1)*1.35+9)continue;
           tries=0;
           actor=entry;speaker=obj;age=0;wantCar=!car;
-          const kind=car?'car':'walk',lines=chatter[kind];
+          const kind=car?'car':obj.userData.job||'walk',lines=chatter[kind];
           node.textContent=lines[cursor[kind]%lines.length][english?1:0];
           // Cycle through every line before repeating a punchline.
           cursor[kind]++;
@@ -214,7 +227,7 @@ export function createStreetTalk(node,point,english){
     age+=dt;
     const car=node.dataset.kind==='car';
     if(age>2.15){stop();return;}
-    if(node.dataset.detached==='yes' || !speaker.visible || speaker.position.z>-4 ||
+    if(node.dataset.detached==='yes' || actor.obj!==speaker || !speaker.visible || speaker.position.z>-4 ||
        (car && !obstacles.includes(actor)) || !project(speaker,car,camera)){
       node.dataset.detached='yes';
       node.style.opacity=String(Math.min(1,Math.max(0,(1.7-age)*6)));

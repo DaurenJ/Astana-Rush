@@ -162,6 +162,14 @@ function noise(t, dur, { scrape = false, vol = 0.3, freq = 1200, q = 0.8, type =
 }
 
 let paused=false;
+let carBuffer = null;
+// Auto24 by ArttuSal (CC0), one-second excerpt, https://freesound.org/s/773809/
+async function loadCarPass() {
+  try {
+    const response = await fetch(new URL('../Single-Car-1s.mp3', import.meta.url));
+    if (response.ok) carBuffer = await ctx.decodeAudioData(await response.arrayBuffer());
+  } catch { /* Optional sound: never block gameplay. */ }
+}
 
 // Quiet synthetic motor hum; fade and disconnect every completed ride.
 let ride = null;
@@ -202,6 +210,7 @@ export const audio = {
       sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8;
       sfxBus.connect(master);
       master.connect(comp); comp.connect(ctx.destination);
+      loadCarPass();
     }
     if (ctx.state === 'suspended' && !paused && !document.hidden) ctx.resume().catch(() => {});
   },
@@ -243,6 +252,26 @@ export const audio = {
     noise(t, .095, { vol: .16, freq: 2300, to: 1050, q: .85 });
   },
   lane() { movement('turn', .135); },
+  carPass(dx, eta) {
+    if (!carBuffer || paused || !enabled || ctx.state !== 'running') return;
+    const source = ctx.createBufferSource(), level = ctx.createGain();
+    source.buffer = carBuffer;
+    const now = ctx.currentTime, peak = now + Math.max(.06, eta);
+    const volume = .78 - .12 * Math.abs(dx);
+    level.gain.setValueAtTime(0, now);
+    level.gain.linearRampToValueAtTime(volume * .32, (now + peak) / 2);
+    level.gain.linearRampToValueAtTime(volume, peak);
+    level.gain.linearRampToValueAtTime(volume * .32, (peak + now + 1) / 2);
+    level.gain.linearRampToValueAtTime(0, now + 1);
+    source.connect(level);
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = dx * .18;
+      level.connect(pan); pan.connect(sfxBus);
+    } else level.connect(sfxBus);
+    source.start(now, 0, 1);
+  },
+
   horn(big = false) {
     if (!allowHorn()) return;
     const t = ctx.currentTime, base = big ? 196 : 370;

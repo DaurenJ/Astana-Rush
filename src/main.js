@@ -1363,6 +1363,18 @@ function collisionFeedback(response,fatal=false){
   }
 }
 
+function checkCarPass(o, st, pace, slow) {
+  if (o.type !== 'car' || o.passPlayed || !(pace > 0)) return;
+  const velocity = o.k ? o.k * pace : o.v * slow;
+  if (!velocity || Math.abs(pace + velocity) < .5) return;
+  const eta = (o.s + o.p.len / 2 - st.distance) / (pace + velocity);
+  const dx = o.x - st.x;
+  if (eta >= 0 && eta <= .5 && Math.abs(dx) <= 3.6) {
+    o.passPlayed = true;
+    audio.carPass(dx, eta);
+  }
+}
+
 function step(dt) {
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked){input.clear();crossingRequest=null;}
@@ -1661,6 +1673,7 @@ function sounds(dt, wasAir) {
     if (st.footstep && !wasAir && st.giveT<=0 && st.stumbleT<=0) audio.step(speed < 6.5 ? 0.7 : 1);
   }
   for (const o of track.obstacles) {
+    checkCarPass(o, st, speed, dv.slow);
     if (!(o.v > 0) || o.honked || (o.type!=='car' && o.type!=='bus' && o.type!=='truck')) continue;
     const ahead = o.s - st.distance;
     if (ahead > 24) continue;

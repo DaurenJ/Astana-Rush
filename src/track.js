@@ -922,6 +922,11 @@ export function createTrack(scene) {
       if(alive && tryRover(nextRow,d,pace,px)){
         nextRow+=Math.max(32,pace*1.4);continue;
       }
+      // If traffic already occupies the first crossing, let it clear before
+      // filling another row. Keep all safety checks for the actual crossing.
+      if(alive && nextRover===170 && nextRow>=170 && nextRow<215 && !inDelivery(nextRow,135) && !convoy && !roofRun && !works){
+        nextRow+=18;continue;
+      }
       if(avenue.park){
         parkRow(nextRow,d,pace);
         nextRow+=Math.max(rnd(24,31)-4*difficulty(d)-2*late,pace*(1.12-.09*late));

@@ -566,7 +566,7 @@ const parkStart=new URLSearchParams(location.search).has('park');
 let lastRoad='';
 function randomRoad(first=false){
   const options=roads.filter(r=>r!==(first?lastRoad:avenue.mode));
-  const mode=first && routeParams.has('triumph') ? 'yard' : first && new URLSearchParams(location.search).has('lrt') ? 'classic' : first && parkStart ? 'park' : options[Math.floor(Math.random()*options.length)];
+  const mode=first && (routeParams.has('triumph')||routeParams.has('architecture')) ? 'yard' : first && new URLSearchParams(location.search).has('lrt') ? 'classic' : first && parkStart ? 'park' : options[Math.floor(Math.random()*options.length)];
   if(first)lastRoad=mode;
   return mode;
 }

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue, BAY, bayWidth } from './config.js';
-import { makeTriumph, makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
+import { featuredBlocks, makeTriumph, makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders, createParkPath } from './park.js';
@@ -393,6 +393,7 @@ export function createWorld(scene) {
     return first+Math.round((s-first)/span(150))*span(150);
   }
   function visibleAt(p,s) {
+    if(p.kind==='building' && s<150 && (p.towerSlot && triumphPreview || preview && p.showcase!=null))return true;
     if(p.kind==='grove')return avenue.park && !clearFn(p.side,s,'tree',{from:-10,to:10});
     if(p.kind==='parkGate')return avenue.park && !clearFn(1,s,'street') && !clearFn(-1,s,'street');
     if(avenue.park && (p.kind==='court'||p.kind==='street'))return false;
@@ -726,17 +727,45 @@ export function createWorld(scene) {
   // при каждом повторе берётся новый дом того района, где он окажется
   let districtAt = () => 'left';
   const pools = { left: [], right: [] };
-  const bakeB = (b) => lightFacades(b.userData.noBake ? b : bake(b), b.userData.facadeStyle);   // дома из Meshy не запекаем: геометрия общая
-  // На обе стороны улицы плюс шесть запасных моделей в каждом районе.
+  const lotWidths=[26,46,26,26,46,26];
+  const blockLength=lotWidths.reduce((a,b)=>a+b,0);
+  const options=new URLSearchParams(location.search);
+  const preview=options.has('architecture'),triumphPreview=options.has('triumph');
+  function bakeB(b){
+    const model=lightFacades(b.userData.noBake?b:bake(b),b.userData.facadeStyle);
+    const bounds=new THREE.Box3().setFromObject(model);
+    model.userData.frontWidth=bounds.max.x-bounds.min.x;
+    return model;
+  }
   const triumph=bakeB(makeTriumph());
-  const poolSize = 2 * Math.ceil(len / 26) + 6;
-  for (let i = 0; i < poolSize; i++) for (const k of ['left', 'right']) pools[k].push(bakeB(makeBuilding(k)));
-  const takeBuilding = (dist) => {
-    const pool = pools[dist];
-    if (!pool.length) { const b = bakeB(makeBuilding(dist)); b.userData.district = dist; return b; }
-    return pool.splice((Math.random() * pool.length) | 0, 1)[0];
-  };
-  for (const k in pools) for (const b of pools[k]) b.userData.district = k;
+  const featured=featuredBlocks.map(build=>bakeB(build()));
+  const poolSize=2*lotWidths.length+5;
+  for(const k of ['left','right']){
+    const pool=pools[k];
+    if(k==='left')pool.push(...featured);
+    while(pool.length<poolSize)pool.push(bakeB(makeBuilding(k)));
+    for(const b of pool)b.userData.district=k;
+  }
+  function takeBuilding(dist,p,distance){
+    if(preview && p.showcase!=null && distance<blockLength){
+      const model=featured[p.showcase];
+      const i=pools.left.indexOf(model);
+      if(i>=0)return pools.left.splice(i,1)[0];
+    }
+    const pool=pools[dist];
+    const start=Math.floor(Math.random()*pool.length);
+    let best=-1,score=Infinity;
+    for(let i=0;i<pool.length;i++){
+      const j=(start+i)%pool.length,b=pool[j];
+      if(preview && distance<blockLength && featured.includes(b))continue;
+      const excess=b.userData.frontWidth-p.lot+1.4;
+      const penalty=excess>0?excess*3:Math.max(0,-excess-10);
+      if(penalty<score){best=j;score=penalty;}
+      if(!penalty)break;
+    }
+    if(best<0)best=start;
+    return pool.splice(best,1)[0];
+  }
   function positionBuilding(p) {
     const half=p.halfDepth;
     p.obj.position.x=avenue.park ? avenue.yardCenter+p.side*(29+half) : avenue.yard ? avenue.yardCenter+p.side*(7.6+half) :
@@ -744,20 +773,32 @@ export function createWorld(scene) {
   }
   const baseGeo=new THREE.BoxGeometry(1,1,1);
   const baseMat=new THREE.MeshStandardMaterial({color:0x85837c,roughness:1});
+  function releaseBuilding(p){
+    if(!p.current)return;
+    p.obj.remove(p.current);
+    if(p.current!==triumph)pools[p.current.userData.district].push(p.current);
+    p.current=null;
+  }
   function setBuilding(p) {
-    if (p.current) { p.obj.remove(p.current); if(p.current!==triumph)pools[p.current.userData.district].push(p.current); }
+    releaseBuilding(p);
     const distance=dNow-p.obj.position.z;
     // Use the same recycled left-hand slot once every three street cycles.
-    const tower=p.towerSlot && Math.floor((distance+1)/span(26))%3===0;
-    const b = tower ? triumph : takeBuilding(districtAt(distance));
+    const tower=p.towerSlot && Math.floor((distance+1)/blockLength)%3===0;
+    const b = tower ? triumph : takeBuilding(districtAt(distance),p,distance);
     p.current = b;
     // фасадом к дороге
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
     // Размеры статичной модели вычисляем один раз для каждой стороны.
     b.position.set(0, 0, 0);
-    const bySide = b.userData.streetBounds ||= {};
-    const bounds = bySide[p.side] ||= new THREE.Box3().setFromObject(b);
-    const shift = b.position.z = (Math.random() - 0.5) * 3;
+    // Keep both the walls and projecting trim inside the lot on each reuse.
+    b.scale.x=Math.min(1,(p.lot-1.4)/b.userData.frontWidth);
+    const cache=b.userData.lotBounds ||= {};
+    const key=p.side*p.lot;
+    const bounds=cache[key] ||= new THREE.Box3().setFromObject(b);
+    const bySide=b.userData.streetBounds ||= {};
+    bySide[p.side]=bounds;
+    const spare=Math.max(0,p.lot-1.4-(bounds.max.z-bounds.min.z));
+    const shift=b.position.z=-(bounds.min.z+bounds.max.z)/2+(Math.random()-.5)*Math.min(2,spare);
     if(!p.base){
       p.base=new THREE.Mesh(baseGeo,baseMat);
       p.base.receiveShadow=true;
@@ -775,10 +816,17 @@ export function createWorld(scene) {
     p.obj.add(b);
   }
   const buildingProps = [];
-  for (const s of [-1, 1]) {
-    for (let z = NEAR; z > NEAR - span(26); z -= 26) {
-      const p = addProp(new THREE.Group(), z - (s > 0 ? 13 : 0), 26, s, 'building', setBuilding);
-      p.towerSlot=s<0 && z===NEAR-4*26;
+  for(const side of [-1,1]){
+    let end=25;
+    for(const [i,width] of lotWidths.entries()){
+      const group=new THREE.Group();
+      group.name='Street lot';
+      const p=addProp(group,end-width/2,blockLength,side,'building',setBuilding);
+      p.lot=width;
+      p.startZ=group.position.z;
+      p.towerSlot=side<0 && i===3;
+      p.showcase=side<0?[null,2,0,null,3,null][i]:[null,4,1,null,null,null][i];
+      end-=width;
       setBuilding(p);
       buildingProps.push(p);
     }
@@ -1164,7 +1212,11 @@ export function createWorld(scene) {
     graciaAllowed=!avenue.yard && [-25,0,25].every(offset=>
       !clearFn(1,graciaS+offset,'building',{from:-25-offset,to:25-offset}));
     showGracia();
-    for (const p of buildingProps) keepBuildings ? positionBuilding(p) : setBuilding(p);   // дома того района, где окажемся
+    if(!keepBuildings)for(const p of buildingProps)releaseBuilding(p);
+    for(const p of buildingProps){
+      if(d===0)p.obj.position.z=p.startZ;
+      if(keepBuildings)positionBuilding(p);else setBuilding(p);
+    }   // дома того района, где окажемся
     for (const p of props) {
       // На новом забеге совмещаем павильон и разметку с координатами маршрута.
       if(p.apron || p.kind==='cross'){

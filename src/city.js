@@ -174,36 +174,6 @@ function signTex(text, bg) {
     g.fillText(text, w / 2, h / 2 + 2);
   });
 }
-function midRise(district) {
-  const g = new THREE.Group();
-  const w = rnd(16, 22), d = rnd(12, 16), floors = (rnd(8, 13) | 0), fh = 3, h = floors * fh;
-  const stone = pickOf(STONE);
-  const m = facadeMat('mr', winTex(stone, '#86a9c2'), Math.round(w / 2.8), floors - 1);
-  g.add(box(w, h - fh, d, m, 0, fh + (h - fh) / 2));
-  // балконные пояса
-  const band = mat('band' + stone, { color: pickOf([0xc8744f, 0xb85d43, 0x8f6a4a, 0xd49a4a]), roughness: 0.8 });
-  for (let f = 2; f < floors; f += 2) g.add(box(w + 0.6, 0.35, d + 0.6, band, 0, f * fh));
-  const rail=mat('blueRails',{color:0x51768b,roughness:0.25,metalness:0.35});
-  for(let f=2;f<floors;f+=2) for(const side of [-1,1]) {
-    const x=side*w*0.31;
-    g.add(box(3.85,0.18,1.1,band,x,f*fh,d/2+0.5));
-    g.add(box(3.8,0.92,0.1,rail,x,f*fh+0.54,d/2+1));
-    g.add(box(3.85,0.07,0.15,band,x,f*fh+1.02,d/2+1));
-  }
-  // первый этаж: витрины и вывеска
-  shopFront(g,w,d,fh,'#707882',district);
-  // крыша
-  const rc = pickOf([0x1fb5b9, 0x2a9fd6, 0x3fa7a0]);
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0, Math.max(w, d) * 0.62, 4, 4, 1), mat('roof' + rc, { color: rc, roughness: 0.5, metalness: 0.2 }));
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
-  roof.position.y = h + 2;
-  g.add(roof);
-  g.userData.h = h + 4;
-  g.userData.front = true; // вывеска смотрит на дорогу
-  return g;
-}
-
 // ---------- дома проспекта Мәңгілік Ел (по фото) ----------
 // фасад: окно в клетке с рамкой; arch — арочное окно (верхний этаж неоклассики)
 const stoneWin = (wall, glass, arch = false) => canvasTex('sw' + wall + glass + arch, 64, 64, (g, w, h) => {
@@ -392,65 +362,115 @@ function shopFront(g,w,d,h,wall,district='left'){
   stores(g,w,d/2+.2,storefrontHeight,district);
 }
 
-// бежевый ЖК 16–20 этажей с вертикальными полосами синего стекла (фото 5)
-function blueBandTower() {
-  const g = new THREE.Group();
-  const w = rnd(24, 32), d = rnd(15, 18), floors = (rnd(15, 21) | 0), fh = 3, base = 2 * fh, h = base + floors * fh;
-  const wall = pickOf(['#e9dcc3', '#efe4cf', '#e3d3b6']);
-  g.add(box(w, h - base, d, facadeMat('bb', stoneWin(wall, '#6f8fa8'), Math.round(w / 2.6), floors), 0, base + (h - base) / 2));
-  const glass = facadeMat('bbg', glassTex('#2f5f8f'), 1, floors, 0xffffff, { roughness: 0.15, metalness: 0.4 });
-  for (const fx of [-0.34, 0.02, 0.36]) g.add(box(2.4, h - base + 1.5, d + 0.5, glass, fx * w, base + (h - base) / 2 + 0.75));
-  g.add(box(w + 0.6, 0.6, d + 0.6, mat('corn' + wall, { color: wall, roughness: 0.8 }), 0, h + 0.3));
-  shopFront(g, w, d, base, '#8d5d4a');
-  g.userData.h = h + 2;
+// Street-scale interpretations. Each complex shares its stone, trim and glazing.
+function streetBlock(name,w,d,wall,cool=false,district='left'){
+  const g=new THREE.Group();
+  g.name=name;g.userData.architecture=true;
+  g.userData.facadeStyle=cool?'cool':'warm';
+  shopFront(g,w,d,4.3,wall,district);
+  const frame=mat('streetBronze',{color:0x8a6038,metalness:.34,roughness:.46});
+  const light=mat('entryLight',{color:0xffefbd,emissive:0xffbd69,emissiveIntensity:.62});
+  const z=d/2,x=w/2-1.58;
+  g.add(box(w+.6,.28,d+.6,frame,0,4.23),box(3.2,.23,2.3,frame,x,3.34,z+1.1),
+    box(2.95,.105,1.95,light,x,3.2,z+1.1));
+  for(const s of [-1,1])g.add(box(.13,3.25,.13,frame,x+s*1.38,1.62,z+1.93),
+    box(1.19,2.96,.09,mat('entryPane',{color:0x325768,metalness:.24,roughness:.21}),x+s*.63,1.5,z+.28),
+    box(.05,.66,.08,light,x+s*.12,1.45,z+.37));
   return g;
 }
-
-// белый неоклассический дом: арочные окна наверху, карнизы, тёмный низ (фото 1)
-function neoClassical() {
-  const g = new THREE.Group();
-  const w = rnd(30, 40), d = rnd(16, 20), floors = (rnd(7, 10) | 0), fh = 3.3, base = 2 * fh;
-  const h = base + floors * fh;
-  const wall = pickOf(['#f4f1ea', '#f1ece1']);
-  g.add(box(w, (floors - 1) * fh, d, facadeMat('nc', stoneWin(wall, '#7a6a58'), Math.round(w / 3), floors - 1), 0, base + (floors - 1) * fh / 2));
-  g.add(box(w, fh, d, facadeMat('nca', stoneWin(wall, '#7a6a58', true), Math.round(w / 3), 1), 0, h - fh / 2));
-  const corn = mat('nccorn', { color: 0xfbf8f1, roughness: 0.7 });
-  for (const y of [base, h - fh, h]) g.add(box(w + 1, 0.5, d + 1, corn, 0, y));
-  g.add(box(w * 0.3, 2.2, 1, corn, 0, h + 1.1, d / 2 - 0.5));        // аттик по центру
-  shopFront(g, w, d, base, '#4a3a2f');
-  g.userData.h = h + 3;
-  return g;
+const limestone=()=>mat('limestone',{color:0xf3ddb5,roughness:.76});
+const slate=()=>mat('roofSlate',{color:0x314455,roughness:.64});
+function curtain(key,tint,bays,rows){
+  return facadeMat(key,canvasTex('curtain'+tint,128,128,c=>{
+    const sky=c.createLinearGradient(0,0,35,126);
+    for(const [p,v] of [[0,'#132f44'],[.25,tint],[.83,'#b5e1e3'],[1,'#39718a']])sky.addColorStop(p,v);
+    c.fillStyle=sky;c.fillRect(0,0,128,128);
+    c.fillStyle='#ffffff32';c.beginPath();c.moveTo(25,0);c.lineTo(54,0);c.lineTo(97,128);c.lineTo(70,128);c.fill();
+    c.fillStyle='#14354a';c.fillRect(0,0,128,10);c.fillRect(0,0,5,128);c.fillRect(63,0,3,128);
+    c.fillStyle='#d3f5f6';c.fillRect(4,0,2,128);c.fillRect(0,10,128,2);
+  }),bays,rows,0xffffff,{metalness:.14,roughness:.26});
 }
-
-// бежевая башня с зелёным куполом и шпилем (фото 4)
-function greenDomeTower() {
-  const g = new THREE.Group();
-  const w = rnd(16, 20), d = rnd(16, 20), floors = (rnd(14, 20) | 0), fh = 3.1, h = floors * fh;
-  const wall = pickOf(['#e6d6b8', '#eadfc8']);
-  g.add(box(w, h, d, facadeMat('gd', stoneWin(wall, '#6d8aa0'), Math.round(w / 2.6), floors), 0, h / 2));
-  for (const sx of [-1, 1]) g.add(box(w * 0.5, h * 0.55, d * 0.9, facadeMat('gdw', stoneWin(wall, '#6d8aa0'), Math.round(w / 5), Math.round(floors * 0.55)), sx * w * 0.7, h * 0.275, 0));
-  g.add(box(w * 0.7, fh * 2, d * 0.7, mat('st' + wall, { color: wall, roughness: 0.8 }), 0, h + fh));
-  const green = mat('greenDome', { color: 0x2f7d5a, roughness: 0.35, metalness: 0.3 });
-  g.add(box(w * 0.5, 1.2, d * 0.5, green, 0, h + fh * 2 + 0.6));
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(w * 0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), green);
-  dome.position.y = h + fh * 2 + 1.2;
-  dome.scale.y = 1.3;
-  g.add(dome);
-  const sp = new THREE.Mesh(new THREE.ConeGeometry(0.5, 7, 8), mat('goldSp', { color: 0xd9a531, metalness: 0.7, roughness: 0.3 }));
-  sp.position.y = h + fh * 2 + 1.2 + w * 0.31 + 3.5;
-  g.add(sp);
-  g.userData.h = h + 20;
-  return g;
+function emerald(){
+  const g=streetBlock('Emerald Quarter',23,17,'#214a51',true);
+  // Cantilevered glazed towers with a continuously widening upper profile.
+  const edge=mat('emeraldEdge',{color:0xbcdedb,roughness:.41});
+  for(const [x,z,h,w,lean] of [[-6.4,3,49,7,-1.2],[4.5,3,64,8.8,1.38],[-1,-5,78,10,-1.65]]){
+    const mesh=box(w,h,6.5,curtain('emerald','#007969',4,Math.round(h/3.45)),x,4.3+h/2,z);
+    const pos=mesh.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const u=pos.getY(i)/h+.5;
+      pos.setX(i,pos.getX(i)*(1+u*.24)+u*lean);
+    }
+    mesh.geometry.computeVertexNormals();g.add(mesh);
+    for(const s of [-1,1]){
+      const dx=lean+s*w*.12;
+      const rib=box(.24,Math.hypot(h,dx),6.77,edge,x+s*w/2+dx/2,4.3+h/2,z);
+      rib.rotation.z=-Math.atan2(dx,h);g.add(rib);
+    }
+    for(const u of [.48,.96,1])g.add(box(w*(1+u*.24)+.45,.46,6.9,edge,x+u*lean,4.3+h*u,z));
+  }
+  g.userData.h=83;return g;
 }
-
-// бирюзовое стеклянное офисное здание (фото 4, справа)
-function tealOffice() {
-  const g = new THREE.Group();
-  const w = rnd(28, 38), d = rnd(16, 20), h = rnd(22, 34);
-  g.add(box(w, h, d, facadeMat('to', glassTex('#2b8a86'), Math.round(w / 3), Math.round(h / 3.4), 0xffffff, { roughness: 0.15, metalness: 0.4 }), 0, h / 2));
-  g.add(box(w + 0.4, 0.8, d + 0.4, mat('toTop', { color: 0xdfe6e6, roughness: 0.6 }), 0, h + 0.4));
-  g.userData.h = h;
-  return g;
+function moscow(){
+  const g=streetBlock('Moscow',22,15,'#574334',true);
+  const cream=limestone(),blue=curtain('moscow','#29619a',3,14);
+  for(const s of [-1,1]){
+    const x=s*6.9;
+    g.add(box(7.8,46,13,blue,x,27.3),box(8.3,.55,13.55,cream,x,50.5));
+    for(const j of [-1,0,1])g.add(box(.4,47,13.6,cream,x+j*3.8,27.8));
+    for(const y of [12,25,38])g.add(box(8.3,.46,13.6,cream,x,y));
+  }
+  g.add(box(6.3,53,13.9,facadeMat('ms',stoneWin('#e6c8a0','#314f65'),3,16),0,30.8));
+  for(let i=0;i<4;i++)g.add(box(7-i*1.4,1.4,14-2.8*i,i%2?slate():cream,0,58+i*1.4));
+  g.userData.h=63;return g;
+}
+function paris(){
+  const g=streetBlock('Paris Quarter',22,14,'#55413a');
+  const cream=limestone(),rail=slate();
+  g.add(box(22,16,14,facadeMat('paris',stoneWin('#f6e6cc','#446478'),7,5),0,12.3));
+  for(const y of [4.5,10.8,17.2,20.4])g.add(box(22.8,.38,14.9,cream,0,y));
+  for(const s of [-1,1]){
+    for(const y of [10.95,17.35]){
+      for(const dy of [.16,.91])g.add(box(22,.085,.09,rail,0,y+dy,s*7.43));
+      for(let j=-26;j<=26;j++)g.add(box(.043,.79,.055,rail,j*.412,y+.52,s*7.43));
+    }
+  }
+  const roof=box(22.55,4.4,14.5,rail,0,22.76);
+  const p=roof.geometry.attributes.position;
+  for(let i=0;i<p.count;i++)if(p.getY(i)>0)p.setXYZ(i,p.getX(i)*.8,p.getY(i),p.getZ(i)*.6);
+  roof.geometry.computeVertexNormals();g.add(roof);
+  const dormer=facadeMat('mansard',stoneWin('#efddbf','#344e68',true),1,1);
+  for(let x=-9;x<=9;x+=3)g.add(box(1.98,2.33,1.76,dormer,x,21.72,6.51),box(2.1,.16,1.87,cream,x,22.95,6.51));
+  g.userData.h=25;return g;
+}
+function english(){
+  const g=streetBlock('English Quarter',22,14,'#55372e');
+  const cream=limestone(),brick=facadeMat('eng',brickTex('#a95740'),7,6);
+  g.add(box(22,18,14,brick,0,13.3));
+  const bay=facadeMat('engBay',stoneWin('#ebd5ab','#244457'),2,6);
+  for(const x of [-8,0,8]){
+    g.add(box(4.4,18,2.4,bay,x,13.3,6.96));
+    const peak=new THREE.Mesh(new THREE.ConeGeometry(3.8,3.65,4),slate());
+    peak.rotation.y=Math.PI/4;peak.scale.z=.62;peak.position.set(x,24.1,6.74);g.add(peak);
+    for(const y of [4.6,13.3,22.3])g.add(box(4.7,.28,2.56,cream,x,y,6.96));
+  }
+  g.add(box(22.46,.53,14.45,slate(),0,22.48));
+  for(const x of [-5,5])g.add(box(1.3,2.8,1.2,brick,x,23.7,2),box(1.56,.24,1.43,cream,x,25.2,2));
+  g.userData.h=26;return g;
+}
+function modern(district='left'){
+  const g=streetBlock('Garden Residences',22,14,'#36434a',true,district);
+  const warm=mat('terracotta',{color:0xc3764e,roughness:.73});
+  const glass=curtain('garden','#386573',8,9),rail=mat('gardenRail',{color:0x45798a,metalness:.32,roughness:.24});
+  g.add(box(22,27,14,glass,0,17.8));
+  for(const x of [-10.8,-3.7,3.7,10.8])g.add(box(.53,27.6,14.7,warm,x,18));
+  for(let i=0;i<9;i++){
+    const y=4.5+i*3,x=i%2?6.95:-6.95;
+    g.add(box(22.53,.22,14.46,limestone(),0,y),box(6.61,.21,1.76,limestone(),x,y,7.83),
+      box(6.45,.93,.09,rail,x,y+.55,8.64),box(6.6,.09,.13,warm,x,y+1,8.64));
+  }
+  g.add(box(22.85,.45,14.8,limestone(),0,31.5),box(14,2.5,9,slate(),0,32.95));
+  g.userData.h=34.2;return g;
 }
 
 // ---------- правый берег: старый город (Акмолинск / Целиноград) ----------
@@ -658,8 +678,8 @@ function meshyBuilding(k, hMin, hMax, maxW) {
   g.userData.noBake = true;
   return g;
 }
-const lOrnament = () => meshyBuilding('lornament', 44, 58, 30) || blueBandTower();
-const lGlass = () => meshyBuilding('lglass', 52, 70, 26) || tealOffice();
+const lOrnament = () => meshyBuilding('lornament', 44, 58, 30) || moscow();
+const lGlass = () => meshyBuilding('lglass', 52, 70, 26) || emerald();
 const rPanel = () => meshyBuilding('rpanel', 26, 29, 46) || panel9();
 const rBrick = () => meshyBuilding('rbrick', 16, 18, 44) || brick5();
 
@@ -759,18 +779,19 @@ export function makeGracia(){
 }
 
 const ARCHETYPES = {
-  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [midRise, 1]],
-  left: [[lOrnament, 6], [lGlass, 5], [blueBandTower, 1], [neoClassical, 3], [greenDomeTower, 2], [tealOffice, 1], [midRise, 1]],
+  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [modern, 1]],
+  left: [[lOrnament, 6], [lGlass, 5], [paris, 2], [english, 2], [modern, 2]],
 };
 // district: 'left' — новая Астана (Мәңгілік Ел), 'right' — старый город
+export const featuredBlocks=[emerald,moscow,paris,english,modern];
 export function makeBuilding(district = 'left') {
   const A = ARCHETYPES[district];
   let t = Math.random() * A.reduce((a, [, w]) => a + w, 0);
   let g = null, coolStyle = false;
-  for (const [f, w] of A) if ((t -= w) <= 0) { coolStyle = [lGlass, tealOffice, blueBandTower, midRise].includes(f); g = f===midRise ? midRise(district) : f(); break; }
-  g ||= midRise(district);
+  for (const [f, w] of A) if ((t -= w) <= 0) { coolStyle = [lGlass, emerald, moscow, modern].includes(f); g = f===modern ? modern(district) : f(); break; }
+  g ||= modern(district);
   g.userData.facadeStyle = district === 'left' && coolStyle ? 'cool' : 'warm';
-  if (!g.userData.noBake && Math.random() < 0.7) addLed(g);   // у домов из Meshy своя форма — контур не ставим
+  if (!g.userData.architecture && !g.userData.noBake && Math.random() < 0.7) addLed(g);   // у домов из Meshy своя форма — контур не ставим
   return g;
 }
 // ночная подсветка Астаны: светодиодный контур по краю крыши и по углам здания.

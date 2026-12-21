@@ -124,6 +124,46 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.ARCH_TEST){
+ const {Box3}=window.__THREE;
+ const lots=g.scene.children.filter(o=>o.name==='Street lot');
+ assert.equal(lots.length,12);
+ const expected=['Emerald Quarter','Moscow','Paris Quarter','English Quarter','Garden Residences'];
+ const seen=new Set();
+ function check(){
+  g.scene.updateMatrixWorld(true);
+  for(const side of [-1,1]){
+   const plots=lots.filter(o=>Math.sign(o.position.x)===side);
+   const spans=plots.map(plot=>{
+    const house=plot.children.find(o=>o.isGroup);
+    assert(house);
+    if(plot.visible)seen.add(house.name);
+    plot.updateWorldMatrix(true,true);
+    const bounds=new Box3().setFromObject(house);
+    assert(bounds.min.y>=-.02 && Number.isFinite(bounds.max.y));
+    return bounds;
+   }).sort((a,b)=>a.min.z-b.min.z);
+   for(let j=1;j<spans.length;j++)assert(spans[j].min.z-spans[j-1].max.z>.99,'overlap between adjacent buildings '+JSON.stringify(spans.map(a=>[a.min.z,a.max.z])));
+  }
+ }
+ for(const night of [false,true]){
+  g.restart();g.god=true;g.timeLeft=100000;g.weather.set(false,night);
+  seen.clear();check();
+  for(const name of expected){
+   assert(seen.has(name),'missing '+name);
+   const model=g.scene.getObjectByName(name);
+   let count=0,lit=0;
+   model.traverse(o=>{if(o.isMesh){count++;if(o.material.userData.lightsOn)lit++;}});
+   assert(count<=15 && (night?lit>0:lit===0),name+' lighting or mesh budget '+count);
+  }
+  for(const mode of ['yard','wide','classic','park']){
+   g.selectRoad(g.player.st.distance,mode);
+   for(let i=0;i<20;i++){g.sim(1,.05);check();}
+  }
+  console.log('OK architecture',night?'night':'day',Math.round(g.player.st.distance));
+ }
+ process.exit(0);
+}
 if(process.env.TRIUMPH_TEST){
  const {Box3,Vector3}=window.__THREE;
  for(let i=0;i<3;i++){

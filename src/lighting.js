@@ -63,6 +63,99 @@ function cloudField() {
   return field;
 }
 
+// ---------- дальний силуэт Астаны ----------
+// Рисуется в текстуру неба: ни одного объекта и вызова отрисовки сверх купола.
+// u = 0.75 текстуры — направление вперёд по улице (−Z), u = 0.25 — назад (для поворотов).
+// Купол виден изнутри, поэтому на экране рисунок зеркален: +x в текстуре — левее на экране.
+// Высоты в пикселях текстуры (≈5.7 px на градус).
+const AHEAD = W * 0.75, BEHIND = W * 0.25;
+function skylinePath(ctx, base) {
+  const P = (pts, x0) => { ctx.beginPath(); ctx.moveTo(x0 + pts[0][0], base - pts[0][1]); for (const [x, y] of pts.slice(1)) ctx.lineTo(x0 + x, base - y); ctx.closePath(); ctx.fill(); };
+  const R = (x, w, h) => ctx.fillRect(x - w / 2, base - h, w, h);
+  return { P, R };
+}
+// Рядовая застройка: детерминированный «шум» кварталов, свой у каждой стороны.
+function blocks(ctx, base, from, to, seed, hMin, hMax, windows) {
+  let s = seed;
+  const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216;
+  for (let x = from; x < to;) {
+    const w = 6 + r() * 14, h = hMin + r() * r() * (hMax - hMin);
+    ctx.fillRect(x, base - h, w, h);
+    if (r() < 0.3) ctx.fillRect(x + w * 0.3, base - h - 3, w * 0.25, 3);    // будка на крыше
+    if (windows) windowsIn(x, base - h, w, h, r, windows);
+    x += w + (r() < 0.25 ? 2 + r() * 6 : 0);
+  }
+  function windowsIn(x, y, w, h, rr, ctxW) {
+    const fill = ctx.fillStyle;
+    for (let yy = y + 2; yy < base - 2; yy += 3) for (let xx = x + 1; xx < x + w - 1; xx += 2.5)
+      if (rr() < 0.18) { ctx.fillStyle = ctxW[(rr() * ctxW.length) | 0]; ctx.fillRect(xx, yy, 1, 1); }
+    ctx.fillStyle = fill;
+  }
+}
+function landmarksAt(ctx, base, x0, gold, night, windows) {
+  const { P, R } = skylinePath(ctx, base);
+  // Абу-Даби Плаза: самая высокая, тонкая, со ступенчатым скосом
+  P([[-7,0],[-7,46],[-4,52],[0,60],[3,56],[7,48],[7,0]], x0 - 64);
+  // «Северное сияние»: три башни с волнистыми срезами
+  P([[-5,0],[-5,34],[0,38],[5,33],[5,0]], x0 - 102); P([[-5,0],[-5,41],[0,46],[5,40],[5,0]], x0 - 92); P([[-4,0],[-4,29],[0,33],[4,28],[4,0]], x0 - 83);
+  // «Изумрудные башни»: две призмы с наклонной кровлей
+  P([[-5,0],[-5,38],[5,44],[5,0]], x0 + 34); P([[-4,0],[-4,30],[4,35],[4,0]], x0 + 46);
+  // Хазрет Султан: купол на барабане и четыре минарета
+  R(x0 - 150, 22, 12); ctx.beginPath(); ctx.ellipse(x0 - 150, base - 12, 10, 11, 0, Math.PI, 0); ctx.fill();
+  for (const dx of [-15, -10, 10, 15]) { R(x0 - 150 + dx, 2, 26); P([[-1.4,26],[0,30],[1.4,26]], x0 - 150 + dx); }
+  // Хан Шатыр: шатёр с вогнутыми стенками и смещённой вершиной со шпилем
+  const tent = () => { ctx.beginPath(); ctx.moveTo(x0 + 66, base); ctx.quadraticCurveTo(x0 + 92, base - 8, x0 + 102, base - 40);
+    ctx.lineTo(x0 + 104, base - 40); ctx.quadraticCurveTo(x0 + 110, base - 10, x0 + 136, base); ctx.closePath(); ctx.fill(); };
+  tent(); R(x0 + 103, 1, 46);
+  // Пирамида
+  P([[-15,0],[0,19],[15,0]], x0 + 156);
+  // Байтерек: ствол, «крона» веером и золотой шар
+  R(x0, 3, 30);
+  P([[-1.5,27],[-8,36],[-6,40],[0,33],[6,40],[8,36],[1.5,27]], x0);
+  const fill = ctx.fillStyle;
+  ctx.fillStyle = gold;
+  ctx.beginPath(); ctx.arc(x0, base - 39.5, 4.2, 0, Math.PI * 2); ctx.fill();
+  if (night) {
+    const glow = ctx.createRadialGradient(x0, base - 39.5, 2, x0, base - 39.5, 16);
+    glow.addColorStop(0, '#ffd97a88'); glow.addColorStop(1, '#ffd97a00');
+    ctx.fillStyle = glow; ctx.fillRect(x0 - 16, base - 56, 32, 32);
+    // контурная подсветка Хан Шатыра и огни башен
+    ctx.fillStyle = '#9fd8ff40'; tent();
+    ctx.fillStyle = windows[0];
+    for (const [x, top] of [[-64, 52], [-92, 40], [-102, 33], [34, 37], [46, 29]])
+      for (let y = 4; y < top; y += 3) for (let dx = -3; dx <= 3; dx += 2) if (((x * 7 + y * 13 + dx * 5) & 7) < 2) ctx.fillRect(x0 + x + dx, base - y, 1, 1);
+  }
+  ctx.fillStyle = fill;
+}
+function paintSkyline(ctx, mode) {
+  const night = mode === 'night' || mode === 'polar' || mode === 'rainnight';
+  const wet = mode === 'rain' || mode === 'rainnight';
+  const sky = palettes[mode];
+  const horizonC = new THREE.Color(sky[4]);
+  // воздушная перспектива: дальний слой почти растворён в дымке, ближний — темнее
+  const tint = new THREE.Color(night ? 0x060a18 : mode === 'sunset' || mode === 'dawn' ? 0x4d4466 : mode === 'snow' ? 0x7d8ea3 : 0x5f7893);
+  const layer = (k) => '#' + horizonC.clone().lerp(tint, k).getHexString();
+  // золотой шар тоже в дымке: в дождь почти растворяется вместе со зданиями
+  const gold = '#' + horizonC.clone().lerp(new THREE.Color(night ? 0xffd27a : 0xd9a640), wet ? (night ? 0.6 : 0.32) : 0.88).getHexString();
+  const windows = night ? ['#ffd99a', '#ffe9c4', '#ffc778', '#bcd8ff'] : null;
+  const base = horizon + 1;
+  const far = wet ? 0.18 : 0.26, mid = wet ? 0.3 : 0.44;
+  for (const [x, seed] of [[AHEAD, 11], [BEHIND, 29]]) {
+    ctx.fillStyle = layer(far);
+    blocks(ctx, base, x - 260, x + 260, seed, 4, 22, null);
+    ctx.fillStyle = layer(mid);
+    if (x === AHEAD) landmarksAt(ctx, base, x, gold, night, windows || ['#fff']);
+    else { blocks(ctx, base, x - 120, x + 120, seed + 7, 8, 30, windows); }
+  }
+  // по всему кругу — низкая сплошная застройка, чтобы горизонт не обрывался
+  ctx.fillStyle = layer(far * 0.8);
+  blocks(ctx, base, 0, W, 53, 2, 9, null);
+  // дымка у земли: низ силуэтов растворяется в цвете горизонта
+  const haze = ctx.createLinearGradient(0, base - 16, 0, base);
+  haze.addColorStop(0, sky[4] + '00'); haze.addColorStop(1, sky[4] + (wet ? 'e0' : 'b0'));
+  ctx.fillStyle = haze; ctx.fillRect(0, base - 16, W, 17);
+}
+
 function makeSky(scene) {
   const canvas=document.createElement('canvas');
   canvas.width=W; canvas.height=H;
@@ -117,6 +210,7 @@ function makeSky(scene) {
     }
     lc.putImageData(pixels,0,0);
     ctx.drawImage(layer,0,horizon-384,W,384);
+    paintSkyline(ctx,mode);
     texture.needsUpdate=true;
   };
 }

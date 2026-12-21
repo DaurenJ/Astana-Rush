@@ -110,6 +110,12 @@ export function createLRT(scene) {
         brace.rotation.x=(Math.abs(z)%16===4 ? .55 : -.55);station.add(brace);
       }
     }
+    // Правая платформа продлена навстречу (к камере): с ближнего пути на неё
+    // переходят свайпом вправо и бегут до конца павильона. Низкое ограждение снаружи.
+    station.add(box(1.8, 0.5, 32, concrete, 4.6, DECK_Y + 0.65, L / 2 + 16));
+    station.add(box(.12, .04, 32, safety, 3.76, DECK_Y + .94, L / 2 + 16));
+    station.add(box(.1, 1.05, 32, frame, 5.45, DECK_Y + 1.42, L / 2 + 16));
+    station.add(box(.14, .08, 32, stripLight, 5.45, DECK_Y + 1.96, L / 2 + 16));
     // башня с эскалатором и лифтом — к тротуару разделителя
     station.add(box(1.85, DECK_Y, 6, glass, 0, DECK_Y / 2, L / 2 + 3));
     for(const side of [-1,1])station.add(box(.09,DECK_Y,.1,frame,side*.87,DECK_Y/2,L/2+6));
@@ -125,10 +131,11 @@ export function createLRT(scene) {
   const skinTone=new THREE.MeshStandardMaterial({color:0xe4a97f});
   const coats=[trim,safety,frame,new THREE.MeshStandardMaterial({color:0xb23f49})];
   for(const side of [-1,1]){
-    const x=side*4.35;
+    // ближе к стене: вдоль края платформы бежит курьер (полоса platX)
+    const x=side*4.72;
     for(let i=0;i<10;i++){
       const z=-21+i*4.6+(i%3)*.37;
-      const h=1.55+(i%4)*.075,base=DECK_Y+.92,px=x+side*(i%2 ? .26 : -.19);
+      const h=1.55+(i%4)*.075,base=DECK_Y+.92,px=x+side*(i%2 ? .14 : -.12);
       const coat=coats[(i+(side>0?1:0))%4];
       for(const step of [-1,1]){
         station.add(box(.15,h*.43,.14,rail,px,base+h*.215,z+step*.12));
@@ -379,6 +386,18 @@ export function createLRT(scene) {
     }
     return 0;
   }
+  // Правая платформа станции: с какого места на неё можно перейти с ближнего пути,
+  // до какого места бежать (дальше спуск на дорогу). На ближнем пути стоит поезд
+  // от station-28, поэтому переход — до boardBy.
+  function platform(s){
+    const g=segs(s).find(seg=>s>=seg.from-60 && s<seg.to+60);
+    if(!g)return null;
+    for(const stop of g.stops||[g]){
+      if(s>=stop.station-70 && s<stop.station+22)
+        return {start:stop.station-56, boardBy:stop.station-31, end:stop.station+22};
+    }
+    return null;
+  }
   // Опоры стоят в начале каждого пролёта. У станции есть ещё кабина лифта.
   function crossingClear(from,to){
     const clearance=1.25;
@@ -393,7 +412,7 @@ export function createLRT(scene) {
     }
     return true;
   }
-  return { crossingClear, runway, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
+  return { crossingClear, runway, platform, platX:X+3.95, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
 }
 
 

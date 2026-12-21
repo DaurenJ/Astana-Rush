@@ -1213,6 +1213,8 @@ function stationExit(s){
   return end;
 }
 let railUntil=0, railGrace=0, roofJump=false, leftAfterRise=false, aboard=false, trainHint=false, stopHint=false;
+// Прыжок с автобуса сам на эстакаду не переводит: только явный свайп влево в прыжке.
+let boardLeft=false;
 function switchTrack(x){
   const st=player.st;
   if(st.railX===x)return;
@@ -1240,7 +1242,13 @@ function roofHint(){
 function railInput(a){
   const st=player.st;
   if(railUntil){
-    if(st.railX==null)return true;
+    if(st.railX==null){
+      // Ещё не на эстакаде: свайп влево в прыжке — посадка, остальное — обычное управление.
+      if(a==='left' && st.air){boardLeft=true;return true;}
+      return false;
+    }
+    // На платформе: справа стекло, слева стоит поезд — бежим до конца павильона.
+    if(st.railX===lrt.platX)return a==='left'||a==='right';
     if(a==='jump'){
       if(railUntil-st.distance<speed*1.1+3)return true;
       if(!st.air){
@@ -1252,7 +1260,14 @@ function railInput(a){
     }else if(a==='right'){
       leftAfterRise=roofJump=false;
       if(st.railX===lrt.farX)switchTrack(lrt.runnerX);
-      else if(st.laneT===1)leaveRail();
+      else if(st.laneT===1){
+        const p=lrt.platform(st.distance);
+        if(p && st.distance>=p.start && st.distance<p.boardBy){
+          switchTrack(lrt.platX);
+          railUntil=p.end;
+          showBonus(t('LRT · Платформа! Беги до конца'));
+        }else leaveRail();
+      }
     }else if(a==='left'){
       if(st.railX===lrt.farX && st.laneT===1){
         leaveRail(true);
@@ -1278,7 +1293,8 @@ function railInput(a){
     const end=stationExit(st.distance);
     if(end>st.distance+55){
       railUntil=end;
-      leftAfterRise=roofJump=aboard=trainHint=stopHint=false;
+      leftAfterRise=roofJump=aboard=trainHint=stopHint=boardLeft=false;
+      showBonus(t('LRT · ← Влево — на эстакаду'));
     }
   }
   return false;
@@ -1288,14 +1304,20 @@ function railFloor(dt){
   if(!railUntil)return 0;
   const st=player.st;
   if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX);return 0;}
+  // Платформа на уровне путей; в конце павильона — спуск на дорогу (leaveRail выше).
+  if(st.railX===lrt.platX)return lrt.runnerY;
+  // У станции с платформой путь открыт до места, где стоит поезд: успеть свайпнуть вправо.
+  const plat=st.railX!=null && lrt.platform(st.distance);
+  if(plat && railUntil<plat.boardBy && railUntil>plat.start)railUntil=plat.boardBy;
   if(!stopHint && st.railX!=null && railUntil-st.distance<Math.max(26,speed*1.7)){
     stopHint=true;
-    showBonus(t('LRT · Станция! Спуск на дорогу'));
+    showBonus(plat ? t('LRT · Станция! → На платформу') : t('LRT · Станция! Спуск на дорогу'));
   }
   // До станции сохраняем свой путь. Спуск с соответствующей стороны эстакады.
   if(st.railX==null){
-    if(!st.air){railUntil=0;return 0;}
-    if(st.y<lrt.runnerY)return 0;
+    if(!st.air){railUntil=0;boardLeft=false;return 0;}
+    if(!boardLeft || st.y<lrt.runnerY)return 0;
+    boardLeft=false;
     switchTrack(lrt.runnerX);
     showBonus(t('LRT · ← → Смена пути · Ещё раз — спуск'));
   }

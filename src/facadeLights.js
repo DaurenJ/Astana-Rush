@@ -14,6 +14,12 @@ function facadeShader(shader) {
   shader.fragmentShader = 'uniform float uFacadeNight; varying vec4 vFacade;\n' +
     shader.fragmentShader.replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
+      // Объём без лишних проходов: низ дома в мягкой тени тротуара и соседей,
+      // верх чуть светлее от неба. Работает днём и ночью, только у домов.
+      if (vFacade.w > 0.2 && vFacade.w < 0.8) {
+        float hf = vFacade.y;
+        diffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.16, hf)) * (0.97 + 0.07 * smoothstep(0.55, 1.0, hf));
+      }
       if (uFacadeNight > 0.0 && vFacade.w > 0.2 && vFacade.w < 0.8) {
         float height01 = vFacade.y;
         float cool = vFacade.z;

@@ -5,7 +5,7 @@ import { skipHiddenTransforms, uploadInstances } from './perf.js';
 import * as THREE from 'three';
 import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
-import { makeFleetCar, nextCar } from './fleet.js';
+import { makeFleetCar, nextCar, skyGloss } from './fleet.js';
 import { roll } from './vehicleFx.js';
 import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
@@ -133,7 +133,7 @@ export function createTrack(scene) {
   const specialCars=new Set(['wcar','limo','police','govcar']);
   function buildObstacle(type,localTruck=false,model=null,forcedModel=null){
     made[type] = (made[type] || 0) + 1;
-    return (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    return (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type), vehicleFinish: skyGloss }));   // статичное — одним мешем на материал
   }
   // По одной модели в кадре меню. Не добавляем заготовки в сцену.
   // Размеры колонн соответствуют spawnConvoy в events.js.
@@ -1001,7 +1001,20 @@ export function createTrack(scene) {
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
       if(o.rover){
-        const r=o.rover,u=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
+        // Робот едет вперёд по своей полосе (как настоящий робот-доставщик), но не
+        // дальше 6 м: остаётся в своём свободном коридоре (резерв ±7 м).
+        // Во время перестроения вбок вперёд почти не едет.
+        const r=o.rover;
+        // Едет только в поле зрения — иначе весь путь уйдёт, пока робота не видно.
+        if(r.base===undefined && o.s-d<55)r.base=o.s;
+        const u0=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
+        const drive=1-THREE.MathUtils.smoothstep(u0,.05,.3)*(1-THREE.MathUtils.smoothstep(u0,.75,1));
+        const ds=r.base===undefined?0:Math.min(r.base+6-o.s,1.3*dt*drive);   // ~5 км/ч, как настоящие роботы
+        if(ds>0){
+          o.s+=ds;
+          if(drive>.5)for(const wheel of o.obj.userData.wheels)wheel.rotation.x-=ds/.136;
+        }
+        const u=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
         const x=r.from+(r.to-r.from)*u;
         for(const wheel of o.obj.userData.wheels)wheel.rotation.x+=Math.abs(x-o.x)/.166;
         o.x=x;

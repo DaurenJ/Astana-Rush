@@ -54,6 +54,16 @@ function blob(r, m, detail = 1) {
   return new THREE.Mesh(geo, m);
 }
 
+// Низ куста в тени, верх на солнце: цвет вершин, без лишних проходов.
+function shadeByHeight(geo) {
+  const p = geo.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const k = 0.68 + 0.42 * Math.min(1, Math.max(0, p.getY(i) / 1.1 + 0.5));
+    c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+}
+
 // белая кора берёзы с чёрными чёрточками
 let birchTex = null;
 function birchBark() {
@@ -293,7 +303,8 @@ export function makeTreeSlot() {
   const list = MX.spruce ? MX_SPECIES : SPECIES;
   const variants = list.map(([f, w]) => { const t0 = f(); const t = t0.userData.noBake ? t0 : bake(t0); t.userData.w = w; return t; });
   // подстриженный куст у основания (не у всех)
-  const shrub = blob(0.55, mat('shrub', { color: 0x4d8f3c, flatShading: true }), 1);
+  const shrub = blob(0.55, mat('shrub', { color: 0x4d8f3c, flatShading: true, vertexColors: true }), 1);
+  shadeByHeight(shrub.geometry);
   shrub.scale.set(1.4, 0.6, 1);
   shrub.position.set(0, 0.32, rnd(2.5, 4));
   g.add(shrub);

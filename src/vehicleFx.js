@@ -1,4 +1,5 @@
 import { uploadInstances } from './perf.js';
+import { weatherState } from './weather.js';
 // Общие для всего потока диски, огни и пятна света. Локальный перед машины — +Z.
 import * as THREE from 'three';
 
@@ -47,12 +48,17 @@ export function createVehicleFx(scene) {
   }
   const wheels=batch('Rolling rims',new THREE.CircleGeometry(1,24),texture(alloy),128,false);
   const lights=batch('Traffic lights FX',new THREE.PlaneGeometry(),halo,128,true);
-  const beams=batch('Headlight pools',new THREE.PlaneGeometry().rotateX(-Math.PI/2),halo,48,true);
+  const beams=batch('Headlight pools',new THREE.PlaneGeometry().rotateX(-Math.PI/2),halo,96,true);
   const basis=new THREE.Matrix4(), m=new THREE.Matrix4(), spin=new THREE.Matrix4();
   const white=new THREE.Color(0xfff2ca), red=new THREE.Color(0xff1b0b);
   const amber=new THREE.Color(0xff970d), blue=new THREE.Color(0x1968ff);
   const pool=new THREE.Color(0xffe4aa).multiplyScalar(0.24);
   const dim=new THREE.Color(0xff210c).multiplyScalar(0.45);
+  // Днём у встречных — узкие дневные ходовые огни; в дождь горит ближний свет.
+  const drl=new THREE.Color(0xf4f8ff).multiplyScalar(0.62);
+  const tailDay=new THREE.Color(0xff210c).multiplyScalar(0.28);
+  const tailPool=new THREE.Color(0xff2a10).multiplyScalar(0.1);
+  const redPool=new THREE.Color(0xff2a10).multiplyScalar(0.22);
   function insert(mesh,color) {
     if(mesh.count>=mesh.instanceMatrix.count) return;
     m.premultiply(basis);
@@ -100,14 +106,20 @@ export function createVehicleFx(scene) {
     }
     const face=(front?1:-1)*(fx.half+0.105);
     const braking=fx.brake || obj.userData.stopped;
+    const wet=weatherState.rain && !night, wetNight=weatherState.rain && night;
     for(const sign of [-1,1]) {
       const x=sign*fx.lampX;
+      if(wet && !braking) lamp(x,front?fx.headY:fx.tailY,face,front?0.8:0.6,front?0.38:0.3,front?white:tailDay);
+      else if(!night && front && z>-40) lamp(x*1.04,fx.headY+.02,face,0.62,0.14,drl);
       if(night || (!front && braking)) {
         lamp(x,front?fx.headY:fx.tailY,face,front?0.96:0.75,front?0.48:0.36,front?white:braking?red:dim);
       }
       if(night && z>-32) {
         m.makeScale(1.85,1,5.1).setPosition(x,0.027,fx.half+1.62);
         insert(beams,pool);
+        // красный отсвет задних фонарей на асфальте, на мокром — длиннее
+        m.makeScale(1.1,1,wetNight?3.4:1.7).setPosition(x,0.028,-(fx.half+(wetNight?1.5:0.7)));
+        insert(beams,braking?redPool:tailPool);
       }
     }
     if(!front && braking) lamp(0,fx.tailY+0.29,face,0.66,0.13,red);

@@ -4,6 +4,7 @@
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
 import * as THREE from 'three';
 import { equip, equipCar } from './vehicleFx.js';
+import { skyGloss } from './fleet.js';
 import { bake, toFloat } from './bake.js';
 import { parkFurniture } from './park.js';
 import { makePed } from './people.js';
@@ -2314,6 +2315,17 @@ export function makeAzhe() {
 }
 
 export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
+// Кузова транспорта отражают небо так же, как основной поток машин.
+// Материалы общие, поэтому шейдер назначается каждому только один раз.
+function glossy(obj) {
+  obj.userData.vehicleBody = true;
+  obj.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) skyGloss(m); });
+  return obj;
+}
+for (const k of ['bus','truck','tow','plow','sweeper','police','govcar','limo','wcar','car']) {
+  const make = MAKERS[k];
+  MAKERS[k] = (...args) => glossy(make(...args));
+}
 
 // ---------- карточка «Кэшбэк» (возвращает деньги с монет и заказов) ----------
 export function makeCashbackPickup() {

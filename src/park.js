@@ -22,7 +22,9 @@ function build(){
     col.setHex(color);
     for(let i=0;i<position.count;i++){
       v.fromBufferAttribute(position,i);
-      const shade=geo===ball ? .83+.22*v.y : 1;
+      // Объём в цвете вершин: низ темнее (тень от земли и соседей), верх светлее.
+      // Кроны и шары — по высоте, ярусы хвои — к вершине конуса, плиты — снизу.
+      const shade=geo===ball ? .8+.26*v.y : geo.parameters?.radialSegments ? .74+.32*(v.y+.5) : v.y<0 ? .86 : 1;
       v.set(v.x*w,v.y*h,v.z*d).applyQuaternion(rot);
       points.push(v.x+x,v.y+y,v.z+z);
       v.fromBufferAttribute(normal,i);
@@ -283,6 +285,14 @@ function grove(winter){
       if(winter)add(cone,0xe1edf5,x,y+h*.044,z,r*.92,.34*h,r*.92,0,k+.4*x);
     }
   }
+  // Лиственные (вяз, липа) между елями: круглая крона из трёх облаков.
+  for(const [x,z,h] of [[7.5,2,6.4],[2.6,-5.6,5.2],[11.6,-6,7]]){
+    add(box,0x6a5140,x,h*.25,z,.22,h*.5,.22);
+    for(const [dx,dy,dz,r] of [[0,.62,0,.3],[.18,.52,.12,.22],[-.17,.55,-.1,.23]]){
+      add(ball,winter?0x8a7d70:greens[(x|0)%4],x+dx*h,h*dy,z+dz*h,r*h,r*h*.86,r*h,0,x);
+      if(winter)add(ball,snow,x+dx*h,h*dy+r*h*.42,z+dz*h,r*h*.82,r*h*.32,r*h*.82,0,x);
+    }
+  }
   for(let i=0;i<12;i++){
     const x=-1.4+Math.cos(i*2.5)*.55,z=-8+i*1.41;
     add(ball,greens[i%4],x,.44,z,1.13,.66,1.16,0,i);
@@ -341,11 +351,11 @@ export function createParkPath({center,len,canvasTex,grain,meadow,addProp,scroll
     }
     grain(g,w,h,19);
   },1,len/12);
-  const grass=canvasTex(256,256,meadow,44/6,(len+70)/6);
+  const grass=canvasTex(512,512,meadow,44/18,(len+70)/18);
   const winterGrass=canvasTex(256,256,(g,w,h)=>{
     g.fillStyle='#dce7f3';g.fillRect(0,0,w,h);grain(g,w,h,19);
   },44/6,(len+70)/6);
-  scrollers.push({tex:path,tile:12},{tex:grass,tile:6},{tex:winterGrass,tile:6});
+  scrollers.push({tex:path,tile:12},{tex:grass,tile:18},{tex:winterGrass,tile:6});
   const plants=[];
   for(const side of [-1,1])for(let j=0;j<Math.ceil(len/18);j++){
     const trees=new THREE.Mesh(grove(false),surface);

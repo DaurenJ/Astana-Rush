@@ -3,6 +3,7 @@ import { skipHiddenTransforms } from './perf.js';
 import * as THREE from 'three';
 import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { equip } from './vehicleFx.js';
+import { skyReflection } from './lighting.js';
 
 // Length, roof height, rear deck length, hood length, front and rear lamp heights.
 // Glass, rails, roof signs and mirrors are cosmetic. The solid body spans ~1.82 m.
@@ -35,6 +36,27 @@ const variants = new WeakMap();
 const paint = new THREE.MeshStandardMaterial({
   vertexColors:true, roughness:0.34, metalness:0.19, side:THREE.DoubleSide,
 });
+// Лак и стёкла без карты окружения: отражаем градиент неба по вектору
+// отражения, с резкой линией горизонта и эффектом Френеля. Одна программа
+// на весь поток машин, несколько операций на пиксель, ни одной текстуры.
+// Почти чёрные части (шины, решётки) почти не блестят.
+paint.onBeforeCompile = shader => {
+  Object.assign(shader.uniforms, skyReflection);
+  shader.fragmentShader = 'uniform vec3 uEnvTop, uEnvHorizon, uEnvGround; uniform float uEnvStrength;\n' +
+    shader.fragmentShader.replace('#include <opaque_fragment>', `
+      {
+        vec3 viewDir = normalize(vViewPosition);
+        vec3 ref = inverseTransformDirection(reflect(-viewDir, normal), viewMatrix);
+        float f1 = 1.0 - clamp(dot(normal, viewDir), 0.0, 1.0); float f2 = f1 * f1; float fres = f2 * f2 * f1;
+        vec3 sky = mix(uEnvHorizon, uEnvTop, smoothstep(0.02, 0.7, ref.y));
+        vec3 env = mix(uEnvGround, sky, smoothstep(-0.03, 0.03, ref.y));
+        float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float k = uEnvStrength * (0.035 + 0.9 * fres) * smoothstep(0.003, 0.03, lum);
+        outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
+      }
+      #include <opaque_fragment>`);
+};
+paint.customProgramCacheKey = () => 'fleetPaint2';
 const traffic = ['camry','cobalt','k5','sonata','byd','taxi','tucson','cruiser','crossover',
   'camry','cobalt','taxi','camry','byd','cruiser','sonata'];
 const bag = [];

@@ -18,16 +18,24 @@ const palettes = {
 // Свет по режимам: небо, отражение от земли, солнце/луна, экспозиция, сила тени.
 // Ночь чуть темнее и холоднее, чтобы читались фонари; дождь — рассеянный свет.
 const LIGHT = {
-  day:      {sky:0xd8ecff,ground:0x8d8376,hemi:1.12,sun:0xfff0d4,power:2.42,exp:1.04,shade:1,   contact:.52,fog:.48},
-  snow:     {sky:0xe7efff,ground:0xc7d8ed,hemi:1.27,sun:0xfff5e9,power:1.42,exp:1.01,shade:.82, contact:.5, fog:.36},
-  dawn:     {sky:0xffe7f2,ground:0xc18d75,hemi:1.48,sun:0xffd1a2,power:1.85,exp:1.08,shade:1,   contact:.5, fog:.48},
-  sunset:   {sky:0xffe7f2,ground:0xc18d75,hemi:1.48,sun:0xffae68,power:1.85,exp:1.08,shade:1,   contact:.5, fog:.48},
-  night:    {sky:0x8ea6e6,ground:0x6f5d5c,hemi:1,   sun:0xa9c3ff,power:.6, exp:1.1, shade:.6,  contact:.44,fog:.4},
-  polar:    {sky:0x93a8dc,ground:0x6f7895,hemi:.96, sun:0xb4c8ff,power:.56,exp:1.08,shade:.55, contact:.42,fog:.36},
-  rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xdfe8f2,power:.95,exp:1,  shade:.38, contact:.64,fog:.3},
+  day:      {sky:0xd8ecff,ground:0x8d8376,hemi:1.12,sun:0xfff0d4,power:2.42,exp:1.04,shade:1,   contact:.52,fog:.48,gloss:.55},
+  snow:     {sky:0xe7efff,ground:0xc7d8ed,hemi:1.27,sun:0xfff5e9,power:1.42,exp:1.01,shade:.82, contact:.5, fog:.36,gloss:.5},
+  dawn:     {sky:0xffe7f2,ground:0xc18d75,hemi:1.48,sun:0xffd1a2,power:1.85,exp:1.08,shade:1,   contact:.5, fog:.48,gloss:.6},
+  sunset:   {sky:0xffe7f2,ground:0xc18d75,hemi:1.48,sun:0xffae68,power:1.85,exp:1.08,shade:1,   contact:.5, fog:.48,gloss:.6},
+  night:    {sky:0x8ea6e6,ground:0x6f5d5c,hemi:1,   sun:0xa9c3ff,power:.6, exp:1.1, shade:.6,  contact:.44,fog:.4,gloss:.42},
+  polar:    {sky:0x93a8dc,ground:0x6f7895,hemi:.96, sun:0xb4c8ff,power:.56,exp:1.08,shade:.55, contact:.42,fog:.36,gloss:.4},
+  rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xdfe8f2,power:.95,exp:1,  shade:.38, contact:.64,fog:.3,gloss:.72},
   rainnight:{sky:0x8c9fcf,ground:0x6b5e5c,hemi:.94, sun:0x9fb6e6,power:.45,exp:1.08,shade:.4,  contact:.5, fog:.32}
 };
 const W = 2048, H = 512, horizon = H * 0.8;
+// Небо для дешёвых отражений (лак машин, стёкла): верх, горизонт, земля и сила.
+// Общие uniform-объекты: шейдеры читают их сами, без пересборки программ.
+export const skyReflection = {
+  uEnvTop: { value: new THREE.Color(0x7fc1ef) },
+  uEnvHorizon: { value: new THREE.Color(0xdcedfa) },
+  uEnvGround: { value: new THREE.Color(0x3a3833) },
+  uEnvStrength: { value: 0.55 },
+};
 
 // Periodic value noise keeps the panorama seamless without consuming gameplay RNG.
 function cloudField() {
@@ -178,6 +186,12 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     sun.shadow.intensity=L.shade;
     renderer.toneMappingExposure=L.exp;
     contacts.tone(L.contact,night);
+    const sky=palettes[mode];
+    skyReflection.uEnvTop.value.set(sky[2]);
+    skyReflection.uEnvHorizon.value.set(sky[4]);
+    // асфальт в отражении: тёмный, с оттенком света от земли
+    skyReflection.uEnvGround.value.set(L.ground).multiplyScalar(night?0.18:0.34);
+    skyReflection.uEnvStrength.value=L.gloss;
     if(warm && !wet) direction.set(period==='sunset'?-5:5,7,-12);
     else direction.set(-8,night?10:wet?16:13,night?-6:6);
     return horizonColor;

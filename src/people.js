@@ -63,8 +63,17 @@ const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
 // Не меняем лицо, волосы, орнамент на платье әже и форму продавца.
 const dyes = {
   man: [[24,99,99],[127,54,40]],
-  youth: [[185,78,21],[65,54,157],[32,52,93]],
-  woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105],[36,53,91]]
+  youth: [[185,78,21],[65,54,157],[32,52,93],[52,52,58],[126,34,44]],
+  woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105],[36,53,91],[60,62,68]],
+  // пальто әже: бордовое, тёмно-зелёное, коричневое, тёмно-синее (платок не трогаем)
+  elder: [[78,30,40],[34,58,48],[96,66,46],[34,42,72]],
+};
+// Индексы школьной формы (вариант = индекс + 1) не сдвигаются при добавлении цветов.
+const SCHOOL = { youth: 2, woman: 4 };
+// Брюки к вариантам: тёмные брюки женщин, серые штаны молодёжи перекрашиваются.
+const PANTS = {
+  woman: { 1:[44,70,116], 3:[98,98,104], 4:[44,70,116], 6:[156,134,104] },
+  youth: { 1:[30,30,34], 2:[40,60,100], 4:[122,112,84], 5:[30,30,34] },
 };
 // Комплекты для мужчины из Meshy: куртка, брюки, футболка под курткой.
 // Серый пуховик и синие джинсы в текстуре разделяются по цвету, лицо и волосы не трогаем.
@@ -104,10 +113,22 @@ function coat(q, material, kind, variant) {
           continue;
         }
       }
+      const hi=Math.max(r,g,b), lo=Math.min(r,g,b), avg=(r+g+b)/3;
+      const pants = PANTS[kind]?.[variant];
+      if (pants) {
+        // тёмно-синие брюки женщин (волосы тёплые — не попадают) / светло-серые штаны молодёжи
+        const leg = kind==='woman' ? hi<44 && b-r>=4 && b>=12 : hi-lo<=22 && avg>=128 && avg<=230 && b>=r-3;
+        if (leg) {
+          const k = kind==='woman' ? avg/19 : avg/178;
+          for(let j=0;j<3;j++) pixels[i+j]=Math.min(255,pants[j]*k);
+          continue;
+        }
+      }
       const cloth = kind==='woman' ? r>85 && r>=g && r-g<39 && g-b>=0 && g-b<38 && r-b<56
+        : kind==='elder' ? hi-lo<=17 && avg>=34 && avg<=74 && b>=r-10
         : b-r>22 && b-g>12 && (kind==='man' ? b>85 && b<150 : b>104);
       if (!cloth) continue;
-      const brightness = kind==='woman' ? g/158 : kind==='man' ? b/74 : b/200;
+      const brightness = kind==='woman' ? g/158 : kind==='man' ? b/74 : kind==='elder' ? avg/45 : b/200;
       for(let j=0;j<3;j++) pixels[i+j]=dye[j]*brightness;
     }
     ctx.putImageData(data,0,0);
@@ -196,13 +217,15 @@ function dress(g,root,kind,anim) {
     scarf.visible=winter;
     neck.add(scarf);
   }
-  // Зимой мужчины в вязаной шапке (в цвет шарфа, иногда тёмной). Видна только зимой.
+  // Зимой горожане в вязаной шапке (әже — в платке) (в цвет шарфа, иногда тёмной). Видна только зимой.
   let hat;
   const head=root.getObjectByName('mixamorigHead');
-  if(head && kind==='man' && scarf){
+  if(head && kind!=='elder' && scarf){
     const wool=Math.random()<.45 ? roleMat('knit',pick([0x2b2f36,0x3a3f48,0x1f2a3a])) : scarf.material;
     hat=new THREE.Mesh(beanie,wool);
     hat.position.z=hatZ; hat.rotation.x=-.12;   // чуть на затылок: лоб открыт
+    // у подростков объёмная причёска — шапка крупнее, чтобы волосы не торчали сквозь неё
+    if(schoolBase(kind)==='youth'){ hat.scale.set(1.16,1.12,1.2); hat.position.y=-.012; hat.position.z=hatZ+.012; }
     hat.visible=winter;
     head.add(hat);
   }
@@ -355,7 +378,8 @@ function makeQ(kind, anim, t) {
   if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
-  const variant = pupil(kind) ? dyes[base].length : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : base==='man' ? Math.floor(Math.random()*(MAN_OUTFITS.length+1)) : Math.floor(Math.random()*3)) : 0;
+  const VARIANTS = { man:[0,1,2,3,4,5], woman:[0,1,2,3,4,6], youth:[0,1,2,4,5], elder:[0,1,2,3,4] };
+  const variant = pupil(kind) ? SCHOOL[base]+1 : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : pick(VARIANTS[base]||[0])) : 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;

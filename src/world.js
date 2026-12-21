@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
 import { bake } from './bake.js';
 import { CFG, avenue, BAY, bayWidth } from './config.js';
-import { makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
+import { makeTriumph, makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders, createParkPath } from './park.js';
@@ -728,6 +728,7 @@ export function createWorld(scene) {
   const pools = { left: [], right: [] };
   const bakeB = (b) => lightFacades(b.userData.noBake ? b : bake(b), b.userData.facadeStyle);   // дома из Meshy не запекаем: геометрия общая
   // На обе стороны улицы плюс шесть запасных моделей в каждом районе.
+  const triumph=bakeB(makeTriumph());
   const poolSize = 2 * Math.ceil(len / 26) + 6;
   for (let i = 0; i < poolSize; i++) for (const k of ['left', 'right']) pools[k].push(bakeB(makeBuilding(k)));
   const takeBuilding = (dist) => {
@@ -744,8 +745,11 @@ export function createWorld(scene) {
   const baseGeo=new THREE.BoxGeometry(1,1,1);
   const baseMat=new THREE.MeshStandardMaterial({color:0x85837c,roughness:1});
   function setBuilding(p) {
-    if (p.current) { p.obj.remove(p.current); pools[p.current.userData.district].push(p.current); }
-    const b = takeBuilding(districtAt(dNow - p.obj.position.z));
+    if (p.current) { p.obj.remove(p.current); if(p.current!==triumph)pools[p.current.userData.district].push(p.current); }
+    const distance=dNow-p.obj.position.z;
+    // Use the same recycled left-hand slot once every three street cycles.
+    const tower=p.towerSlot && Math.floor((distance+1)/span(26))%3===0;
+    const b = tower ? triumph : takeBuilding(districtAt(distance));
     p.current = b;
     // фасадом к дороге
     b.rotation.y = p.side > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -774,6 +778,7 @@ export function createWorld(scene) {
   for (const s of [-1, 1]) {
     for (let z = NEAR; z > NEAR - span(26); z -= 26) {
       const p = addProp(new THREE.Group(), z - (s > 0 ? 13 : 0), 26, s, 'building', setBuilding);
+      p.towerSlot=s<0 && z===NEAR-4*26;
       setBuilding(p);
       buildingProps.push(p);
     }

@@ -557,14 +557,72 @@ function stalinka() {
   g.userData.h = h + 3;
   return g;
 }
-// советское административное здание: длинное, ленточные окна, флагшток
-function sovietOffice() {
-  const g = new THREE.Group();
-  const w = rnd(40, 52), d = rnd(16, 18), floors = (rnd(5, 8) | 0), fh = 3.3, h = floors * fh;
-  g.add(box(w, h, d, facadeMat('so', winTex('#e9e6dc', '#62788a'), Math.round(w / 2.4), floors), 0, h / 2));
-  for (let x = -w / 2 + 3; x < w / 2; x += 4) g.add(box(0.5, h, 0.6, mat('soFin', { color: 0xf4f1e8, roughness: 0.8 }), x, h / 2, d / 2 + 0.3));
-  g.add(box(w + 0.8, 0.8, d + 0.8, mat('soTop', { color: 0xd8d4c8, roughness: 0.8 }), 0, h + 0.4));
-  g.userData.h = h + 1;
+// Стилизованный «Триумф Астаны». Силуэт вписан в один участок улицы.
+export function makeTriumph(){
+  const g=new THREE.Group();
+  g.name='Triumph Astana';g.userData.facadeStyle='warm';
+  const stone=mat('trStone',{color:0xf6ddba,roughness:.84});
+  const copper=mat('trCopper',{color:0x966139,roughness:.43,metalness:.24});
+  const tile=canvasTex('trBay',128,192,c=>{
+    c.fillStyle='#e7c79e';c.fillRect(0,0,128,192);
+    for(let y=0;y<192;y+=24){c.fillStyle='#cba984';c.fillRect(0,y,128,1);}
+    c.fillStyle='#96704b';c.fillRect(13,0,102,192);
+    c.fillStyle='#213b46';c.fillRect(18,0,92,192);
+    const sky=c.createLinearGradient(0,0,32,157);
+    for(const [p,v] of [[0,'#142d38'],[.26,'#447683'],[.7,'#8fc1c9'],[1,'#356573']])sky.addColorStop(p,v);
+    c.fillStyle=sky;c.fillRect(23,6,82,146);
+    c.fillStyle='#182f3c';c.fillRect(61,4,6,150);c.fillRect(20,43,88,6);
+    c.fillStyle='#e5ba7b';c.fillRect(19,157,90,3);c.fillRect(19,188,90,2);
+    for(let x=29;x<105;x+=23){
+      c.strokeStyle='#c99a5c';c.lineWidth=2;c.beginPath();c.moveTo(x,164);c.lineTo(x+9,174);c.lineTo(x,184);c.lineTo(x-9,174);c.closePath();c.stroke();
+    }
+  });
+  const arcade=canvasTex('trArcade',192,256,c=>{
+    c.fillStyle='#d7ae80';c.fillRect(0,0,192,256);
+    c.beginPath();c.arc(96,106,77,Math.PI,2*Math.PI);
+    c.lineTo(173,256);c.lineTo(19,256);c.closePath();
+    c.strokeStyle='#ffe5b9';c.lineWidth=18;c.stroke();c.clip();
+    const glow=c.createLinearGradient(0,42,0,256);
+    glow.addColorStop(0,'#36291d');glow.addColorStop(.74,'#ffc875');glow.addColorStop(1,'#825533');
+    c.fillStyle=glow;c.fillRect(0,0,192,256);
+    c.strokeStyle='#3e3025';c.lineWidth=8;c.stroke();
+    c.fillStyle='#38291b';for(const x of [46,94,142])c.fillRect(x,0,6,256);
+    for(const y of [105,225])c.fillRect(0,y,192,7);
+  });
+  const storefront=mat('trShops',{map:arcade,emissiveMap:arcade,emissive:0xffc17c,emissiveIntensity:.48});
+  for(const face of [-1,1])for(let i=-3;i<=3;i++)
+    g.add(box(3.4,4.6,2,storefront,i*3.4,2.3,face*6));
+  g.add(box(23.78,4.6,10.08,stone,0,2.3));
+  function tier(w,d,y,rows,bays){
+    const h=rows*3.25,top=y+h;
+    g.add(box(w,h,d,facadeMat('tr',tile,bays,rows),0,y+h/2));
+    g.add(box(w+.66,.42,d+.68,stone,0,top),box(w+.46,.14,d+.48,copper,0,top-.37));
+    for(const side of [-1,1]){
+      for(let i=0;i<=bays;i++){
+        const a=(i/bays-.5);
+        g.add(box(.32,h,.44,stone,a*w,y+h/2,side*d/2),
+          box(.4,h,.28,stone,side*w/2,y+h/2,a*d));
+      }
+    }
+    return top;
+  }
+  function needle(x,y,z,h){
+    const spire=new THREE.Mesh(new THREE.ConeGeometry(h*.091,h,8),copper);
+    spire.position.set(x,y+h/2,z);g.add(spire);
+  }
+  g.add(box(24.3,.42,14.55,stone,0,4.6));
+  let y=tier(23.8,14,4.62,4,10);
+  for(const side of [-1,1])for(const end of [-1,1]){
+    const x=side*10.52,z=end*5.75;
+    g.add(box(3.18,1.1,3.15,stone,x,y+.55,z),box(2.65,.85,2.65,copper,x,y+1.52,z),
+      box(1.68,.76,1.68,stone,x,y+2.32,z));needle(x,y+2.7,z,3.4);
+  }
+  y=tier(15,10,y+.2,2,6);
+  y=tier(10,8,y+.2,5,4);
+  y=tier(6,5.8,y+.2,2,3);
+  for(let j=0;j<4;j++)g.add(box(5.4-j,.94,5.4-j,j%2?stone:copper,0,y+.62+j*.94));
+  needle(0,y+3.8,0,9);
+  g.userData.h=y+12.8;
   return g;
 }
 
@@ -701,7 +759,7 @@ export function makeGracia(){
 }
 
 const ARCHETYPES = {
-  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [sovietOffice, 1], [midRise, 1]],
+  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [midRise, 1]],
   left: [[lOrnament, 6], [lGlass, 5], [blueBandTower, 1], [neoClassical, 3], [greenDomeTower, 2], [tealOffice, 1], [midRise, 1]],
 };
 // district: 'left' — новая Астана (Мәңгілік Ел), 'right' — старый город

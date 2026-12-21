@@ -124,6 +124,23 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.TRIUMPH_TEST){
+ const {Box3,Vector3}=window.__THREE;
+ for(let i=0;i<3;i++){
+  g.restart();g.sim(.25,.05);
+  const tower=g.scene.getObjectByName('Triumph Astana');
+  assert(tower && tower.parent.visible && tower.parent.position.x<0);
+  const bounds=new Box3().setFromObject(tower),size=bounds.getSize(new Vector3());
+  assert(size.y>55 && size.z<26 && bounds.min.y>=0 && bounds.max.x<-6);
+  let windows=0,meshes=0;
+  g.weather.set(false,true);
+  tower.traverse(m=>{if(m.isMesh){meshes++;if(m.material.userData.lightsOn)windows++;}});
+  assert(windows>=4 && meshes<=10);
+  g.weather.set(true,false);
+  console.log('OK: tower on left, warm night lights, bounds',size.toArray(),meshes);
+ }
+ process.exit(0);
+}
 if(process.env.BUILDER_TEST){
  const obj=g.scene.getObjectByName('Site engineer');assert(obj);
  const plans=obj.getObjectByName('Floor plan'),tube=obj.getObjectByName('Rolled drawings');

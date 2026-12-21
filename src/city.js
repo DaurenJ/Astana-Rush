@@ -22,8 +22,38 @@ function canvasTex(key, w, h, draw) {
   return (cache[key] = t);
 }
 
+// Атлас 4×2 окна: одно и то же окно, но у жильцов разные шторы, жалюзи,
+// тюль и отражение неба. Сетка домов не меняется: в facadeMat повтор делится
+// на число клеток, поэтому на стене по-прежнему одна клетка = одно окно.
+// Варианты заданы по порядку, а не Math.random: не сдвигаем случайность застройки.
+const VARIANTS = [0, 1, 5, 2, 3, 0, 4, 6];
+function paneVariant(g, [x, y, w, h], v) {
+  // отражение неба: светлее сверху; тень откоса — тёмная полоса над стеклом
+  const sky = g.createLinearGradient(0, y, 0, y + h);
+  sky.addColorStop(0, 'rgba(225,240,255,0.30)'); sky.addColorStop(0.55, 'rgba(225,240,255,0.04)'); sky.addColorStop(1, 'rgba(10,20,30,0.10)');
+  g.fillStyle = sky; g.fillRect(x, y, w, h);
+  if (v === 1) { g.fillStyle = 'rgba(238,214,176,0.95)'; g.fillRect(x, y, w * 0.3, h); g.fillRect(x + w * 0.7, y, w * 0.3, h); }
+  else if (v === 2) { g.fillStyle = 'rgba(242,242,234,0.7)'; for (let k = 0; k < h * 0.7; k += 3) g.fillRect(x, y + k, w, 1.6); }
+  else if (v === 3) { g.fillStyle = 'rgba(12,22,34,0.5)'; g.fillRect(x, y, w, h); }
+  else if (v === 4) { g.fillStyle = 'rgba(250,244,226,0.58)'; g.fillRect(x, y + h * 0.1, w, h * 0.9); }
+  else if (v === 5) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = 'rgba(255,255,255,0.28)';
+    g.beginPath(); g.moveTo(x + w * 0.2, y); g.lineTo(x + w * 0.55, y); g.lineTo(x + w * 0.15, y + h); g.lineTo(x - w * 0.2, y + h); g.fill(); g.restore(); }
+  else if (v === 6) { g.fillStyle = 'rgba(196,120,96,0.8)'; g.fillRect(x, y, w * 0.36, h); }
+  g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, y, w, 2);
+}
+const windowAtlas = (key, pane, draw) => {
+  const t = canvasTex(key, 256, 128, (g) => {
+    for (let i = 0; i < 8; i++) {
+      g.save(); g.translate((i % 4) * 64, (i >> 2) * 64);
+      draw(g, 64, 64); paneVariant(g, pane, VARIANTS[i]);
+      g.restore();
+    }
+  });
+  t.userData.cells = [4, 2];
+  return t;
+};
 // окна: одна клетка = 1 этаж × 1 окно
-const winTex = (frame, glass) => canvasTex('win' + frame + glass, 64, 64, (g, w, h) => {
+const winTex = (frame, glass) => windowAtlas('win' + frame + glass, [12, 14, 40, 36], (g, w, h) => {
   g.fillStyle = frame; g.fillRect(0, 0, w, h);
   g.fillStyle = glass; g.fillRect(12, 14, 40, 36);
   g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(12, 14, 40, 7);
@@ -48,9 +78,20 @@ function litTexture(rx, ry) {
     c.width = c.height = 512;                       // 8×8 окон
     const g = c.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
-    const warm = ['#ffd58a', '#ffe2a8', '#ffc670', '#fff1cf', '#cfe6ff'];
+    const warm = ['#ffd58a', '#ffe2a8', '#ffc670', '#fff1cf', '#ffb85c'];
+    let seed = 913;
+    const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216;
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      if (Math.random() < 0.45) { g.fillStyle = warm[(Math.random() * warm.length) | 0]; g.fillRect(x * 64 + 17, y * 64 + 13, 30, 36); }
+      if (r() >= 0.45) continue;
+      const X = x * 64 + 17, Y = y * 64 + 13, kind = r();
+      // свет из глубины комнаты: ярче внизу у подоконника
+      const col = kind < 0.08 ? '#9fc2ff' : warm[(r() * warm.length) | 0];
+      const grad = g.createLinearGradient(0, Y, 0, Y + 36);
+      grad.addColorStop(0, col + (kind < 0.3 ? '99' : 'cc')); grad.addColorStop(1, col);
+      g.fillStyle = grad; g.fillRect(X, Y, 30, 36);
+      if (kind > 0.55) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(X, Y, 8, 36); g.fillRect(X + 22, Y, 8, 36); }   // шторы
+      else if (kind > 0.4) { g.fillStyle = 'rgba(0,0,0,0.45)'; for (let k = 0; k < 18; k += 4) g.fillRect(X, Y + k, 30, 2); }   // жалюзи
+      if (r() < 0.25) { g.fillStyle = 'rgba(30,20,10,0.6)'; g.fillRect(X + 4 + r() * 16, Y + 26, 7, 10); }   // цветок на подоконнике
     }
     return c;
   })();
@@ -66,7 +107,8 @@ function litTexture(rx, ry) {
 function facadeMat(key, tex, rx, ry, color = 0xffffff, extra = {}) {
   const t = tex.clone();
   t.needsUpdate = true;
-  t.repeat.set(rx, ry);
+  const [cx, cy] = tex.userData.cells || [1, 1];
+  t.repeat.set(rx / cx, ry / cy);
   const m = new THREE.MeshStandardMaterial({ map: t, color, roughness: 0.75, ...extra });
   m.userData.lit = { rx, ry };
   if (nightOn) applyNight(m, true);
@@ -87,11 +129,11 @@ function applyNight(m, on) {
 }
 export function setCityNight(on) {
   setFacadeNight(on);
-  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.16 : 0);
+  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.035 : 0);   // лёгкий отсвет стен, окна — в шейдере
   nightOn = on;
   if (retail) retail.emissiveIntensity = on ? 0.88 : 0.18;
   for (const m of FACADES) if (!!m.userData.lightsOn !== on) applyNight(m, on);
-  for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : 0xd9dde2); }
+  for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : LED_DAY); }
 }
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -176,7 +218,7 @@ function signTex(text, bg) {
 }
 // ---------- дома проспекта Мәңгілік Ел (по фото) ----------
 // фасад: окно в клетке с рамкой; arch — арочное окно (верхний этаж неоклассики)
-const stoneWin = (wall, glass, arch = false) => canvasTex('sw' + wall + glass + arch, 64, 64, (g, w, h) => {
+const stoneWin = (wall, glass, arch = false) => windowAtlas('sw' + wall + glass + arch, arch ? [21, 26, 22, 26] : [21, 12, 22, 40], (g, w, h) => {
   g.fillStyle = wall; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, 60, w, 4);                 // межэтажная тяга
   g.fillStyle = '#f7f3ea'; g.fillRect(17, 8, 30, 46);                        // наличник
@@ -477,7 +519,7 @@ function modern(district='left'){
 // Советские панельки и кирпичные пятиэтажки, «сталинки» с карнизами,
 // разношёрстные застеклённые балконы, кондиционеры, магазины на первых этажах.
 // панель: окно 3 м × этаж, швы между плитами
-const panelTex = (wall) => canvasTex('pn' + wall, 64, 64, (g, w, h) => {
+const panelTex = (wall) => windowAtlas('pn' + wall, [19, 17, 26, 28], (g, w, h) => {
   g.fillStyle = wall; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(0, 62, w, 2); g.fillRect(62, 0, 2, h);   // швы
   g.fillStyle = '#e9e9e4'; g.fillRect(16, 14, 32, 34);
@@ -485,7 +527,7 @@ const panelTex = (wall) => canvasTex('pn' + wall, 64, 64, (g, w, h) => {
   g.fillStyle = '#e9e9e4'; g.fillRect(31, 17, 2, 28); g.fillRect(19, 27, 12, 2);
 });
 // кирпичная пятиэтажка
-const brickTex = (wall) => canvasTex('br' + wall, 64, 64, (g, w, h) => {
+const brickTex = (wall) => windowAtlas('br' + wall, [20, 15, 24, 32], (g, w, h) => {
   g.fillStyle = wall; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(0,0,0,0.07)';
   for (let y = 0; y < h; y += 5) g.fillRect(0, y, w, 1);
@@ -494,7 +536,7 @@ const brickTex = (wall) => canvasTex('br' + wall, 64, 64, (g, w, h) => {
   g.fillStyle = '#f2efe8'; g.fillRect(31, 15, 2, 32);
 });
 // «сталинка»: высокие окна с наличниками
-const stalinTex = (wall) => canvasTex('st' + wall, 64, 64, (g, w, h) => {
+const stalinTex = (wall) => windowAtlas('st' + wall, [18, 9, 28, 44], (g, w, h) => {
   g.fillStyle = wall; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(14, 4, 36, 52); g.fillRect(10, 2, 44, 5);
   g.fillStyle = '#5e6b74'; g.fillRect(18, 9, 28, 44);
@@ -656,7 +698,9 @@ export function setCityModels(models) {
     scene.traverse((o) => {
       if (!o.isMesh) return;
       o.material.roughness = 0.75; o.material.metalness = 0;
-      o.material.emissiveMap = o.material.map;            // ночью окна слегка светятся
+      // ночью светятся только окна: маску стекла строит шейдер фасада (facadeLights.js)
+      o.material.userData.meshyWindows = true;
+      o.material.emissiveMap = o.material.map;
       o.material.emissive = new THREE.Color(0);
       CM_NIGHT.push(o.material);
       o.castShadow = false; o.receiveShadow = false;
@@ -797,12 +841,23 @@ export function makeBuilding(district = 'left') {
 // ночная подсветка Астаны: светодиодный контур по краю крыши и по углам здания.
 // Днём — светлый кант, ночью светится (бирюзовый, золотой, белый, сиреневый).
 const LED_COLORS = [0x3fd8ff, 0xffc845, 0x9a7dff, 0x3fd8ff, 0xffc845, 0xff5ac8, 0xffffff];
-const LEDS = LED_COLORS.map((c) => { const m = new THREE.MeshStandardMaterial({ color: 0xd9dde2, emissive: c, emissiveIntensity: 0, roughness: 0.5 }); m.userData.led = c; return m; });
+// днём контур — матовый серый металл, а не белые «каркасные» линии
+const LED_DAY = 0xa3aab2;
+const LEDS = LED_COLORS.map((c) => { const m = new THREE.MeshStandardMaterial({ color: LED_DAY, emissive: c, emissiveIntensity: 0, roughness: 0.5 }); m.userData.led = c; return m; });
 function addLed(g) {
-  const b = new THREE.Box3().setFromObject(g);
+  // Контур — по основному объёму дома, а не по габаритам всей группы:
+  // иначе кольцо висит над крышей (лифтовые будки, кровля), а рёбра — в воздухе.
+  let b = null, best = 0;
+  for (const o of g.children) {
+    if (!o.isMesh) continue;
+    const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3());
+    const v = sz.x * sz.y * sz.z;
+    if (v > best) { best = v; b = box; }
+  }
+  if (!b) return;
   const w = b.max.x - b.min.x, d = b.max.z - b.min.z, h = b.max.y - b.min.y;
   if (h < 8) return;
-  const m = LEDS[(Math.random() * LEDS.length) | 0], k = 0.32, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y = b.max.y - 0.25;
+  const m = LEDS[(Math.random() * LEDS.length) | 0], k = 0.28, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y = b.max.y - 0.3;
   const add = (sx, sy, sz, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, yy, z); g.add(o); };
   add(w + 0.1, k, k, cx, y, b.min.z - 0.03); add(w + 0.1, k, k, cx, y, b.max.z + 0.03);       // венец по крыше
   add(k, k, d + 0.1, b.min.x - 0.03, y, cz); add(k, k, d + 0.1, b.max.x + 0.03, y, cz);

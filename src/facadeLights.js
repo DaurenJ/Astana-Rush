@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skyReflection } from './lighting.js';
 
 const night = { value: 0 };
 export function setFacadeNight(on) { night.value = on ? 1 : 0; }
@@ -6,14 +7,35 @@ export function setFacadeNight(on) { night.value = on ? 1 : 0; }
 // Общая программа для всех домов. Свет добавляется до тональной коррекции и тумана.
 function facadeShader(shader) {
   shader.uniforms.uFacadeNight = night;
+  Object.assign(shader.uniforms, skyReflection);
   shader.vertexShader = 'attribute vec4 facadeCoord; varying vec4 vFacade;\n' +
     shader.vertexShader.replace('#include <project_vertex>', `
       #include <project_vertex>
       vFacade = facadeCoord;
     `);
   shader.fragmentShader = 'uniform float uFacadeNight; varying vec4 vFacade;\n' +
+    'uniform vec3 uEnvTop, uEnvHorizon, uEnvGround, uSunDir, uSunColor; uniform float uEnvStrength, uSunGlint;\n' +
     shader.fragmentShader.replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
+      // Объём без лишних проходов: низ дома в мягкой тени тротуара и соседей,
+      // верх чуть светлее от неба. Работает днём и ночью, только у домов.
+      if (vFacade.w > 0.2 && vFacade.w < 0.8) {
+        float hf = vFacade.y;
+        diffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.16, hf)) * (0.97 + 0.07 * smoothstep(0.55, 1.0, hf));
+        // Стёкла отражают небо (днём голубое, на закате оранжевое) и ловят блик
+        // солнца. Стекло узнаём по цвету: голубовато-серое, не светлое.
+        vec3 gc = diffuseColor.rgb;
+        float gl = smoothstep(0.012, 0.06, gc.b - gc.r) * (1.0 - smoothstep(0.32, 0.55, dot(gc, vec3(0.2126, 0.7152, 0.0722))));
+        if (gl > 0.0) {
+          vec3 vd = normalize(vViewPosition);
+          vec3 rw = inverseTransformDirection(reflect(-vd, normal), viewMatrix);
+          float f1 = 1.0 - clamp(dot(normal, vd), 0.0, 1.0);
+          vec3 skyR = mix(uEnvHorizon, uEnvTop, smoothstep(0.02, 0.7, rw.y));
+          vec3 envR = mix(uEnvGround, skyR, smoothstep(-0.03, 0.03, rw.y));
+          float glint = pow(max(dot(rw, uSunDir), 0.0), 80.0) * uSunGlint;
+          totalEmissiveRadiance += gl * ((0.1 + 0.55 * f1 * f1 * f1) * uEnvStrength * envR + glint * uSunColor);
+        }
+      }
       if (uFacadeNight > 0.0 && vFacade.w > 0.2 && vFacade.w < 0.8) {
         float height01 = vFacade.y;
         float cool = vFacade.z;
@@ -31,6 +53,22 @@ function facadeShader(shader) {
                   + trim * (0.42 * crown * rib + 0.22 * smoothstep(0.97,0.99,height01));
         float fadeF = 1.0 - smoothstep(85.0, 285.0, length(vViewPosition));
         totalEmissiveRadiance += glow * (0.13 + 0.67 * diffuseColor.rgb) * fadeF;
+        #ifdef FACADE_WINDOWS
+        // Окна в текстуре Meshy: голубовато-серое стекло на светлой или кирпичной
+        // стене. Светим только стекло, по квартирам вразнобой, тёплым светом.
+        vec3 base = diffuseColor.rgb;
+        float lumW = dot(base, vec3(0.2126, 0.7152, 0.0722));
+        float glass = smoothstep(0.012, 0.06, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW));
+        float heightM = (vFacade.w - 0.25) * 800.0;
+        // сплошное бирюзовое остекление офисов: ячейки мельче, свет тусклее и холоднее
+        float office = smoothstep(0.08, 0.2, base.g - base.r);
+        vec2 cell = floor(vec2(vFacade.x * mix(70.0, 120.0, office), vFacade.y * heightM / mix(3.1, 1.6, office)));
+        float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float on = step(mix(0.5, 0.62, office), rnd) * smoothstep(0.03, 0.08, vFacade.y);
+        vec3 tint = fract(rnd * 7.13) > 0.88 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.86, 0.62), fract(rnd * 3.7));
+        tint = mix(tint, vec3(0.78, 0.86, 0.95), office);
+        totalEmissiveRadiance += tint * glass * on * (0.5 + 0.6 * fract(rnd * 5.3)) * mix(1.0, 0.32, office) * (0.35 + 0.65 * fadeF);
+        #endif
       }
     `);
 }
@@ -53,6 +91,7 @@ export function lightFacades(root, style = 'warm') {
       if (!m?.isMeshStandardMaterial || m.transparent || m.userData.led) continue;
       if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && m.onBeforeCompile !== facadeShader) continue;
       m.onBeforeCompile = facadeShader;
+      if (m.userData.meshyWindows && !('FACADE_WINDOWS' in (m.defines || {}))) { m.defines = { ...m.defines, FACADE_WINDOWS: '' }; m.needsUpdate = true; }
       active = true;
     }
     if (!active || geo.hasAttribute('facadeCoord')) return;
@@ -67,7 +106,8 @@ export function lightFacades(root, style = 'warm') {
       data[i*4] = pack(phase / 32);
       data[i*4+1] = pack((p.y - bounds.min.y) / (size.y || 1));
       data[i*4+2] = style === 'cool' ? 65535 : 0;
-      data[i*4+3] = 32768;
+      // w: метка фасада (0.25…0.5) и заодно высота дома для шага этажей в шейдере
+      data[i*4+3] = pack(0.25 + Math.min(size.y, 200) / 800);
     }
     geo.setAttribute('facadeCoord', new THREE.BufferAttribute(data,4,true));
   });

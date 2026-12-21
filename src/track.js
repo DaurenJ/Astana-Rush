@@ -1001,7 +1001,20 @@ export function createTrack(scene) {
       }
       else if (o.v) o.s -= o.v * slow * dt;   // колонны (кортеж, снегоуборка) — своя скорость
       if(o.rover){
-        const r=o.rover,u=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
+        // Робот едет вперёд по своей полосе (как настоящий робот-доставщик), но не
+        // дальше 6 м: остаётся в своём свободном коридоре (резерв ±7 м).
+        // Во время перестроения вбок вперёд почти не едет.
+        const r=o.rover;
+        // Едет только в поле зрения — иначе весь путь уйдёт, пока робота не видно.
+        if(r.base===undefined && o.s-d<55)r.base=o.s;
+        const u0=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
+        const drive=1-THREE.MathUtils.smoothstep(u0,.05,.3)*(1-THREE.MathUtils.smoothstep(u0,.75,1));
+        const ds=r.base===undefined?0:Math.min(r.base+6-o.s,1.3*dt*drive);   // ~5 км/ч, как настоящие роботы
+        if(ds>0){
+          o.s+=ds;
+          if(drive>.5)for(const wheel of o.obj.userData.wheels)wheel.rotation.x-=ds/.136;
+        }
+        const u=THREE.MathUtils.smoothstep(r.finish+r.span-(o.s-d),0,r.span);
         const x=r.from+(r.to-r.from)*u;
         for(const wheel of o.obj.userData.wheels)wheel.rotation.x+=Math.abs(x-o.x)/.166;
         o.x=x;

@@ -4,12 +4,20 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 
 const N = 1400;
+// Свой генератор для частиц: не сдвигает Math.random игры (трафик, препятствия).
+let fxSeed = 977;
+const fxRandom = () => ((fxSeed = (Math.imul(fxSeed, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216;
+// Размер точки из атрибута aSize (множитель к size материала). Одна программа, без лишних проходов.
+function sizedPoints(shader) {
+  shader.vertexShader = 'attribute float aSize;\n' + shader.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
+}
 // Текущая погода для модулей, которые читают её внутри onChange (свет неба).
 export const weatherState = { rain: false, winter: false, night: false };
 export function createWeather(scene) {
   // снежинки — точки в коробке вокруг игрока; мир едет на нас, снег тоже
   const pos = new Float32Array(N * 3), sinPhase = new Float32Array(N), cosPhase = new Float32Array(N);
-  const box = { x: 26, y: 16, z0: -70, z1: 8 };
+  // Объём осадков — видимая часть улицы перед камерой (раньше половина частиц была вне кадра)
+  const box = { x: 13, y: 14, z0: -62, z1: 3.5 };
   for (let i = 0; i < N; i++) {
     pos[i * 3] = (Math.random() * 2 - 1) * box.x;
     pos[i * 3 + 1] = Math.random() * box.y;
@@ -20,13 +28,22 @@ export function createWeather(scene) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  // Разные снежинки: мелкая крупа, обычные и редкие крупные хлопья. Средний размер прежний.
+  const flakeSize = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const r = fxRandom();
+    flakeSize[i] = r < 0.62 ? 0.55 + r * 0.6 : r < 0.94 ? 1.15 + (r - 0.62) * 1.4 : 1.9 + (r - 0.94) * 8;
+  }
+  geo.setAttribute('aSize', new THREE.BufferAttribute(flakeSize, 1));
   const dot = document.createElement('canvas');
   dot.width = dot.height = 32;
   const g = dot.getContext('2d');
   const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-  const flakes = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.16, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, fog: false }));
+  const flakeMat = new THREE.PointsMaterial({ size: 0.18, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, fog: false });
+  flakeMat.onBeforeCompile = sizedPoints;
+  const flakes = new THREE.Points(geo, flakeMat);
   flakes.visible = false;
   flakes.frustumCulled = false;
   scene.add(flakes);
@@ -59,6 +76,33 @@ export function createWeather(scene) {
     color:0xb9e6ff,transparent:true,opacity:.36,depthWrite:false
   }));
   rain.visible=false;rain.frustumCulled=false;scene.add(rain);
+  // Брызги от капель на асфальте вокруг курьера: короткое кольцо, которое
+  // расширяется и гаснет. Аддитивно: погасшая брызга — чёрная и невидима.
+  const SPLASH=120;
+  const splashPos=new Float32Array(SPLASH*3), splashCol=new Float32Array(SPLASH*3);
+  const splashSize=new Float32Array(SPLASH), splashAge=new Float32Array(SPLASH);
+  for(let i=0;i<SPLASH;i++) splashAge[i]=fxRandom();
+  const splashGeo=new THREE.BufferGeometry();
+  splashGeo.setAttribute('position',new THREE.BufferAttribute(splashPos,3).setUsage(THREE.DynamicDrawUsage));
+  splashGeo.setAttribute('color',new THREE.BufferAttribute(splashCol,3).setUsage(THREE.DynamicDrawUsage));
+  splashGeo.setAttribute('aSize',new THREE.BufferAttribute(splashSize,1).setUsage(THREE.DynamicDrawUsage));
+  const ringC=document.createElement('canvas'); ringC.width=ringC.height=64;
+  { const g=ringC.getContext('2d');
+    g.strokeStyle='rgba(255,255,255,0.9)'; g.lineWidth=3;
+    g.save(); g.translate(32,40); g.scale(1,0.42); g.beginPath(); g.arc(0,0,24,0,7); g.restore(); g.stroke();
+    g.fillStyle='#fff';
+    for(const [x,y,r] of [[32,14,2.6],[20,20,1.8],[45,19,2],[27,8,1.4],[39,9,1.5]]){ g.beginPath(); g.arc(x,y,r,0,7); g.fill(); } }
+  const splashMat=new THREE.PointsMaterial({size:0.5,map:new THREE.CanvasTexture(ringC),vertexColors:true,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+  splashMat.onBeforeCompile=sizedPoints;
+  const splashes=new THREE.Points(splashGeo,splashMat);
+  splashes.visible=false; splashes.frustumCulled=false; scene.add(splashes);
+  function spawnSplash(i,px){
+    splashPos[i*3]=px+(fxRandom()*2-1)*7.5;
+    splashPos[i*3+1]=0.05;
+    splashPos[i*3+2]=-1-fxRandom()*fxRandom()*26;   // гуще у камеры
+  }
+  for(let i=0;i<SPLASH;i++) spawnSplash(i,0);
   const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
   let on = false, night = false, wet=false, time = 0;
   const hooks = [];
@@ -73,7 +117,7 @@ export function createWeather(scene) {
       on = !!v; night = !!n;
       wet=!!rainOn&&!on;
       weatherState.rain=wet; weatherState.winter=on; weatherState.night=night;
-      rain.visible=wet;
+      rain.visible=splashes.visible=wet;
       rain.material.opacity=night ? .43 : .32;
       flakes.visible = on;
       stars.visible = moon.visible = night && !on && !wet;   // зимой ночью — тучи, без звёзд
@@ -102,6 +146,21 @@ export function createWeather(scene) {
           drops[b+3]=x-.045;drops[b+4]=y+v*.022;drops[b+5]=z-speed*.012;
         }
         points.needsUpdate=true;
+        // брызги: возраст 0→1 за ~0.3 с, кольцо растёт и гаснет; мир едет навстречу
+        const live=sparse?60:SPLASH, glow=night?0.55:0.34;
+        splashGeo.setDrawRange(0,live);
+        for(let i=0;i<live;i++){
+          let age=splashAge[i]+dt*(3+(i%5)*0.4);
+          if(age>=1){ age-=1; spawnSplash(i,px); }
+          splashAge[i]=age;
+          splashPos[i*3+2]+=dz;
+          splashSize[i]=0.35+age*0.9;
+          const f=(1-age)*(1-age)*glow;
+          splashCol[i*3]=f*0.85; splashCol[i*3+1]=f*0.93; splashCol[i*3+2]=f;
+        }
+        splashGeo.attributes.position.needsUpdate=true;
+        splashGeo.attributes.color.needsUpdate=true;
+        splashGeo.attributes.aSize.needsUpdate=true;
         return;
       }
       // sin(t + phase) по формуле сложения. Две функции на кадр для всего снега.

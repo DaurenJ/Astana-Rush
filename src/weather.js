@@ -83,19 +83,19 @@ export function createWeather(scene) {
       if (!on && !wet) return;
       const sparse=calm.matches||quality>=2;
       const count=wet?(sparse?260:640):(sparse?720:N);
-      if(wet){
-        lines.setDrawRange(0,count*2);
-        rain.position.x=px*.85;
-      }else geo.setDrawRange(0,count);
+      // Осадки неподвижны в мире по X: при смене полосы курьер пробегает
+      // сквозь снег и дождь. Коробка частиц только «переносится» за ним краями.
+      const left=px-box.x, right=px+box.x;
+      if(wet) lines.setDrawRange(0,count*2);
+      else geo.setDrawRange(0,count);
       time += dt;
-      flakes.position.x = px * 0.9;
       const dz = speed * dt;
       if (wet) {
         for (let i = 0; i < count; i++) {
           const a=3*i,b=6*i;
           const v=15+i%6;
           let x=pos[a]+dt*1.9,y=pos[a+1]-v*dt,z=pos[a+2]+dz;
-          if(x>box.x)x-=2*box.x;
+          while(x>right)x-=2*box.x; while(x<left)x+=2*box.x;
           if(y<0)y+=box.y;
           if(z>box.z1)z-=box.z1-box.z0;
           drops[b]=pos[a]=x;drops[b+1]=pos[a+1]=y;drops[b+2]=pos[a+2]=z;
@@ -109,7 +109,9 @@ export function createWeather(scene) {
       for (let i = 0; i < count; i++) {
         let y = pos[i * 3 + 1] - dt * (1.4 + (i % 5) * 0.25);
         let z = pos[i * 3 + 2] + dz;
-        pos[i * 3] += sx * cosPhase[i] + cx * sinPhase[i];
+        let x = pos[i * 3] + sx * cosPhase[i] + cx * sinPhase[i];
+        while (x > right) x -= 2 * box.x; while (x < left) x += 2 * box.x;
+        pos[i * 3] = x;
         if (y < 0) y += box.y;
         if (z > box.z1) z -= box.z1 - box.z0;
         pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;

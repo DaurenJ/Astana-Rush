@@ -93,23 +93,13 @@ function wearPaint(g,x,y,w,h,r){
 
 // Бесшовный рисунок газона с полосами покоса и короткими травинками.
 function meadow(g,w,h){
-  g.fillStyle='#72a24b';g.fillRect(0,0,w,h);
-  let seed=51;
-  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)/16777216;
-  // Неровный газон: участки погуще и посуше, бесшовно по обеим осям.
-  for(let i=0;i<22;i++){
-    const x=w*rnd(),y=h*rnd(),r=w*(.08+rnd()*.16);
-    const col=rnd()<.5?'#3f6e301c':rnd()<.6?'#b8c46a1a':'#5d8f3a22';
-    for(const dx of [-w,0,w])for(const dy of [-h,0,h]){
-      const gr=g.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);
-      gr.addColorStop(0,col);gr.addColorStop(1,col.slice(0,7)+'00');
-      g.fillStyle=gr;g.fillRect(x+dx-r,y+dy-r,2*r,2*r);
-    }
-  }
+  g.fillStyle='#76a64c';g.fillRect(0,0,w,h);
   for(let i=0;i<4;i++){
     g.fillStyle=i%2?'#284c2814':'#e3e99316';
     g.fillRect(i*w/4,0,w/4,h);
   }
+  let seed=51;
+  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)/16777216;
   for(const tint of ['#38552c52','#ddeb814a','#39704055']){
     g.strokeStyle=tint;g.beginPath();
     for(let i=0;i<1800;i++){
@@ -118,9 +108,6 @@ function meadow(g,w,h){
     }
     g.stroke();
   }
-  // клевер и редкие одуванчики / маргаритки
-  for(let i=0;i<60;i++){g.fillStyle='#4f8a3c66';g.beginPath();g.arc(w*rnd(),h*rnd(),1.6+rnd()*1.4,0,7);g.fill();}
-  for(let i=0;i<26;i++){g.fillStyle=rnd()<.6?'#f2d64acc':'#f7f4e8cc';g.fillRect(w*rnd()|0,h*rnd()|0,2,2);}
   grain(g,w,h,19);
 }
 

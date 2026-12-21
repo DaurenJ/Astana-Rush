@@ -124,6 +124,26 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.FRAME_TEST){
+ const times=[],slow=[],n=Number(process.env.STEPS||1500),dt=1/60;
+ for(const mode of ['classic','wide','yard','park']){
+   const switched=process.hrtime.bigint();
+   g.selectRoad(g.player.st.distance,mode);
+   console.log("road",mode,"ms", Number(process.hrtime.bigint()-switched)/1e6);
+   for(let i=0;i<n;i++){
+     if(i%97===0)g.act(['jump','right','slide','left'][Math.floor(i/97)%4]);
+     const a=process.hrtime.bigint();
+     g.sim(dt,dt,true);
+     const ms=Number(process.hrtime.bigint()-a)/1e6;
+     times.push(ms);
+     if(ms>8)slow.push([+ms.toFixed(2),mode,i,Math.round(g.player.st.distance)]);
+     if(i%60===0)check();
+   }
+ }
+ times.sort((a,b)=>a-b);
+ console.log('CPU ms incl. matrices without GPU',times.length,[.5,.95,.99,.999].map(p=>+times[Math.floor(times.length*p)].toFixed(3)),times.filter(x=>x>16.67).length,'over 16.67ms',slow.sort((a,b)=>b[0]-a[0]).slice(0,6));
+ process.exit(0);
+}
 if(process.env.ARCH_TEST){
  const {Box3}=window.__THREE;
  const lots=g.scene.children.filter(o=>o.name==='Street lot');

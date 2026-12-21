@@ -373,16 +373,25 @@ export function createWorld(scene) {
   let clearFn = () => false;
   let dNow = 0;
   const span = (spacing) => Math.ceil(len / spacing) * spacing;
-  function addProp(obj, z, spacing, side, kind, onRecycle) {
+  function addProp(obj, z, spacing, side, kind, onRecycle, target=props) {
     if (kind !== 'building' && kind !== 'tree' && !obj.userData.noBake) bake(obj);   // фонари, остановки, переходы — одним мешем на материал
     if(obj.isGroup) skipHiddenTransforms(obj);
     obj.position.z = z;
-    scene.add(obj);
+    if(target===props)scene.add(obj);
     const p = { obj, spacing, side, kind, onRecycle };
-    props.push(p);
+    target.push(p);
     return p;
   }
-  let parkPath=null;
+  // Готовим парк под загрузчиком. До первого входа его объекты не участвуют
+  // в обходе сцены, перемещении декораций и прокрутке текстур.
+  const parkProps=[], parkScroll=[];
+  let parkAttached=false;
+  const parkPath=createParkPath({
+    center:avenue.yardCenter,len,canvasTex,grain,meadow,scrollers:parkScroll,
+    addProp:(obj,z,spacing,side,kind,fn)=>addProp(obj,z,spacing,side,kind,fn,parkProps)
+  });
+  parkPath.season(true);
+  parkPath.season(false);
   function stopAllowed(side,s){
     if(avenue.yard)return false;
     if(avenue.classic && Math.abs(s-60-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery)<BAY.end+5)return false;
@@ -1208,7 +1217,7 @@ export function createWorld(scene) {
     clearFn = fn;
     if (districtFn) districtAt = districtFn;
     dNow = d;
-    if(avenue.park && d===0 && parkPath)parkPath.entrance.obj.position.z=-32;
+    if(avenue.park && d===0)parkPath.entrance.obj.position.z=-32;
     graciaAllowed=!avenue.yard && [-25,0,25].every(offset=>
       !clearFn(1,graciaS+offset,'building',{from:-25-offset,to:25-offset}));
     showGracia();
@@ -1259,16 +1268,18 @@ export function createWorld(scene) {
     accent.emissiveIntensity=lampStrength*1.15;
     syncStreetLights();
   }
+  let borderSeason;
   function setWinter(on) {
     snowWinter=on;if(!on)resetSnow();
     setPeopleWinter(on);
-    setBordersWinter(on);
+    if(on!==borderSeason)setBordersWinter(on);
+    borderSeason=on;
     lawn.material.map=on ? whiteTurf : turf;
-    if(avenue.park && parkPath)parkPath.season(on);
-    frontageMat.map=avenue.park && parkPath ? (on?parkPath.winterGrass:parkPath.grass) : on?frontageSnow:frontageSummer;
-    frontageMat.needsUpdate=true;
+    if(avenue.park)parkPath.season(on);
+    frontageMat.map=avenue.park ? (on?parkPath.winterGrass:parkPath.grass) : on?frontageSnow:frontageSummer;
+
     medMat.map = on ? medSnow : medTex;
-    medMat.needsUpdate = true;
+
     drifts.forEach((d,i) => d.visible = on && (avenue.classic || i === 0));
   }
 
@@ -1298,7 +1309,12 @@ export function createWorld(scene) {
 
   function changeRoad(d) {
     if(avenue.park){
-      parkPath ||= createParkPath({center:avenue.yardCenter,len,canvasTex,grain,meadow,addProp,scrollers});
+      if(!parkAttached){
+        parkAttached=true;
+        for(const p of parkProps)scene.add(p.obj);
+        props.push(...parkProps);
+        scrollers.push(...parkScroll);
+      }
       parkPath.entrance.obj.position.z=-32;
     }
     yardParts[0].material.map=avenue.park ? parkPath.path : yardTex;

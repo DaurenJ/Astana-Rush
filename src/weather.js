@@ -6,16 +6,18 @@ import { CFG } from './config.js';
 const N = 1400;
 export function createWeather(scene) {
   // снежинки — точки в коробке вокруг игрока; мир едет на нас, снег тоже
-  const pos = new Float32Array(N * 3), drift = new Float32Array(N);
+  const pos = new Float32Array(N * 3), sinPhase = new Float32Array(N), cosPhase = new Float32Array(N);
   const box = { x: 26, y: 16, z0: -70, z1: 8 };
   for (let i = 0; i < N; i++) {
     pos[i * 3] = (Math.random() * 2 - 1) * box.x;
     pos[i * 3 + 1] = Math.random() * box.y;
     pos[i * 3 + 2] = box.z0 + Math.random() * (box.z1 - box.z0);
-    drift[i] = Math.random() * 6.28;
+    const phase = Math.fround(Math.random() * 6.28);
+    sinPhase[i] = Math.sin(phase);
+    cosPhase[i] = Math.cos(phase);
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   const dot = document.createElement('canvas');
   dot.width = dot.height = 32;
   const g = dot.getContext('2d');
@@ -84,27 +86,32 @@ export function createWeather(scene) {
       }else geo.setDrawRange(0,count);
       time += dt;
       flakes.position.x = px * 0.9;
-      for (let i = 0; i < count; i++) {
-        if(wet){
+      const dz = speed * dt;
+      if (wet) {
+        for (let i = 0; i < count; i++) {
           const a=3*i,b=6*i;
           const v=15+i%6;
-          let x=pos[a]+dt*1.9,y=pos[a+1]-v*dt,z=pos[a+2]+speed*dt;
+          let x=pos[a]+dt*1.9,y=pos[a+1]-v*dt,z=pos[a+2]+dz;
           if(x>box.x)x-=2*box.x;
           if(y<0)y+=box.y;
           if(z>box.z1)z-=box.z1-box.z0;
           drops[b]=pos[a]=x;drops[b+1]=pos[a+1]=y;drops[b+2]=pos[a+2]=z;
           drops[b+3]=x-.045;drops[b+4]=y+v*.022;drops[b+5]=z-speed*.012;
-          continue;
         }
+        points.needsUpdate=true;
+        return;
+      }
+      // sin(t + phase) по формуле сложения. Две функции на кадр для всего снега.
+      const sx = Math.sin(time*1.3)*dt*.6, cx = Math.cos(time*1.3)*dt*.6;
+      for (let i = 0; i < count; i++) {
         let y = pos[i * 3 + 1] - dt * (1.4 + (i % 5) * 0.25);
-        let z = pos[i * 3 + 2] + dt * speed;
-        pos[i * 3] += Math.sin(time * 1.3 + drift[i]) * dt * 0.6;
+        let z = pos[i * 3 + 2] + dz;
+        pos[i * 3] += sx * cosPhase[i] + cx * sinPhase[i];
         if (y < 0) y += box.y;
         if (z > box.z1) z -= box.z1 - box.z0;
         pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
       }
-      if(wet)points.needsUpdate=true;
-      else geo.attributes.position.needsUpdate=true;
+      geo.attributes.position.needsUpdate=true;
     },
   };
 }

@@ -845,10 +845,19 @@ const LED_COLORS = [0x3fd8ff, 0xffc845, 0x9a7dff, 0x3fd8ff, 0xffc845, 0xff5ac8, 
 const LED_DAY = 0xa3aab2;
 const LEDS = LED_COLORS.map((c) => { const m = new THREE.MeshStandardMaterial({ color: LED_DAY, emissive: c, emissiveIntensity: 0, roughness: 0.5 }); m.userData.led = c; return m; });
 function addLed(g) {
-  const b = new THREE.Box3().setFromObject(g);
+  // Контур — по основному объёму дома, а не по габаритам всей группы:
+  // иначе кольцо висит над крышей (лифтовые будки, кровля), а рёбра — в воздухе.
+  let b = null, best = 0;
+  for (const o of g.children) {
+    if (!o.isMesh) continue;
+    const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3());
+    const v = sz.x * sz.y * sz.z;
+    if (v > best) { best = v; b = box; }
+  }
+  if (!b) return;
   const w = b.max.x - b.min.x, d = b.max.z - b.min.z, h = b.max.y - b.min.y;
   if (h < 8) return;
-  const m = LEDS[(Math.random() * LEDS.length) | 0], k = 0.32, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y = b.max.y - 0.25;
+  const m = LEDS[(Math.random() * LEDS.length) | 0], k = 0.28, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y = b.max.y - 0.3;
   const add = (sx, sy, sz, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, yy, z); g.add(o); };
   add(w + 0.1, k, k, cx, y, b.min.z - 0.03); add(w + 0.1, k, k, cx, y, b.max.z + 0.03);       // венец по крыше
   add(k, k, d + 0.1, b.min.x - 0.03, y, cz); add(k, k, d + 0.1, b.max.x + 0.03, y, cz);

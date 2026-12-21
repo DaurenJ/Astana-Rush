@@ -235,7 +235,7 @@ export const audio = {
   // ---------- эффекты ----------
   step(vol = 1) {
     const foot = strideIndex++ % 5;
-    movement(foot, vol * (foot % 2 ? .18 : .20), .96 + Math.random() * .08);
+    movement(foot, vol * (foot % 2 ? .153 : .17), .96 + Math.random() * .08);
   },
   coin(streak = 0) {
     if (!ctx) return;

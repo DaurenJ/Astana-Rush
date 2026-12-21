@@ -10,7 +10,6 @@ const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
 const FS = `https://firestore.googleapis.com/v1/${DOCS}`;
 const KEY = 'astanaRush.lb';
 const PREVIEW_KEY='astanaRush.top5.v1';
-const MIN_DIST = 150;                     // с какой дистанции предлагаем попасть в таблицу
 
 let S = {};
 try { S = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* */ }
@@ -124,7 +123,7 @@ export const leaderboard = {
   setName(n) { S.name = n; S.declined = false; S.nameChanged = true; save(); },
   decline() { S.declined = true; save(); },
   // после забега: стоит ли спросить имя
-  wantsName(dist) { return !S.name && !S.declined && dist >= MIN_DIST; },
+  wantsName() { return !S.name && !S.declined; },
   // запомнить результат (локально) — отправим, когда будет имя и сеть
   record(dist, earn) {
     S.best = { dist: Math.max(S.best?.dist || 0, dist), earn: Math.max(S.best?.earn || 0, earn) };

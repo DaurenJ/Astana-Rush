@@ -8,7 +8,7 @@ const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const nativeFetch=globalThis.fetch;
 class Element {
   constructor(tag='div'){this.tagName=tag.toUpperCase();this.style={setProperty(){}};this.dataset={};this.hidden=false;this.children=[];this.selectors=new Map();this.handlers={};this._classes=new Set();this.classList={add:(...a)=>a.forEach(v=>this._classes.add(v)),remove:(...a)=>a.forEach(v=>this._classes.delete(v)),contains:v=>this._classes.has(v),toggle:(v,b)=>{let x=b??!this._classes.has(v);x?this._classes.add(v):this._classes.delete(v);return x}};this.textContent='';this.width=1;this.height=1;}
-  set innerHTML(s){this.html=s;this.children=[];this.selectors.clear();if(s.includes('<')){const el=new Element();el.hidden=/<[^>]*\bhidden\b[^>]*>/.test(s.split('>')[0]+'>');this.children.push(el);}}
+  set innerHTML(s){this.html=s;this.children=[];this.selectors.clear();if(s.includes('<')){const el=new Element();el.hidden=/<[^>]*\bhidden\b[^>]*>/.test(s.split('>')[0]+'>');this.children.push(el);if(s.includes('id="lbName"'))nodes.set('lbName',el);}}
   get innerHTML(){return this.html||''}
   get firstElementChild(){return this.firstChild} get firstChild(){return this.children[0]??this.querySelector('first')}
   get lastChild(){return this.children.at(-1)??this.querySelector('last')}
@@ -19,6 +19,7 @@ class Element {
   remove(){}
   setAttribute(k,v){(this.attrs??=new Map()).set(k,String(v))} hasAttribute(k){return this.attrs?.has(k)??false}
   getAttribute(k){return this.attrs?.get(k)??null}
+  focus(){}
   addEventListener(k,fn){(this.handlers[k]??=[]).push(fn)} removeEventListener(){}
   querySelector(s){if(!this.selectors.has(s))this.selectors.set(s,new Element());return this.selectors.get(s)}
   querySelectorAll(){return []}
@@ -75,6 +76,10 @@ if(process.env.TELEGRAM_TEST){
  await import('../src/telegram-bridge.js');
  await globalThis.__astanaTelegramReady;
  assert(globalThis.__astanaTelegram?.active);
+}
+if(process.env.NAME_TEST){
+ storage.delete('astanaRush.lb');
+ (await import('../src/config.js')).CFG.timeStart=2;
 }
 await import('../src/main.js');
 const g=window.__game;
@@ -136,6 +141,35 @@ if(process.env.TELEGRAM_TEST){
  console.log('OK: production main + mocked Telegram SDK (language, safe viewport, fullscreen, game swipe controls, background pause, resume, resize and chat share)');
  process.exit(0);
 }
+if(process.env.NAME_TEST){
+ assert(process.env.NORMAL,'use NORMAL=1');
+ const {leaderboard}=await import('../src/leaderboard.js');
+ const nm=doc.getElementById('lbName'),btn=doc.getElementById('oName');
+ const finish=id=>{
+   for(const fn of doc.getElementById(id).handlers.click||[])fn();
+   assert.equal(g.state,'run');
+   for(let i=0;i<160&&g.state!=='over';i++)frame(.05);
+   assert.equal(g.state,'over');
+   assert(g.player.st.distance<150);
+   console.log('Finish',Math.floor(g.player.st.distance),'m');
+ };
+ finish('start');
+ assert(!nm.hidden && !btn.hidden);
+ nm.querySelector('.skip').onclick();await Promise.resolve();
+ assert(nm.hidden && leaderboard.declined);
+ finish('again');assert(nm.hidden && !btn.hidden);
+ btn.onclick();assert(!nm.hidden);
+ nm.querySelector('input').value='   ';nm.querySelector('.close').onclick();assert(!nm.hidden);
+ nm.querySelector('input').value='Дәурен';nm.querySelector('.close').onclick();await Promise.resolve();
+ assert(nm.hidden && !leaderboard.declined && btn.textContent.includes('Дәурен'));
+ assert.equal(JSON.parse(storage.get('astanaRush.lb')).name,'Дәурен');
+ finish('again');assert(nm.hidden);btn.onclick();assert(!nm.hidden);
+ nm.querySelector('.skip').onclick();await Promise.resolve();assert(!leaderboard.declined);
+ btn.onclick();nm.querySelector('input').value='Алма';nm.querySelector('.close').onclick();await Promise.resolve();
+ assert.equal(leaderboard.name,'Алма');
+ console.log('OK: short runs, opt out, manual entry, validation, rename, offline save');
+ process.exit(0);
+}
 if(process.env.NORMAL){
  assert(Object.isFrozen(g));assert.equal(g.sim,undefined);assert.equal(g.god,undefined);
  for(const fn of doc.getElementById('start').handlers.click||[])fn();
@@ -150,6 +184,63 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.GESTURE_TEST){
+ const p=g.player,s=p.st;
+ g.selectRoad(0,'classic');
+ const T=window.__THREE;
+ const pos=name=>p.object.getObjectByName('mixamorig9'+name).getWorldPosition(new T.Vector3());
+ const tick=(obs=[],wind=null,speed=12)=>p.update(1/60,speed,obs,wind);
+ const start=()=>{p.reset();s.menu=false;for(let i=0;i<20;i++)tick()};
+ const shape={w:1.82,y1:1.5,len:4.4,top:[[0,1,1],[1,3.4,1.5],[3.4,4.4,1]]};
+ const car={type:'car',x:0,s:0,p:shape,obj:{rotation:{y:0}}};
+ start();g.track.changeRoad(s.distance);
+ let bus;
+ for(let i=0;i<20 && bus?.type!=='bus';i++)bus=g.track.spawn('bus',0,s.distance);
+ assert.equal(bus.type,'bus');
+ s.y=bus.p.y1;p.setGround(g.track.groundAt(s.x,s.y,s.distance));
+ for(let i=0;i<25;i++)tick([bus]);
+ const span=pos('RightHand').x-pos('LeftHand').x;
+
+ assert(p.gesture.bus>.95 && span>.7);
+ start();car.x=1.45;car.s=s.distance+.9;
+ for(let i=0;i<10;i++)tick([car]);
+ assert(p.gesture.dodge<-.6 && s.lane===0 && s.x===0);
+ const away=pos('Head').x;
+ start();for(let i=0;i<10;i++)tick();
+ assert(away<pos('Head').x-.03,'lean away from the car on the right');
+ start();for(let i=0;i<32;i++)tick([],{phase:'gust',t:i/60});
+ const head=pos('Head'),glove=pos('RightHand');
+
+ assert(glove.distanceTo(head)<.34);
+ start();let adjusted=false;
+ for(let i=0;i<1000;i++){
+   tick();
+   if(p.gesture.strap>.9){adjusted=true;assert(pos('RightHand').distanceTo(pos('RightArm'))<.32);break;}
+ }
+ assert(adjusted);
+ start();const variants=new Set();
+ for(let i=0;i<3;i++){
+   p.act('jump');for(let j=0;j<20;j++)tick();
+   variants.add(p.gesture.variant);
+   assert(Math.abs(s.y-g.CFG.jumpHeight)<.02);
+   for(let j=0;j<35;j++)tick();
+ }
+ assert.equal(variants.size,3);
+ start();car.x=0;car.s=s.distance+1.22;p.act('jump');
+ let gap=Infinity;
+ for(let i=0;i<18;i++){
+   tick([car]);
+   const a=p.gesture;
+   if(a.vault>.3){
+     const hand=pos('RightHand');
+     if(hand.z>=s.distance-car.s-1 && hand.z<=s.distance-car.s)gap=Math.min(gap,Math.abs(hand.y-1));
+   }
+ }
+ console.log('contact',gap);
+ assert(gap<.17);p.reset();assert.equal(p.gesture.vault,0);
+ console.log('OK: six courier movements, unchanged jump height and lane');
+ process.exit(0);
+}
 if(process.env.CONTROLS_TEST){
  const {createInput}=await import('../src/input.js');
  const el=new Element(), input=createInput(el);

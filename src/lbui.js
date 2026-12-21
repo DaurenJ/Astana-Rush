@@ -33,10 +33,10 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   const lb = el(`<div id="lb" hidden><div class="panel"><h2>${th('Рекорды')}</h2>
     <div class="tabs"><button type="button" data-k="dist" class="on">${th('Дистанция')}</button><button type="button" data-k="earn">${th('Заработок')}</button><button type="button" data-k="week">${th('Неделя')}</button></div><p class="raceInfo"></p><p class="raceInfo personal"></p>
     <div class="rows"></div><p class="who"></p><button class="close" type="button">${th('ГОТОВО')}</button></div></div>`);
-  const nm = el(`<div id="lbName" hidden><div class="panel"><h2>${t('Как тебя записать в таблицу?')}</h2>
+  const nm = el(`<div id="lbName" hidden role="dialog" aria-modal="true" aria-labelledby="lbPrompt"><div class="panel"><h2 id="lbPrompt">${t('Как тебя записать в таблицу?')}</h2>
     <p>${t('Любое имя — без регистрации. Его увидят другие игроки.')}</p>
-    <input type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="${t('Например, Astana_Boss')}">
-    <div class="err"></div><button class="close" type="button">${th('СОХРАНИТЬ')}</button><button class="skip" type="button">${t('Не участвовать')}</button></div></div>`);
+    <input aria-labelledby="lbPrompt" type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="${t('Например, Astana_Boss')}">
+    <div class="err" role="alert"></div><button class="close" type="button">${th('СОХРАНИТЬ')}</button><button class="skip" type="button">${t('Не участвовать')}</button></div></div>`);
   root.append(lb, nm);
   for (const p of [lb, nm]) p.addEventListener('pointerdown', (e) => e.stopPropagation());
 
@@ -89,17 +89,19 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
   function askName() {
     const inp = nm.querySelector('input');
     inp.value = leaderboard.name; nm.querySelector('.err').textContent = '';
-    nm.hidden = false; setTimeout(() => inp.focus(), 50);
+    nm.querySelector('.skip').textContent = leaderboard.name ? t('Отмена') : t('Не участвовать');
+    nm.hidden = false;
+    inp.focus();
     return new Promise((r) => { resolveName = r; });
   }
-  function closeName(ok) { nm.hidden = true; resolveName?.(ok); resolveName = null; }
+  function closeName(ok) { nm.querySelector('input').blur?.(); nm.hidden = true; resolveName?.(ok); resolveName = null; }
   nm.querySelector('.close').onclick = () => {
     const c = cleanName(nm.querySelector('input').value);
     if (!c.ok) { nm.querySelector('.err').textContent = c.why === 'bad' ? t('Это имя нельзя — выбери другое') : t('Впиши имя'); return; }
     leaderboard.setName(c.name); closeName(true);
   };
   nm.querySelector('input').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nm.querySelector('.close').click(); });
-  nm.querySelector('.skip').onclick = () => { leaderboard.decline(); closeName(false); };
+  nm.querySelector('.skip').onclick = () => { if (!leaderboard.name) leaderboard.decline(); closeName(false); };
 
   return {
     open() { onOpen?.(); lb.hidden = false; render(); },

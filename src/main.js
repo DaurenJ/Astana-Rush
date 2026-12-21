@@ -996,19 +996,32 @@ function gameOver() {
   missionQueue.length = 0;
   updateMenuWallet();
   lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
-  // общая таблица: запомнить, при первом хорошем забеге спросить имя, отправить
   $('shareStatus').textContent='';
   $('oRank').textContent = '';
+  const nameButton=$('oName');
+  nameButton.hidden=debugMode;
   if (!debugMode) {
-  leaderboard.record(dist, Math.max(0, dv.earned));
-  const sendScore = () => leaderboard.submit().then((rank) => {
-    if (rank && state === 'over') $('oRank').textContent = t('🏆 Ты {0}-й в таблице!', rank);
-  }).catch(() => {});
-  if (leaderboard.wantsName(dist)) {
+    leaderboard.record(dist, Math.max(0, dv.earned));
     const epoch=runEpoch;
-    setTimeout(() => { if (state === 'over' && epoch === runEpoch) lbui.askName().then((ok) => { if (ok && epoch === runEpoch) sendScore(); }); }, 900);
-  }
-  else sendScore();
+    const current=()=>state==='over' && epoch===runEpoch;
+    const label=()=>{
+      nameButton.textContent=leaderboard.name && !leaderboard.declined
+        ? leaderboard.name+' · '+t('сменить имя') : t('Ввести имя');
+    };
+    const sendScore=()=>leaderboard.submit().then(rank=>{
+      if(rank && current())$('oRank').textContent=t('🏆 Ты {0}-й в таблице!',rank);
+    }).catch(()=>{});
+    nameButton.onclick=()=>{
+      if(!current() || lbui.open_)return;
+      lbui.askName().then(ok=>{
+        if(!current())return;
+        label();
+        if(ok)sendScore();
+      });
+    };
+    label();
+    if(leaderboard.wantsName())nameButton.onclick();
+    else if(!leaderboard.declined)sendScore();
   }
   hud.over.hidden = false;
   hud.over.scrollTop=0;
@@ -1410,7 +1423,7 @@ function step(dt) {
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.st.underDeck=avenue.classic && !railUntil && !railGrace &&
     xStreet<-3 && xStreet>-10 && (landmarks.lrtAt(fromD)||landmarks.lrtAt(fromD-25));
-  player.update(dt, speed);
+  player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   if(state==='run'){
     if(player.st.distance>=10000&&!announcedOncoming){
       announcedOncoming=true;showBonus(t('⚠️ 10 км · Встречный поток!'));

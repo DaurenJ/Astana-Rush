@@ -240,6 +240,7 @@ export function createPlayer(scene) {
         // NOMAD ENERGY: очень высокий прыжок (×1.75 скорости ≈ ×3 высоты); обычный прыжок не меняется
         const hi = st.energy > 0;
         st.air = true; st.vy = v0 * (hi ? 1.58 : 1); st.dropping = false;   // высокий прыжок ≈ 5 м, как раньше
+        gesture.variant=(gesture.variant+1)%3;
         motion.launch=st.vy;
         if (hi) st.superJump = true;
       }
@@ -451,16 +452,17 @@ export function createPlayer(scene) {
     applyWorld(list, _q[0].setFromUnitVectors(from, to), w);
   }
   // двухзвенная IK: plus pole — куда сгибается локоть/колено
+  const ikStart=new THREE.Vector3(), ikDir=new THREE.Vector3(), ikPole=new THREE.Vector3(), ikJoint=new THREE.Vector3();
   function twoBone(up, mid, end, target, pole, w) {
-    const A = up[0].getWorldPosition(new THREE.Vector3());
+    const A = up[0].getWorldPosition(ikStart);
     const l1 = A.distanceTo(mid[0].getWorldPosition(_v[3]));
     const l2 = _v[3].distanceTo(end[0].getWorldPosition(_v[4]));
-    const dir = target.clone().sub(A);
+    const dir = ikDir.copy(target).sub(A);
     const d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1-l2)+1e-5, (l1+l2)*.999);
     dir.normalize();
     const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-    const p = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
-    const B = A.clone().addScaledVector(dir, a).addScaledVector(p, hgt);
+    const p = ikPole.copy(pole).addScaledVector(dir,-pole.dot(dir)).normalize();
+    const B = ikJoint.copy(A).addScaledVector(dir, a).addScaledVector(p, hgt);
     aim(up, mid, B, w);
     aim(mid, end, A.addScaledVector(dir, d), w);
   }
@@ -599,6 +601,7 @@ export function createPlayer(scene) {
   // Отклоняем плечо в плоскости экрана относительно исходной позы клипа.
   // Возвращаем кость перед следующим шагом микшера, в том числе на паузе клипа.
   const balanceAxis=new THREE.Vector3(), parentQ=new THREE.Quaternion(), deltaQ=new THREE.Quaternion();
+  const foreL=new THREE.Quaternion(),foreR=new THREE.Quaternion();
   const leftBase=new THREE.Quaternion(), rightBase=new THREE.Quaternion();
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   function balanceArm(arm,base,angle){
@@ -611,8 +614,111 @@ export function createPlayer(scene) {
     if(!hero?.balanced)return;
     hero.rig.LeftArm[0].quaternion.copy(leftBase);
     hero.rig.RightArm[0].quaternion.copy(rightBase);
+    hero.rig.LeftForeArm[0].quaternion.copy(foreL);
+    hero.rig.RightForeArm[0].quaternion.copy(foreR);
     hero.balanced=false;
   }
+  // Визуальные реакции не меняют положение игрока, опору и область столкновений.
+  const gesture={};
+  const restGesture={bus:0,dodge:0,wind:0,strap:0,quiet:0,strapAge:2,
+      variant:0,vault:0,hoodY:0,hoodZ:0,hand:1,windAge:0};
+  function clearGesture(){Object.assign(gesture,restGesture);}
+  clearGesture();
+  const smooth=THREE.MathUtils.smoothstep, clamp=THREE.MathUtils.clamp;
+  function surroundings(dt,speed,objects,wind){
+    const a=gesture;
+    if(reducedMotion.matches || !objects || st.dead || st.menu || st.scooter>0 ||
+       st.giveT>0 || st.stumbleT>0 || st.slideT>0 || st.railX!=null || st.celebrate || st.tired){
+      const {variant,strapAge}=a;
+      clearGesture();a.variant=variant;a.strapAge=Math.max(1,strapAge);return;
+    }
+    let roof=0,avoid=0,close=false,plant=0;
+    for(const o of objects){
+      if(o.type!=='bus' && o.type!=='car' && o.type!=='truck')continue;
+      const p=o.p, front=o.s-st.distance-(o.k?o.k*speed:o.v||0)*dt;
+      if(front>9 || front+p.len< -1)continue;
+      const dx=o.x-st.x, gap=Math.abs(dx)-p.w*.5;
+      if(gap<1.15)close=true;
+      if(!st.air && o.type==='bus' && gap<.05 && front<=.25 && front+p.len>=-.25 && Math.abs(st.y-p.y1)<.15)roof=1;
+      if(!st.air && st.y<.45 && gap>.2 && gap<1.06 && front<3 && front+p.len>0){
+        const near=(1-smooth(gap,.38,1.06))*(1-smooth(front,0,3))*smooth(front+p.len,0,1.2);
+        if(near>Math.abs(avoid))avoid=-Math.sign(dx)*near;
+      }
+      if(!st.air || st.dropping || o.type!=='car' || gap>-.24 || !p.top || p.top.length<3)continue;
+      // Капот у встречных спереди по ходу забега, у попутных — на дальнем конце.
+      const hood=p.top[Math.cos(o.obj.rotation.y)>0?0:p.top.length-1];
+      const height=hood[2], dy=st.y-height;
+      if(height>1.24 || dy<-.75 || dy>.8)continue;
+      const z=front+(hood[0]+hood[1])*.5;
+      const reach=(1-smooth(Math.abs(z-.36),.32,1.62))*(1-smooth(Math.abs(dy),.22,.8));
+      if(reach>plant){
+        plant=reach;
+        if(a.vault<.1)a.hand=dx<-.05?-1:1;
+        a.hoodY=height;
+        a.hoodZ=clamp(-z,-.75,.08);
+      }
+    }
+    const gain=1-Math.exp(-dt*15);
+    a.bus+=(roof-a.bus)*gain;
+    a.dodge+=((roof||st.air?0:avoid)-a.dodge)*(1-Math.exp(-dt*23));
+    a.vault+= (plant-a.vault)*(1-Math.exp(-dt*(plant>a.vault?48:19)));
+    if(!st.air || st.dropping)a.vault=0;
+    const gust=wind?.phase==='gust';
+    a.windAge=gust?wind.t:0;
+    const calm=!st.air && !roof && !close && st.laneT===1 && speed>5 && !gust;
+    a.quiet=calm?a.quiet+dt:0;
+    a.strapAge+=dt;
+    if(a.quiet>.75 && a.strapAge>14){a.strapAge=0;a.quiet=0;}
+    if(!calm)a.strapAge=Math.max(a.strapAge,1);
+    const adjust=smooth(a.strapAge,0,.25)*(1-smooth(a.strapAge,.55,.88));
+    a.strap+=(adjust-a.strap)*gain;
+    a.wind+=((gust && !st.air && !roof && !avoid && a.windAge<1.65?1:0)-a.wind)*gain;
+  }
+
+  const reachPoint=new THREE.Vector3(), elbow=new THREE.Vector3();
+  function reachHand(r,side,weight){
+    const key=side>0?'Right':'Left';
+    elbow.set(side,-.55,.22);
+    twoBone(r[key+'Arm'],r[key+'ForeArm'],r[key+'Hand'],reachPoint,elbow,weight);
+  }
+  function gesturePose(r,h,flight){
+    const a=gesture;
+    const arc=st.air && !st.dropping ? st.wJump*(1-flight*flight)*(1-a.vault) : 0;
+    const twist=(a.variant===1?1:a.variant===2?-1:0)*arc;
+    h.rotation.y+=twist*.21+a.dodge*.29;
+    r.Spine[0].rotateZ(a.dodge*.24);
+    r.Spine1[0].rotateY(twist*.16);
+    const spread=.23*st.wJump*(1-Math.abs(flight))+.11*motion.compression+.12*st.wSlide+.85*a.bus;
+    const side=.27*motion.steer+.09*motion.shoulder+twist*.32;
+    if(spread+Math.abs(side)+a.wind+a.strap+a.vault<.002)return;
+    balanceArm(r.LeftArm[0],leftBase,-spread-Math.max(0,side));
+    balanceArm(r.RightArm[0],rightBase,spread+Math.max(0,-side));
+    foreL.copy(r.LeftForeArm[0].quaternion);foreR.copy(r.RightForeArm[0].quaternion);
+    hero.balanced=true;
+    if(a.vault>.015 && st.air){
+      // Подбираем ноги, наклоняемся над капотом, оставляя физическую траекторию прыжка.
+      const v=a.vault;
+      r.LeftFoot[0].getWorldPosition(feet[0]);r.RightFoot[0].getWorldPosition(feet[1]);
+      r.Spine[0].rotateX(.97*v);
+      h.position.y-=v*clamp(st.y-a.hoodY+.64,.08,.92);
+      for(let i=0;i<2;i++){
+        const f=feet[i], key=i?'Right':'Left';
+        f.y=Math.max(f.y,a.hoodY+.16);f.z+=v*.18;
+        twoBone(r[key+'UpLeg'],r[key+'Leg'],r[key+'Foot'],f,poles[i],v);
+      }
+      reachPoint.set(st.x+.21*a.hand,a.hoodY+.065,a.hoodZ);
+      reachHand(r,a.hand,v);
+    }else if(!st.air && a.wind>.01 && hero.head){
+      hero.head.getWorldPosition(reachPoint);
+      reachPoint.x+=.085;reachPoint.y+=.18;reachPoint.z-=.115;
+      reachHand(r,1,a.wind);
+    }else if(!st.air && a.strap>.01){
+      r.RightArm[0].getWorldPosition(reachPoint);
+      reachPoint.x-=.07;reachPoint.y-=.1+.06*Math.sin(a.strapAge*8);reachPoint.z-=.14;
+      reachHand(r,1,a.strap);
+    }
+  }
+
   function followMotion(dt,speed) {
     const h=hero.holder, r=hero.rig;
     const active=['run','walk','jump'].includes(hero.current) && hero.ride<.01;
@@ -640,16 +746,7 @@ export function createPlayer(scene) {
         hero.head.rotateX(-hit*.09-(run ? .05*pace : 0));
       }
       absorbLanding(hit);
-      if(!reducedMotion.matches){
-        // Наружная рука уравновешивает шаг. В верхней точке прыжка приподнимаем обе.
-        const spread=.23*st.wJump*(1-Math.abs(flight))+.11*hit+.12*st.wSlide;
-        const side=.27*steer+.09*trail;
-        if(spread+Math.abs(side)>.002){
-          balanceArm(r.LeftArm[0],leftBase,-spread-Math.max(0,side));
-          balanceArm(r.RightArm[0],rightBase,spread+Math.max(0,-side));
-          hero.balanced=true;
-        }
-      }
+      if(!reducedMotion.matches)gesturePose(r,h,flight);
     }
     if(!heroDress) return;
     const bag=heroDress.bag, scale=heroDress.scale;
@@ -782,7 +879,7 @@ export function createPlayer(scene) {
     st.laneT = 0;
   }
   function reset() {
-    restoreArms();
+    restoreArms();clearGesture();
     blinkLeft=0;
     if(hero)hero.holder.visible=true;
     takeaway?.removeFromParent();
@@ -820,18 +917,19 @@ export function createPlayer(scene) {
   }
 
   const baseUpdate = update;
-  function updateAll(dt, speed) {
+  function updateAll(dt, speed, objects, wind) {
     if(blinkLeft>0){
       blinkLeft=Math.max(0,blinkLeft-dt);
       if(!blinkLeft && hero)hero.holder.visible=true;
     }
     baseUpdate(dt, speed);
+    surroundings(dt,speed,objects,wind);
     if (hero) updateHero(dt, speed);
     else st.footstep=Math.floor(st.phase/Math.PI)!==Math.floor((st.phase-dt*speed*.42)/Math.PI);
     if(takeaway)carryFood();
   }
 
-  return { st, act, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

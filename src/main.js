@@ -1211,7 +1211,7 @@ function stationExit(s){
   if(end<=s || deliveryNear(s,end-s+85,0))return 0;
   return end;
 }
-let railUntil=0, railGrace=0, roofJump=false, aboard=false, trainHint=false, stopHint=false;
+let railUntil=0, railGrace=0, roofJump=false, leftAfterRise=false, aboard=false, trainHint=false, stopHint=false;
 function switchTrack(x){
   const st=player.st;
   if(st.railX===x)return;
@@ -1226,11 +1226,15 @@ function trainGap(){
 function leaveRail(left=false){
   const st=player.st;
   railUntil=0;
+  leftAfterRise=roofJump=false;
   st.lane=st.prevLane=left?-4:-1;
   st.railX=null;
   st.fromX=st.x;
   st.laneT=0;
   railGrace=1.65;
+}
+function roofHint(){
+  return player.st.railX===lrt.farX ? t('⚡ LRT · ↑ На крышу поезда') : t('⚡ LRT · ↑ затем ← на поезд');
 }
 function railInput(a){
   const st=player.st;
@@ -1239,11 +1243,13 @@ function railInput(a){
     if(a==='jump'){
       if(railUntil-st.distance<speed*1.1+3)return true;
       if(!st.air){
+        // Прыжок сам по себе не меняет выбранный путь.
+        leftAfterRise=false;
         roofJump=st.energy>0 && !aboard;
         return false;
       }
     }else if(a==='right'){
-      roofJump=false;
+      leftAfterRise=roofJump=false;
       if(st.railX===lrt.farX)switchTrack(lrt.runnerX);
       else if(st.laneT===1)leaveRail();
     }else if(a==='left'){
@@ -1252,10 +1258,16 @@ function railInput(a){
         return true;
       }
       const clear=trainGap()>Math.max(5,(speed-lrt.tr.speed)*.38);
-      if((clear || st.y>=lrt.roofY) && railUntil-st.distance>speed*.55)switchTrack(lrt.farX);
-      else if(!st.air)showBonus(t('LRT · ↑ Прыжок с энергией'));
+      if(railUntil-st.distance<=speed*.55)return true;
+      if(clear || st.y>=lrt.roofY){
+        leftAfterRise=false;
+        switchTrack(lrt.farX);
+      }else if(roofJump && st.air && st.vy>0 && st.railX===lrt.runnerX){
+        // Запоминаем только явный свайп влево до набора высоты над вагоном.
+        leftAfterRise=true;
+      }else if(!st.air)showBonus(t('⚡ LRT · ↑ затем ← на поезд'));
     }else if(a==='slide' && st.air){
-      roofJump=false;
+      leftAfterRise=roofJump=false;
       return false;
     }
     return true;
@@ -1265,7 +1277,7 @@ function railInput(a){
     const end=stationExit(st.distance);
     if(end>st.distance+55){
       railUntil=end;
-      roofJump=aboard=trainHint=stopHint=false;
+      leftAfterRise=roofJump=aboard=trainHint=stopHint=false;
     }
   }
   return false;
@@ -1274,16 +1286,12 @@ function railFloor(dt){
   railGrace=Math.max(0,railGrace-dt);
   if(!railUntil)return 0;
   const st=player.st;
-  if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX && dv.left);return 0;}
+  if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX);return 0;}
   if(!stopHint && st.railX!=null && railUntil-st.distance<Math.max(26,speed*1.7)){
     stopHint=true;
     showBonus(t('LRT · Станция! Спуск на дорогу'));
   }
-  // На выходе сначала переходим на ближнюю колею, потом спрыгиваем на дорогу.
-  if(railUntil-st.distance<speed*.42 && st.railX!=null){
-    if(!dv.left)switchTrack(lrt.runnerX);
-    else if(trainGap()>speed*.65+5 || st.y>=lrt.roofY)switchTrack(lrt.farX);
-  }
+  // До станции сохраняем свой путь. Спуск с соответствующей стороны эстакады.
   if(st.railX==null){
     if(!st.air){railUntil=0;return 0;}
     if(st.y<lrt.runnerY)return 0;
@@ -1294,14 +1302,15 @@ function railFloor(dt){
   const overTrain=gap<=0 && st.distance<=lrt.tr.hi;
   if(!stopHint && !trainHint && gap>0 && gap<closing*.73 && !st.air && st.energy>0){
     trainHint=true;
-    showBonus(t('⚡ LRT · ↑ На крышу поезда'));
+    showBonus(roofHint());
   }
   // Сначала набираем высоту и лишь затем пересекаем боковую стенку.
-  if(!st.air)roofJump=false;
-  if(roofJump && railUntil-st.distance>speed*.55 && st.y>=lrt.roofY && gap<=closing*.65+2 && lrt.tr.hi-st.distance>closing*.16){
+  if(!st.air)leftAfterRise=roofJump=false;
+  if(leftAfterRise && st.y>=lrt.roofY && railUntil-st.distance>speed*.55){
     switchTrack(lrt.farX);
-    roofJump=false;
+    leftAfterRise=false;
   }
+  if(st.vy<=0)leftAfterRise=false;
   const onRoof=overTrain && Math.abs(st.x-lrt.farX)<1.38 && st.y>=lrt.roofY-.01;
   if(!stopHint && onRoof && !aboard && st.vy<=0)showBonus(t('LRT · На крыше! → На пути'));
   aboard=onRoof && st.vy<=0;
@@ -1564,7 +1573,7 @@ function step(dt) {
       if (pw === 'energy' || pw === 'kumys') {
         const seconds = activateJumpBoost(ENERGY_TIME, pw);
         audio.energyDrink();
-        showBonus(pw === 'kumys' ? t('Қымыз! Высокий прыжок {0} с', seconds) : pickup.rail ? (trainHint?t('⚡ LRT · ↑ На крышу поезда'):t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
+        showBonus(pw === 'kumys' ? t('Қымыз! Высокий прыжок {0} с', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {

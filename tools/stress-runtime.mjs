@@ -203,7 +203,7 @@ if(process.env.EXTRAS_TEST){
  track.collectPower=()=>({type:'baursak'});
  g.sim(.01,.02);track.collectPower=collect;
  assert(!('dog' in g.landmarks.extras));
- assert(g.player.st.energy>0);
+ assert(g.slowTime.left>0);
  track.addCoinAt(0,5,.88);
  assert.equal(track.collect(100,0,1,0),0);
  assert.equal(track.collect(laneX(0),0,1,5),1);
@@ -887,7 +887,7 @@ if(process.env.BAURSAK_TEST){
  const {makeBaursakPickup}=await import('../src/props.js');
  const {makeEnergyPickup,makeKumysPickup}=await import('../src/energy.js');
  const {UPGRADES}=await import('../src/progress.js');
- for(let lv=0;lv<=5;lv++)assert.equal(UPGRADES.baursak.value(lv),UPGRADES.energy.value(lv));
+ for(let lv=1;lv<=5;lv++)assert(UPGRADES.baursak.value(lv)>UPGRADES.baursak.value(lv-1));
  const pick=(type,make)=>{
   const st=g.player.st,obj=make();
   g.scene.add(obj);
@@ -899,13 +899,14 @@ if(process.env.BAURSAK_TEST){
  const st=g.player.st;
  const before=g.timeLeft;
  pick('baursak',makeBaursakPickup);
- assert.equal(st.energy,9,'baursak applies the real energy timer');
+ assert.equal(st.energy,0,'baursak no longer boosts the jump');assert(g.slowTime.left>5.9,'baursak slows time');
+ {const d0=st.distance;g.sim(1,1/60);const slow=st.distance-d0;g.slowTime.reset();g.sim(1,1/60);const d1=st.distance;g.sim(1,1/60);assert(slow<(st.distance-d1)*.75,'world is slower');}
  assert(g.timeLeft<=before,'baursak no longer adds time to the run clock');
- g.act('jump');const boostVy=st.vy;assert(st.superJump,'baursak enables super jump');
  g.restart();g.god=true;g.timeLeft=100000;
  pick('energy',makeEnergyPickup);
  assert.equal(st.energy,9);
- g.act('jump');assert.equal(st.vy,boostVy,'both pickups have identical jump physics');
+ assert.equal(st.wings,9,'energy gives wings');
+ g.act('jump');const boostVy=st.vy;assert(st.superJump);
  // Кумыс uses the same boost, existing upgrade and independent shared texture.
  const cupA=makeKumysPickup(),cupB=makeKumysPickup();
  assert.equal(cupA.userData.spin.children[1].material.map,cupB.userData.spin.children[1].material.map);
@@ -917,7 +918,7 @@ if(process.env.BAURSAK_TEST){
  g.restart();g.god=true;g.timeLeft=100000;st.energy=15;
  pick('kumys',makeKumysPickup);assert(st.energy>14.9,'kumys must not shorten an active boost');
  g.restart();g.god=true;g.timeLeft=100000;st.energy=15;
- pick('baursak',makeBaursakPickup);assert(st.energy>14.9,'shorter pickup does not overwrite a longer active effect');
+ pick('baursak',makeBaursakPickup);assert(st.energy>14.9,'baursak keeps an active jump boost');g.slowTime.reset();
  g.sim(16,1/30);assert.equal(st.energy,0,'effect expires normally');
  // Exercise the actual grandmother event rather than only the road pickup.
  g.events.reset();
@@ -928,10 +929,10 @@ if(process.env.BAURSAK_TEST){
  st.lane=2;context.d=grandma.s;
  const beforeGrandma=g.timeLeft;
  g.events.update(1/60,context);assert(grandma.given);
- assert.equal(st.energy,9,'grandmother shares the same boost');
+ assert(g.slowTime.left>5.9,'grandmother slows time');
  assert.equal(g.timeLeft,beforeGrandma,'grandmother should not add time');
  assert.equal(grandma.obj.userData.plate.visible,false);
- st.energy=2;g.events.update(1/60,context);assert.equal(st.energy,2,'grandmother reward is one-time');
+ g.slowTime.reset();g.events.update(1/60,context);assert.equal(g.slowTime.left,0,'grandmother reward is one-time');
  console.log('OK: road baursak, kumys and energy pickups, grandmother event, identical jump, upgrades, duration, expiry and no time bonus');
  process.exit(0);
 }

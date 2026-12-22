@@ -41,6 +41,7 @@ applyStatic();                                   // надписи страни�
 if (NEW_YEAR) document.getElementById('nyBadge').hidden = false;
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
+import { createSlowTime } from './slowTime.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -233,6 +234,7 @@ skipHiddenTransforms(rail);
 scene.add(rail);
 const lrt = createLRT(rail);
 const runFx = createRunFx(scene,camera);
+const slowTime = createSlowTime(root);          // бауырсақ замедляет время
 const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD ENERGY
 
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
@@ -757,7 +759,7 @@ function updateDelivery(dt) {
 // ---------- инспектор ----------
 const SCOOTER_BOOST = 1.35, FINE = 8;
 // длительности бонусов зависят от прокачки в магазине
-let SCOOTER_TIME = 7, BAURSAK_TIME = 9, ENERGY_TIME = 9, CASH_TIME = 8;
+let SCOOTER_TIME = 7, BAURSAK_TIME = 6, ENERGY_TIME = 9, CASH_TIME = 8;
 // карточка «Кэшбэк»: пока действует — монета приносит больше, с заказа возвращается процент
 const CASH_COIN = 45, CASH_ORDER = 0.2;     // монета 5 ₸ + 45 ₸ кэшбэка = ×10
 let cashT = 0, cashSum = 0;
@@ -769,15 +771,16 @@ function applyUpgrades() {
 // Одинаковая физика высокого прыжка, независимо от источника.
 function activateJumpBoost(duration, kind = 'energy', drinkMap) {
   player.st.energy = Math.max(player.st.energy, duration);
-  if (kind === 'kumys') player.st.wings = Math.max(player.st.wings, duration);   // кумыс и көже дают крылья
+  player.st.wings = Math.max(player.st.wings, duration);   // крылья: кумыс, көже и NOMAD ENERGY
   energyFx.pickup(kind, drinkMap);
   powerHud();
   return Math.ceil(player.st.energy);
 }
 function collectBaursak(fromGrandma = false) {
-  const seconds = activateJumpBoost(BAURSAK_TIME, 'baursak');
-  audio.coin(8); audio.delivery();
-  showBonus(t(fromGrandma ? 'Әже: Бауырсақ! Высокий прыжок {0} с' : 'Бауырсақ! Высокий прыжок {0} с', seconds));
+  const seconds = slowTime.start(BAURSAK_TIME);
+  energyFx.pickup('baursak'); powerHud(); audio.slowOn();
+  audio.coin(8);
+  showBonus(t(fromGrandma ? 'Әже: Бауырсақ! Время замедлилось · {0} с' : 'Бауырсақ! Время замедлилось · {0} с', seconds));
   missionDone(progress.report('baursak', 1));
 }
 // значок действующих усилений (самокат, энергетик) — один на все
@@ -785,10 +788,11 @@ function powerHud() {
   const parts = [];
   if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push((player.st.wings > 0 ? '🦅 ' : '⚡ ') + Math.ceil(player.st.energy));
+  if (slowTime.left > 0) parts.push('⏳ ' + Math.ceil(slowTime.left));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   const powerText = parts.join('   ');
   if (hud.power.textContent !== powerText) hud.power.textContent = powerText;
-  const ending = [player.st.scooter, player.st.energy, cashT].some((t) => t > 0 && t < 2);
+  const ending = [player.st.scooter, player.st.energy, cashT, slowTime.left].some((t) => t > 0 && t < 2);
   hud.power.classList.toggle('ending', ending);
   hud.power.classList.toggle('show', parts.length > 0);
 }
@@ -1046,7 +1050,7 @@ function resetRun() {
   assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   guard = 1; updateGuard(); player.object.visible = true;
-  player.st.energy = 0; energyFx.reset();
+  player.st.energy = 0; energyFx.reset(); slowTime.reset(); player.st.laneBoost = 1;
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -1358,7 +1362,11 @@ function checkCarPass(o, st, pace, slow) {
   }
 }
 
-function step(dt) {
+function step(real) {
+  // бауырсақ: весь мир живёт в замедленном времени, управление и камера — в настоящем
+  const timeK = slowTime.tick(real, state === 'run'), dt = real * timeK;
+  player.st.laneBoost = 1 / timeK;
+  if (slowTime.ended) audio.slowOff();
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked){input.clear();crossingRequest=null;}
   for(let a; !locked && (a=input.next(player.st));){
@@ -1379,7 +1387,7 @@ function step(dt) {
     if(ramp){ramp.hinted=true;showBonus(t('LRT · ← На трамплин слева'));}
   }
   crossMedian();
-  input.tick(dt);
+  input.tick(real);
   tickExpress(dt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
@@ -1399,7 +1407,7 @@ function step(dt) {
     if (player.st.flap) { player.st.flap = false; energyFx.flap(); audio.wings(); runFx.burst(player.st,'kumys'); }
     if (player.st.energy > 0) {
       player.st.energy = Math.max(0, player.st.energy - dt);
-      if (player.st.energy === 0) { showBonus(t('⚡ Энергия закончилась — прыжок обычный'), true); audio.scooterOff(); }
+      if (player.st.energy === 0) { showBonus(t('🦅 Крылья закончились'), true); audio.scooterOff(); }
     }
     powerHud();
     updateMissionToast(dt);
@@ -1580,7 +1588,7 @@ function step(dt) {
       if (pw === 'energy' || pw === 'kumys' || pw === 'kozhe') {
         const seconds = activateJumpBoost(ENERGY_TIME, pw === 'kozhe' ? 'kumys' : pw, pw === 'kozhe' ? pickup.obj.userData.drinkMap : undefined);
         audio.energyDrink();
-        showBonus(pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
+        showBonus(pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
@@ -1633,7 +1641,7 @@ function step(dt) {
     deliveries:dv.count,deliveryGap:(dvPlan[dv.k]??Infinity)-d});
   vehicleFx(dt,track.obstacles,world.traffic,weather.night,perf.level);
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
-  updateCamera(dt);
+  updateCamera(real);
   const moving = state === 'run' && dv.phase === 'idle';
   streetTalk.update(dt,moving && !tut.active && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
   runFx.update(dt,moving ? speed : 0,moving ? scooterK : 0,perf.level);
@@ -1752,6 +1760,7 @@ window.__game = debugMode ? {
   teleport(d) { player.st.distance = d; world.refresh(d); },
   get snowballs(){return world.snowStats;},
   god: false,
+  slowTime,
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 } : Object.freeze({
   get state(){return state;},

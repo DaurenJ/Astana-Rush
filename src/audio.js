@@ -306,7 +306,21 @@ export const audio = {
     noise(t, dur, { vol: 0.16, freq: 380, q: 1.6, type: 'bandpass', to: 900 });
     noise(t + dur * 0.3, dur * 0.7, { vol: 0.08, freq: 1400, q: 3, type: 'bandpass', to: 600 });
   },
-  // кумыс: взмах больших крыльев
+  // бауырсақ: время «вязнет» — тон плавно уходит вниз; конец — обратно вверх
+  slowOn() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    tone(620, t, .62, { type: 'triangle', vol: .17, to: 150, attack: .02 });
+    tone(930, t, .55, { vol: .07, to: 230, attack: .02 });
+    noise(t, .55, { scrape: true, vol: .13, freq: 1500, to: 260, q: .9 });
+  },
+  slowOff() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    tone(180, t, .34, { type: 'triangle', vol: .13, to: 620, attack: .02 });
+    noise(t, .32, { scrape: true, vol: .08, freq: 320, to: 1500, q: .9 });
+  },
+  // взмах больших крыльев
   wings() {
     if (!ctx || paused || !enabled) return;
     const t = ctx.currentTime;

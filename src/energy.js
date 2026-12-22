@@ -2,6 +2,7 @@
 // Здесь только вид: предмет на дороге, «выпил» банку, электрические искры вокруг героя,
 // вспышка при подборе и молния при высоком прыжке. Сама механика — в player.js (st.energy) и main.js.
 import * as THREE from 'three';
+import { frame } from './extrasState.js';
 
 let canTex = null;
 function tex() {
@@ -101,63 +102,135 @@ export function makeKumysPickup() {
 }
 
 // ---------- крылья от кумыса ----------
-// Крыло беркута: три ряда перьев, золотая кромка. Одна текстура на оба крыла.
-function wingTex() {
-  return canvasTex(384, 224, (c) => {
-    c.lineJoin = 'round';
-    const row = (n, x0, x1, y0, len, w, a0, a1, fill, edge) => {
-      for (let i = n - 1; i >= 0; i--) {
-        const k = i / (n - 1), x = x0 + (x1 - x0) * k, y = y0(k), L = len(k);
-        c.save(); c.translate(x, y); c.rotate(a0 + (a1 - a0) * k);
-        c.beginPath(); c.moveTo(-w / 2, 0); c.quadraticCurveTo(-w * .62, L * .7, 0, L); c.quadraticCurveTo(w * .62, L * .7, w / 2, 0); c.closePath();
-        const g = c.createLinearGradient(0, 0, 0, L); g.addColorStop(0, fill[0]); g.addColorStop(1, fill[1]);
-        c.fillStyle = g; c.fill(); c.strokeStyle = edge; c.lineWidth = 2.5; c.stroke(); c.restore();
-      }
-    };
-    const top = (k) => 62 - 40 * Math.sin(k * 1.9);
-    row(11, 24, 338, top, (k) => 105 + 62 * Math.sin(k * 2.2), 40, .12, -.95, ['#fff6dc', '#c98a35'], '#80501f');
-    row(10, 22, 300, top, (k) => 72 + 28 * Math.sin(k * 2.2), 38, .1, -.8, ['#ffffff', '#f0cd84'], '#a8752f');
-    row(9, 20, 270, top, (k) => 40 + 14 * Math.sin(k * 2.2), 36, .08, -.6, ['#ffffff', '#fff3d6'], '#c59a4e');
-    c.beginPath(); for (let i = 0; i <= 20; i++) { const k = i / 20; c.lineTo(10 + 336 * k, top(k) + 2); }
-    c.strokeStyle = '#80501f'; c.lineWidth = 17; c.lineCap = 'round'; c.stroke(); c.strokeStyle = '#ffd65e'; c.lineWidth = 11; c.stroke();
+// Объёмные крылья беркута. Каждое перо — экземпляр одной выгнутой пластины; крыло сгибается
+// в плече, локте и кисти, а маховые перья раскрываются веером. Всё крыло — два вызова отрисовки.
+function featherGeo() {
+  const W = [[0, .16], [.12, .42], [.35, .5], [.62, .47], [.82, .36], [.94, .19], [1, .02]];
+  const pos = [], col = [], idx = [];
+  W.forEach(([t, w], r) => {
+    [-1, -.12, .12, 1].forEach((u, c) => {
+      // пластина выгнута поперёк, кончик слегка загнут
+      pos.push(u * w, -t, .16 * (1 - u * u) * w - .07 * t * t);
+      const shaft = c === 1 || c === 2, k = (shaft ? 1.12 : .86) * (1.1 - .42 * t * t);
+      col.push(k, k, k);
+      if (r && c) { const a = r * 4 + c; idx.push(a - 5, a - 1, a - 4, a - 4, a - 1, a); }
+    });
   });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
 }
-function makeWings() {
-  const g = new THREE.Group(), map = wingTex();
-  const mat = new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: .35, side: THREE.DoubleSide, roughness: .8, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .32 });
-  const sides = [-1, 1].map((s) => {
-    const geo = new THREE.PlaneGeometry(1.75, 1.02, 10, 2), p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) + .875;                       // 0 — у плеча, 1.75 — кончик; крыло чуть выгнуто назад
-      p.setXYZ(i, x * s, p.getY(i) - .22, .16 * Math.sin(x * 1.7));
-    }
-    geo.computeVertexNormals();
-    const pivot = new THREE.Group(); pivot.position.set(s * .13, 1.42, .2);
-    pivot.add(new THREE.Mesh(geo, mat)); g.add(pivot);
-    return { pivot, s };
+const RAD = Math.PI / 180, mix = (a, b, k) => a + (b - a) * k;
+function makeWings(scene) {
+  const g = new THREE.Group();
+  // плечо, предплечье, кисть: длина, угол в полёте и в сложенном виде (0 — наружу, 90 — вверх)
+  const BONES = [[.36, 40, 66], [.50, 9, -38], [.34, -12, -78]];
+  const list = [];
+  // bone, место на кости, длина, ширина, угол в полёте / сложен, слой, цвет
+  const add1 = (bone, at, len, w, open, fold, layer, color) => list.push({ bone, at, len, w, open: open * RAD, fold: fold * RAD, layer, color: new THREE.Color(color) });
+  for (let i = 0; i < 9; i++) { const k = i / 8; add1(2, .08 + .92 * k, .72 + .28 * Math.sin(k * 2.4), .155, mix(-80, 4, k ** 1.25), mix(-94, -84, k), 0, i > 5 ? 0x4a2d1b : 0x5a3820); }       // первостепенные маховые
+  for (let i = 0; i < 9; i++) { const k = i / 8; add1(1, k, .62 + .10 * k, .19, mix(-100, -80, k), mix(-97, -93, k), 1, 0x74451f); }                                                                // второстепенные
+  for (let i = 0; i < 4; i++) { const k = i / 3; add1(0, .15 + .8 * k, .44 + .14 * k, .19, mix(-112, -101, k), -98, 1, 0x80502a); }
+  // кроющие: три ряда от светлых к золотым — как у беркута на солнце
+  const row = (n0, n1, n2, len, w, layer, c) => [n0, n1, n2].forEach((n, bone) => { for (let i = 0; i < n; i++) { const k = (i + .5) / n; add1(bone, k, len * (bone === 2 ? 1.08 : bone ? 1 : .88), w, bone === 2 ? mix(-76, -26, k) : mix(-104, -82, k), bone === 2 ? -90 : -96, layer, c); } });
+  row(4, 7, 6, .40, .165, 2, 0xf1dfb6); row(5, 8, 7, .29, .15, 3, 0xd6943a); row(6, 9, 7, .19, .13, 4, 0xf4bd4b);
+  const N = list.length;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .62, emissive: 0x4a2a0c, emissiveIntensity: .5 });
+  const mesh = new THREE.InstancedMesh(featherGeo(), mat, N * 2);
+  const boneMat = new THREE.MeshStandardMaterial({ color: 0xf0b545, roughness: .55, emissive: 0x5a3408, emissiveIntensity: .5 });
+  const bones = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.5, 1, 4, 10), boneMat, 6);
+  for (let i = 0; i < N * 2; i++) mesh.setColorAt(i, list[i % N].color);
+  for (const m of [mesh, bones]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(m); }
+  g.position.set(0, 1.42, .2); g.visible = false;
+
+  // следы за кончиками крыльев
+  const LEN = 16, trails = [-1, 1].map(() => {
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(LEN * 6), col = new Float32Array(LEN * 6), idx = [];
+    for (let i = 1; i < LEN; i++) { const a = i * 2; idx.push(a - 2, a - 1, a, a, a - 1, a + 1); }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.frustumCulled = false; m.visible = false; scene.add(m);
+    return { m, pts: Array.from({ length: LEN }, () => new THREE.Vector3()), tip: new THREE.Vector3(), power: 0 };
   });
-  g.visible = false;
+  const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
+  const joint = [0, 0, 0, 0].map(() => new THREE.Vector2()), ang = [0, 0, 0];
   let open = 0, show = 0, flap = 9, time = 0;
+  const beatAt = (t) => t < 0 || t > .62 ? 0 : (t < .2 ? Math.sin(t / .2 * Math.PI / 2) * -.95 : -.95 * Math.cos((t - .2) / .42 * Math.PI * 1.5) * (1 - (t - .2) / .42));
+  function pose() {
+    let f = 0, b = 0;
+    for (const s of [-1, 1]) {
+      // волна взмаха идёт от плеча к кисти с задержкой — крыло гнётся, а не качается целиком
+      joint[0].set(.12, 0);
+      for (let i = 0; i < 3; i++) {
+        const glide = Math.sin(time * 4.2 - i * .7) * (.035 + .035 * i) * open;
+        ang[i] = mix(BONES[i][2], BONES[i][1], open) * RAD + beatAt(flap - i * .055) * (1 + i * .12) * open + glide;
+        joint[i + 1].set(joint[i].x + Math.cos(ang[i]) * BONES[i][0], joint[i].y + Math.sin(ang[i]) * BONES[i][0]);
+        // кость под кроющими перьями: золотая передняя кромка
+        const r = [.115, .1, .08][i], L = BONES[i][0];
+        X.set(Math.sin(ang[i]) * s, -Math.cos(ang[i]), 0).multiplyScalar(r);
+        Y.set(Math.cos(ang[i]) * s, Math.sin(ang[i]), 0).multiplyScalar(L * .62);
+        Z.set(0, 0, r * .8);
+        P.set((joint[i].x + joint[i + 1].x) / 2 * s, (joint[i].y + joint[i + 1].y) / 2, .0);
+        M.makeBasis(X, Y, Z).setPosition(P); bones.setMatrixAt(b++, M);
+      }
+      for (const q of list) {
+        const a = joint[q.bone], c = joint[q.bone + 1], base = mix(BONES[q.bone][2], BONES[q.bone][1], open) * RAD;
+        // перо следует за своей костью и чуть отстаёт на взмахе
+        const swing = (ang[q.bone] - base) * .72 + beatAt(flap - .13) * .22 * open;
+        const t = mix(q.fold, q.open, open) + swing + Math.sin(time * 9 + q.at * 5 + q.bone * 2) * .012 * open;
+        const dx = Math.cos(t) * s, dy = Math.sin(t), len = q.len * mix(.86, 1, open), roll = .2 * s;
+        Y.set(-dx, -dy, 0);
+        X.set(-dy * Math.cos(roll), dx * Math.cos(roll), Math.sin(roll));
+        Z.crossVectors(X, Y);
+        X.multiplyScalar(q.w * mix(.8, 1.12, open)); Y.multiplyScalar(len); Z.multiplyScalar(q.w);
+        P.set(mix(a.x, c.x, q.at) * s, mix(a.y, c.y, q.at), .012 + q.layer * .017 + q.at * .012);
+        M.makeBasis(X, Y, Z).setPosition(P); mesh.setMatrixAt(f++, M);
+      }
+      const last = list[8], a = joint[3], t = mix(last.fold, last.open, open) + (ang[2] - mix(BONES[2][2], BONES[2][1], open) * RAD) * .72;
+      trails[s < 0 ? 0 : 1].tip.set((a.x + Math.cos(t) * last.len) * s, a.y + Math.sin(t) * last.len, 0);
+    }
+    mesh.instanceMatrix.needsUpdate = bones.instanceMatrix.needsUpdate = true;
+  }
+  function updateTrails(dt, on) {
+    for (const r of trails) {
+      const was = r.power;
+      r.power += ((on ? 1 : 0) - r.power) * (1 - Math.exp(-dt * (on ? 7 : 9)));
+      r.m.visible = r.power > .02;
+      if (!r.m.visible) { r.power = on ? Math.max(r.power, .021) : 0; continue; }
+      g.localToWorld(P.copy(r.tip));
+      if (was <= .021) for (const p of r.pts) p.copy(P);
+      // мир едет навстречу: старые точки уходят назад вместе с дорогой
+      for (const p of r.pts) p.z += Math.max(5, frame.speed) * dt;
+      for (let i = LEN - 1; i > 0; i--) r.pts[i].lerp(r.pts[i - 1], Math.min(1, dt * 48));
+      r.pts[0].copy(P);
+      const pos = r.m.geometry.attributes.position.array, col = r.m.geometry.attributes.color.array;
+      for (let i = 0; i < LEN; i++) {
+        const k = 1 - i / (LEN - 1), w = .018 * k * k + .002, p = r.pts[i], c = k * k * k * r.power * .6;
+        pos.set([p.x, p.y + w, p.z, p.x, p.y - w, p.z], i * 6); col.set([c, c * .78, c * .32, c, c * .78, c * .32], i * 6);
+      }
+      r.m.geometry.attributes.position.needsUpdate = r.m.geometry.attributes.color.needsUpdate = true;
+    }
+  }
+  pose();
   return {
     group: g,
     flap() { flap = 0; },
-    reset() { open = show = 0; flap = 9; g.visible = false; },
+    reset() { open = show = 0; flap = 9; g.visible = false; for (const r of trails) { r.power = 0; r.m.visible = false; } },
     update(dt, st) {
       time += dt; flap += dt;
       const has = !!st && (st.wings > 0 || st.gliding);
-      show += ((has ? 1 : 0) - show) * (1 - Math.exp(-dt * 12));
+      show += ((has ? 1 : 0) - show) * (1 - Math.exp(-dt * 11));
       g.visible = show > .03;
-      if (!g.visible) return;
+      if (!g.visible) { if (trails[0].power || trails[1].power) updateTrails(dt, false); return; }
       const fly = has && st.air && !st.dropping && !st.wingsHold && st.railX == null;
-      open += ((fly ? 1 : 0) - open) * (1 - Math.exp(-dt * (fly ? 13 : 20)));
-      // взмах при втором прыжке: резко вниз и обратно; в полёте — лёгкое покачивание
-      const beat = flap < .55 ? Math.sin(flap / .55 * Math.PI * 2) * (1 - flap / .55) * 1.15 : 0;
-      const sway = Math.sin(time * 5.2) * .10 * open;
-      for (const { pivot, s } of sides) {
-        pivot.rotation.z = s * (.62 - .4 * open + beat + sway);
-        pivot.rotation.y = -s * (1 - open) * .8;        // на бегу полусложены за рюкзаком
-        pivot.scale.setScalar(show * (.46 + .36 * open));
-      }
+      open += ((fly ? 1 : 0) - open) * (1 - Math.exp(-dt * (fly ? 12 : 19)));
+      g.scale.setScalar(show * mix(.6, .78, open));
+      g.rotation.x = mix(-.12, -.5, open);              // в полёте задняя кромка уходит назад
+      pose();
+      g.updateWorldMatrix(true, false);
+      updateTrails(dt, fly && open > .6);
     },
   };
 }
@@ -182,7 +255,7 @@ export function createEnergyFx(scene) {
   drink.scale.set(0.38, 0.46, 1); root.add(drink);
   const bolt = new THREE.Sprite(add(boltTex, CYAN, 0)); root.add(bolt);
   const bolt2 = new THREE.Sprite(add(boltTex, GOLD, 0)); root.add(bolt2);
-  const wings = makeWings(); root.add(wings.group);
+  const wings = makeWings(scene); root.add(wings.group);
   let flashT = 9, drinkT = 9, boltT = 9, time = 0;
 
   return {

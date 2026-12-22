@@ -88,16 +88,25 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
 // A single screen-space balloon follows an existing speaker. Independent
 // phrase selection keeps dialogue from changing the generated route.
 const chatter={
+  // Третий элемент true — реплика по рации: 📻 в облачке, рация у рта.
   rush:[
+    ['Срочно!', 'Urgent!'],
     ['Планёрка через минуту!', 'Site meeting in a minute!'],
+    ['📻 Ты где?', '📻 Where are you?', true],
     ['Прораб көрмесін!', 'Hope the boss doesn’t see me!'],
+    ['📻 KFC', '📻 KFC', true],
     ['Я на объект! А ты куда?', 'Off to the site! You?'],
+    ['📻 Принято!', '📻 Copy that!', true],
     ['Бетон келіп қалыпты!', 'Concrete is here already!']
   ],
   plans:[
+    ['📻 Принято!', '📻 Copy that!', true],
     ['Сдать вчера? Как обычно!', 'Due yesterday? As usual!'],
+    ['📻 KFC', '📻 KFC', true],
     ['Сызба тағы өзгерді ме?', 'New drawings again?'],
+    ['Срочно!', 'Urgent!'],
     ['Тут же стена была…', 'There was a wall here…'],
+    ['📻 Ты где?', '📻 Where are you?', true],
     ['Астана ұйықтайды, мен жоқ!', 'Astana sleeps. I don’t!']
   ],
   walk:[
@@ -161,9 +170,10 @@ const replies={
 };
 export function createStreetTalk(node,point,english){
   let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
-  const cursor={walk:0,car:1,rush:0,plans:0};
+  // Строитель встречается редко: начинаем со случайной фразы, иначе всегда звучала бы первая.
+  const cursor={walk:0,car:1,rush:Math.floor(Math.random()*chatter.rush.length),plans:Math.floor(Math.random()*chatter.plans.length)};
   let reaction=null,birthdayPending=false;
-  function stop(){node.hidden=true;speaker=actor=reaction=null;}
+  function stop(){if(speaker)speaker.userData.radio=false;node.hidden=true;speaker=actor=reaction=null;}
   function reply(kind,person,left){
     if(!person)return;
     stop();
@@ -205,19 +215,22 @@ export function createStreetTalk(node,point,english){
     }
     if(!allowed){stop();wait=Math.max(wait,1);return;}
     wait-=dt;
-    if(!speaker && wait>0)return;
+    for(const w of walkers)if(w.obj.userData.spoke && !w.obj.visible)w.obj.userData.spoke=false;
+    // строителю пауза между чужими репликами короче: его фразы короткие, а встреча редкая
+    const site=!speaker && wait>0 && wait<5.5 && walkers.some(w=>w.obj.visible && w.obj.userData.job && !w.obj.userData.spoke);
+    if(!speaker && wait>0 && !site)return;
     camera.updateMatrixWorld();
     if(!speaker){
-      wait=.24;tries++;
-      for(let pass=birthdayPending?-2:-1;pass<(tries<5?1:2) && !speaker;pass++){
+      if(!site){wait=.24;tries++;}
+      for(let pass=birthdayPending&&!site?-2:-1;pass<(site?0:tries<5?1:2) && !speaker;pass++){
         const car=pass<0?false:pass===0?wantCar:!wantCar;
         for(const entry of car?obstacles:walkers){
           if(pass===-2 && entry.obj.userData.job)continue;
-          if(pass===-1 && !entry.obj.userData.job)continue;
+          if(pass===-1 && (!entry.obj.userData.job || entry.obj.userData.spoke))continue;
           if(car && (entry.type!=='car'||!entry.k||entry.taxiWeave))continue;
           const obj=entry.obj,z=-obj.position.z;
           if(!obj.visible || z<(car && entry.k>0?40:25) || z>55 || !project(obj,car,camera))continue;
-          if(Math.abs(point.x)<.13 || z<speed*(car?1+entry.k:1.1)*1.35+9)continue;
+          if(Math.abs(point.x)<.13 || z<(obj.userData.job?speed*1.1+3:speed*(car?1+entry.k:1.1)*1.35+9))continue;
           tries=0;
           actor=entry;speaker=obj;age=0;wantCar=!car;
           const kind=car?'car':obj.userData.job||'walk',lines=chatter[kind];
@@ -225,7 +238,10 @@ export function createStreetTalk(node,point,english){
             node.textContent=english?'It’s December 22! Happy birthday! 🎉':'Сегодня 22 декабря! С днём рождения! 🎉';
             birthdayPending=false;
           }else{
-            node.textContent=lines[cursor[kind]%lines.length][english?1:0];
+            const line=lines[cursor[kind]%lines.length];
+            node.textContent=line[english?1:0];
+            if(line[2])obj.userData.radio=true;
+            if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
             // Cycle through every line before repeating a punchline.
             cursor[kind]++;
           }
@@ -246,8 +262,10 @@ export function createStreetTalk(node,point,english){
       return;
     }
     const x=(1+point.x)*.5,y=(1-point.y)*.5;
-    const left=x<.5,edge=left?Math.max(.01,Math.min(.15,x-.16)):Math.max(.53,Math.min(.67,x-.16));
-    node.style.setProperty('--tip',Math.max(14,Math.min(86,(x-edge)*312.5)).toFixed(1)+'%');
+    // облачко строителя шире (38% кадра против 32%) — не даём ему выйти за правый край
+    const wide=speaker.userData.job?.38:.32;
+    const left=x<.5,edge=left?Math.max(.01,Math.min(.15,x-.16)):Math.max(.53,Math.min(.99-wide,x-.16));
+    node.style.setProperty('--tip',Math.max(14,Math.min(86,(x-edge)*100/wide)).toFixed(1)+'%');
     node.style.transform='translate3d('+Math.round(edge*w)+'px,'+Math.round(y*h-8)+'px,0) translateY(-100%)';
     node.style.opacity=String(Math.min(1,age*9,(2.15-age)*6));
   }

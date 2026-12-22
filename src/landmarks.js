@@ -1,6 +1,7 @@
 import { skipHiddenTransforms } from './perf.js';
 import { lightFacades } from './facadeLights.js';
 import { setSkylineHidden, skyReflection } from './lighting.js';
+import { createCityExtras } from './cityExtras.js';
 // Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
 // остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
@@ -1059,8 +1060,10 @@ export function createLandmarks(scene) {
   const megaPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('mega')==='1';
   const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
+  const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов, тазы
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
   function reset() {
+    extras.reset();
     expoPlanned=keruenPlanned=false;
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
@@ -1339,6 +1342,7 @@ export function createLandmarks(scene) {
   }
   function update(d) {
     ensure(d);
+    extras.update(d, plan, nearRiver);
     syncSkyline(d);
     let label = null;
     waterS = null;
@@ -1381,6 +1385,7 @@ export function createLandmarks(scene) {
   function clear(side, s, kind, footprint) {
     const from=s+(footprint?.from ?? 0), to=s+(footprint?.to ?? 0);
     const edge=RIVER_HALF+(kind==='building' ? BANK_CLEARANCE : 0);
+    if (extras.clear(side, kind, from, to, plan)) return true;     // праздничная площадка
     const lo=Math.min(s-300,from-edge), hi=Math.max(s+300,to+edge);
     for(let i=firstAt(lo);i<plan.length && plan[i].s<=hi;i++){
       const it=plan[i];
@@ -1435,7 +1440,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, nearRiver, lrtSegments, lrtAt, setNight, extras, get plan() { return plan; } };
 }
 
 

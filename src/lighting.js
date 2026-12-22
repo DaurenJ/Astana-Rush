@@ -1,5 +1,6 @@
 import { uploadInstances } from './perf.js';
 import { weatherState } from './weather.js';
+import { frame } from './extrasState.js';
 // Свет степного неба. Один купол с текстурой, без полноэкранных фильтров.
 // Цветокоррекция — только через свет, туман и экспозицию: ни одного лишнего прохода.
 import * as THREE from 'three';
@@ -263,6 +264,7 @@ function makeContacts(scene) {
   const vehicles=new Set(['car','bus','truck','tow','plow','sweeper','police','govcar','wcar','limo']);
   const people=new Set(['walker','scooter']);
   const update=(st,objects,curb,quality) => {
+    frame.st=st;                                  // курьер — для тазы и флажков (только чтение)
     batch.count=0;
     const h=Math.max(0,st.y-st.ground);
     const scale=1/(1+h*0.24);

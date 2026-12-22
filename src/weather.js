@@ -2,6 +2,8 @@
 // белые газоны, сугробы у бордюров, заснеженные кроны и падающий снег.
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { frame, param, rnd, toast } from './extrasState.js';
+import { lang } from './i18n.js';
 
 const N = 1400;
 // Свой генератор для частиц: не сдвигает Math.random игры (трафик, препятствия).
@@ -103,6 +105,38 @@ export function createWeather(scene) {
     splashPos[i*3+2]=-1-fxRandom()*fxRandom()*26;   // гуще у камеры
   }
   for(let i=0;i<SPLASH;i++) spawnSplash(i,0);
+  // ---------- буран ----------
+  // Раз за одну-две минуты зимнего забега: ~17 с метели. Даль закрывает белая пелена,
+  // снег летит боком. Ближняя дорога видна всегда: не меньше 75 м и не меньше 4 с бега.
+  // storm.k (0…1) доступен снаружи как weather.blizzard — для плотности препятствий и звука.
+  const STORM=17, storm={k:0,t:-1,wait:0,near:0,far:0,color:new THREE.Color(),was:new THREE.Color()};
+  const veil=new THREE.Mesh(new THREE.PlaneGeometry(700,420),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,fog:false,depthWrite:false,toneMapped:false}));
+  veil.visible=false; veil.renderOrder=-50; veil.position.set(0,60,-80); scene.add(veil);
+  function endStorm(){
+    if(storm.k>0&&scene.fog){ scene.fog.near=storm.near; scene.fog.far=storm.far; scene.fog.color.copy(storm.was); }
+    storm.k=0; storm.t=-1; veil.visible=false; flakeMat.size=.18;
+  }
+  function updateStorm(dt,speed,px){
+    if(speed<2)dt=0;                               // в меню и на остановке буран не начинается
+    if(storm.t<0){
+      storm.wait-=dt;
+      if(storm.wait>0||!scene.fog||!dt)return;
+      storm.t=0; storm.near=scene.fog.near; storm.far=scene.fog.far; storm.was.copy(scene.fog.color);
+      storm.color.copy(storm.was).lerp(new THREE.Color(night?0x59688a:0xe9f0f6),.75);
+      toast(lang==='en'?'Blizzard! Watch the road':'Боран! Буран, смотри на дорогу');
+    }
+    storm.t+=dt;
+    if(storm.t>=STORM){ endStorm(); storm.wait=rnd(70,130); return; }
+    const u=Math.min(1,storm.t/2.6,(STORM-storm.t)/3.2), k=storm.k=u*u*(3-2*u);
+    const far=Math.max(75,speed*4);
+    scene.fog.far=storm.far+(far-storm.far)*k; scene.fog.near=storm.near+(16-storm.near)*k;
+    scene.fog.color.copy(storm.was).lerp(storm.color,k);
+    // пелена закрывает небо и здания без тумана; стоит там, где туман уже сплошной
+    veil.visible=true; veil.position.x=px; veil.position.z=-scene.fog.far*1.03;
+    veil.material.color.copy(scene.fog.color); veil.material.opacity=k*.96;
+    flakeMat.size=.18+.1*k;
+  }
   const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
   let on = false, night = false, wet=false, time = 0;
   const hooks = [];
@@ -110,10 +144,12 @@ export function createWeather(scene) {
   return {
     get rain(){return wet;},
     get winter() { return on; },
+    get blizzard() { return storm.k; },
     get night() { return night; },
     // кто перекрашивается зимой/ночью: hooks(winter, night)
     onChange(fn) { hooks.push(fn); },
     set(v, n = night, rainOn=false) {
+      endStorm(); storm.wait=param('buran')?2:rnd(35,65);
       on = !!v; night = !!n;
       wet=!!rainOn&&!on;
       weatherState.rain=wet; weatherState.winter=on; weatherState.night=night;
@@ -124,7 +160,9 @@ export function createWeather(scene) {
       fire();
     },
     update(dt, speed, px, quality=0) {
+      frame.dt=dt; frame.speed=speed;
       if (!on && !wet) return;
+      if (on) updateStorm(dt,speed,px);
       const sparse=calm.matches||quality>=2;
       const count=wet?(sparse?260:640):(sparse?720:N);
       // Осадки неподвижны в мире по X: при смене полосы курьер пробегает
@@ -164,11 +202,12 @@ export function createWeather(scene) {
         return;
       }
       // sin(t + phase) по формуле сложения. Две функции на кадр для всего снега.
+      const blow=storm.k*dt*15, fall=1+storm.k*1.6;     // метель сносит снег вбок и быстрее вниз
       const sx = Math.sin(time*1.3)*dt*.6, cx = Math.cos(time*1.3)*dt*.6;
       for (let i = 0; i < count; i++) {
-        let y = pos[i * 3 + 1] - dt * (1.4 + (i % 5) * 0.25);
+        let y = pos[i * 3 + 1] - dt * (1.4 + (i % 5) * 0.25) * fall;
         let z = pos[i * 3 + 2] + dz;
-        let x = pos[i * 3] + sx * cosPhase[i] + cx * sinPhase[i];
+        let x = pos[i * 3] + sx * cosPhase[i] + cx * sinPhase[i] - blow * (0.7 + (i % 7) * 0.1);
         while (x > right) x -= 2 * box.x; while (x < left) x += 2 * box.x;
         pos[i * 3] = x;
         if (y < 0) y += box.y;

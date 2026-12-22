@@ -172,7 +172,7 @@ export function createStreetTalk(node,point,english,onRadio){
   let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
   // Строитель встречается редко: начинаем со случайной фразы, иначе всегда звучала бы первая.
   const cursor={walk:0,car:1,rush:Math.floor(Math.random()*chatter.rush.length),plans:Math.floor(Math.random()*chatter.plans.length)};
-  let reaction=null,birthdayPending=false;
+  let reaction=null;
   function stop(){if(speaker)speaker.userData.radio=false;node.hidden=true;speaker=actor=reaction=null;}
   function reply(kind,person,left){
     if(!person)return;
@@ -187,9 +187,6 @@ export function createStreetTalk(node,point,english,onRadio){
   }
   function reset(){
     stop();wait=2.8;tries=0;age=0;wantCar=false;
-    // Birthday easter egg, on December 22 in Astana (UTC+5).
-    const today=new Date(Date.now()+5*3600e3);
-    birthdayPending=today.getUTCMonth()===11 && today.getUTCDate()===22;
   }
   function project(obj,car,camera){
     point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);
@@ -222,10 +219,9 @@ export function createStreetTalk(node,point,english,onRadio){
     camera.updateMatrixWorld();
     if(!speaker){
       if(!site){wait=.24;tries++;}
-      for(let pass=birthdayPending&&!site?-2:-1;pass<(site?0:tries<5?1:2) && !speaker;pass++){
+      for(let pass=-1;pass<(site?0:tries<5?1:2) && !speaker;pass++){
         const car=pass<0?false:pass===0?wantCar:!wantCar;
         for(const entry of car?obstacles:walkers){
-          if(pass===-2 && entry.obj.userData.job)continue;
           if(pass===-1 && (!entry.obj.userData.job || entry.obj.userData.spoke))continue;
           if(car && (entry.type!=='car'||!entry.k||entry.taxiWeave))continue;
           const obj=entry.obj,z=-obj.position.z;
@@ -234,17 +230,12 @@ export function createStreetTalk(node,point,english,onRadio){
           tries=0;
           actor=entry;speaker=obj;age=0;wantCar=!car;
           const kind=car?'car':obj.userData.job||'walk',lines=chatter[kind];
-          if(birthdayPending && kind==='walk'){
-            node.textContent=english?'It’s December 22! Happy birthday! 🎉':'Сегодня 22 декабря! С днём рождения! 🎉';
-            birthdayPending=false;
-          }else{
-            const line=lines[cursor[kind]%lines.length];
-            node.textContent=line[english?1:0];
-            if(line[2]){obj.userData.radio=true;onRadio?.();}
-            if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
-            // Cycle through every line before repeating a punchline.
-            cursor[kind]++;
-          }
+          const line=lines[cursor[kind]%lines.length];
+          node.textContent=line[english?1:0];
+          if(line[2]){obj.userData.radio=true;onRadio?.();}
+          if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
+          // Cycle through every line before repeating a punchline.
+          cursor[kind]++;
           node.dataset.detached="no";node.dataset.kind=kind;node.hidden=false;wait=6.5+(cursor[kind]%4)*.75;
           break;
         }

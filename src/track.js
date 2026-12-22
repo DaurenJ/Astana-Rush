@@ -8,6 +8,7 @@ import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
 import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
+import { NAURYZ, makeKozhePickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
@@ -188,7 +189,7 @@ export function createTrack(scene) {
   let blueScooter=false, nextBike=true, nextKumys=true;
   let nextRover=170,firstMerge=true,nextTaxi=0,nextSuitcase=0;
   let roofSource=()=>null;
-  const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], cashback: [], outfit: [], gift: [] };
+  const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], kozhe: [], cashback: [], outfit: [], gift: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -407,8 +408,8 @@ export function createTrack(scene) {
         const lane = free[0];
         // Чередуем напитки в существующих энергетических слотах. Частота
         // высоких прыжков не растёт, а специальных бонусов на LRT не касаемся.
-        const type = nextKumys ? 'kumys' : 'energy';
-        const obj = powerPool[type].pop() || (nextKumys ? makeKumysPickup() : makeEnergyPickup());
+        const type = nextKumys ? (NAURYZ ? 'kozhe' : 'kumys') : 'energy';
+        const obj = powerPool[type].pop() || (type === 'kozhe' ? makeKozhePickup() : nextKumys ? makeKumysPickup() : makeEnergyPickup());
         nextKumys = !nextKumys;
         scene.add(obj);
         powers.push({ type, lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
@@ -924,15 +925,15 @@ export function createTrack(scene) {
   // d — дистанция игрока, speed — скорость, player — состояние для столкновений
   // slow — во сколько раз игрок сейчас медленнее обычного (у точки доставки):
   // встречные машины замедляются так же, чтобы встретиться там, где задумано
-  function update(dt, d, speed, alive, slow = 1, px = 0, densityBoost=0) {
-    // Не меняем созданные ряды, их интервалы и полосу для объезда.
+  function update(dt, d, speed, alive, slow = 1, px = 0, densityBoost=0, blizzard=0) {
+    const storm = blizzard > 0;
     traffic=jam && d<jam.to+15 && d+CFG.viewDistance>=jam.from ? 0 : densityBoost;
     time += dt;
     if(avenue.classic){
-      if(quiet)nextFar=Math.max(nextFar,d+CFG.viewDistance+10);
+      if(quiet || storm)nextFar=Math.max(nextFar,d+CFG.viewDistance+10);
       else farRows(d,speed);
     }
-    if(avenue.wide && !quiet)wideBuses(d);
+    if(avenue.wide && !quiet && !storm)wideBuses(d);
     // дорисовываем ряды до горизонта
     // обучение: дорога пустая, ряды начнутся за туманом, когда оно кончится
     if (quiet) nextRow = Math.max(nextRow, d + CFG.viewDistance + 10);
@@ -940,6 +941,14 @@ export function createTrack(scene) {
       if (inDelivery(nextRow) || inDelivery(nextRow + 12)) { nextRow += 10; continue; }
       // На старте и у прилавка текущая скорость ниже скорости встречи с рядом.
       const pace=Math.max(speedAt(nextRow),speed),late=latePressure(nextRow);
+      // В метель ведём монетами по полосе 0 на всех типах улиц.
+      if (storm) {
+        rewards(nextRow, 1);
+        for (let j=-2; j<=2; j++) addCoinRaw(0,nextRow+j*2,.88);
+        if (!isReserved(1,nextRow)) addObstacle('cones',1,nextRow);
+        nextRow += Math.max(36,pace*1.7)*(1+.5*blizzard);
+        continue;
+      }
       if(alive && tryRover(nextRow,d,pace,px)){
         nextRow+=Math.max(32,pace*1.4);continue;
       }
@@ -1038,7 +1047,11 @@ export function createTrack(scene) {
     let oWrite = 0;
     for (const o of obstacles) {
       const z = -(o.s - d) - o.p.len / 2;
-      if (z > 14) { give(o.type, o.obj); continue; }
+      // Уже созданный поток тоже может перекрыть путь, включая перестроения.
+      // Убираем объект из сцены и коллизий вместе, не возвращаем после бури.
+      const blocksPath = storm && (Math.abs(o.x-laneX(0)) <= o.p.w/2+.45 ||
+        o.taxiWeave || o.merge || o.rover);
+      if (z > 14 || blocksPath) { give(o.type, o.obj); continue; }
       o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : (o.lane===2||o.lane===avenue.leftWalk ? CFG.curbHeight-.15 : 0), z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.type==='walker' && o.obj.userData.ped) {
@@ -1108,7 +1121,7 @@ export function createTrack(scene) {
       p.obj.position.set(p.x, p.y ?? (p.lane === 2 || p.lane===avenue.leftWalk || (avenue.classic && (p.lane===-3||p.lane===-2)) ? CFG.curbHeight : 0), z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
-      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : (p.type === 'energy' || p.type === 'kumys') ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
+      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : (p.type === 'energy' || p.type === 'kumys' || p.type === 'kozhe') ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
       if(p.type==='letter'||p.type==='note'){
         const face=p.obj.userData.spin,note=p.type==='note';
         face.rotation.set(note ? -.53 : -.14,Math.sin(time*2)*.23,note ? .12*Math.sin(time*3) : 0);

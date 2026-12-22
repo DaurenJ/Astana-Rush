@@ -13,10 +13,12 @@ class Element {
   get firstElementChild(){return this.firstChild} get firstChild(){return this.children[0]??this.querySelector('first')}
   get lastChild(){return this.children.at(-1)??this.querySelector('last')}
   append(...args){this.children.push(...args)}
+  after(...args){this.siblings=args}
   appendChild(e){this.append(e);return e}
   prepend(e){this.children.unshift(e)}
   replaceChildren(...args){this.children=args}
   remove(){}
+  removeAttribute(k){this.attrs?.delete(k)}
   setAttribute(k,v){(this.attrs??=new Map()).set(k,String(v))} hasAttribute(k){return this.attrs?.has(k)??false}
   getAttribute(k){return this.attrs?.get(k)??null}
   focus(){}
@@ -34,6 +36,7 @@ globalThis.Path2D=class{moveTo(){} lineTo(){} closePath(){} arc(){} bezierCurveT
 globalThis.innerWidth=390;globalThis.innerHeight=844;globalThis.devicePixelRatio=2;
 globalThis.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
 globalThis.addEventListener=(...a)=>doc.addEventListener(...a);
+globalThis.dispatchEvent=e=>{for(const fn of doc.handlers[e.type]||[])fn(e)};
 globalThis.removeEventListener=()=>{};
 Object.defineProperty(globalThis,'navigator',{value:{userAgent:'Node audit Chrome',language:'ru',platform:'Linux'},configurable:true});
 globalThis.Image=class {set src(s){this.width=this.naturalWidth=256;this.height=this.naturalHeight=s.startsWith('data:image/webp')?1:256;queueMicrotask(()=>this.onload?.())}};
@@ -65,7 +68,6 @@ let rnd=Number(process.env.SEED||42);Math.random=()=>((rnd=(Math.imul(rnd,166452
 let tgApp, tgCalls, tgEvents;
 if(process.env.TELEGRAM_TEST){
  tgCalls=[];tgEvents={};
- globalThis.dispatchEvent=e=>{for(const fn of doc.handlers[e.type]||[])fn(e)};
  tgApp={initData:'mock',initDataUnsafe:{user:{language_code:'en'}},isActive:true,isFullscreen:false,viewportStableHeight:844,safeAreaInset:{top:30,bottom:18},contentSafeAreaInset:{top:32},
   isVersionAtLeast:()=>true,onEvent(e,fn){(tgEvents[e]??=[]).push(fn)},emit(e,data){for(const fn of tgEvents[e]||[])fn(data)},
   requestFullscreen(){tgCalls.push('fullscreen');this.isFullscreen=true;this.emit('fullscreenChanged')},
@@ -80,6 +82,13 @@ if(process.env.TELEGRAM_TEST){
 if(process.env.NAME_TEST){
  storage.delete('astanaRush.lb');
  (await import('../src/config.js')).CFG.timeStart=2;
+}
+let stampIds;
+if(process.env.EXTRAS_TEST){
+ const source=await readFile(resolve(root,'src/passport.js'),'utf8');
+ stampIds=Array.from(source.matchAll(/^  \['(\w+)',/gm),m=>m[1]);
+ assert.equal(stampIds.length,21);
+ if(process.env.EXTRAS_TEST==='saved')localStorage.setItem('astanaRush.passport',JSON.stringify(Object.fromEntries(stampIds.map(id=>[id,1]))));
 }
 await import('../src/main.js');
 const g=window.__game;
@@ -184,6 +193,56 @@ assert(skinned>0,'hero must use loaded GLB, not fallback');
 console.log('Ready with actual GLB parsing; hero skinned meshes:',skinned,'initial scene children:',g.scene.children.length);
 g.startGame();assert.equal(g.state,'run');
 g.god=true;g.timeLeft=100000;
+if(process.env.EXTRAS_TEST){
+ const {progress}=await import('../src/progress.js');
+ const {laneX}=await import('../src/config.js');
+ const {NAURYZ}=await import('../src/festive.js');
+ const {passport,flags}=g.landmarks.extras, track=g.track;
+ assert.equal(passport.total,21);
+ if(process.env.EXTRAS_TEST==='saved'){
+   assert.equal(passport.count,21);assert(progress.owns('passport'));console.log('OK saved passport');process.exit(0);
+ }
+ assert(!progress.owns('passport'));
+ for(const id of stampIds){assert(!progress.owns('passport'));passport.visit(id)}
+ assert(progress.owns('passport') && progress.wear('passport'));
+ assert(flags.list.some(f=>f.dist===300));
+ let fireworks=0,storms=0;
+ g.audio.firework=()=>fireworks++;g.audio.blizzard=()=>storms++;
+ g.sim(.15,.03);
+ const collect=track.collectPower;
+ track.collectPower=()=>({type:'baursak'});
+ g.sim(.01,.02);track.collectPower=collect;
+ assert(!('dog' in g.landmarks.extras));
+ assert(g.player.st.energy>0);
+ track.addCoinAt(0,5,.88);
+ assert.equal(track.collect(100,0,1,0),0);
+ assert.equal(track.collect(laneX(0),0,1,5),1);
+ assert.equal(track.collect(laneX(0),0,1,5),0);
+ g.sim(7,.04);
+ if(!NAURYZ){
+   assert(g.weather.blizzard>0);assert.equal(storms,1);assert(fireworks>0);
+ }
+ for(const mode of ['wide','yard','park','classic']){
+   g.selectRoad(0,mode);track.changeRoad(0);track.quiet=false;
+   track.spawn('bus',0,30);
+   for(let d=0;d<500;d+=2){
+     track.update(.1,d,20,true,1,0,0,d<200?.01:1);
+     assert(!track.obstacles.some(o=>Math.abs(o.x-laneX(0))<=o.p.w/2+.2),mode);
+   }
+ }
+ g.restart();g.god=true;g.timeLeft=10000;
+ const drink=NAURYZ?'kozhe':'kumys';
+ let found;
+ for(let i=0;i<500 && !found;i++){
+   g.sim(.5,.05);found=track._powers.find(p=>p.type===drink);
+ }
+ assert(found,drink);
+ found.s=g.player.st.distance;found.x=g.player.st.x;g.player.st.energy=0;
+ g.sim(.01,.02);
+ assert(found.taken && g.player.st.energy>0);
+ console.log('OK 21 stamps, baursak, coin, 300m flag, four storm routes,',drink,{storms,fireworks});
+ process.exit(0);
+}
 if(process.env.GESTURE_TEST){
  const p=g.player,s=p.st;
  g.selectRoad(0,'classic');

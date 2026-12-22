@@ -124,11 +124,11 @@ export function createEnergyFx(scene) {
 
   return {
     // Показываем именно подобранный напиток; у баурсака только вспышка.
-    pickup(kind = 'energy') {
+    pickup(kind = 'energy', drinkMap) {
       flashT = 0;
       if (kind === 'baursak') { drinkT = 9; drink.material.opacity = 0; return; }
       drinkT = 0;
-      drink.material.map = kind === 'kumys' ? kumysTex() : tex();
+      drink.material.map = kind === 'kumys' ? (drinkMap || kumysTex()) : tex();
       drink.scale.set(kind === 'kumys' ? .58 : .38, kind === 'kumys' ? .58 : .46, 1);
     },
     // оттолкнулся высоким прыжком: молния от земли

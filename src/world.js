@@ -43,6 +43,54 @@ function grain(g,w,h,amount) {
   g.putImageData(image,0,0);
 }
 
+// Повторяемый генератор только для рисования текстур (не трогает Math.random).
+function seeded(seed){
+  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)/16777216;
+}
+// Пятно, повторённое через край по вертикали: тайл остаётся бесшовным.
+function blotchY(g,h,x,y,r,color){
+  for(const dy of [-h,0,h]){
+    if(y+dy+r<0 || y+dy-r>h) continue;
+    const grad=g.createRadialGradient(x,y+dy,0,x,y+dy,r);
+    grad.addColorStop(0,color); grad.addColorStop(1,color.slice(0,7)+'00');
+    g.fillStyle=grad; g.fillRect(x-r,y+dy-r,2*r,2*r);
+  }
+}
+// Асфальт: крупные пятна старого и нового покрытия, щебень, заливка трещин,
+// следы масла по центру полос. Всё в одном холсте, без дополнительных карт.
+function asphaltDetail(g,w,h,px,centers,seed){
+  const r=seeded(seed);
+  for(let i=0;i<26;i++) blotchY(g,h,w*r(),h*r(),px*(0.6+r()*1.8),r()<0.5?'#2b30361c':'#8a8e921a');
+  // светлый и тёмный щебень
+  for(let i=0;i<5200;i++){
+    const light=r()<0.55;
+    g.fillStyle=light?'rgba(196,198,200,'+(0.1+r()*0.18).toFixed(2)+')':'rgba(24,27,31,'+(0.1+r()*0.2).toFixed(2)+')';
+    const s=r()<0.85?1:2;
+    g.fillRect(w*r()|0,h*r()|0,s,s);
+  }
+  // масляная дорожка по центру полосы
+  for(const c of centers) for(let i=0;i<9;i++) blotchY(g,h,c+(r()-0.5)*px*0.5,h*r(),px*(0.12+r()*0.16),'#1b1f2430');
+  // заливка трещин битумом: тёмные извилистые линии поперёк
+  g.lineCap='round';
+  for(let i=0;i<3;i++){
+    let x=w*r(), y=h*(0.1+0.8*r());
+    g.beginPath(); g.moveTo(x,y);
+    const dir=r()<0.5?-1:1, steps=6+r()*8|0;
+    for(let j=0;j<steps;j++){ x+=dir*px*(0.12+r()*0.25); y+=(r()-0.5)*px*0.35; g.lineTo(x,y); }
+    g.strokeStyle='#22272d6e'; g.lineWidth=2.6+r()*1.6; g.stroke();
+  }
+}
+// Стёртая разметка: кусочки асфальта поверх краски.
+function wearPaint(g,x,y,w,h,r){
+  const n=Math.max(4,(w*h)/45)|0;
+  for(let i=0;i<n;i++){
+    g.fillStyle=r()<0.5?'rgba(84,88,94,0.32)':'rgba(84,88,94,0.16)';
+    g.fillRect(x+w*r(),y+h*r(),1+r()*2,1+r()*3);
+  }
+  // длинные затёртые колёсами участки
+  for(let i=0;i<h/260;i++) blotchY(g,y+h,x+w/2,y+h*r(),w*1.6,'#5a5f6640');
+}
+
 // Бесшовный рисунок газона с полосами покоса и короткими травинками.
 function meadow(g,w,h){
   g.fillStyle='#76a64c';g.fillRect(0,0,w,h);
@@ -69,8 +117,11 @@ function roadTexture(wide=false,yard=false) {
   const lanes=yard?[0,1]:wide?[-1.5,-0.5,0.5,1.5]:[-1,0,1];
   return canvasTex(512,1024,(g,w,h)=>{
     const px=w/width;
-    g.fillStyle=yard?'#686969':'#505660';
+    g.fillStyle=yard?'#686969':'#52575d';
     g.fillRect(0,0,w,h);
+    const laneCenters=lanes.map(k=>(yard?(k+0.5)*2.5:k*(wide?avenue.width:CFG.laneWidth)+width/2)*px);
+    asphaltDetail(g,w,h,px,laneCenters,yard?71:wide?29:13);
+    const wr=seeded(97);
     function shade(x,r,c) {
       const grad=g.createLinearGradient(x-r,0,x+r,0);
       grad.addColorStop(0,'#17212c00'); grad.addColorStop(0.5,c); grad.addColorStop(1,'#17212c00');
@@ -104,6 +155,9 @@ function roadTexture(wide=false,yard=false) {
         const size=px*(dashed?0.145:0.115);
         if(!dashed) g.fillRect(x*px-size/2,0,size,h);
         else for(let y=0;y<h;y+=h/2) g.fillRect(x*px-size/2,y,size,h/4);
+        const paint=g.fillStyle;
+        wearPaint(g,x*px-size/2,0,size,h,wr);
+        g.fillStyle=paint;
       };
       line(0.24); line(width-0.24);
       if(wide) { line(width/2-0.12); line(width/2+0.12); }
@@ -119,14 +173,20 @@ function roadTexture(wide=false,yard=false) {
 const WALK_TILE=4;
 function walkTexture() {
   return canvasTex(256,256,(g,w,h)=>{
-    g.fillStyle='#847f78'; g.fillRect(0,0,w,h);
+    const r=seeded(23);
+    g.fillStyle='#7d7972'; g.fillRect(0,0,w,h);
     for(let j=0;j<16;j++) for(let i=-1;i<8;i++) {
       const x=i*32+(j%2)*16,y=j*16;
-      const v=186+((i*23+j*31+64)%27);
+      // каждая плитка немного своего тона, изредка — потемневшая от времени
+      const v=181+((i*23+j*31+64)%27)+(r()*10|0)-(r()<0.07?18:0);
       g.fillStyle=j===4||j===11?'#b58770':'rgb('+v+','+(v-7)+','+(v-19)+')';
       g.fillRect(x+0.5,y+0.5,31,15);
-      g.fillStyle='#ffffff55'; g.fillRect(x+1,y+1,30,1);
+      // фаска: свет сверху и слева, тень снизу и справа
+      g.fillStyle='#ffffff4a'; g.fillRect(x+1,y+1,30,1); g.fillRect(x+1,y+1,1,14);
+      g.fillStyle='#2b241c33'; g.fillRect(x+1,y+14.5,30,1); g.fillRect(x+30.5,y+1,1,14);
     }
+    // редкие пятна и потёртости
+    for(let i=0;i<7;i++) blotchY(g,h,w*r(),h*r(),10+r()*22,r()<0.6?'#3a33291a':'#ffffff14');
     grain(g,w,h,13);
   });
 }
@@ -153,12 +213,20 @@ export function createWorld(scene) {
   walkTex.repeat.set(CFG.sidewalk / WALK_TILE, len / WALK_TILE);
   const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95 });
   const curbTex=canvasTex(32,256,(g,w,h)=>{
-    g.fillStyle='#dad7cc'; g.fillRect(0,0,w,h);
+    g.fillStyle='#d4d1c7'; g.fillRect(0,0,w,h);
+    const r=seeded(61);
+    // гранитная крошка
+    for(let i=0;i<900;i++){
+      g.fillStyle=r()<0.5?'rgba(70,72,78,0.35)':'rgba(255,252,244,0.45)';
+      g.fillRect(w*r()|0,h*r()|0,1,1);
+    }
     for(let y=0;y<h;y+=64) {
-      g.fillStyle='#757677'; g.fillRect(0,y,w,2);
+      // у каждого камня свой оттенок; стыки — тёмный шов и светлая кромка
+      g.fillStyle=r()<0.5?'#ffffff12':'#5a554a14'; g.fillRect(0,y,w,64);
+      g.fillStyle='#6d6e70'; g.fillRect(0,y,w,2);
       g.fillStyle='#faf5e9'; g.fillRect(0,y+2,w,1);
     }
-    grain(g,w,h,24);
+    grain(g,w,h,20);
   },1,len/WALK_TILE);
   scrollers.push({tex:curbTex,tile:WALK_TILE});
   const curbMat = new THREE.MeshStandardMaterial({ map:curbTex, roughness:0.9 });

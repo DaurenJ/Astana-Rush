@@ -1,5 +1,7 @@
 import { skipHiddenTransforms } from './perf.js';
 import { lightFacades } from './facadeLights.js';
+import { setSkylineHidden, skyReflection } from './lighting.js';
+import { createCityExtras } from './cityExtras.js';
 // Достопримечательности Астаны вдоль маршрута. Каждая появляется на своём
 // участке, видна издалека (лёгкая дымка вместо тумана), проплывает мимо и
 // остаётся позади. Маршрут бесконечный: районы и здания идут в случайном порядке.
@@ -1058,8 +1060,10 @@ export function createLandmarks(scene) {
   const megaPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('mega')==='1';
   const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
+  const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
   function reset() {
+    extras.reset();
     expoPlanned=keruenPlanned=false;
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
@@ -1244,6 +1248,33 @@ export function createLandmarks(scene) {
     }
   }, 40, 20);
   const waterMat = new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.15, metalness: 0.3 });
+  // Живая вода: рябь из нескольких бегущих волн (без текстур), отражение неба
+  // по Френелю — у горизонта вода почти целиком «небо», у моста темнее и видна
+  // толща; солнечная дорожка из бликов, на закате золотая. Один материал на реку.
+  const waterTime = { value: 0 };
+  waterMat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, skyReflection, { uWaterTime: waterTime });
+    shader.vertexShader = 'varying vec3 vWaterPos;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vWaterPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = 'varying vec3 vWaterPos; uniform float uWaterTime;\n' +
+      'uniform vec3 uEnvTop, uEnvHorizon, uSunDir, uSunColor; uniform float uSunGlint;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+      {
+        vec2 p = vWaterPos.xz * 0.35;
+        float t = uWaterTime;
+        vec2 g = vec2(sin(p.x * 1.7 + t * 1.3) + 0.5 * sin(p.x * 3.1 - p.y * 2.3 + t * 2.1) + 0.25 * sin(p.y * 5.7 + p.x * 1.3 + t * 2.9),
+                      cos(p.y * 1.9 - t * 1.1) + 0.5 * cos(p.y * 3.7 + p.x * 2.9 + t * 1.7) + 0.25 * cos(p.x * 6.1 - p.y * 1.1 + t * 3.3));
+        vec3 wn = normalize(vec3(g.x * 0.2, 1.0, g.y * 0.2));
+        vec3 wv = normalize(cameraPosition - vWaterPos);
+        vec3 wr = reflect(-wv, wn);
+        float wf = 0.04 + 0.96 * pow(1.0 - max(dot(wn, wv), 0.0), 5.0);
+        vec3 wsky = mix(uEnvHorizon, uEnvTop, smoothstep(0.02, 0.3, wr.y));
+        // вода остаётся синей: отражение не больше половины, полосами по ряби
+        outgoingLight = mix(outgoingLight * 0.9, wsky, clamp(wf * 0.55, 0.0, 0.5));
+        outgoingLight += pow(max(dot(wr, uSunDir), 0.0), 500.0) * uSunGlint * 7.0 * uSunColor;
+      }
+      #include <opaque_fragment>`);
+  };
   const water = new THREE.Group();
   // справа вода сразу за тротуаром, слева — за второй проезжей частью
   const innerR = CFG.roadHalf + CFG.sidewalk;
@@ -1295,8 +1326,24 @@ export function createLandmarks(scene) {
     const it=mallBetween(s-.1,s+.1);
     return it?.make===megaSilkWay?'MEGA Silk Way':it?.make===keruen?'Keruen':null;
   }
+  // Силуэт на горизонте (lighting.js) не дублирует здание, которое уже стоит на улице:
+  // пока оно впереди и ещё ~800 м после него, его дальняя копия в небе скрыта.
+  const SKYLINE_KEY = new Map([[baiterek,'baiterek'],[khanShatyr,'khan'],[abuDhabiPlaza,'plaza'],
+    [northernLights,'lights'],[hazretSultan,'mosque'],[pyramid,'pyramid']]);
+  let skylineKey = '';
+  function syncSkyline(d) {
+    const hide = [];
+    for (let i=firstAt(d-800);i<plan.length && plan[i].s<=d+600;i++) {
+      const k = SKYLINE_KEY.get(plan[i].make);
+      if (k && !hide.includes(k)) hide.push(k);
+    }
+    const key = hide.sort().join();
+    if (key !== skylineKey) { skylineKey = key; setSkylineHidden(hide); }
+  }
   function update(d) {
     ensure(d);
+    extras.update(d, plan);
+    syncSkyline(d);
     let label = null;
     waterS = null;
     for (const o of objs.values()) o.obj.visible = false;
@@ -1323,6 +1370,7 @@ export function createLandmarks(scene) {
     }
     if (waterS !== null && Math.abs(waterS - d) < 400) {
       water.visible = true;
+      waterTime.value = performance.now() / 1000 % 1000;
       // Слева арки за игровым тротуаром, на проспекте за встречным потоком.
       const edge=avenue.yard ? avenue.yardLeft-CFG.sidewalk :
         avenue.wide ? avenue.left-CFG.sidewalk : -innerL;
@@ -1337,6 +1385,7 @@ export function createLandmarks(scene) {
   function clear(side, s, kind, footprint) {
     const from=s+(footprint?.from ?? 0), to=s+(footprint?.to ?? 0);
     const edge=RIVER_HALF+(kind==='building' ? BANK_CLEARANCE : 0);
+    if (extras.clear(side, kind, from, to, plan)) return true;     // праздничная площадка
     const lo=Math.min(s-300,from-edge), hi=Math.max(s+300,to+edge);
     for(let i=firstAt(lo);i<plan.length && plan[i].s<=hi;i++){
       const it=plan[i];
@@ -1391,7 +1440,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, nearRiver, lrtSegments, lrtAt, setNight, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, nearRiver, lrtSegments, lrtAt, setNight, extras, get plan() { return plan; } };
 }
 
 

@@ -168,7 +168,7 @@ const replies={
     ['А заказ сам дойдёт?', 'Is my order walking here?']
   ]
 };
-export function createStreetTalk(node,point,english){
+export function createStreetTalk(node,point,english,onRadio){
   let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
   // Строитель встречается редко: начинаем со случайной фразы, иначе всегда звучала бы первая.
   const cursor={walk:0,car:1,rush:Math.floor(Math.random()*chatter.rush.length),plans:Math.floor(Math.random()*chatter.plans.length)};
@@ -240,7 +240,7 @@ export function createStreetTalk(node,point,english){
           }else{
             const line=lines[cursor[kind]%lines.length];
             node.textContent=line[english?1:0];
-            if(line[2])obj.userData.radio=true;
+            if(line[2]){obj.userData.radio=true;onRadio?.();}
             if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
             // Cycle through every line before repeating a punchline.
             cursor[kind]++;

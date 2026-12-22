@@ -356,7 +356,7 @@ hud.best.textContent = best + ' ' + t('м');
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
 let announcedHardStage=0,announcedOncoming=false,announcedTaxi=false;
 let state = 'menu', deadT = 0, speed = 0, shake = 0, runT = 0, gamePaused = false;
-const streetTalk=createStreetTalk($('streetTalk'),new THREE.Vector3(),lang==='en');
+const streetTalk=createStreetTalk($('streetTalk'),new THREE.Vector3(),lang==='en',()=>{if(state==='run')audio.radio();});
 const cityMoment=$('cityMoment'),cityTitle=$('cityTitle'),cityDetail=$('cityDetail');
 const cityHumor=createCityHumor({t,render(title,detail){
   cityMoment.hidden=!title;

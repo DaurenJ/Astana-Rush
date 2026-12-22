@@ -306,6 +306,14 @@ export const audio = {
     noise(t, dur, { vol: 0.16, freq: 380, q: 1.6, type: 'bandpass', to: 900 });
     noise(t + dur * 0.3, dur * 0.7, { vol: 0.08, freq: 1400, q: 3, type: 'bandpass', to: 600 });
   },
+  // рация строителя: щелчок тангенты, короткое «пш-ш», отбой
+  radio() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    noise(t, .03, { vol: .11, freq: 2600, q: 1.4 });
+    noise(t + .03, .30, { scrape: true, vol: .13, freq: 1900, to: 1500, q: 1.1 });
+    tone(1150, t + .31, .07, { type: 'square', vol: .016 });
+  },
   // затвор фотокамеры «Сергек»
   shutter() {
     if (!ctx) return;

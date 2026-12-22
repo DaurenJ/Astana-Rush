@@ -76,7 +76,8 @@ export function createInput(el) {
         if((st.lane-st.prevLane)*dir>=0)continue;
       }
       queue.splice(i,1);
-      if(a==='jump' && st.air && st.edgeTime<=0){
+      const second=st.wings>0 && !st.airJump && st.railX==null;   // кумыс: прыжок в воздухе
+      if(a==='jump' && st.air && st.edgeTime<=0 && !second){
         if(st.vy<0)jumpLeft=CFG.jumpBuffer;
         i--;
         continue;

@@ -205,6 +205,9 @@ export function createPlayer(scene) {
     phase: 0,
     wJump: 0, wSlide: 0,
     distance: 0, scooter: 0, energy: 0, superJump: false,
+    // кумыс: wings — осталось секунд; airJump — второй прыжок потрачен; gliding — летит на крыльях;
+    // flap — событие взмаха для звука; wingsHold — крылья сложены (передача заказа, поворот)
+    wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false,
   };
   const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
@@ -243,6 +246,12 @@ export function createPlayer(scene) {
         gesture.variant=(gesture.variant+1)%3;
         motion.launch=st.vy;
         if (hi) st.superJump = true;
+        st.airJump = false;
+      } else if (st.wings > 0 && !st.airJump && st.railX == null) {
+        // второй прыжок в воздухе: взмах крыльев
+        st.airJump = true; st.dropping = false; st.slideAfterLand = false;
+        st.vy = Math.max(st.vy, v0 * CFG.airJump);
+        motion.launch = st.vy; st.flap = true;
       }
     } else if (a === 'slide') {
       if (st.air) { // в воздухе — резко вниз и подкат сразу после приземления
@@ -294,6 +303,11 @@ export function createPlayer(scene) {
       const gravity=g*(st.dropping ? CFG.fastDrop : 1);
       st.y += (st.vy - .5*gravity*dt)*dt;
       st.vy -= gravity*dt;
+      // Крылья: спуск не быстрее glideFall. Свайп вниз (dropping) складывает их сразу.
+      // Если кумыс закончился в полёте, курьер спокойно долетает до земли.
+      const winged=(st.wings>0 || st.gliding) && !st.dropping && !st.wingsHold && st.railX==null && st.edgeTime<=0;
+      st.gliding=winged;
+      if(winged)st.vy=Math.max(st.vy,-CFG.glideFall);
       if(st.underDeck && st.vy>0 && st.y>4.45){
         st.y=4.45;
         st.vy=0;
@@ -301,7 +315,7 @@ export function createPlayer(scene) {
       if (st.y <= st.ground && st.vy <= 0) {
         motion.age=0;
         motion.impact=THREE.MathUtils.clamp(-st.vy/v0,.18,1.25);
-        st.y = st.ground; st.vy = 0; st.air = false; st.edgeTime=0; st.dropping = false;
+        st.y = st.ground; st.vy = 0; st.air = false; st.edgeTime=0; st.dropping = false; st.gliding = st.airJump = false;
         if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
       }
     }
@@ -956,7 +970,7 @@ export function createPlayer(scene) {
     takeaway?.removeFromParent();
     takeaway=null;
     Object.assign(st, { railX:null, lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
-      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
+      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     resetMotion();
     st.phase=0;
     m.root.rotation.set(0,0,0);

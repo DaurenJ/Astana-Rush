@@ -769,6 +769,7 @@ function applyUpgrades() {
 // Одинаковая физика высокого прыжка, независимо от источника.
 function activateJumpBoost(duration, kind = 'energy', drinkMap) {
   player.st.energy = Math.max(player.st.energy, duration);
+  if (kind === 'kumys') player.st.wings = Math.max(player.st.wings, duration);   // кумыс и көже дают крылья
   energyFx.pickup(kind, drinkMap);
   powerHud();
   return Math.ceil(player.st.energy);
@@ -783,7 +784,7 @@ function collectBaursak(fromGrandma = false) {
 function powerHud() {
   const parts = [];
   if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
-  if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
+  if (player.st.energy > 0) parts.push((player.st.wings > 0 ? '🦅 ' : '⚡ ') + Math.ceil(player.st.energy));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   const powerText = parts.join('   ');
   if (hud.power.textContent !== powerText) hud.power.textContent = powerText;
@@ -1087,7 +1088,7 @@ addEventListener('resize', resize);
 addEventListener('astana:tg-resize', resize);
 resize();
 
-let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0;
+let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0, camFly = 0;
 let speedView=0, bankView=0, landingDip=0;
 function updateCamera(dt) {
   const dynamic=state==='run' && !corner.reduced.matches && dv.phase==='idle' && !turnYaw;
@@ -1115,11 +1116,13 @@ function updateCamera(dt) {
   if (gr > camTarget) camTarget = gr;
   camGround += (camTarget - camGround) * (1 - Math.exp(-dt * (camTarget > camGround ? 4 : 2.5)));
   const jumpY = Math.max(0, player.st.y - player.st.ground);
+  // на крыльях камера поднимается вместе с курьером, чтобы он не уходил за верх кадра
+  camFly += ((player.st.air && (player.st.wings > 0 || player.st.gliding) ? 1 : 0) - camFly) * (1 - Math.exp(-dt * (player.st.air ? 9 : 4)));
   const onRoof = Math.min(1, camGround / 3);
-  camY += (CFG.camHeight + camGround + jumpY * 0.3 + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * 6));
+  camY += (CFG.camHeight + camGround + jumpY * (0.3 + 0.52 * camFly) + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * (6 + 8 * camFly)));
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
-  camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * 0.25, -CFG.camLookAhead - onRoof * 3);
+  camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
   if(bankView)camera.rotateZ(-bankView*.013);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
@@ -1391,6 +1394,9 @@ function step(dt) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
       if (player.st.scooter === 0) audio.scooterOff();
     }
+    player.st.wings = Math.max(0, player.st.wings - dt);
+    player.st.wingsHold = dv.phase === 'hand' || dv.phase === 'corner';
+    if (player.st.flap) { player.st.flap = false; energyFx.flap(); audio.wings(); runFx.burst(player.st,'kumys'); }
     if (player.st.energy > 0) {
       player.st.energy = Math.max(0, player.st.energy - dt);
       if (player.st.energy === 0) { showBonus(t('⚡ Энергия закончилась — прыжок обычный'), true); audio.scooterOff(); }
@@ -1574,7 +1580,7 @@ function step(dt) {
       if (pw === 'energy' || pw === 'kumys' || pw === 'kozhe') {
         const seconds = activateJumpBoost(ENERGY_TIME, pw === 'kozhe' ? 'kumys' : pw, pw === 'kozhe' ? pickup.obj.userData.drinkMap : undefined);
         audio.energyDrink();
-        showBonus(pw === 'kozhe' ? t('Көже! Высокий прыжок {0} с', seconds) : pw === 'kumys' ? t('Қымыз! Высокий прыжок {0} с', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
+        showBonus(pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
@@ -1632,7 +1638,7 @@ function step(dt) {
   streetTalk.update(dt,moving && !tut.active && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
   runFx.update(dt,moving ? speed : 0,moving ? scooterK : 0,perf.level);
   updateTreeBillboards(camera);
-  energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0);
+  energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);
   updateCarSprites(camera);
 }
 let rebound=null;

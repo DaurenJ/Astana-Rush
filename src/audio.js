@@ -306,6 +306,13 @@ export const audio = {
     noise(t, dur, { vol: 0.16, freq: 380, q: 1.6, type: 'bandpass', to: 900 });
     noise(t + dur * 0.3, dur * 0.7, { vol: 0.08, freq: 1400, q: 3, type: 'bandpass', to: 600 });
   },
+  // кумыс: взмах больших крыльев
+  wings() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    noise(t, .30, { scrape: true, vol: .34, freq: 420, to: 1050, q: .8 });
+    noise(t + .20, .30, { scrape: true, vol: .20, freq: 760, to: 300, q: .8 });
+  },
   // рация строителя: щелчок тангенты, короткое «пш-ш», отбой
   radio() {
     if (!ctx || paused || !enabled) return;

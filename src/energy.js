@@ -100,6 +100,68 @@ export function makeKumysPickup() {
   return g;
 }
 
+// ---------- крылья от кумыса ----------
+// Крыло беркута: три ряда перьев, золотая кромка. Одна текстура на оба крыла.
+function wingTex() {
+  return canvasTex(384, 224, (c) => {
+    c.lineJoin = 'round';
+    const row = (n, x0, x1, y0, len, w, a0, a1, fill, edge) => {
+      for (let i = n - 1; i >= 0; i--) {
+        const k = i / (n - 1), x = x0 + (x1 - x0) * k, y = y0(k), L = len(k);
+        c.save(); c.translate(x, y); c.rotate(a0 + (a1 - a0) * k);
+        c.beginPath(); c.moveTo(-w / 2, 0); c.quadraticCurveTo(-w * .62, L * .7, 0, L); c.quadraticCurveTo(w * .62, L * .7, w / 2, 0); c.closePath();
+        const g = c.createLinearGradient(0, 0, 0, L); g.addColorStop(0, fill[0]); g.addColorStop(1, fill[1]);
+        c.fillStyle = g; c.fill(); c.strokeStyle = edge; c.lineWidth = 2.5; c.stroke(); c.restore();
+      }
+    };
+    const top = (k) => 62 - 40 * Math.sin(k * 1.9);
+    row(11, 24, 338, top, (k) => 105 + 62 * Math.sin(k * 2.2), 40, .12, -.95, ['#fff6dc', '#c98a35'], '#80501f');
+    row(10, 22, 300, top, (k) => 72 + 28 * Math.sin(k * 2.2), 38, .1, -.8, ['#ffffff', '#f0cd84'], '#a8752f');
+    row(9, 20, 270, top, (k) => 40 + 14 * Math.sin(k * 2.2), 36, .08, -.6, ['#ffffff', '#fff3d6'], '#c59a4e');
+    c.beginPath(); for (let i = 0; i <= 20; i++) { const k = i / 20; c.lineTo(10 + 336 * k, top(k) + 2); }
+    c.strokeStyle = '#80501f'; c.lineWidth = 17; c.lineCap = 'round'; c.stroke(); c.strokeStyle = '#ffd65e'; c.lineWidth = 11; c.stroke();
+  });
+}
+function makeWings() {
+  const g = new THREE.Group(), map = wingTex();
+  const mat = new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: .35, side: THREE.DoubleSide, roughness: .8, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .32 });
+  const sides = [-1, 1].map((s) => {
+    const geo = new THREE.PlaneGeometry(1.75, 1.02, 10, 2), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + .875;                       // 0 — у плеча, 1.75 — кончик; крыло чуть выгнуто назад
+      p.setXYZ(i, x * s, p.getY(i) - .22, .16 * Math.sin(x * 1.7));
+    }
+    geo.computeVertexNormals();
+    const pivot = new THREE.Group(); pivot.position.set(s * .13, 1.42, .2);
+    pivot.add(new THREE.Mesh(geo, mat)); g.add(pivot);
+    return { pivot, s };
+  });
+  g.visible = false;
+  let open = 0, show = 0, flap = 9, time = 0;
+  return {
+    group: g,
+    flap() { flap = 0; },
+    reset() { open = show = 0; flap = 9; g.visible = false; },
+    update(dt, st) {
+      time += dt; flap += dt;
+      const has = !!st && (st.wings > 0 || st.gliding);
+      show += ((has ? 1 : 0) - show) * (1 - Math.exp(-dt * 12));
+      g.visible = show > .03;
+      if (!g.visible) return;
+      const fly = has && st.air && !st.dropping && !st.wingsHold && st.railX == null;
+      open += ((fly ? 1 : 0) - open) * (1 - Math.exp(-dt * (fly ? 13 : 20)));
+      // взмах при втором прыжке: резко вниз и обратно; в полёте — лёгкое покачивание
+      const beat = flap < .55 ? Math.sin(flap / .55 * Math.PI * 2) * (1 - flap / .55) * 1.15 : 0;
+      const sway = Math.sin(time * 5.2) * .10 * open;
+      for (const { pivot, s } of sides) {
+        pivot.rotation.z = s * (.62 - .4 * open + beat + sway);
+        pivot.rotation.y = -s * (1 - open) * .8;        // на бегу полусложены за рюкзаком
+        pivot.scale.setScalar(show * (.46 + .36 * open));
+      }
+    },
+  };
+}
+
 // ---------- эффекты вокруг героя ----------
 export function createEnergyFx(scene) {
   // Готовим маленькую текстуру на экране загрузки, а не во время забега.
@@ -120,6 +182,7 @@ export function createEnergyFx(scene) {
   drink.scale.set(0.38, 0.46, 1); root.add(drink);
   const bolt = new THREE.Sprite(add(boltTex, CYAN, 0)); root.add(bolt);
   const bolt2 = new THREE.Sprite(add(boltTex, GOLD, 0)); root.add(bolt2);
+  const wings = makeWings(); root.add(wings.group);
   let flashT = 9, drinkT = 9, boltT = 9, time = 0;
 
   return {
@@ -131,11 +194,13 @@ export function createEnergyFx(scene) {
       drink.material.map = kind === 'kumys' ? (drinkMap || kumysTex()) : tex();
       drink.scale.set(kind === 'kumys' ? .58 : .38, kind === 'kumys' ? .58 : .46, 1);
     },
+    flap() { wings.flap(); },
     // оттолкнулся высоким прыжком: молния от земли
     jump(groundY) { boltT = 0; bolt.userData.g = groundY; },
-    reset() { flashT = drinkT = boltT = 9; aura.material.opacity = 0; for (const s of sparks) s.material.opacity = 0; flash.material.opacity = drink.material.opacity = bolt.material.opacity = bolt2.material.opacity = 0; },
-    update(dt, hero, energy) {
+    reset() { wings.reset(); flashT = drinkT = boltT = 9; aura.material.opacity = 0; for (const s of sparks) s.material.opacity = 0; flash.material.opacity = drink.material.opacity = bolt.material.opacity = bolt2.material.opacity = 0; },
+    update(dt, hero, energy, st) {
       time += dt;
+      wings.update(dt, st);
       root.position.set(hero.position.x, hero.position.y, hero.position.z);
       root.rotation.y = hero.rotation.y;
       const on = energy > 0;

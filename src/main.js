@@ -36,8 +36,6 @@ import { lang, t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById, weatherOutfit } from './outfits.js';
 import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
-import { leaderboard } from './leaderboard.js';
-import { createLeaderboardUI } from './lbui.js';
 import { NEW_YEAR } from './newyear.js';
 applyStatic();                                   // надписи страницы — на выбранном языке
 if (NEW_YEAR) document.getElementById('nyBadge').hidden = false;
@@ -423,9 +421,6 @@ const tut = createTutorial(root);   // подсказка управления �
 function startTutorial() { tut.start(); track.quiet = false; }
 setupInstall();
 // кнопки «как играть» больше нет: стрелки управления сами показываются в первых забегах
-const rankingEnabled = document.documentElement.dataset.leaderboard !== 'off';
-const lbui = rankingEnabled ? createLeaderboardUI(root) : { open_: false };
-if (rankingEnabled) for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   const level = document.createElement('small');
@@ -448,7 +443,7 @@ function startGame() {
   try { beginRun(); if (state === 'run') telegram?.enterGame(); } catch (error) { boot.fail(error); }
 }
 function beginRun() {
-  if (shop.open || settings.open_ || lbui.open_) return;
+  if (shop.open || settings.open_) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   selectRoad(0,randomRoad(true));
@@ -485,7 +480,7 @@ function quitToMenu() {
   returnToMenu();
 }
 function returnToMenu(){
-  if(state!=='over'||shop.open||settings.open_||lbui.open_)return;
+  if(state!=='over'||shop.open||settings.open_)return;
   restart();
   state = 'menu';
   telegram?.setPlaying(false);
@@ -499,7 +494,6 @@ $('toMenu').addEventListener('click',returnToMenu);
 hud.over.addEventListener('pointerdown',e=>e.stopPropagation());
 settings.mount($('pauseSet'));
 $('pHome').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); quitToMenu(); });
-if (rankingEnabled) $('pTop').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); lbui.open(); });
 $('pauseBtn').addEventListener('click', () => setPause(true));
 $('resume').addEventListener('click', () => setPause(false));
 let timeLeft = CFG.timeStart, endReason = 'crash', wasOnTop = false;
@@ -1009,32 +1003,6 @@ function gameOver() {
   updateMenuWallet();
   lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
   $('shareStatus').textContent='';
-  $('oRank').textContent = '';
-  const nameButton=$('oName');
-  nameButton.hidden=debugMode || !rankingEnabled;
-  if (rankingEnabled && !debugMode) {
-    leaderboard.record(dist, Math.max(0, dv.earned));
-    const epoch=runEpoch;
-    const current=()=>state==='over' && epoch===runEpoch;
-    const label=()=>{
-      nameButton.textContent=leaderboard.name && !leaderboard.declined
-        ? leaderboard.name+' · '+t('сменить имя') : t('Ввести имя');
-    };
-    const sendScore=()=>leaderboard.submit().then(rank=>{
-      if(rank && current())$('oRank').textContent=t('🏆 Ты {0}-й в таблице!',rank);
-    }).catch(()=>{});
-    nameButton.onclick=()=>{
-      if(!current() || lbui.open_)return;
-      lbui.askName().then(ok=>{
-        if(!current())return;
-        label();
-        if(ok)sendScore();
-      });
-    };
-    label();
-    if(leaderboard.wantsName())nameButton.onclick();
-    else if(!leaderboard.declined)sendScore();
-  }
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   hintShown = false; hud.hint.classList.add('hide');
@@ -1047,7 +1015,7 @@ function restart() {
   try { resetRun(); } catch (error) { boot.fail(error); }
 }
 function resetRun() {
-  if (shop.open || settings.open_ || lbui.open_) return;
+  if (shop.open || settings.open_) return;
   hud.over.hidden = true;
   hud.bonus.classList.remove("pop");
   crossingRequest=null;

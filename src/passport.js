@@ -76,8 +76,8 @@ export function createPassport() {
     ui.hidden = false;
     const b = ui.querySelector('.close'); b.addEventListener('click', close); b.focus({ preventScroll: true });
   }
-  // кнопка в меню рядом с магазином, заданиями и рекордами
-  const after = document.getElementById('menuTop');
+  // кнопка в меню рядом с магазином и заданиями
+  const after = document.getElementById('menuMis');
   if (after) {
     const b = document.createElement('button'); b.type = 'button'; b.id = 'menuPass';
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M5 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5ZM8 18h7"/><circle cx="12" cy="10" r="4"/><path d="M8 10h8M12 6q-2.4 4 0 8M12 6q2.4 4 0 8"/></svg><span>${en ? 'Passport' : 'Паспорт'}</span>`;

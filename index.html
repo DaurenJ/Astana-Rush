@@ -25,7 +25,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Astana Rush">
   <meta name="claude:search" content="Astana Rush — мобильный 3D-раннер в духе бесконечного бега по улицам Астаны, этап 1: базовая механика. Парень в голубой худи с жёлтым рюкзаком бежит по трёхполосной дороге, свайпами меняет полосу, прыгает и делает подкат. Вертикальный экран, яркая стилизованная графика.">
-  <script src="./src/telegram-bridge.js?v=56.90"></script>
+  <script src="./src/telegram-bridge.js?v=56.91"></script>
   <style>
     html.telegram-mini-app body { box-sizing:border-box; height:var(--ar-tg-height,100%); padding:var(--ar-tg-top,0px) var(--ar-tg-right,0px) var(--ar-tg-bottom,0px) var(--ar-tg-left,0px); }
     html.telegram-mini-app :is(#loader,#recovery) { inset:var(--ar-tg-top,0px) var(--ar-tg-right,0px) auto var(--ar-tg-left,0px); height:calc(var(--ar-tg-height,100vh) - var(--ar-tg-top,0px) - var(--ar-tg-bottom,0px)); box-sizing:border-box; }
@@ -48,17 +48,6 @@
     #loader .lt{font-size:clamp(28px,8vw,42px);margin-bottom:8px}
     #loader .lwrap img,html.telegram-mini-app #loader .lwrap img{width:min(72%,240px,30dvh);margin-inline:auto;border-radius:20px}
     #loader .lbar{margin-top:12px}
-    html[data-leaderboard="off"] :is(#loadingTop,#menuTop,#pTop,#oTop,#oRank,#oName) {display:none!important}
-    #loadingTop{margin:10px auto 0;padding:9px 12px;background:#0b274aa6;border:1px solid #81b7d955;border-radius:14px;text-align:left}
-    #loadingTop h2{font-size:13px;color:#ffdf79;margin:0 0 5px;font-weight:800;text-align:center}
-    #loadingTopRows{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-    #loadingTopRows li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:12px;min-height:23px;border-bottom:1px solid #dbeeff18}
-    #loadingTopRows li:last-child{border-bottom:0}
-    #loadingTopRows li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    #loadingTopRows li span:last-child{font-variant-numeric:tabular-nums;color:#97f3e8;font-weight:800;white-space:nowrap}
-    #loadingTopRows li:nth-child(-n+3) span:first-child{color:#ffdf79;font-weight:900}
-    #loadingTopStatus{font-size:11px;color:#c1d6e8;text-align:center;margin:5px 0 0}
-    #loadingTopStatus[hidden]{display:none}
     #loader .ltip{font-size:12px;min-height:0;margin-top:7px}
     @media(max-height:560px){#loader .lwrap img,html.telegram-mini-app #loader .lwrap img{width:min(54%,130px,23dvh)}#loader .ltip{display:none}}
     @media (prefers-reduced-motion: reduce) { #loader img { animation: none; } }
@@ -241,9 +230,7 @@
     #over .rows div:nth-child(-n+2) {background:#114e68}
     #over .rows div:nth-child(-n+2) b {color:var(--aqua);font-size:22px}
     #over #oWallet {background:#0c4a50;color:#93ffe0;margin:7px 0;font-size:14px}
-    #over #oMissions,#over #oRank {color:var(--amber);margin:4px auto;font-size:13px}
-    #game #over #oName {display:block;width:100%;min-height:42px;border:1px solid #62e8da80;border-radius:13px;background:#123950;color:#9af8e9;font:inherit;font-weight:750;overflow-wrap:anywhere}
-    #game #over #oName[hidden] {display:none}
+    #over #oMissions {color:var(--amber);margin:4px auto;font-size:13px}
     #over #again {width:100%;margin:7px 0;min-height:52px}
     #over #oShare,#over .menuBtns button {background:#ffffff13!important;color:#e5faff;border:1px solid #ffffff19;font-size:13px}
     #over .menuBtns {margin-bottom:0;gap:4px} #over .menuBtns button {font-size:12px;padding:4px 1px}
@@ -269,7 +256,7 @@
       #runBar #earnBox.pop {animation:none}
     }
   </style>
-  <link rel="stylesheet" href="./src/interface.css?v=56.90">
+  <link rel="stylesheet" href="./src/interface.css?v=56.91">
   <!-- экран загрузки: виден сразу, пока скачиваются движок, модели и звуки -->
   <style>
     #recovery {position:fixed;inset:0;z-index:999;background:#0f1a2af7;color:white;overflow:auto;text-align:center;font:16px/1.45 system-ui;padding:15vh 20px 20px}
@@ -279,7 +266,7 @@
     #recovery pre {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
   </style>
   <section id="recovery" hidden role="alert">
-    <strong>ASTANA RUSH · v56.90</strong><p></p>
+    <strong>ASTANA RUSH · v56.91</strong><p></p>
     <button type="button"></button><button type="button"></button>
     <details><summary></summary><pre></pre></details>
   </section>
@@ -289,11 +276,6 @@
       <img src="icons/loading.jpg" alt="" width="720" height="720">
       <div class="lbar"><i id="lfill"></i></div>
       <div class="lpct" id="lpct">Загрузка… 0%</div>
-      <section id="loadingTop" aria-label="Топ-5 рейтинга">
-        <h2>🏆 Топ-5 · Дистанция</h2>
-        <ol id="loadingTopRows"></ol>
-        <p id="loadingTopStatus" role="status">Рейтинг загружается…</p>
-      </section>
       <div class="ltip" id="ltip">Монеты добавляют время — собирай их!</div>
     </div>
   </div>
@@ -357,7 +339,7 @@
     function notice(kind, error) {
       panel.querySelector('p').textContent = msg[kind];
       const g = window.__game;
-      const details = ['Astana Rush v56.90', 'stage: ' + boot.stage];
+      const details = ['Astana Rush v56.91', 'stage: ' + boot.stage];
       if (g) details.push(g.state + ' / ' + g.avenue.mode + ' / ' + Math.floor(g.player.st.distance) + ' m / q' + g.perf.level);
       if (error) details.push(String(error.stack || error).slice(0, 1600));
       panel.querySelector('pre').textContent = details.join('\n');
@@ -404,59 +386,59 @@
   "imports": {
     "three": "./lib/three.module.min.js",
     "three/addons/": "./lib/jsm/",
-    "./src/audio.js": "./src/audio.js?v=56.90",
-    "./src/motion-sfx.js": "./src/motion-sfx.js?v=56.90",
-    "./src/bake.js": "./src/bake.js?v=56.90",
-    "./src/carsprites.js": "./src/carsprites.js?v=56.90",
-    "./src/cityHumor.js": "./src/cityHumor.js?v=56.90",
-    "./src/city.js": "./src/city.js?v=56.90",
-    "./src/facadeLights.js": "./src/facadeLights.js?v=56.90",
-    "./src/config.js": "./src/config.js?v=56.90",
-    "./src/courier.js": "./src/courier.js?v=56.90",
-    "./src/districts.js": "./src/districts.js?v=56.90",
-    "./src/delivery.js": "./src/delivery.js?v=56.90",
-    "./src/runFx.js": "./src/runFx.js?v=56.90",
-    "./src/energy.js": "./src/energy.js?v=56.90",
-    "./src/fleet.js": "./src/fleet.js?v=56.90",
-    "./src/events.js": "./src/events.js?v=56.90",
-    "./src/i18n.js": "./src/i18n.js?v=56.90",
-    "./src/input.js": "./src/input.js?v=56.90",
-    "./src/inspector.js": "./src/inspector.js?v=56.90",
-    "./src/install.js": "./src/install.js?v=56.90",
-    "./src/landmarks.js": "./src/landmarks.js?v=56.90",
-    "./src/loadingTop.js": "./src/loadingTop.js?v=56.90",
-    "./src/lbui.js": "./src/lbui.js?v=56.90",
-    "./src/leaderboard.js": "./src/leaderboard.js?v=56.90",
-    "./src/lrt.js": "./src/lrt.js?v=56.90",
-    "./src/lighting.js": "./src/lighting.js?v=56.90",
-    "./src/cityExtras.js": "./src/cityExtras.js?v=56.90",
-    "./src/extrasState.js": "./src/extrasState.js?v=56.90",
-    "./src/festive.js": "./src/festive.js?v=56.90",
-    "./src/passport.js": "./src/passport.js?v=56.90",
-    "./src/recordFlags.js": "./src/recordFlags.js?v=56.90",
-    "./src/main.js": "./src/main.js?v=56.90",
-    "./src/telegram-bridge.js": "./src/telegram-bridge.js?v=56.90",
-    "./src/newyear.js": "./src/newyear.js?v=56.90",
-    "./src/outfits.js": "./src/outfits.js?v=56.90",
-    "./src/parcelLocker.js": "./src/parcelLocker.js?v=56.90",
-    "./src/park.js": "./src/park.js?v=56.90",
-    "./src/people.js": "./src/people.js?v=56.90",
-    "./src/perf.js": "./src/perf.js?v=56.90",
-    "./src/player.js": "./src/player.js?v=56.90",
-    "./src/progress.js": "./src/progress.js?v=56.90",
-    "./src/props.js": "./src/props.js?v=56.90",
-    "./src/retarget.js": "./src/retarget.js?v=56.90",
-    "./src/settings.js": "./src/settings.js?v=56.90",
-    "./src/share.js": "./src/share.js?v=56.90",
-    "./src/shop.js": "./src/shop.js?v=56.90",
-    "./src/track.js": "./src/track.js?v=56.90",
-    "./src/trees.js": "./src/trees.js?v=56.90",
-    "./src/turns.js": "./src/turns.js?v=56.90",
-    "./src/tutorial.js": "./src/tutorial.js?v=56.90",
-    "./src/venues.js": "./src/venues.js?v=56.90",
-    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.90",
-    "./src/weather.js": "./src/weather.js?v=56.90",
-    "./src/world.js": "./src/world.js?v=56.90"
+    "./src/audio.js": "./src/audio.js?v=56.91",
+    "./src/motion-sfx.js": "./src/motion-sfx.js?v=56.91",
+    "./src/bake.js": "./src/bake.js?v=56.91",
+    "./src/carsprites.js": "./src/carsprites.js?v=56.91",
+    "./src/cityHumor.js": "./src/cityHumor.js?v=56.91",
+    "./src/city.js": "./src/city.js?v=56.91",
+    "./src/facadeLights.js": "./src/facadeLights.js?v=56.91",
+    "./src/config.js": "./src/config.js?v=56.91",
+    "./src/courier.js": "./src/courier.js?v=56.91",
+    "./src/districts.js": "./src/districts.js?v=56.91",
+    "./src/delivery.js": "./src/delivery.js?v=56.91",
+    "./src/runFx.js": "./src/runFx.js?v=56.91",
+    "./src/energy.js": "./src/energy.js?v=56.91",
+    "./src/fleet.js": "./src/fleet.js?v=56.91",
+    "./src/events.js": "./src/events.js?v=56.91",
+    "./src/i18n.js": "./src/i18n.js?v=56.91",
+    "./src/input.js": "./src/input.js?v=56.91",
+    "./src/inspector.js": "./src/inspector.js?v=56.91",
+    "./src/install.js": "./src/install.js?v=56.91",
+    "./src/landmarks.js": "./src/landmarks.js?v=56.91",
+    "./src/loadingTop.js": "./src/loadingTop.js?v=56.91",
+    "./src/lbui.js": "./src/lbui.js?v=56.91",
+    "./src/leaderboard.js": "./src/leaderboard.js?v=56.91",
+    "./src/lrt.js": "./src/lrt.js?v=56.91",
+    "./src/lighting.js": "./src/lighting.js?v=56.91",
+    "./src/cityExtras.js": "./src/cityExtras.js?v=56.91",
+    "./src/extrasState.js": "./src/extrasState.js?v=56.91",
+    "./src/festive.js": "./src/festive.js?v=56.91",
+    "./src/passport.js": "./src/passport.js?v=56.91",
+    "./src/recordFlags.js": "./src/recordFlags.js?v=56.91",
+    "./src/main.js": "./src/main.js?v=56.91",
+    "./src/telegram-bridge.js": "./src/telegram-bridge.js?v=56.91",
+    "./src/newyear.js": "./src/newyear.js?v=56.91",
+    "./src/outfits.js": "./src/outfits.js?v=56.91",
+    "./src/parcelLocker.js": "./src/parcelLocker.js?v=56.91",
+    "./src/park.js": "./src/park.js?v=56.91",
+    "./src/people.js": "./src/people.js?v=56.91",
+    "./src/perf.js": "./src/perf.js?v=56.91",
+    "./src/player.js": "./src/player.js?v=56.91",
+    "./src/progress.js": "./src/progress.js?v=56.91",
+    "./src/props.js": "./src/props.js?v=56.91",
+    "./src/retarget.js": "./src/retarget.js?v=56.91",
+    "./src/settings.js": "./src/settings.js?v=56.91",
+    "./src/share.js": "./src/share.js?v=56.91",
+    "./src/shop.js": "./src/shop.js?v=56.91",
+    "./src/track.js": "./src/track.js?v=56.91",
+    "./src/trees.js": "./src/trees.js?v=56.91",
+    "./src/turns.js": "./src/turns.js?v=56.91",
+    "./src/tutorial.js": "./src/tutorial.js?v=56.91",
+    "./src/venues.js": "./src/venues.js?v=56.91",
+    "./src/vehicleFx.js": "./src/vehicleFx.js?v=56.91",
+    "./src/weather.js": "./src/weather.js?v=56.91",
+    "./src/world.js": "./src/world.js?v=56.91"
   }
 }</script>
   <style>
@@ -533,14 +515,13 @@
         <div class="menuBtns icons">
           <button id="menuShop" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v12h16V9M2 9l3-6h14l3 6q-2 5-6 1-4 4-8 0-4 4-6-1ZM9 21v-6h6v6"/></svg><span data-t>Магазин</span></button>
           <button id="menuMis" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9zM8 14l3 3 5-6"/></svg><span data-t>Задания</span><span class="dot"></span></button>
-          <button id="menuTop" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span data-t>Рекорды</span></button>
         </div>
         <button id="start" class="big" type="button"><span data-t>БАСТАУ</span><small lang="ru">Начать забег</small></button>
         <!-- подсказки управления — стрелки в первые секунды забега; здесь только «установить», когда можно -->
         <p class="ctrl"><button id="menuInstall" type="button" hidden style="pointer-events:auto;border:0;background:none;color:#ffe27a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:4px" data-t>📲 установить</button></p>
         <div class="menuContact">
           <a href="mailto:astanarush@gmail.com" dir="ltr"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>astanarush@gmail.com</a>
-          <span class="version">v56.90</span>
+          <span class="version">v56.91</span>
         </div>
       </div>
     </div>
@@ -552,7 +533,6 @@
         <button id="resume" class="big" type="button" style="width:100%"><span data-t>ЖАЛҒАСТЫРУ</span><small lang="ru">Продолжить</small></button>
         <div id="pauseSet"></div>
         <div class="menuBtns">
-          <button id="pTop" type="button" data-t>Рекорды</button>
           <button id="pHome" type="button" data-t>В меню</button>
         </div>
       </div>
@@ -574,15 +554,12 @@
         <p id="orderSummary"></p>
         <p id="oWallet"></p>
         <p id="oMissions"></p>
-        <p id="oRank" aria-live="polite"></p>
-        <button id="oName" type="button" hidden></button>
         <button id="again" type="button" data-t>ЕЩЁ РАЗ</button>
         <button id="oShare" type="button" data-t>Поделиться</button>
         <div id="shareStatus" role="status"></div>
         <div class="menuBtns icons">
           <button id="oShop" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v12h16V9M2 9l3-6h14l3 6q-2 5-6 1-4 4-8 0-4 4-6-1ZM9 21v-6h6v6"/></svg><span data-t>Магазин</span></button>
           <button id="oMis" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 2h6v5H9zM8 14l3 3 5-6"/></svg><span data-t>Задания</span><span class="dot"></span></button>
-          <button id="oTop" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 8 6 8M18 5h4q0 8-6 8M12 15v6M7 21h10"/></svg><span data-t>Рекорды</span></button>
         </div>
         <button id="toMenu" type="button" data-t>Главное меню</button>
       </div>
@@ -590,10 +567,6 @@
     <div id="hint" data-th>Свайп ← → — смена полосы<br>↑ — прыжок · ↓ — подкат<br>Заказы — у прилавков, беги по тротуару!<br>Монеты дают время</div>
   </div>
   <script type="module">
-    // The leaderboard is independent of the game boot, so a slow or absent
-    // connection can never hold back the Start button.
-    if (document.documentElement.dataset.leaderboard !== 'off')
-      Promise.resolve(window.__astanaTelegramReady).then(()=>import('./src/loadingTop.js')).then(m=>m.showLoadingTop()).catch(()=>{});
     Promise.resolve(window.__astanaTelegramReady).then(() => import('./src/main.js')).catch(error => window.__boot.fail(error));
   </script>
   <div id="iosInstall" hidden style="position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,24,44,.55)">

@@ -58,7 +58,9 @@ for(const k of Object.keys(C)) C[k]=count(C[k]);
 const titles = [[1,'Новичок'],[3,'Городской курьер'],[5,'Эксперт доставки'],[8,'Мастер маршрутов'],[10,'Легенда Астаны']];
 const xp = () => Math.floor(count(S.totalEarned)/100)+Math.floor(C.meters/20)+50*C.deliveries;
 const tier = () => 1+Math.floor(Math.sqrt(xp()/250));
+let passportComplete = false;
 const unlocks = {
+  passport:()=>passportComplete,
   esil:()=>C.deliveries>=5,
   tulpar:()=>C.chain>=4,
   capital:()=>tier()>=10
@@ -104,6 +106,11 @@ const medals=[
 if(!Array.isArray(S.history))S.history=[];
 const listeners = [];
 export const progress = {
+  completePassport() {
+    if (passportComplete) return;
+    passportComplete = true;
+    listeners.forEach(f => f());
+  },
   fmt,
   get wallet() { return S.wallet; },
   get dailyStreak() { return S.dailyStreak || 0; },

@@ -287,6 +287,19 @@ export const audio = {
     tone(hz(24), t + 0.57, 0.14, { type: 'sine', vol: 0.18 });
   },
   // порыв ветра: шум, нарастает и уходит, фильтр «завывает»
+  blizzard() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, .94, { scrape:true, vol:.20, freq:310, to:970, q:1.5 });
+    noise(t+.44, .78, { vol:.12, freq:1300, to:260, q:2 });
+  },
+  firework() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(105,t,.30,{vol:.10,to:42});
+    noise(t,.38,{vol:.22,freq:420,to:90,type:'lowpass'});
+    for (let i=0;i<4;i++) noise(t+.10+i*.052,.068,{vol:.045,freq:3200-i*390});
+  },
   wind(dur = 1.2) {
     if (!ctx) return;
     const t = ctx.currentTime;

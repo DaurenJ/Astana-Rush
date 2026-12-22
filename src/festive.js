@@ -194,6 +194,7 @@ export function makeKozhePickup() {
     c.font = '900 40px system-ui,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff5d8'; c.fillText('КӨЖЕ', 128, 164);
   });
   const cup = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
+  g.userData.drinkMap = tex;
   cup.scale.set(1.65, 1.65, 1); spin.add(cup); g.add(spin); g.userData.spin = spin;
   return g;
 }
@@ -257,6 +258,7 @@ function createFireworks(scene) {
     }
     let any = false;
     for (const s of shells) {
+      if (s.age < 0 && s.age + dt >= 0 && allowed) dispatchEvent(new Event('astana:firework'));
       if (s.age < 2.6) s.age += dt;
       s.p.visible = s.age < 2.6; any ||= s.p.visible;
       s.mat.uniforms.uAge.value = s.age;

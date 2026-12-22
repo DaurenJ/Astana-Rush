@@ -15,6 +15,7 @@ export const OUTFITS = [
   { id: 'gold', name: 'Золотой', price: 150000, sweater: 0xe0ac22, collar: 0xfff1a8, pants: 0xb88a16, shoes: 0xfff1a8, hat: 'cap', hatColor: 0xe0ac22, metal: true, glasses: true },
   { id:'esil', name:'Есіл', goal:'5 доставок', sweater:0x00b6bf, collar:0xffffff, pants:0x102953, shoes:0x40ffdf, hat:'cap', hatColor:0x00b6bf },
   { id:'tulpar', name:'Тұлпар', goal:'4 доставки подряд', sweater:0x7125bc, collar:0xffaf4f, pants:0x281443, shoes:0xff7936, glasses:true, hat:'cap', hatColor:0xff7936 },
+  { id:'passport', name:'Саяхатшы', goal:'21 штамп в паспорте', sweater:0x007763, collar:0xffcf62, pants:0x102746, shoes:0xffcf62, hat:'takiya', hatColor:0x007763, metal:true, glasses:true },
   { id:'capital', name:'Астана', goal:'Уровень 10', sweater:0x082955, collar:0xffd45f, pants:0x091830, shoes:0xffcc43, hat:'takiya', hatColor:0x009eae, metal:true },
 ];
 export const outfitById = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0];

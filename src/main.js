@@ -157,6 +157,17 @@ const world = createWorld(scene);
 const corner = createCorner(scene,camera);
 const vehicleFx=createVehicleFx(scene);
 const landmarks = createLandmarks(scene);
+const extras = landmarks.extras;
+if (extras.passport.count === extras.passport.total) progress.completePassport();
+window.addEventListener('astana:passport', ({ detail }) => {
+  if (detail.complete && detail.count === extras.passport.total) {
+    progress.completePassport();
+    showBonus(t('Открыт редкий образ «Саяхатшы»'));
+  }
+});
+window.addEventListener('astana:firework', () => {
+  if (state === 'run' && !gamePaused) audio.firework();
+});
 // точки доставки: через deliveryEvery, но не на мосту (прилавок на воде — нельзя)
 const dvPlan = [];
 // Diagnostic routes keep their own exact first-stop scenarios.
@@ -761,13 +772,14 @@ function applyUpgrades() {
   GUARD_TIME = progress.value('guard');
 }
 // Одинаковая физика высокого прыжка, независимо от источника.
-function activateJumpBoost(duration, kind = 'energy') {
+function activateJumpBoost(duration, kind = 'energy', drinkMap) {
   player.st.energy = Math.max(player.st.energy, duration);
-  energyFx.pickup(kind);
+  energyFx.pickup(kind, drinkMap);
   powerHud();
   return Math.ceil(player.st.energy);
 }
 function collectBaursak(fromGrandma = false) {
+  extras.dog.feed();
   const seconds = activateJumpBoost(BAURSAK_TIME, 'baursak');
   audio.coin(8); audio.delivery();
   showBonus(t(fromGrandma ? 'Әже: Бауырсақ! Высокий прыжок {0} с' : 'Бауырсақ! Высокий прыжок {0} с', seconds));
@@ -1473,7 +1485,10 @@ function step(dt) {
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left) || placeLabel;
   updateInspector(dt);
+  const wasBlowing = weather.blizzard > 0;
   weather.update(dt, speed, player.st.x,perf.level);
+  const blowing = weather.blizzard > 0;
+  if (blowing && !wasBlowing && state === 'run') audio.blizzard();
   courierLight.intensity=courierBase+world.syncStreetLights(player.st.x,perf.level)*3.2;
   if (courierLight.intensity) courierLight.position.set(player.st.x + 0.8, player.st.y + 2.6, 2.2);
   {
@@ -1490,8 +1505,8 @@ function step(dt) {
   }
   {
     const d = player.st.distance;
-    const calm = dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
+    const calm = !blowing && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
@@ -1500,7 +1515,7 @@ function step(dt) {
       showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
-  track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic);
+  track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
     const rover=track.obstacles.find(o=>o.rover && !o.warned && o.s-player.st.distance<o.rover.finish+o.rover.span+4 && o.s>player.st.distance+8);
@@ -1577,7 +1592,7 @@ function step(dt) {
           showBonus(pickup.completed+' +'+money(1500)+' · +5 '+t('с'));
         }else showBonus(track.word.slice(0,track.letterIndex)+'·'.repeat(track.word.length-track.letterIndex));
       }
-      if (pw) runFx.burst(player.st,pw);
+      if (pw) runFx.burst(player.st,pw === 'kozhe' ? 'kumys' : pw);
       if (pw === 'baursak') collectBaursak();
       if (pw === 'scooter' || pw === 'bike') {
         events.onScooter(player.st.distance);
@@ -1588,10 +1603,10 @@ function step(dt) {
         powerHud();
         missionDone(progress.report('scooter', 1));
       }
-      if (pw === 'energy' || pw === 'kumys') {
-        const seconds = activateJumpBoost(ENERGY_TIME, pw);
+      if (pw === 'energy' || pw === 'kumys' || pw === 'kozhe') {
+        const seconds = activateJumpBoost(ENERGY_TIME, pw === 'kozhe' ? 'kumys' : pw, pw === 'kozhe' ? pickup.obj.userData.drinkMap : undefined);
         audio.energyDrink();
-        showBonus(pw === 'kumys' ? t('Қымыз! Высокий прыжок {0} с', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
+        showBonus(pw === 'kozhe' ? t('Көже! Высокий прыжок {0} с', seconds) : pw === 'kumys' ? t('Қымыз! Высокий прыжок {0} с', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Высокий прыжок {0} с', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Высокий прыжок {0} с', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
@@ -1623,7 +1638,7 @@ function step(dt) {
         powerHud();
         missionDone(progress.report('cashback', 1));
       }
-      const n = track.collect(hb.x, hb.y, hb.h, player.st.distance, player.st.air);
+      const n = track.collect(hb.x, hb.y, hb.h, player.st.distance, player.st.air, extras.dog.running ? extras.dog.position : null);
       if (n) {
         timeLeft += n * coinTimeAt(player.st.distance);
         if (cashT > 0) { const c = n * CASH_COIN; dv.earned += c; cashSum += c; updateEarn(true); }

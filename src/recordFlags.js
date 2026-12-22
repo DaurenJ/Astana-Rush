@@ -46,7 +46,7 @@ export function createRecordFlags(scene) {
     let best = 0;
     try { best = +localStorage.getItem('astanaRush.best') || 0; } catch { /* приватный режим */ }
     if (param('flag')) best = +param('flag') || best;            // ?flag=300 — проверка
-    const rows = (extra || cachedTop5() || []).map((r, i) => ({ name: r.name, dist: r.dist, rank: r.rank || i + 1 }))
+    const rows = document.documentElement.dataset.leaderboard === 'off' ? [] : (extra || cachedTop5() || []).map((r, i) => ({ name: r.name, dist: r.dist, rank: r.rank || i + 1 }))
       .filter((r) => !(leaderboard.name && r.name === leaderboard.name));
     if (best >= 150) rows.push({ me: true, name: '', dist: best });
     rows.sort((a, b) => a.dist - b.dist);

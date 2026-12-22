@@ -423,8 +423,9 @@ const tut = createTutorial(root);   // подсказка управления �
 function startTutorial() { tut.start(); track.quiet = false; }
 setupInstall();
 // кнопки «как играть» больше нет: стрелки управления сами показываются в первых забегах
-const lbui = createLeaderboardUI(root);
-for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
+const rankingEnabled = document.documentElement.dataset.leaderboard !== 'off';
+const lbui = rankingEnabled ? createLeaderboardUI(root) : { open_: false };
+if (rankingEnabled) for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   const level = document.createElement('small');
@@ -498,7 +499,7 @@ $('toMenu').addEventListener('click',returnToMenu);
 hud.over.addEventListener('pointerdown',e=>e.stopPropagation());
 settings.mount($('pauseSet'));
 $('pHome').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); quitToMenu(); });
-$('pTop').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); lbui.open(); });
+if (rankingEnabled) $('pTop').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); lbui.open(); });
 $('pauseBtn').addEventListener('click', () => setPause(true));
 $('resume').addEventListener('click', () => setPause(false));
 let timeLeft = CFG.timeStart, endReason = 'crash', wasOnTop = false;
@@ -1011,8 +1012,8 @@ function gameOver() {
   $('shareStatus').textContent='';
   $('oRank').textContent = '';
   const nameButton=$('oName');
-  nameButton.hidden=debugMode;
-  if (!debugMode) {
+  nameButton.hidden=debugMode || !rankingEnabled;
+  if (rankingEnabled && !debugMode) {
     leaderboard.record(dist, Math.max(0, dv.earned));
     const epoch=runEpoch;
     const current=()=>state==='over' && epoch===runEpoch;

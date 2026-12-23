@@ -1182,6 +1182,7 @@ function updateCamera(dt) {
   camFly += ((player.st.air && (player.st.wings > 0 || player.st.gliding) ? 1 : 0) - camFly) * (1 - Math.exp(-dt * (player.st.air ? 9 : 4)));
   const onRoof = Math.min(1, camGround / 3);
   camY += (CFG.camHeight + camGround + jumpY * (0.3 + 0.52 * camFly) + onRoof * 0.8 - camY) * (1 - Math.exp(-dt * (6 + 8 * camFly)));
+  if(railUntil)camY=Math.min(camY,lrt.ceiling(player.st.distance));
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
   camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
@@ -1252,12 +1253,19 @@ function selectRoad(d, mode) {
 
 // Прыжок начинается на автобусе. Пересекаем бортик только после набора высоты.
 function stationExit(s){
-  const end=lrt.runway(s);
-  // Не открываем перегон, если до платформы уже будет поворот к клиенту.
-  if(end<=s || deliveryNear(s,end-s+85,0))return 0;
-  return end;
+  // Бежим сквозь станцию; если за ней поворот к клиенту — спуск перед платформой.
+  for(const short of [false,true]){
+    const end=lrt.runway(s,short);
+    if(end>s && !deliveryNear(s,end-s+85,0))return end;
+  }
+  return 0;
 }
-let railUntil=0, railGrace=0, roofJump=false, leftAfterRise=false, aboard=false, trainHint=false, stopHint=false;
+let railUntil=0, railGrace=0, roofJump=false, leftAfterRise=false, aboard=false, trainHint=false, stopHint=false, hallHint=false;
+// Под навесом и на подлёте к нему сбоку платформа со стеклом — спрыгнуть нельзя.
+function besidePlatform(){
+  const a=lrt.stationNear(player.st.distance);
+  return a!==null && a>-27 && a<26+speed*(player.st.wings>0 ? 1.7 : .75);   // на крыльях спуск дольше
+}
 function switchTrack(x){
   const st=player.st;
   if(st.railX===x)return;
@@ -1297,10 +1305,10 @@ function railInput(a){
     }else if(a==='right'){
       leftAfterRise=roofJump=false;
       if(st.railX===lrt.farX)switchTrack(lrt.runnerX);
-      else if(st.laneT===1)leaveRail();
+      else if(st.laneT===1 && !besidePlatform())leaveRail();
     }else if(a==='left'){
       if(st.railX===lrt.farX && st.laneT===1){
-        leaveRail(true);
+        if(!besidePlatform())leaveRail(true);
         return true;
       }
       const clear=trainGap()>Math.max(5,(speed-lrt.tr.speed)*.38);
@@ -1323,7 +1331,7 @@ function railInput(a){
     const end=stationExit(st.distance);
     if(end>st.distance+55){
       railUntil=end;
-      leftAfterRise=roofJump=aboard=trainHint=stopHint=false;
+      leftAfterRise=roofJump=aboard=trainHint=stopHint=hallHint=false;
     }
   }
   return false;
@@ -1335,8 +1343,15 @@ function railFloor(dt){
   if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX);return 0;}
   if(!stopHint && st.railX!=null && railUntil-st.distance<Math.max(26,speed*1.7)){
     stopHint=true;
-    warn(t('LRT · Станция! Спуск на дорогу'));
+    warn(t('LRT · Спуск на дорогу'));
   }
+  const hall=lrt.stationNear(st.distance);
+  if(!hallHint && st.railX!=null && hall!==null && hall>0 && hall<24+speed*1.5 && railUntil>st.distance+hall){
+    hallHint=true;
+    warn(t('LRT · Станция! Беги насквозь'));
+  }
+  // под навесом прыжок и крылья не поднимают курьера сквозь крышу
+  if(hall!==null && Math.abs(hall)<28 && st.y>lrt.headroom){st.y=lrt.headroom;st.vy=Math.min(0,st.vy);}
   // До станции сохраняем свой путь. Спуск с соответствующей стороны эстакады.
   if(st.railX==null){
     if(!st.air){railUntil=0;return 0;}
@@ -1535,7 +1550,7 @@ function step(real) {
   if(cheering && block500>Math.floor(fromD/500)) runFx.celebrate?.(player.st);
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
-  if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left) || placeLabel;
+  if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
   quiz.update(dt, { d: player.st.distance, running: state === 'run', lane: player.st.lane, away: !!railUntil });
   updateInspector(dt);
   const wasBlowing = weather.blizzard > 0;

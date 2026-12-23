@@ -697,7 +697,8 @@ export function createTrack(scene) {
   function launchRow(s){
     if(!underLrt(s) || convoy || roofRun && roofRun.to>s-20 || inDelivery(s,185))return false;
     const end=railEnd(s);
-    if(end<s+135 || reserved.some(r=>r.lane===-1 && r.to>s-6 && r.from<s+52))return false;
+    // с любого автобуса до платформы должно хватать места на подъём
+    if(end<s+135 || !railEnd(s+50) || reserved.some(r=>r.lane===-1 && r.to>s-6 && r.from<s+52))return false;
     if(obstacles.some(o=>o.lane===-1 && o.s+o.p.len>s-5 && o.s<s+52))return false;
     const lane=-1, start=s+PROPS.tow.len+.5;
     addObstacle('tow',lane,s);

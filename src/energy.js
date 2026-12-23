@@ -220,8 +220,9 @@ function makeWings(scene) {
     reset() { open = show = 0; flap = 9; g.visible = false; for (const r of trails) { r.power = 0; r.m.visible = false; } },
     update(dt, st) {
       time += dt; flap += dt;
-      const has = !!st && (st.wings > 0 || st.gliding);
-      show += ((has ? 1 : 0) - show) * (1 - Math.exp(-dt * 11));
+      // на бегу крыльев не видно: они раскрываются в прыжке и прячутся после приземления
+      const has = !!st && (st.wings > 0 || st.gliding) && st.air && st.railX == null;
+      show += ((has ? 1 : 0) - show) * (1 - Math.exp(-dt * 13));
       g.visible = show > .03;
       if (!g.visible) { if (trails[0].power || trails[1].power) updateTrails(dt, false); return; }
       const fly = has && st.air && !st.dropping && !st.wingsHold && st.railX == null;

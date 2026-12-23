@@ -1053,9 +1053,10 @@ export function createTrack(scene) {
     let oWrite = 0;
     for (const o of obstacles) {
       const z = -(o.s - d) - o.p.len / 2;
-      // Уже созданный поток тоже может перекрыть путь, включая перестроения.
-      // Убираем объект из сцены и коллизий вместе, не возвращаем после бури.
-      const blocksPath = storm && (Math.abs(o.x-laneX(0)) <= o.p.w/2+.45 ||
+      // В буран дорога свободнее, но машины на глазах не исчезают: убираем только те,
+      // что уже целиком скрыты метелью. Видимые проезжают как обычно — путь среди них был проверен.
+      const hidden = storm && -z - o.p.len/2 > (scene.fog?.far ?? CFG.viewDistance) + 2;
+      const blocksPath = hidden && (Math.abs(o.x-laneX(0)) <= o.p.w/2+.45 ||
         o.taxiWeave || o.merge || o.rover);
       if (z > 14 || blocksPath) { give(o.type, o.obj); continue; }
       o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : (o.lane===2||o.lane===avenue.leftWalk ? CFG.curbHeight-.15 : 0), z);

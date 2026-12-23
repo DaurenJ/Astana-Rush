@@ -17,7 +17,7 @@ export function createCityExtras(scene) {
   // площадка не ставится у реки и вплотную к зданию на той же стороне;
   // планируем не дальше, чем уже известен маршрут
   const plan2 = (to, plan) => festive.plan(Math.min(to, (plan.at(-1)?.s ?? 0) - 260),
-    (s) => !plan.some((it) => it.river ? Math.abs(it.s - s) < 150 : it.x > 0 && Math.abs(it.s - s) < 52));
+    (s) => !plan.some((it) => it.river ? Math.abs(it.s - s) < 150 : (it.x > 0 || it.gate) && Math.abs(it.s - s) < 52));
   function clear(side, kind, from, to, plan) { plan2(to + 160, plan); return festive.clear(side, kind, from, to); }
   function update(d, plan) {
     const running = !root.classList.contains('menu') && !!frame.st;

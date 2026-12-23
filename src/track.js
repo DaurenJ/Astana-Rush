@@ -221,7 +221,7 @@ export function createTrack(scene) {
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
-    nextRail=0;
+    nextRail=0;lastGate=0;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextKumys = Math.random() < .5;
     nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
@@ -235,6 +235,7 @@ export function createTrack(scene) {
   let stopsBetween = () => [];                   // задаёт main: где остановки справа
   let lastStopBus = -1e9, servedLeft=-Infinity, stopWin = null;
   let jam = null, nextJam = 0;                      // час пик: пробка во всех полосах
+  let gateBetween = () => null, lastGate = 0;       // задаёт main: где арка через проспект
   let works = null, nextWorks = 0, isWinter = () => false;   // летний ремонт дорог
   const inDelivery = (s, before = CFG.deliveryRoadClear) => deliveryNear(s, before, CFG.deliveryClearAfter);
 
@@ -300,6 +301,9 @@ export function createTrack(scene) {
   // Select the model before planning the trajectory. Keep the encounter at
   // meet, trying a second safe speed when a faster vehicle would catch a leader.
   function movingVehicle(type,lane,meet,d,front,pace){
+    // перед аркой встречных нет: они проехали бы сквозь препятствия под сводом
+    const gate=front && avenue.classic ? gateBetween(meet-5,meet+140) : null;
+    if(gate!==null && gate>lastGate)front=false;
     if(front && meet>=10000 && type==='bus')type='car';
     const model=type==='car'?nextCar():null;
     const fast=isCobalt(model), heavy=type==='bus';
@@ -802,7 +806,7 @@ export function createTrack(scene) {
 
     // колонна для бега по крышам: эвакуатор-трамплин и 2–3 автобуса подряд в одной полосе
     if (convoy && s > convoy.to + 40) convoy = null;           // кортеж проехал — окно закрыто
-    if (!inRoof && !convoy && s >= nextRoofRun && !inDelivery(s, CFG.deliveryClearBefore) && !inDelivery(s + 50, CFG.deliveryClearBefore)) {
+    if (!inRoof && !convoy && s >= nextRoofRun && !(avenue.classic && gateBetween(s-5,s+130)>lastGate) && !inDelivery(s, CFG.deliveryClearBefore) && !inDelivery(s + 50, CFG.deliveryClearBefore)) {
       // под эстакадой LRT левую полосу не берём — камера на крыше упрётся в эстакаду
       const lane = underLrt(s) || underLrt(s + 45) ? ((Math.random() * 2) | 0) : ((Math.random() * 3) | 0) - 1;
       const n = 2 + ((Math.random() * 2) | 0);
@@ -955,7 +959,9 @@ export function createTrack(scene) {
         nextRow += Math.max(36,pace*1.7)*(1+.5*blizzard);
         continue;
       }
-      if(alive && tryRover(nextRow,d,pace,px)){
+      // перед аркой не начинаем длинные участки, чтобы полоса под сводом поместилась
+      const gateSoon=avenue.classic && gateBetween(nextRow-5,nextRow+130)>lastGate;
+      if(alive && !gateSoon && tryRover(nextRow,d,pace,px)){
         nextRow+=Math.max(32,pace*1.4);continue;
       }
       // If traffic already occupies the first crossing, let it clear before
@@ -972,7 +978,7 @@ export function createTrack(scene) {
       if(nextTaxi===0 && nextRow<81){
         guideCoins(nextRow,0,d,pace);nextRow=87;continue;
       }
-      if(alive && tryTaxi(nextRow,d,pace)){
+      if(alive && !gateSoon && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
       }
       if (avenue.yard) {
@@ -985,12 +991,16 @@ export function createTrack(scene) {
         nextRow += Math.max(rnd(24,30)-4*difficulty(d)-2*late,pace*(1.15-.08*late));
         continue;
       }
+      if (nextRow > lastGate) {
+        const end = tryGate(nextRow, pace);
+        if (end) { nextRow = end; continue; }
+      }
       if (nextRow>=nextRail && launchRow(nextRow)) { nextRow+=64; continue; }
-      if (nextRow >= nextWorks) {
+      if (nextRow >= nextWorks && !gateSoon) {
         const length=tryWorks(nextRow);
         if(length){ nextRow+=length+18; continue; }
       }
-      if (nextRow >= nextJam) {
+      if (nextRow >= nextJam && !gateSoon) {
         const L = tryJam(nextRow);
         if (L) { nextRow += L + 16; continue; }
         nextJam = nextRow + 60;
@@ -1283,6 +1293,33 @@ export function createTrack(scene) {
     return L;
   }
 
+  // ---------- арка через проспект: полоса испытаний под сводом ----------
+  // Два ряда: одна полоса пустая, в остальных только прыжок или подкат. Глухих препятствий нет.
+  function tryGate(s, pace) {
+    const g = gateBetween(s - 6, s + pace * 2.2);
+    if (g === null || g <= lastGate) return 0;
+    const a = Math.max(s, g - pace * .75), b = a + pace * 1.3, to = b + pace * .5;
+    if (convoy || (roofRun && a < roofRun.to + 20) || (jam && a < jam.to + 30) || (works && a < works.to + 20) || inDelivery(a, 62) || inDelivery(b, 62)
+      || [-1, 0, 1].some((l) => reserved.some((r) => r.lane === l && r.to > s - 5 && r.from < to + 5))
+      || stopsBetween(s - 12, to + 12).length) return 0;
+    lastGate = g;
+    let free = lastPass?.length ? lastPass[(Math.random() * lastPass.length) | 0] : 1;
+    for (const at of [a, b]) {
+      const acts = Math.random() < .5 ? ['gantry', 'barrier'] : ['cones', 'gantry'];
+      for (let i = 0, n = 0; i < 3; i++) {
+        const lane = i - 1;
+        if (i === free) { for (let j = -3; j <= 3; j++) addCoinRaw(lane, at + j * 1.8, .88); continue; }
+        const type = acts[n++ % 2];
+        addObstacle(type, lane, at);
+        for (let j = -2; j <= 2; j++) addCoinRaw(lane, at + j * 1.4, type === 'gantry' ? .45 : .7 + CFG.jumpHeight * .92 * (1 - (j / 2) ** 2));
+      }
+      free = free === 1 ? (Math.random() < .5 ? 0 : 2) : 1;           // свободная полоса — соседняя
+    }
+    for (const l of [-1, 0, 1]) reserved.push({ lane: l, from: s - 3, to });
+    lastPass = [0, 1, 2]; lastRowS = b;
+    return b + pace * 1.3;
+  }
+
   // ---------- летний ремонт дорог: огороженная полоса, стрела над соседней (подкат), траншея в третьей (прыжок) ----------
   function tryWorks(s) {
     const len = rnd(45, 70);
@@ -1362,7 +1399,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { clearAhead, warmTraffic, setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { clearAhead, warmTraffic, setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

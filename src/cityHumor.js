@@ -94,6 +94,7 @@ const chatter={
     ['Планёрка через минуту!', 'Site meeting in a minute!'],
     ['📻 Ты где?', '📻 Where are you?', true],
     ['Прораб көрмесін!', 'Hope the boss doesn’t see me!'],
+    ['📻 Кран с Пиндодо пришёл. Игрушечный!', '📻 The Pinduoduo crane came. It’s a toy!', true],
     ['📻 KFC', '📻 KFC', true],
     ['Я на объект! А ты куда?', 'Off to the site! You?'],
     ['📻 Принято!', '📻 Copy that!', true],
@@ -111,18 +112,23 @@ const chatter={
   ],
   walk:[
     ['Куда он так бежит?', 'Where’s he off to?'],
+    ['Пиндодо: ждал дрон, пришёл брелок!', 'Pinduoduo: ordered a drone, got a keychain!'],
     ['Ауру ма өзі?!', 'Is he for real?!'],
     ['Он что, пешком до EXPO?', 'All the way to EXPO?!'],
+    ['Пиндододан ба? Сілтемесін таста!', 'From Pinduoduo? Send me the link!'],
     ['Жел қуып келе ме?', 'Is the wind chasing him?'],
     ['Мой донер несёт!', 'That’s my doner!'],
+    ['Куртка с Пиндодо. Налезла на кота!', 'Pinduoduo jacket. Fits my cat!'],
     ['Ой, мынау ұшты ғой!', 'Whoa, he’s flying!'],
     ['Даже ветер отстал!', 'Even the wind gave up!'],
+    ['Карго қашан келеді?!', 'When is my cargo coming?!'],
     ['Әй, бауырым, асықпа!', 'Easy there, bro!']
   ],
   car:[
     ['Шеф, до Хан Шатыра?', 'Need a lift?'],
     ['Әй, жол бер!', 'Hey, make way!'],
     ['Он меня обогнал?!', 'Did he just pass me?!'],
+    ['Чехлы с Пиндодо. Как кожа!', 'Pinduoduo seat covers. Almost leather!'],
     ['Бауырым, такси керек пе?', 'Need a taxi, bro?'],
     ['Я тоже на заказ!', 'I’m on delivery too!'],
     ['Жаяу тезірек қой!', 'Faster on foot!'],
@@ -157,6 +163,7 @@ const replies={
   ],
   client:[
     ['Ого, как быстро!', 'Wow, that was quick!'],
+    ['Так быстро? Точно не с Пиндодо!', 'So fast? Not from Pinduoduo, then!'],
     ['Рақмет, бауырым!', 'Thanks, bro!'],
     ['Я ещё тапки не надел!', 'I’m still barefoot!'],
     ['Мәссаған, келіп қалдың ба?', 'You’re here already?!']
@@ -168,6 +175,7 @@ const replies={
   ],
   late:[
     ['Я уже второй чай допил!', 'Already finished my second tea!'],
+    ['Карго с Пиндодо быстрее!', 'Pinduoduo cargo is faster!'],
     ['Қайда жүрсің, бауырым?', 'Where have you been, bro?'],
     ['Ты через Алматы бежал?', 'Did you run via Almaty?']
   ],

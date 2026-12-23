@@ -44,7 +44,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     wind.phase = 'gust'; wind.t = 0; wind.pushT = 1.1;   // первый толчок — не сразу, успеть приготовиться
     wind.dir = Math.random() < 0.5 ? -1 : 1;
     audio.wind(4.5);
-    for (const s of streaks) { s.visible = true; s.position.set(rnd(-16, 16), rnd(0.4, 7), rnd(-60, 6)); }
+    // полосы ветра только впереди: у камеры они перекрывали дорогу
+    for (const s of streaks) { s.visible = true; s.position.set(rnd(-16, 16), rnd(0.4, 7), rnd(-60, -14)); }
     for (const d of debris) resetDebris(d, true);
   }
   function resetDebris(d, first) {
@@ -71,7 +72,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     for (const s of streaks) {
       s.position.x += wind.dir * 34 * dt;
       s.position.z += c.speed * dt;
-      if (Math.abs(s.position.x) > 18 || s.position.z > 8) s.position.set(-wind.dir * 17, rnd(0.4, 7), rnd(-60, 0));
+      if (Math.abs(s.position.x) > 18 || s.position.z > -9) s.position.set(-wind.dir * 17, rnd(0.4, 7), rnd(-60, -18));
     }
     for (const d of debris) {
       d.x += d.vx * dt; d.z += c.speed * dt;

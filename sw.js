@@ -1,5 +1,5 @@
 // Код и документ проверяем в сети; крупные ресурсы неизменны в пределах версии.
-const CACHE = 'astana-rush-v56.92';
+const CACHE = 'astana-rush-v56.93';
 const scope = self.registration.scope;
 self.addEventListener('install', e => e.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', e => e.waitUntil((async () => {

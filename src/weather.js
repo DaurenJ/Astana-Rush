@@ -13,6 +13,18 @@ const fxRandom = () => ((fxSeed = (Math.imul(fxSeed, 1664525) + 1013904223) >>> 
 function sizedPoints(shader) {
   shader.vertexShader = 'attribute float aSize;\n' + shader.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
 }
+// Снег не летит в глаза: у камеры снежинки тают и не растут, а в середине кадра,
+// где дорога и курьер, ближний снег почти прозрачный. Вдали и по краям — как обычно.
+function softSnow(shader) {
+  sizedPoints(shader);
+  shader.vertexShader = 'varying float vSnow;\n' + shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+    float sd = -mvPosition.z;
+    vec2 sc = gl_Position.xy / max(gl_Position.w, 0.001);
+    float edge = smoothstep(0.25, 0.95, length(sc * vec2(1.0, 0.75)));
+    vSnow = smoothstep(5.0, 12.0, sd) * mix(mix(0.38, 1.0, edge), 1.0, smoothstep(14.0, 34.0, sd));
+    gl_PointSize = vSnow < 0.02 ? 0.0 : min(gl_PointSize, scale * 0.014);`);
+  shader.fragmentShader = 'varying float vSnow;\n' + shader.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if (vSnow < 0.02) discard;\n\tvec4 diffuseColor = vec4( diffuse, opacity * vSnow );');
+}
 // Текущая погода для модулей, которые читают её внутри onChange (свет неба).
 export const weatherState = { rain: false, winter: false, night: false };
 export function createWeather(scene) {
@@ -44,7 +56,7 @@ export function createWeather(scene) {
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
   const flakeMat = new THREE.PointsMaterial({ size: 0.18, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, fog: false });
-  flakeMat.onBeforeCompile = sizedPoints;
+  flakeMat.onBeforeCompile = softSnow;
   const flakes = new THREE.Points(geo, flakeMat);
   flakes.visible = false;
   flakes.frustumCulled = false;
@@ -206,7 +218,7 @@ export function createWeather(scene) {
       const sx = Math.sin(time*1.3)*dt*.6, cx = Math.cos(time*1.3)*dt*.6;
       for (let i = 0; i < count; i++) {
         let y = pos[i * 3 + 1] - dt * (1.4 + (i % 5) * 0.25) * fall;
-        let z = pos[i * 3 + 2] + dz;
+        let z = pos[i * 3 + 2] + dz * .5;            // снег плывёт навстречу мягче, чем едет дорога
         let x = pos[i * 3] + sx * cosPhase[i] + cx * sinPhase[i] - blow * (0.7 + (i % 7) * 0.1);
         while (x > right) x -= 2 * box.x; while (x < left) x += 2 * box.x;
         pos[i * 3] = x;

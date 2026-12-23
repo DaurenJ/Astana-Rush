@@ -165,22 +165,28 @@ const replies={
     ['Ого, как быстро!', 'Wow, that was quick!'],
     ['Так быстро? Точно не с Пиндодо!', 'So fast? Not from Pinduoduo, then!'],
     ['Рақмет, бауырым!', 'Thanks, bro!'],
+    ['Думал, из Китая месяц ждать!', 'Thought I’d wait a month, like from China!'],
     ['Я ещё тапки не надел!', 'I’m still barefoot!'],
     ['Мәссаған, келіп қалдың ба?', 'You’re here already?!']
   ],
   express:[
     ['Ты что, на ракете?!', 'Did you take a rocket?!'],
+    ['Қытайдан да осылай келсе ғой!', 'If only China shipped this fast!'],
     ['Желден де жылдамсың!', 'Faster than the wind!'],
     ['Я только нажал «Заказать»!', 'I just hit “Order”!']
   ],
   late:[
+    ['Вы что, с Китая доставляли?', 'Did you ship it from China?'],
     ['Я уже второй чай допил!', 'Already finished my second tea!'],
+    ['Қытайдан жаяу келдің бе?', 'Did you walk here from China?'],
     ['Карго с Пиндодо быстрее!', 'Pinduoduo cargo is faster!'],
+    ['Через Хоргос везли?', 'Did it go through Khorgos customs?'],
     ['Қайда жүрсің, бауырым?', 'Where have you been, bro?'],
     ['Ты через Алматы бежал?', 'Did you run via Almaty?']
   ],
   miss:[
     ['Эй, я здесь!', 'Hey, I’m here!'],
+    ['Заказ обратно в Китай поехал?', 'Is my order going back to China?'],
     ['Әй, қайда кеттің?!', 'Hey, where are you going?!'],
     ['А заказ сам дойдёт?', 'Is my order walking here?']
   ]

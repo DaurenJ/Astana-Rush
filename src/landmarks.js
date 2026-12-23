@@ -1131,13 +1131,100 @@ function kokTobe() {
   return g;
 }
 
+// ---------- Гость из Шымкента: монумент Независимости «Жер-ана», площадь Ордабасы ----------
+// 24-метровая трёхгранная стела из красно-бурого гранита, наверху 8-метровая бронзовая фигура
+// с поднятым жезлом-шаныраком. Вокруг — площадь с шарами-фонарями; тюльпаны добавлены для настроения.
+function zherAna() {
+  const g = new THREE.Group();
+  const granite = canvasTex(256, 512, (x, w, h) => {
+    x.fillStyle = '#8d4636'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1500; i++) { x.fillStyle = ['rgba(60,22,18,.25)', 'rgba(225,150,125,.2)', 'rgba(30,14,14,.18)'][i % 3]; x.fillRect(i * 97 % w, i * 211 % h, 3, 3); }
+    x.fillStyle = 'rgba(48,18,14,.5)'; for (let y = 0; y < h; y += 52) x.fillRect(0, y, w, 3);
+  });
+  const stone = M({ map: granite, emissiveMap: granite, roughness: .38, metalness: .08 }), slab = M({ color: 0x6b3529, roughness: .45 });
+  const pave = M({ color: 0xd8cbb8, roughness: .9 }), light = M({ color: 0xefe7da, roughness: .8 });
+  const bronze = M({ color: 0x7a5a34, roughness: .38, metalness: .55, emissive: 0x2a1a08, emissiveIntensity: .5 }), gold = GOLD();
+  const lawn = M({ color: 0x67a84a, roughness: 1 }), leaf = M({ color: 0x3f8a3c, roughness: 1, flatShading: true }), trunk = M({ color: 0x6d5a48, roughness: 1 });
+  const tulip = M({ color: 0xe3262e, roughness: .6 }), tulipY = M({ color: 0xffc02e, roughness: .6 }), globe = M({ color: 0xfffbef, emissive: 0xffe9bd, emissiveIntensity: .5, roughness: .3 });
+  for (const m of [pave, light, lawn, leaf, trunk, tulip, tulipY, globe]) { m.userData.led = true; m.userData.glow = .06; }
+  bronze.userData.glow = .35; stone.userData.led = slab.userData.led = true; stone.userData.glow = .4; slab.userData.glow = .2; globe.userData.glow = .9;
+  seasonal.push({ m: lawn, summer: 0x67a84a, snow: 0xf2f7fb }, { m: leaf, summer: 0x3f8a3c, snow: 0xdfeaf0 }, { m: pave, summer: 0xd8cbb8, snow: 0xe2e6ea },
+    { m: tulip, summer: 0xe3262e, snow: 0xf4f8fb }, { m: tulipY, summer: 0xffc02e, snow: 0xf4f8fb });
+  const cyl = (r1, r0, h, n, m, x, y, z = 0, ry = 0) => { const o = mesh(new THREE.CylinderGeometry(r1, r0, h, n), m, x, y, z); o.rotation.y = ry; g.add(o); return o; };
+  // площадь, газон-кольцо и ступени
+  cyl(14.6, 14.8, .3, 48, lawn, 0, .12); cyl(11.4, 11.4, .34, 48, pave, 0, .2);
+  cyl(7.4, 7.7, .5, 6, light, 0, .6); cyl(6.6, 6.9, .5, 6, slab, 0, 1.1); cyl(5.8, 6.1, .5, 6, light, 0, 1.6);
+  // стела: основание с орнаментом, сужающийся ствол, плита наверху
+  const TURN = Math.PI + .42, Y0 = 1.85, SH = 33;
+  cyl(4.9, 5.2, 2.6, 3, slab, 0, Y0 + 1.3, 0, TURN);
+  cyl(4.95, 4.95, .22, 3, gold, 0, Y0 + 2.62, 0, TURN);
+  cyl(1.9, 4.2, SH, 3, stone, 0, Y0 + 2.7 + SH / 2, 0, TURN);
+  // на каждой грани — доска с изречением и пояс орнамента
+  const plate = canvasTex(256, 384, (x, w, h) => {
+    x.fillStyle = '#5a2a20'; x.fillRect(0, 0, w, h); x.strokeStyle = x.fillStyle = '#e9bd55'; x.lineWidth = 9; x.strokeRect(12, 12, w - 24, h - 24);
+    for (const y of [70, h - 70]) for (const d of [-1, 1]) { x.lineWidth = 9; x.beginPath(); x.arc(w / 2 + d * 26, y, 20, 0, Math.PI * 1.6, d < 0); x.stroke(); }
+    for (let i = 0; i < 7; i++) x.fillRect(54 + (i % 2) * 12, 126 + i * 21, w - 108 - (i % 2) * 24, 7);
+  });
+  const plateM = M({ map: plate, emissiveMap: plate, roughness: .5 }); plateM.userData.led = true; plateM.userData.glow = .5;
+  for (let i = 0; i < 3; i++) {
+    const side = new THREE.Group(); side.rotation.y = TURN + Math.PI / 3 + i * Math.PI * 2 / 3; g.add(side);
+    const lean = Math.atan((4.2 - 1.9) / 2 / SH);
+    const p = mesh(new THREE.PlaneGeometry(2.9, 4.4), plateM, 0, Y0 + 8, 2.1 - 5.3 * Math.tan(lean) + .06); p.rotation.x = -lean; side.add(p);
+    for (let k = -2; k <= 2; k++) { const o = mesh(new THREE.TorusGeometry(.42, .1, 5, 14), gold, k * 1.25, Y0 + 1.35, 2.62); side.add(o); }
+  }
+  const T = Y0 + 2.7 + SH;
+  cyl(2.7, 2.5, .55, 3, slab, 0, T + .25, 0, TURN); cyl(2.72, 2.72, .16, 3, gold, 0, T + .6, 0, TURN);
+  // фигура: лепестки-крылья у ног, развевающееся платье, шаль, рука с жезлом
+  const F = new THREE.Group(); F.position.y = T + .65; F.rotation.y = .25; F.scale.setScalar(1.75); g.add(F);
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = mesh(geo, m, x, y, z); o.rotation.set(rx, ry, rz); F.add(o); return o; };
+  for (const d of [-1, 1]) { const w = add(new THREE.ConeGeometry(.55, 2.6, 4), bronze, d * 1.05, .75, 0, 0, 0, -d * 1.05); w.scale.z = .35; }
+  const dress = new THREE.LatheGeometry([[.95, 0], [.82, .5], [.62, 1.5], [.55, 2.6], [.6, 3.1], [.46, 3.7], [.36, 4.05], [.52, 4.6], [.5, 4.95], [.18, 5.2], [.15, 5.45]].map(([r, y]) => new THREE.Vector2(r, y)), 16);
+  { const p = dress.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + .13 * Math.sin(a * 6 + y) * Math.max(0, 1 - y / 3.6); p.setXYZ(i, p.getX(i) * k + .22 * Math.sin(y * .9), y, p.getZ(i) * k * .85); } dress.computeVertexNormals(); }
+  add(dress, bronze, 0, 0, 0);
+  add(new THREE.SphereGeometry(.34, 12, 10), bronze, -.2, 5.72, .05); add(new THREE.ConeGeometry(.3, .75, 10), bronze, -.2, 6.2, 0);
+  const limb = (pts, r) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 14, r, 7), bronze, 0, 0, 0);
+  limb([[-.6, 4.75, 0], [-1.05, 5.3, .1], [-.75, 6.1, .15]], .15);                         // рука с жезлом
+  limb([[.3, 4.75, 0], [1, 4.75, .15], [1.45, 4.1, .2]], .15);                              // вторая рука
+  const shawl = limb([[-1, 4.9, -.2], [0, 5.15, -.4], [1.2, 4.9, -.25], [1.8, 3.9, -.1], [1.65, 2.7, -.2], [2.05, 1.9, -.3]], .3); shawl.scale.z = .7;
+  add(new THREE.CylinderGeometry(.07, .07, 4.2, 6), gold, -.75, 7, .15);
+  add(new THREE.TorusGeometry(.72, .1, 6, 22), gold, -.75, 9.75, .15);                      // шанырақ
+  for (let i = 0; i < 3; i++) { add(new THREE.CylinderGeometry(.045, .045, 1.4, 5), gold, -.75 + (i - 1) * .22, 9.75, .15, 0, 0, .5); add(new THREE.CylinderGeometry(.045, .045, 1.4, 5), gold, -.75 + (i - 1) * .22, 9.75, .15, 0, 0, -.5); }
+  // тюльпаны кольцом
+  for (let i = 0; i < 132; i++) {
+    const a = i / 132 * Math.PI * 2, r = 12 + (i % 3) * .85;
+    g.add(mesh(new THREE.SphereGeometry(.3, 6, 4), i % 3 === 1 ? tulipY : tulip, Math.cos(a) * r, .72, Math.sin(a) * r));
+  }
+  // фонари с гроздьями белых шаров
+  const iron = M({ color: 0x26303a, roughness: .5, metalness: .4 });
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2 + .5, x = Math.cos(a) * 10, z = Math.sin(a) * 10;
+    cyl(.12, .22, 5.4, 8, iron, x, 3, z);
+    for (let k = 0; k < 5; k++) {
+      const b = k / 4 * Math.PI * 2, dx = k < 4 ? Math.cos(b) * .95 : 0, dz = k < 4 ? Math.sin(b) * .95 : 0, y = k < 4 ? 5.7 : 6.6;
+      if (k < 4) g.add(mesh(new THREE.BoxGeometry(Math.abs(dx) + .1, .1, Math.abs(dz) + .1), iron, x + dx / 2, 5.3, z + dz / 2));
+      g.add(mesh(new THREE.SphereGeometry(.42, 10, 8), globe, x + dx, y, z + dz));
+    }
+  }
+  // южная зелень: пирамидальные тополя и круглые деревья за площадью
+  for (let i = 0; i < 15; i++) {
+    const x = -9 + i * 4.3, z = -20 - (i % 3) * 5, tall = i % 2 === 0, h = tall ? 10 + i % 4 : 5.6 + i % 3;
+    cyl(.2, .3, 2.4, 6, trunk, x, 1.2, z);
+    const o = mesh(new THREE.IcosahedronGeometry(1, 1), leaf, x, 1.6 + h / 2, z); o.scale.set(tall ? 1.35 : 2.5, h / 2, tall ? 1.35 : 2.5); o.rotation.y = i; g.add(o);
+  }
+  g.userData = { h: T + 14, name: 'ШЫМКЕНТ', ru: 'Монумент «Жер-ана», Ордабасы' };
+  return g;
+}
+
 // ---------- маршрут: бесконечный, районы сменяются случайно ----------
 // Забег идёт без выбора берега: левый берег (новая Астана) и правый берег
 // (старый город) чередуются, между ними — мост через Есиль.
 // x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
 // Загадка «Из какого города?»: здание-гость стоит через QUIZ_AHEAD м после арок с ответами (quiz.js).
 const QUIZ_AHEAD = 92;
-const QUIZ = { make: kokTobe, x: 28, along: true, city: 'almaty' };
+const QUIZ = [
+  { make: kokTobe, x: 28, along: true, city: 'almaty' },
+  { make: zherAna, x: 25, along: true, city: 'shymkent' },
+];
 const POOLS = {
   left: [
     { make: concertHall, x: 46 },
@@ -1177,7 +1264,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
-  for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, QUIZ]) {
+  for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, ...QUIZ]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
     const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
     skipHiddenTransforms(obj);
@@ -1194,10 +1281,11 @@ export function createLandmarks(scene) {
   const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
-  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false,quizPlanned=false;
+  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
+  let quizNext = Math.floor(Math.random() * QUIZ.length);      // города идут по очереди, в том числе между забегами
   function reset() {
     extras.reset();
-    expoPlanned=keruenPlanned=quizPlanned=false;
+    expoPlanned=keruenPlanned=false;
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
     if(keruenPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===baiterek));return;}
@@ -1249,7 +1337,7 @@ export function createLandmarks(scene) {
     }
     const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
     zones.push({ from, to: bridgeS, district });
-    if (!quizPlanned && !skylinePreview && !megaPreview && !keruenPreview) planQuiz(from, bridgeS);
+    if (!skylinePreview && !megaPreview && !keruenPreview) planQuiz(from, bridgeS);
     // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
     if (district === 'left') {
       const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
@@ -1269,15 +1357,15 @@ export function createLandmarks(scene) {
     plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: t('мост через Есиль · дальше') + ' ' + t(DISTRICT_NAME[next]) } });
     planEnd = bridgeS;
   }
-  // одна загадка за забег, как можно раньше: рядом нет других зданий, ТРЦ с доставкой и реки
+  // одна загадка на район, как можно раньше: рядом нет других зданий, ТРЦ с доставкой и реки
   function planQuiz(from, bridgeS) {
     for (let gate = from + 240; gate + QUIZ_AHEAD < bridgeS - 190; gate += 10) {
       const s = gate + QUIZ_AHEAD;
       if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen
         ? it.s > gate - 165 && it.s < gate + 210 : Math.abs(it.s - s) < 105))) continue;
-      plan.push({ ...QUIZ, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: QUIZ.city, done: false } });
+      const guest = QUIZ[quizNext++ % QUIZ.length];
+      plan.push({ ...guest, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: guest.city, done: false } });
       plan.sort((a, b) => a.s - b.s);
-      quizPlanned = true;
       return;
     }
   }

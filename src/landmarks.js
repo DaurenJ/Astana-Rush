@@ -1193,7 +1193,7 @@ function zherAna() {
   // тюльпаны кольцом
   for (let i = 0; i < 132; i++) {
     const a = i / 132 * Math.PI * 2, r = 12 + (i % 3) * .85;
-    g.add(mesh(new THREE.SphereGeometry(.3, 6, 4), i % 3 === 1 ? tulipY : tulip, Math.cos(a) * r, .72, Math.sin(a) * r));
+    g.add(mesh(new THREE.SphereGeometry(.3, 6, 4), i % 3 === 1 ? tulipY : tulip, Math.cos(a) * r, .5, Math.sin(a) * r));
   }
   // фонари с гроздьями белых шаров
   const iron = M({ color: 0x26303a, roughness: .5, metalness: .4 });
@@ -1224,6 +1224,22 @@ function zherAna() {
 const QUIZ_AHEAD = 92;
 // Земля вокруг гостя. Дорога и площадь вдали растворяются в тумане, а здание видно за 250 м:
 // без своей лужайки оно выглядит висящим в воздухе. Края лужайки мягко сходят на нет.
+// Площадки гостей ровно обрезаны по краю тротуара: на дорогу и дорожку ничего не заходит.
+function trimToWalk(obj, minX) {
+  obj.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), back = new THREE.Matrix4();
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position; back.copy(o.matrixWorld).invert(); let cut = false;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      if (v.y > .5 || v.x >= minX) continue;
+      v.x = minX; v.applyMatrix4(back); p.setXYZ(i, v.x, v.y, v.z); cut = true;
+    }
+    if (cut) p.needsUpdate = true;
+  });
+}
+
 function guestGround(x) {
   const X0 = 9, X1 = 170, Z0 = -120, Z1 = 88;              // от тротуара вправо, вдоль дороги
   const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -1246,15 +1262,15 @@ const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
-  { make: guests.turkistan, x: 34, along: true, city: 'turkistan' },
-  { make: guests.aktau, x: 32, along: true, city: 'aktau' },
+  { make: guests.turkistan, x: 35, along: true, city: 'turkistan' },
+  { make: guests.aktau, x: 33, along: true, city: 'aktau' },
   { make: guests.karagandy, x: 23, along: true, city: 'karagandy' },
   { make: guests.aktobe, x: 34, along: true, city: 'aktobe' },
   { make: guests.pavlodar, x: 27, along: true, city: 'pavlodar' },
-  { make: guests.baikonyr, x: 33, along: true, city: 'baikonyr' },
+  { make: guests.baikonyr, x: 35.5, along: true, city: 'baikonyr' },
   { make: guests.semey, x: 37, along: true, city: 'semey' },
   { make: guests.atyrau, x: 31, along: true, city: 'atyrau' },
-  { make: guests.taraz, x: 30, along: true, city: 'taraz' },
+  { make: guests.taraz, x: 32.5, along: true, city: 'taraz' },
 ];
 const POOLS = {
   left: [
@@ -1300,6 +1316,7 @@ export function createLandmarks(scene) {
     const made = r.make();
     if (r.city) made.add(guestGround(r.x));
     const obj = lightFacades(bake(made), cool ? 'cool' : 'warm');
+    if (r.city) trimToWalk(obj, CFG.roadHalf + CFG.sidewalk + .1 - r.x);
     skipHiddenTransforms(obj);
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге

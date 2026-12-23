@@ -353,7 +353,7 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
       put(new THREE.PlaneGeometry(9, 9), clock, 0, 29.8, W / 2 + 2.34, 0, F);
     }
     // флаг: полотнище с солнцем
-    cyl(.1, .13, 7, 6, steel, 0, H + 6, 0);
+    cyl(.1, .16, 10.8, 6, steel, 0, H + 4.1, 0);
     const flag = skin(canvasTex(128, 64, (x) => { x.fillStyle = '#19a9c4'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#ffd23c'; x.beginPath(); x.arc(68, 28, 12, 0, 7); x.fill(); x.fillRect(44, 45, 48, 4); x.fillRect(5, 4, 5, 56); }), { side: THREE.DoubleSide, roughness: .8 }, .5);
     put(new THREE.PlaneGeometry(4.4, 2.3), flag, 2.3, H + 8.2, 0);
     // крылья почтамта: вправо и вдоль улицы
@@ -399,7 +399,7 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     cyl(25, 25.4, .34, 40, sand, 0, .15, 0);
     // стартовый стол с газоходом
     box(22, 4, 19, conc, 0, 2, -2); box(9, 4.2, 5, dark, 0, 2, 6); for (const s of [-1, 1]) { const o = box(1, 6, 8, conc, s * 5.2, 2.2, 10); o.rotation.x = .22; }
-    cyl(6.4, 6.4, .7, 32, grey, 0, 4.4, 0); cyl(5.2, 5.2, .5, 32, dark, 0, 4.9, 0);
+    cyl(6.4, 6.4, .7, 32, grey, 0, 4.4, 0); cyl(5.2, 5.2, .5, 32, dark, 0, 4.9, 0); cyl(4.3, 4.6, .5, 32, grey, 0, 5.3, 0);
     // центральный блок, третья ступень, обтекатель, система спасения
     const T = (y) => B + y;
     lathe([[1.3, T(0)], [1.35, T(3)], [1.35, T(14)], [1.9, T(20)], [1.75, T(22)], [1.7, T(23)]], 24, pale, 0, 0, 0);
@@ -419,6 +419,7 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
       const Q = new THREE.Group(); Q.rotation.y = -(i * Math.PI / 2); g.add(Q);
       for (const s of [-.7, .7]) { rod(put, yellow, [5, 4.6, s], [7.2, 20, s * .6], .2, Q); rod(put, yellow, [7.4, 4.6, s], [7.2, 20, s * .6], .16, Q); for (let k = 0; k < 6; k++) rod(put, yellow, [5 + k * .36, 5 + k * 2.5, s], [7.4 - k * .03, 6.6 + k * 2.4, s], .09, Q); }
       put(new THREE.BoxGeometry(1.6, 1.4, 2.4), dark, 7.2, 20.4, 0, 0, Q);
+      for (const z of [-.6, .6]) rod(put, yellow, [6.8, 20.4, z], [1.2, 20.1, z * .5], .2, Q);   // захваты держат ракету
     }
     // две фермы обслуживания, отведены в стороны
     for (const s of [-1, 1]) {

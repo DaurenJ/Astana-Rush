@@ -80,7 +80,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
   }
   const RUN = 30;
   // табличка у дороги: город и название места, появляется после ответа
-  const SIGN = 62, sc = document.createElement('canvas'); sc.width = 1024; sc.height = 400;
+  const SIGN = 54, sc = document.createElement('canvas'); sc.width = 1024; sc.height = 400;
   const signMap = new THREE.CanvasTexture(sc); signMap.colorSpace = THREE.SRGBColorSpace; signMap.anisotropy = 8;
   const sign = new THREE.Group(); sign.visible = false; scene.add(sign);
   {

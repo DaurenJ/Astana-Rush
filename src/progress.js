@@ -130,6 +130,12 @@ export const progress = {
     S.wallet -= p; S.up[id] = (S.up[id] || 0) + 1; save(); listeners.forEach((f) => f());
     return true;
   },
+  // разовая трата (второй шанс)
+  spend(sum) {
+    if (!(sum >= 0) || S.wallet < sum) return false;
+    S.wallet -= sum; save(); listeners.forEach((f) => f());
+    return true;
+  },
   get courierLevel() { return tier(); },
   get courierNext() { return 250*tier()**2; },
   get career() {

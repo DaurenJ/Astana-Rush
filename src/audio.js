@@ -320,6 +320,12 @@ export const audio = {
     tone(180, t, .34, { type: 'triangle', vol: .13, to: 620, attack: .02 });
     noise(t, .32, { scrape: true, vol: .08, freq: 320, to: 1500, q: .9 });
   },
+  // второй шанс: три ноты вверх
+  revive() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    [392, 523, 784].forEach((f, i) => tone(f, t + i * .09, i === 2 ? .42 : .16, { type: 'triangle', vol: .2, attack: .008 }));
+  },
   // взмах больших крыльев
   wings() {
     if (!ctx || paused || !enabled) return;

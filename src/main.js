@@ -42,6 +42,9 @@ if (NEW_YEAR) document.getElementById('nyBadge').hidden = false;
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { createSlowTime } from './slowTime.js';
+import { createNotices } from './notices.js';
+import { createRevive } from './revive.js';
+import { clearToasts } from './extrasState.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -242,7 +245,7 @@ let smsTimer = 0;
 const events = createEvents({
   scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter,
   ui: {
-    bonus: (t, bad) => showBonus(t, bad),
+    bonus: (t, bad) => showBonus(t, bad), warn,
     baursak: () => collectBaursak(true),
     fine: speedFine,
     flash: () => { replay(hud.flash,'on'); },
@@ -261,7 +264,7 @@ lrt.setSegments(landmarks.lrtSegments);
 turns = createTurns({
   scene, landmarks, deliveryNear, audio, busy: () => events.busy(),
   ui: {
-    bonus: (t, bad) => showBonus(t, bad),
+    bonus: (t, bad) => showBonus(t, bad), warn,
     addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },
     // новая улица после поворота: другие дома, чуть «перемешанная» трасса
     newStreet: () => { world.refresh(player.st.distance); },
@@ -406,7 +409,7 @@ for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click
 function newRunProgress() {
   clearRunTimers();
   missionT=0;
-  finds=fines=solved=0;renderWord();cityHumor.reset();streetTalk.reset();
+  finds=fines=solved=0;revived=false;reviveCost=0;reviveGhost=false;renderWord();cityHumor.reset();streetTalk.reset();
   speedView=bankView=landingDip=0;
   jamWarned=-1;announcedHardStage=0;announcedOncoming=false;announcedTaxi=false;
   perf.beginRun();
@@ -527,14 +530,10 @@ function replay(node,cls){
   node.classList.remove(cls);
   requestAnimationFrame(()=>requestAnimationFrame(()=>node.classList.add(cls)));
 }
-let bonusTimeout;
-function showBonus(text, bad = false) {
-  clearTimeout(bonusTimeout);
-  bonusTimeout=setTimeout(()=>hud.bonus.classList.remove('pop'),1600);
-  hud.bonus.textContent = text;
-  hud.bonus.classList.toggle('bad', bad);
-  replay(hud.bonus,'pop');
-}
+const notices=createNotices(hud.bonus,replay);
+// обычное сообщение ждёт очереди; warn — показать сразу: от него зависит, что делать прямо сейчас
+function showBonus(text, bad = false, key = '') { notices.push(text,{bad,key}); }
+function warn(text) { notices.push(text,{now:true}); }
 
 // Цель и направление меняются отдельно от счётчика метров.
 const cue=hud.dvHint, cueArrow=cue.querySelector('b'), cueText=cue.querySelector('span');
@@ -606,7 +605,7 @@ function startRace(ahead){
   if(!active)return;
   const robot=demo ? rivalDemo==='robot' : Math.random()<.62;
   rivalRace={robot,previous:ahead,meters:0,lead:-5,lost:false,won:false};
-  showBonus(t(robot?'🤖 Робот спешит за заказом!':'🛵 Соперник! Беги по тротуару к заказу'));
+  warn(t(robot?'🤖 Робот спешит за заказом!':'🛵 Соперник! Беги по тротуару к заказу'));
 }
 function advanceRace(ahead,onWalk){
   const r=rivalRace;
@@ -616,7 +615,7 @@ function advanceRace(ahead,onWalk){
   if(onWalk && player.st.laneT>=.8)r.meters=Math.min(raceGoal,r.meters+distance);
   if(r.meters>=raceGoal && ahead<=33 && !r.won){
     r.won=true;
-    showBonus(t('Финишный рывок! К прилавку'));
+    warn(t('Финишный рывок! К прилавку'));
   }
   const pass=THREE.MathUtils.smoothstep(85-ahead,0,r.robot?29:23);
   const finish=THREE.MathUtils.smoothstep(20-ahead,0,8);
@@ -780,7 +779,7 @@ function collectBaursak(fromGrandma = false) {
   const seconds = slowTime.start(BAURSAK_TIME);
   energyFx.pickup('baursak'); powerHud(); audio.slowOn();
   audio.coin(8);
-  showBonus(t(fromGrandma ? 'Әже: Бауырсақ! Время замедлилось · {0} с' : 'Бауырсақ! Время замедлилось · {0} с', seconds));
+  warn(t(fromGrandma ? 'Әже: Бауырсақ! Время замедлилось · {0} с' : 'Бауырсақ! Время замедлилось · {0} с', seconds));
   missionDone(progress.report('baursak', 1));
 }
 // значок действующих усилений (самокат, энергетик) — один на все
@@ -822,8 +821,8 @@ function updateInspector(dt) {
   }
   const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
     clear:!railUntil && !railGrace && dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
-  if (ev === 'whistle') { audio.whistle(); showBonus(t('Погоня! Уходи на тротуар')); }
-  if (ev === 'dash') showBonus(t('Рывок! Смени полосу или прыгни'));
+  if (ev === 'whistle') { audio.whistle(); warn(t('Погоня! Уходи на тротуар')); }
+  if (ev === 'dash') warn(t('Рывок! Смени полосу или прыгни'));
   if (ev === 'caught' && state === 'run') {
     const penalty=mistakePenalty(FINE,d,8);
     timeLeft = Math.max(0.5, timeLeft - penalty);
@@ -849,7 +848,9 @@ const COIN_VALUE = 5;                          // монета на дороге
 // на экране — одна сумма за забег: заказы + монеты (ровно столько попадёт в кошелёк)
 let shownCoins = -1, shownDistance = -1;
 let finds=0,fines=0,solved=0;
-const runTotal=()=>Math.max(0,dv.earned+track.coins*COIN_VALUE+finds-fines);
+// второй шанс: revived — уже использован; reviveCost — часть цены, взятая из денег этого забега
+let revived=false,reviveCost=0,reviveGhost=false;
+const runTotal=()=>Math.max(0,dv.earned+track.coins*COIN_VALUE+finds-fines-reviveCost);
 function speedFine(){
   const paid=Math.min(500,runTotal());
   fines+=paid;
@@ -947,7 +948,7 @@ function gameOver() {
   state = 'over';
   cityHumor.stop();streetTalk.stop();
   telegram?.setPlaying(false);
-  clearRunTimers();
+  clearRunTimers();notices.clear();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
   const summary=$('orderSummary');
@@ -1015,6 +1016,42 @@ function gameOver() {
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 }
 
+// ---------- второй шанс ----------
+const revive=createRevive(root,{onYes:continueRun,onNo(){ if(state==='revive')gameOver(); }});
+const revivePrice=()=>Math.min(20000,Math.round((4000+player.st.distance*3)/500)*500);
+function offerRevive(){
+  const dist=Math.floor(player.st.distance), price=revivePrice(), funds=progress.wallet+runTotal();
+  if(revived || tut.active || dist<200 || funds<price)return false;
+  state='revive';
+  notices.clear();
+  revive.show({price:money(price),wallet:money(funds),dist,best});
+  return true;
+}
+function continueRun(){
+  if(state!=='revive')return;
+  const price=revivePrice();
+  // сначала кошелёк, остаток — из денег этого забега
+  const fromWallet=Math.min(progress.wallet,price);
+  if(price-fromWallet>runTotal() || !progress.spend(fromWallet)){gameOver();return;}
+  reviveCost+=price-fromWallet;
+  revived=true;
+  const st=player.st, d=st.distance;
+  if(st.railX!=null || railUntil)leaveRail(false);
+  player.revive();
+  rebound=null;crossingRequest=null;
+  inspector.hide(); nextInspector=Math.max(nextInspector,d+400);
+  // место для разбега: ближние машины и предметы убраны, первые секунды курьер неуязвим
+  track.clearAhead(d-14,d+55);
+  guard=1;updateGuard();
+  ghostT=3;reviveGhost=true;
+  timeLeft=Math.max(timeLeft,endReason==='time'?30:20);
+  lastTick=-1;endReason='crash';deadT=0;runT=0;speed=0;
+  input.clear();
+  state='run';
+  updateEarn();updateMenuWallet();
+  audio.revive();runFx.burst(st,'kumys');
+  warn(lang==='en'?'💪 Second chance! Go!':'💪 Алға! Вперёд!');
+}
 function restart() {
   if (boot.failed || boot.lost) return;
   try { resetRun(); } catch (error) { boot.fail(error); }
@@ -1022,7 +1059,7 @@ function restart() {
 function resetRun() {
   if (shop.open || settings.open_) return;
   hud.over.hidden = true;
-  hud.bonus.classList.remove("pop");
+  notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;
   rebound=null;
@@ -1064,6 +1101,7 @@ $('oShare').addEventListener('click', async (e) => {
 addEventListener('keydown', (e) => {
   const go = e.code === 'Space' || e.code === 'Enter';
   if(go && e.target.closest?.('button'))return;
+  if (state === 'revive') { if (e.code === 'Escape') { revive.close(); gameOver(); } return; }
   if (state === 'over' && go) restart();
   else if (state === 'menu' && (go || e.code === 'ArrowUp')) startGame();
   else if (e.code === 'Escape' || e.code === 'KeyP') setPause(!gamePaused);
@@ -1253,7 +1291,7 @@ function railInput(a){
       }else if(roofJump && st.air && st.vy>0 && st.railX===lrt.runnerX){
         // Запоминаем только явный свайп влево до набора высоты над вагоном.
         leftAfterRise=true;
-      }else if(!st.air)showBonus(t('⚡ LRT · ↑ затем ← на поезд'));
+      }else if(!st.air)warn(t('⚡ LRT · ↑ затем ← на поезд'));
     }else if(a==='slide' && st.air){
       leftAfterRise=roofJump=false;
       return false;
@@ -1277,20 +1315,20 @@ function railFloor(dt){
   if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX);return 0;}
   if(!stopHint && st.railX!=null && railUntil-st.distance<Math.max(26,speed*1.7)){
     stopHint=true;
-    showBonus(t('LRT · Станция! Спуск на дорогу'));
+    warn(t('LRT · Станция! Спуск на дорогу'));
   }
   // До станции сохраняем свой путь. Спуск с соответствующей стороны эстакады.
   if(st.railX==null){
     if(!st.air){railUntil=0;return 0;}
     if(st.y<lrt.runnerY)return 0;
     switchTrack(lrt.runnerX);
-    showBonus(t('LRT · ← → Смена пути · Ещё раз — спуск'));
+    warn(t('LRT · ← → Смена пути · Ещё раз — спуск'));
   }
   const gap=trainGap(), closing=Math.max(2,speed-(lrt.tr.speed||0));
   const overTrain=gap<=0 && st.distance<=lrt.tr.hi;
   if(!stopHint && !trainHint && gap>0 && gap<closing*.73 && !st.air && st.energy>0){
     trainHint=true;
-    showBonus(roofHint());
+    warn(roofHint());
   }
   // Сначала набираем высоту и лишь затем пересекаем боковую стенку.
   if(!st.air)leftAfterRise=roofJump=false;
@@ -1300,7 +1338,7 @@ function railFloor(dt){
   }
   if(st.vy<=0)leftAfterRise=false;
   const onRoof=overTrain && Math.abs(st.x-lrt.farX)<1.38 && st.y>=lrt.roofY-.01;
-  if(!stopHint && onRoof && !aboard && st.vy<=0)showBonus(t('LRT · На крыше! → На пути'));
+  if(!stopHint && onRoof && !aboard && st.vy<=0)warn(t('LRT · На крыше! → На пути'));
   aboard=onRoof && st.vy<=0;
   if(st.railX===lrt.farX && gap<closing*.24+.8 && st.y<lrt.roofY-.01 &&
      !(roofJump && st.vy>0 && gap>closing*.22)){
@@ -1384,10 +1422,11 @@ function step(real) {
 
   if(state==='run' && avenue.classic && !railUntil){
     const ramp=track._powers.find(p=>p.y && !p.rail && !p.hinted && p.s-player.st.distance<65 && p.s>player.st.distance+20);
-    if(ramp){ramp.hinted=true;showBonus(t('LRT · ← На трамплин слева'));}
+    if(ramp){ramp.hinted=true;warn(t('LRT · ← На трамплин слева'));}
   }
   crossMedian();
   input.tick(real);
+  notices.tick(real,hud.sms.classList.contains('show'));
   tickExpress(dt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
@@ -1423,6 +1462,10 @@ function step(real) {
     if (player.st.superJump) { player.st.superJump = false; energyFx.jump(player.st.ground); audio.energyJump(); }
     if (ghostT > 0) {
       ghostT -= dt;
+      if (ghostT <= 0 && reviveGhost) {              // не «проявляемся» внутри машины
+        const b = player.hitbox();
+        if (track.hit(b.x, b.y, b.h, player.st.distance)) ghostT = .2; else reviveGhost = false;
+      }
       player.object.visible = ghostT <= 0 || Math.floor(ghostT * 12) % 2 === 0;   // мигает, пока неуязвим
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
@@ -1435,7 +1478,8 @@ function step(real) {
   } else {
     speed = endReason==='crash' ? player.coastSpeed(dt) : Math.max(0,speed-dt*14);
     deadT += dt;
-    if (state === 'dead' && deadT > 1.4) gameOver();
+    if (state === 'dead' && deadT > 1.4 && !offerRevive()) gameOver();
+    if (state === 'revive') revive.tick(real);
   }
 
   const xStreet=player.st.x;
@@ -1451,7 +1495,7 @@ function step(real) {
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   if(state==='run'){
     if(player.st.distance>=10000&&!announcedOncoming){
-      announcedOncoming=true;showBonus(t('⚠️ 10 км · Встречный поток!'));
+      announcedOncoming=true;warn(t('⚠️ 10 км · Встречный поток!'));
     }
     const stage=hardStage(player.st.distance);
     if(stage>announcedHardStage){
@@ -1494,20 +1538,20 @@ function step(real) {
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
       jamWarned = jam.from;
       const route=['↖','↑','↗'][jam.roofLane+1] || '↑';
-      showBonus(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
+      warn(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
     const rover=track.obstacles.find(o=>o.rover && !o.warned && o.s-player.st.distance<o.rover.finish+o.rover.span+4 && o.s>player.st.distance+8);
-    if(rover){rover.warned=true;showBonus(t('🤖 Робот! Прыгай или обойди'));}
+    if(rover){rover.warned=true;warn(t('🤖 Робот! Прыгай или обойди'));}
   }
   if (state === 'run' && dv.phase==='idle') {
     const taxi=!announcedTaxi&&track.obstacles.find(o=>o.taxiWeave&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
-    if(taxi){announcedTaxi=true;showBonus(t('🚕 Осторожно, такси перестраивается!'));}
+    if(taxi){announcedTaxi=true;warn(t('🚕 Осторожно, такси перестраивается!'));}
     const falling=track._powers.find(p=>p.type==='suitcase'&&!p.warned&&p.s-player.st.distance<110);
-    if(falling){falling.warned=true;showBonus(t('💼 Чемодан с деньгами падает с крыши!'));}
+    if(falling){falling.warned=true;warn(t('💼 Чемодан с деньгами падает с крыши!'));}
   }
   if (state === 'run') {
     const hb = player.hitbox();
@@ -1572,7 +1616,7 @@ function step(real) {
           finds+=1500;solved++;timeLeft+=5;
           updateEarn(true);audio.delivery();
           showBonus(pickup.completed+' +'+money(1500)+' · +5 '+t('с'));
-        }else showBonus(track.word.slice(0,track.letterIndex)+'·'.repeat(track.word.length-track.letterIndex));
+        }else showBonus(track.word.slice(0,track.letterIndex)+'·'.repeat(track.word.length-track.letterIndex),false,'word');
       }
       if (pw) runFx.burst(player.st,pw === 'kozhe' ? 'kumys' : pw);
       if (pw === 'baursak') collectBaursak();
@@ -1581,14 +1625,14 @@ function step(real) {
         player.selectRide(pw==='bike',pickup.obj.userData.spin.userData.blue);
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
-        showBonus(t(player.st.cycling?'Велосипед! Быстрее на {0} с':'Самокат! Быстрее на {0} с', SCOOTER_TIME));
+        warn(t(player.st.cycling?'Велосипед! Быстрее на {0} с':'Самокат! Быстрее на {0} с', SCOOTER_TIME));
         powerHud();
         missionDone(progress.report('scooter', 1));
       }
       if (pw === 'energy' || pw === 'kumys' || pw === 'kozhe') {
         const seconds = activateJumpBoost(ENERGY_TIME, pw === 'kozhe' ? 'kumys' : pw, pw === 'kozhe' ? pickup.obj.userData.drinkMap : undefined);
         audio.energyDrink();
-        showBonus(pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds));
+        warn(pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
@@ -1609,14 +1653,14 @@ function step(real) {
           timeLeft += 8; showBonus(t('🎁 Сыйлық! +{0} с', 8));
         } else {
           const seconds = activateJumpBoost(ENERGY_TIME);
-          showBonus(t('🎁 Сыйлық! NOMAD ENERGY {0} с', seconds));
+          warn(t('🎁 Сыйлық! NOMAD ENERGY {0} с', seconds));
         }
         missionDone(progress.report('gift', 1));
       }
       if (pw === 'cashback') {
         cashT = CASH_TIME; cashSum = 0; track.magnet(CASH_TIME);
         audio.coin(6);
-        showBonus(t('💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с', CASH_TIME));
+        warn(t('💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с', CASH_TIME));
         powerHud();
         missionDone(progress.report('cashback', 1));
       }
@@ -1760,7 +1804,7 @@ window.__game = debugMode ? {
   teleport(d) { player.st.distance = d; world.refresh(d); },
   get snowballs(){return world.snowStats;},
   god: false,
-  slowTime,
+  slowTime, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
 } : Object.freeze({
   get state(){return state;},

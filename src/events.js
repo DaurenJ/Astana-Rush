@@ -92,7 +92,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
         const closing=c.speed+(o.k!==undefined ? o.k*c.speed : o.v||0);
         return o.s<c.d+Math.max(24,1.15*closing);
       });
-      if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.bonus(t('Ветер сносит!')); }
+      if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.warn(t('Ветер сносит!')); }
     }
     if (wind.t > 5.2) {
       wind.phase = 'off'; wind.next = c.d + rnd(1800, 2700);
@@ -181,7 +181,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       return;
     }
     const near = plow.cars.reduce((m, o) => Math.min(m, o.s - c.d), 1e9);
-    if (!plow.warned && near < 70) { plow.warned = true; ui.bonus(plow.snow ? t('Снегоуборка! Объезжай по стрелке') : t('Уборка улиц! Объезжай по стрелке')); if (plow.snow) audio.horn(true); }
+    if (!plow.warned && near < 70) { plow.warned = true; ui.warn(plow.snow ? t('Снегоуборка! Объезжай по стрелке') : t('Уборка улиц! Объезжай по стрелке')); if (plow.snow) audio.horn(true); }
     const lead = plow.cars.reduce((m, o) => Math.max(m, o.s), -1e9);
     if (lead < c.d - 15 || lead > c.d + 400) { plow.cars = null; plow.next = c.d + rnd(900, 1500); }
   }
@@ -261,7 +261,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
         gov.free = leftFree ? -1 : 1;
         audio.siren(5);
         ui.sms(t('Полиция'), t(leftFree ? 'Перекрытие движения: правительственный кортеж! Освободите полосы — левая свободна ←' : 'Перекрытие движения: правительственный кортеж! Освободите полосы — правая свободна →'));
-        ui.bonus(t(leftFree ? 'Кортеж! Уйди влево ←' : 'Кортеж! Уйди вправо →'));
+        ui.warn(t(leftFree ? 'Кортеж! Уйди влево ←' : 'Кортеж! Уйди вправо →'));
       } else if (c.d > gov.next) gov.next = c.d + 80;
       return;
     }

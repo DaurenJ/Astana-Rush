@@ -13,8 +13,21 @@ export const rnd = (a = 0, b = 1) => {
 };
 
 // Короткое сообщение внизу кадра. Не занимает место подсказок доставки и бонусов.
-let node = null, timer = 0;
-export function toast(text, html = '') {
+// Сообщения идут по очереди; urgent — показать сразу (буран).
+let node = null, timer = 0, busy = false;
+const waiting = [];
+export function toast(text, html = '', urgent = false) {
+  if (urgent) { clearTimeout(timer); busy = false; waiting.unshift([text, html]); }
+  else if (waiting.length < 3) waiting.push([text, html]);
+  if (!busy) next();
+}
+export function clearToasts() { waiting.length = 0; clearTimeout(timer); busy = false; node?.classList.remove('on'); }
+function next() {
+  const m = waiting.shift();
+  busy = !!m;
+  if (m) show(...m);
+}
+function show(text, html) {
   if (!node) {
     const st = document.createElement('style');
     st.textContent = `#xToast{position:absolute;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:10px;width:max-content;max-width:88%;
@@ -31,5 +44,5 @@ export function toast(text, html = '') {
   const s = document.createElement('span'); s.textContent = text; node.append(s);
   node.classList.add('on');
   clearTimeout(timer);
-  timer = setTimeout(() => node.classList.remove('on'), 2600);
+  timer = setTimeout(() => { node.classList.remove('on'); timer = setTimeout(next, 320); }, waiting.length ? 1900 : 2600);
 }

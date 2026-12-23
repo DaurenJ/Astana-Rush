@@ -136,7 +136,7 @@ export function createWeather(scene) {
       if(storm.wait>0||!scene.fog||!dt)return;
       storm.t=0; storm.near=scene.fog.near; storm.far=scene.fog.far; storm.was.copy(scene.fog.color);
       storm.color.copy(storm.was).lerp(new THREE.Color(night?0x59688a:0xe9f0f6),.75);
-      toast(lang==='en'?'Blizzard! Watch the road':'Боран! Буран, смотри на дорогу');
+      toast(lang==='en'?'Blizzard! Watch the road':'Боран! Буран, смотри на дорогу','',true);
     }
     storm.t+=dt;
     if(storm.t>=STORM){ endStorm(); storm.wait=rnd(70,130); return; }

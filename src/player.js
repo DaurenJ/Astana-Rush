@@ -962,6 +962,17 @@ export function createPlayer(scene) {
     st.laneT = 0;
     return response;
   }
+  // второй шанс: встаёт там, где упал
+  function revive() {
+    contact=null;
+    restoreArms();clearGesture();
+    resetMotion();
+    Object.assign(st,{dead:false,tired:false,vy:0,air:st.y>st.ground+.05,dropping:false,slideAfterLand:false,slideT:0,
+      stumbleT:0,giveT:0,edgeTime:0,gliding:false,airJump:false,scooter:0,prevLane:st.lane,fromX:st.x,laneT:0});
+    m.root.rotation.set(0,0,0);
+    m.body.rotation.set(0,0,0);
+    if(hero){hero.holder.rotation.set(0,0,0);hero.holder.position.set(0,0,0);hero.holder.visible=true;}
+  }
   function reset() {
     contact=null;
     restoreArms();clearGesture();
@@ -1018,7 +1029,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, revive, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

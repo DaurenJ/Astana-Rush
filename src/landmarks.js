@@ -1250,7 +1250,7 @@ const QUIZ = [
   { make: guests.aktau, x: 32, along: true, city: 'aktau' },
   { make: guests.karagandy, x: 23, along: true, city: 'karagandy' },
   { make: guests.aktobe, x: 34, along: true, city: 'aktobe' },
-  { make: guests.pavlodar, x: 34, along: true, city: 'pavlodar' },
+  { make: guests.pavlodar, x: 27, along: true, city: 'pavlodar' },
 ];
 const POOLS = {
   left: [

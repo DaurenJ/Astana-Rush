@@ -9,6 +9,7 @@ import { createCityExtras } from './cityExtras.js';
 import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
+import { createGuests } from './guests.js';
 import { CFG, avenue } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -1221,9 +1222,13 @@ function zherAna() {
 // x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
 // Загадка «Из какого города?»: здание-гость стоит через QUIZ_AHEAD м после арок с ответами (quiz.js).
 const QUIZ_AHEAD = 92;
+const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
+  { make: guests.turkistan, x: 34, along: true, city: 'turkistan' },
+  { make: guests.aktau, x: 32, along: true, city: 'aktau' },
+  { make: guests.karagandy, x: 23, along: true, city: 'karagandy' },
 ];
 const POOLS = {
   left: [
@@ -1282,7 +1287,7 @@ export function createLandmarks(scene) {
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
   let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
-  let quizNext = Math.floor(Math.random() * QUIZ.length);      // города идут по очереди, в том числе между забегами
+  shuffle(QUIZ); let quizNext = 0;                             // города идут по очереди, в том числе между забегами
   function reset() {
     extras.reset();
     expoPlanned=keruenPlanned=false;
@@ -1663,6 +1668,7 @@ export function createLandmarks(scene) {
         const r = kind === 'stop' ? 60 : 12;
         if (from <= it.quiz.gate + r && to >= it.quiz.gate - r) return true;
       }
+      if (it.quiz && kind === 'lamp' && side === it.side && s > it.quiz.gate - 45 && s < c + 25) return true;   // фонари не заслоняют гостя
       if (c < s - 300 || c > s + 300) continue;
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + (it.quiz ? 95 : 60)) return true;
       if (kind === 'tree' && side === it.side && s > c - (it.quiz ? 170 : 80) && s < c + 40) return true;

@@ -284,7 +284,7 @@ export function createPlayer(scene) {
     const acrossCurb=avenue.classic && st.railX==null && Math.abs(st.prevLane-st.lane)===1 &&
       (Math.min(st.prevLane,st.lane)===-2 || Math.min(st.prevLane,st.lane)===-4);
     const laneTime=acrossCurb ? CFG.laneTime*Math.abs(laneX(st.prevLane)-laneX(st.lane))/CFG.laneWidth : CFG.laneTime;
-    st.laneT = Math.min(1, st.laneT + dt * (st.laneBoost || 1) / (st.railX!=null ? .29 : laneTime*motion.stepScale));
+    st.laneT = Math.min(1, st.laneT + dt / (st.railX!=null ? .29 : laneTime*motion.stepScale));
     if(st.laneT===1)motion.stepScale=1;
     const e = st.laneT * st.laneT * (3 - 2 * st.laneT);
     const target = st.railX ?? laneX(st.lane,st.distance);

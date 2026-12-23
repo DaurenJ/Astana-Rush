@@ -1087,7 +1087,7 @@ function resetRun() {
   assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   guard = 1; updateGuard(); player.object.visible = true;
-  player.st.energy = 0; energyFx.reset(); slowTime.reset(); player.st.laneBoost = 1;
+  player.st.energy = 0; energyFx.reset(); slowTime.reset();
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -1401,9 +1401,9 @@ function checkCarPass(o, st, pace, slow) {
 }
 
 function step(real) {
-  // бауырсақ: весь мир живёт в замедленном времени, управление и камера — в настоящем
-  const timeK = slowTime.tick(real, state === 'run'), dt = real * timeK;
-  player.st.laneBoost = 1 / timeK;
+  // бауырсақ: медленнее идут только часы (забег и срочный заказ); герой и машины — в обычном темпе,
+  // иначе встречи с машинами сместятся и свободный проход может закрыться
+  const dt = real, clockDt = real * slowTime.tick(real, state === 'run');
   if (slowTime.ended) audio.slowOff();
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked){input.clear();crossingRequest=null;}
@@ -1427,7 +1427,7 @@ function step(real) {
   crossMedian();
   input.tick(real);
   notices.tick(real,hud.sms.classList.contains('show'));
-  tickExpress(dt);
+  tickExpress(clockDt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
     speed = 0;
@@ -1470,7 +1470,7 @@ function step(real) {
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
-    else if(dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= dt;
+    else if(dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt;
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
     const sec = Math.ceil(timeLeft);

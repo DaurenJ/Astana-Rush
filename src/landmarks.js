@@ -1251,6 +1251,10 @@ const QUIZ = [
   { make: guests.karagandy, x: 23, along: true, city: 'karagandy' },
   { make: guests.aktobe, x: 34, along: true, city: 'aktobe' },
   { make: guests.pavlodar, x: 27, along: true, city: 'pavlodar' },
+  { make: guests.baikonyr, x: 33, along: true, city: 'baikonyr' },
+  { make: guests.semey, x: 37, along: true, city: 'semey' },
+  { make: guests.atyrau, x: 31, along: true, city: 'atyrau' },
+  { make: guests.taraz, x: 30, along: true, city: 'taraz' },
 ];
 const POOLS = {
   left: [
@@ -1393,7 +1397,7 @@ export function createLandmarks(scene) {
       if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen
         ? it.s > gate - 165 && it.s < gate + 210 : Math.abs(it.s - s) < 105))) continue;
       const guest = QUIZ[quizNext++ % QUIZ.length];
-      plan.push({ ...guest, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: guest.city, done: false } });
+      plan.push({ ...guest, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: guest.city, done: false, place: objs.get(guest.make).obj.userData.ru } });
       plan.sort((a, b) => a.s - b.s);
       return;
     }

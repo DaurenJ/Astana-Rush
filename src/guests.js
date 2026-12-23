@@ -384,5 +384,178 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     root.userData = { h: 50, name: 'ПАВЛОДАР', ru: 'Часовая башня почтамта' };
     return root;
   }
-  return { turkistan, aktau, karagandy, aktobe, pavlodar };
+  // стержень между двумя точками
+  const rod = (put, m, a, b, r, to, r2 = r, n = 6) => { const A = V(...a), B = V(...b), d = B.clone().sub(A), o = put(new THREE.CylinderGeometry(r2, r, d.length(), n), m, 0, 0, 0, 0, to); o.position.copy(A).lerp(B, .5); o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); return o; };
+  const plate = (text, bg, fg) => canvasTex(512, 128, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; let s = 96; do x.font = `900 ${s}px system-ui, sans-serif`; while (x.measureText(text).width > w - 40 && (s -= 4) > 30); x.fillText(text, w / 2, h / 2 + 4); });
+
+  // ---------- Байқоңыр: ракета «Союз» на старте ----------
+  // Четыре боковых блока, оранжевые низы, башенка спасения; вокруг раскрытые «лепестки» и две
+  // фермы обслуживания, как на Гагаринском старте; сухая степь.
+  function baikonyr() {
+    const g = new THREE.Group(), { put, box, cyl, lathe } = kit(g);
+    const pale = paint({ color: 0xe9edf0, roughness: .45 }, .3), grey = paint({ color: 0x8d9aa3, roughness: .5, metalness: .2 }, .25), orange = paint({ color: 0xe8691f, roughness: .5 }, .38), dark = paint({ color: 0x2b333b, roughness: .5, metalness: .4 }, .2);
+    const conc = paint({ color: 0xb9b4a9, roughness: .95 }), iron = paint({ color: 0x3f7f9c, roughness: .6, metalness: .3 }, .28), yellow = paint({ color: 0xf2b52b, roughness: .5 }, .35), lamp = M({ color: 0xfff3cf, emissive: 0xffd98a, emissiveIntensity: .8 }); lamp.userData.led = true; lamp.userData.glow = 1;
+    const sand = season(0xd2b27c, 0xeef3f7), B = 6.2;
+    cyl(25, 25.4, .34, 40, sand, 0, .15, 0);
+    // стартовый стол с газоходом
+    box(22, 4, 19, conc, 0, 2, -2); box(9, 4.2, 5, dark, 0, 2, 6); for (const s of [-1, 1]) { const o = box(1, 6, 8, conc, s * 5.2, 2.2, 10); o.rotation.x = .22; }
+    cyl(6.4, 6.4, .7, 32, grey, 0, 4.4, 0); cyl(5.2, 5.2, .5, 32, dark, 0, 4.9, 0);
+    // центральный блок, третья ступень, обтекатель, система спасения
+    const T = (y) => B + y;
+    lathe([[1.3, T(0)], [1.35, T(3)], [1.35, T(14)], [1.9, T(20)], [1.75, T(22)], [1.7, T(23)]], 24, pale, 0, 0, 0);
+    cyl(1.42, 1.42, 2.4, 24, orange, 0, T(1.4), 0); cyl(1.78, 1.88, .7, 24, dark, 0, T(21.4), 0);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; rod(put, grey, [Math.cos(a) * 1.6, T(22.8), Math.sin(a) * 1.6], [Math.cos(a + .39) * 1.6, T(24.2), Math.sin(a + .39) * 1.6], .07); }
+    cyl(1.68, 1.68, 7, 24, pale, 0, T(27.6), 0); cyl(1.71, 1.71, .9, 24, orange, 0, T(25), 0); cyl(1.71, 1.71, .5, 24, grey, 0, T(30.6), 0);
+    lathe([[1.7, T(31)], [2.05, T(32)], [2.05, T(36.4)], [1.7, T(38)], [.75, T(40)], [.42, T(40.8)]], 24, pale, 0, 0, 0); cyl(2.08, 2.08, .5, 24, orange, 0, T(32.6), 0);
+    cyl(.36, .42, 3.6, 10, grey, 0, T(42.4), 0); cyl(.62, .5, .8, 10, dark, 0, T(43.6), 0); cyl(0, .34, 1.6, 10, pale, 0, T(45), 0);
+    const flag = skin(plate('ҚАЗАҚСТАН', '#19a9c4', '#ffe27a'), { roughness: .5 }, .5); const fl = put(new THREE.PlaneGeometry(5, 1.2), flag, -.4, T(27.6), 1.72); fl.rotation.z = Math.PI / 2;
+    // боковые блоки
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4, P = new THREE.Group(); P.rotation.y = -a; g.add(P);
+      const L = rod(put, pale, [2.55, T(.2), 0], [1.75, T(16.4), 0], 1.42, P, .42, 18); L.scale.x = 1;
+      rod(put, orange, [2.53, T(.1), 0], [2.38, T(3.2), 0], 1.46, P, 1.28, 18); rod(put, grey, [2.12, T(9), 0], [2.08, T(9.8), 0], 1.0, P, .95, 18); put(new THREE.ConeGeometry(.45, 1.7, 14), dark, 1.68, T(17), 0, 0, P);
+      for (const [dx, dz] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) put(new THREE.CylinderGeometry(.24, .42, 1, 10), dark, 2.55 + dx, T(-.4), dz, 0, P);
+      // «тюльпан»: отведённые опорные фермы
+      const Q = new THREE.Group(); Q.rotation.y = -(i * Math.PI / 2); g.add(Q);
+      for (const s of [-.7, .7]) { rod(put, yellow, [5, 4.6, s], [7.2, 20, s * .6], .2, Q); rod(put, yellow, [7.4, 4.6, s], [7.2, 20, s * .6], .16, Q); for (let k = 0; k < 6; k++) rod(put, yellow, [5 + k * .36, 5 + k * 2.5, s], [7.4 - k * .03, 6.6 + k * 2.4, s], .09, Q); }
+      put(new THREE.BoxGeometry(1.6, 1.4, 2.4), dark, 7.2, 20.4, 0, 0, Q);
+    }
+    // две фермы обслуживания, отведены в стороны
+    for (const s of [-1, 1]) {
+      const P = new THREE.Group(); P.position.set(s * 11.5, 4, -4.5); P.rotation.z = -s * .16; g.add(P);
+      for (const x of [-1.6, 1.6]) for (const z of [-1.6, 1.6]) rod(put, iron, [x, 0, z], [x, 30, z], .22, P);
+      for (let k = 0; k <= 7; k++) { const y = 2 + k * 4; put(new THREE.BoxGeometry(4.2, .28, 4.2), iron, 0, y, 0, 0, P); put(new THREE.BoxGeometry(2.6, .2, 3), grey, -s * 2.8, y, 0, 0, P); if (k < 7) for (const z of [-1.6, 1.6]) { rod(put, iron, [-1.6, y, z], [1.6, y + 4, z], .1, P); rod(put, iron, [1.6, y, z], [-1.6, y + 4, z], .1, P); } }
+    }
+    // молниеотводы и прожекторы
+    for (const [x, z, h] of [[-15, -12, 46], [17, -13, 48], [-14, 11, 15], [15.5, 11, 15]]) {
+      for (const [dx, dz] of [[-1, -1], [1, -1], [0, 1.2]]) rod(put, h > 20 ? pale : grey, [x + dx, 0, z + dz], [x, h, z], .13);
+      for (let k = 1; k < 7; k++) cyl(.05 + (1 - k / 7) * 1.05, .05 + (1 - k / 7) * 1.05, .14, 3, k % 2 ? orange : pale, x, h * k / 7, z);
+      if (h < 20) { box(3.2, 1.6, .5, dark, x, h, z, x < 0 ? .7 : -.7); for (let k = -1; k < 2; k++) put(new THREE.SphereGeometry(.42, 8, 6), lamp, x + k, h, z + .45); }
+    }
+    for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 17 + i % 7; put(new THREE.IcosahedronGeometry(.45 + i % 3 * .16, 0), season0(), Math.cos(a) * r, .5, Math.sin(a) * r); }
+    g.userData = { h: 54, name: 'БАЙҚОҢЫР', ru: 'Ракета «Союз» на космодроме' };
+    return g;
+  }
+  let bushM = null; const season0 = () => (bushM ||= season(0x8f9a5c, 0xe9eff3, { flatShading: true }));
+
+  // ---------- Семей: подвесной мост через Иртыш ----------
+  // Два светлых портальных пилона, провисающие канаты с подвесками, тонкое полотно над рекой.
+  function semey() {
+    const root = new THREE.Group(), g = new THREE.Group(), { put, box, cyl } = kit(g);
+    g.rotation.y = .3; root.add(g);
+    const steel = paint({ color: 0xdfe6ea, roughness: .5 }, .32), deckM = paint({ color: 0xaab6bd, roughness: .7 }, .25), cableM = paint({ color: 0xc4ced4, roughness: .5, metalness: .2 }, .4), conc = paint({ color: 0xbdb8ad, roughness: .95 }), asphalt = paint({ color: 0x4b5157, roughness: 1 });
+    const lamp = M({ color: 0xfff6dc, emissive: 0xffe0a0, emissiveIntensity: .8 }); lamp.userData.led = true; lamp.userData.glow = 1;
+    const red = paint({ color: 0xe03a2e, roughness: .5, emissive: 0x7a0f08, emissiveIntensity: .5 }, .7);
+    const river = paint({ color: 0x2f7fb0, roughness: .12, metalness: .3 }, .1), foam = paint({ color: 0xd9eef8, roughness: .7 }, .12), bank = season(0x7aa858, 0xf0f5f9), sandM = season(0xd8c79a, 0xeef3f7);
+    const X1 = -5, X2 = 31, DY = 10, PH = 42, HZ = 3.6;
+    // река течёт под мостом, набережные по краям
+    const w = kit(root); w.box(104, .3, 46, river, 33, .22, 4); w.box(110, .22, 52, sandM, 33, .2, 4);
+    for (let i = 0; i < 14; i++) w.box(7 + i % 4 * 4, .05, .32, foam, -14 + (i * 23) % 88, .4, -12 + (i * 11) % 38);
+    for (const [x, dir] of [[X1, -1], [X2, 1]]) {
+      for (const z of [-HZ - .9, HZ + .9]) { cyl(2, 2.4, 5, 16, conc, x, 2, z); const l = box(2.3, PH - 3, 2, steel, x, 3 + (PH - 3) / 2, z); l.rotation.x = z > 0 ? -.012 : .012; box(2.7, 1.1, 2.4, steel, x, PH + .4, z); put(new THREE.SphereGeometry(.4, 8, 6), red, x, PH + 1.4, z); }
+      for (const [y, h] of [[DY - 1.4, 2], [27, 2.2], [PH - 2, 2.8]]) box(1.9, h, HZ * 2 + 2, steel, x, y, 0);
+      box(5, 9.6, 10, conc, x + dir * 14, 4.8, 0);
+    }
+    box(X2 - X1 + 30, 1.1, 8.8, deckM, (X1 + X2) / 2, DY, 0); box(X2 - X1 + 30, .12, 7.4, asphalt, (X1 + X2) / 2, DY + .62, 0);
+    const mid = (X1 + X2) / 2, half = (X2 - X1) / 2, sag = (x) => DY + 2.4 + (PH - DY - 2.2) * ((x - mid) / half) ** 2;
+    for (const z of [-HZ - .5, HZ + .5]) {
+      const pts = []; for (let i = 0; i <= 28; i++) { const x = X1 + (X2 - X1) * i / 28; pts.push(V(x, sag(x), z)); }
+      put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, .3, 7), cableM);
+      for (const [x, dir] of [[X1, -1], [X2, 1]]) { rod(put, cableM, [x, PH + .2, z], [x + dir * 14, DY + .4, z], .3); for (let i = 1; i < 6; i++) { const k = i / 6; rod(put, cableM, [x + dir * 14 * k, PH + .2 + (DY + .4 - PH - .2) * k, z], [x + dir * 14 * k, DY + .4, z], .085); } }
+      for (let i = 1; i < 21; i++) { const x = X1 + (X2 - X1) * i / 21; rod(put, cableM, [x, sag(x), z], [x, DY + .4, z], .085); }
+      box(X2 - X1 + 30, .16, .16, steel, mid, DY + 1.7, z - Math.sign(z) * .7); box(X2 - X1 + 30, .12, .12, steel, mid, DY + 1.2, z - Math.sign(z) * .7);
+      for (let i = 0; i < 10; i++) { const x = X1 - 12 + i * 6.6; cyl(.09, .12, 5, 5, steel, x, DY + 3, z - Math.sign(z) * .7); put(new THREE.SphereGeometry(.34, 8, 6), lamp, x, DY + 5.6, z - Math.sign(z) * .7); }
+    }
+    // машинки на мосту и сосновый бор на берегу
+    const cars = [0xe5483b, 0xf2c230, 0xf4f4f1, 0x2f74c9].map((c) => paint({ color: c, roughness: .4 }, .3)), win = paint({ color: 0x26323c, roughness: .3 });
+    for (let i = 0; i < 9; i++) { const x = X1 + 3 + i * 4.2, z = i % 2 ? 1.8 : -1.8; box(2.6, .8, 1.3, cars[i % 4], x, DY + 1.2, z); box(1.4, .6, 1.15, win, x - .1, DY + 1.85, z); }
+    const fir = season(0x2c6b46, 0x4f7d6b, { flatShading: true }), trunk = paint({ color: 0x8a5a3c, roughness: 1 });
+    w.box(116, .5, 26, bank, 33, .3, -36);
+    for (let i = 0; i < 22; i++) { const x = -18 + i * 4.8, z = -30 - (i * 7) % 12, h = 7 + i % 4; w.cyl(.18, .28, h * .6, 6, trunk, x, h * .3, z); const o = w.put(new THREE.IcosahedronGeometry(1, 1), fir, x, h * .78, z, i); o.scale.set(h * .24, h * .3, h * .24); }
+    root.userData = { h: 46, name: 'СЕМЕЙ', ru: 'Подвесной мост через Иртыш' };
+    return root;
+  }
+
+  // ---------- Атырау: мост между Европой и Азией через Жайық ----------
+  // Бетонный мост над рекой, у концов белые беседки-ротонды с надписями частей света.
+  function atyrau() {
+    const root = new THREE.Group(), g = new THREE.Group(), { put, box, cyl, lathe } = kit(g);
+    g.rotation.y = .1; g.position.z = -9; root.add(g);
+    const conc = paint({ color: 0xd9d5cb, roughness: .9 }, .18), white = paint({ color: 0xf8f6f0, roughness: .5 }, .34), blue = paint({ color: 0x1f8fc8, roughness: .35, metalness: .1 }, .45), gold = GOLD(); gold.userData.led = true; gold.userData.glow = .5;
+    const river = paint({ color: 0x3b86ad, roughness: .12, metalness: .3 }, .1), foam = paint({ color: 0xdcf0f8, roughness: .7 }, .12), asphalt = paint({ color: 0x4b5157, roughness: 1 }), rail = paint({ color: 0x2b7fae, roughness: .5, metalness: .2 }, .25);
+    const lamp = M({ color: 0xfff6dc, emissive: 0xffe0a0, emissiveIntensity: .8 }); lamp.userData.led = true; lamp.userData.glow = 1;
+    const grass = season(0x74a653, 0xf0f5f9), quay = season(0xcfc6b6, 0xe8edf1), w = kit(root);
+    w.box(96, .3, 34, river, 30, .22, -9); for (let i = 0; i < 13; i++) w.box(6 + i % 4 * 4, .05, .32, foam, -12 + (i * 23) % 80, .4, -22 + (i * 11) % 27);
+    // мост: плавно выгнутое полотно, парные опоры
+    const L = 62, X0 = -15, arch = (k) => 8.5 + 4.6 * (1 - (2 * k - 1) ** 2);
+    for (let i = 0; i < 20; i++) { const a = i / 20, b = (i + 1) / 20, xa = X0 + L * a, xb = X0 + L * b, ang = Math.atan2(arch(b) - arch(a), xb - xa), len = Math.hypot(xb - xa, arch(b) - arch(a)) + .12;
+      for (const [h, d, m, dy] of [[1.3, 8.4, conc, 0], [.14, 7.2, asphalt, .72], [.5, 9, white, .3]]) { const o = box(len, h, d, m, (xa + xb) / 2, (arch(a) + arch(b)) / 2 + dy, 0); o.rotation.z = ang; if (m === white) { o.scale.z = 1; } }
+      for (const z of [-4.3, 4.3]) { const o = box(len, .14, .14, rail, (xa + xb) / 2, (arch(a) + arch(b)) / 2 + 1.75, z); o.rotation.z = ang; box(.14, 1.3, .14, rail, xa, arch(a) + 1.15, z); } }
+    for (const k of [0, 1]) box(3.4, arch(k) + .4, 9.4, conc, X0 + L * k, arch(k) / 2, 0);
+    for (const k of [.2, .5, .8]) for (const z of [-2.6, 2.6]) cyl(1, 1.25, arch(k), 14, conc, X0 + L * k, arch(k) / 2 - .3, z);
+    for (let i = 1; i < 8; i++) { const k = i / 8; for (const z of [-4.1, 4.1]) { cyl(.09, .13, 5, 6, white, X0 + L * k, arch(k) + 3.2, z); put(new THREE.SphereGeometry(.4, 10, 7), lamp, X0 + L * k, arch(k) + 5.8, z); } }
+    // ротонды и щиты «ЕУРОПА» и «АЗИЯ»
+    for (const [x, z, kk, ru] of [[-11, 14, 'ЕУРОПА', 'EUROPE'], [18, 14, 'АЗИЯ', 'ASIA']]) {
+      const P = new THREE.Group(); P.position.set(x, 0, z); P.rotation.y = -.12; root.add(P); const S = .95; P.scale.setScalar(S);
+      const c = (r1, r0, h, n, m, X, Y, Z) => put(new THREE.CylinderGeometry(r1, r0, h, n), m, X, Y, Z, 0, P);
+      c(7.6, 8, .6, 36, quay, 0, .5, 0); c(6.4, 6.7, .5, 36, white, 0, 1, 0); c(5.6, 5.8, .4, 36, white, 0, 1.4, 0);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8, X = Math.cos(a) * 4.6, Z = Math.sin(a) * 4.6; c(.42, .5, 9, 14, white, X, 6, Z); c(.72, .5, .5, 14, white, X, 10.6, Z); c(.6, .7, .4, 14, white, X, 1.8, Z); }
+      c(5.5, 5.4, 1.5, 40, white, 0, 11.6, 0); c(5.75, 5.75, .35, 40, gold, 0, 12.5, 0);
+      put(new THREE.LatheGeometry([[5.3, 0], [5.1, 1.5], [4.2, 3.2], [2.6, 4.6], [.8, 5.4], [0, 5.5]].map(([r, y]) => new THREE.Vector2(r, y)), 40), blue, 0, 12.6, 0, 0, P); c(.08, .3, 2.6, 8, gold, 0, 19.2, 0); put(new THREE.SphereGeometry(.45, 10, 8), gold, 0, 18.5, 0, 0, P);
+      const sign = skin(plate(kk, '#123f63', '#ffffff'), { roughness: .5 }, .7), sign2 = skin(plate(ru, '#f2b83a', '#12304a'), { roughness: .5 }, .6);
+      put(new THREE.BoxGeometry(11.4, 4.3, .4), white, 0, 5.7, 5.7, 0, P); put(new THREE.PlaneGeometry(10.8, 2.6), sign, 0, 6.4, 5.93, 0, P); put(new THREE.PlaneGeometry(10.8, 1.1), sign2, 0, 4.3, 5.93, 0, P);
+      for (const X of [-5, 5]) c(.18, .18, 4, 8, white, X, 2.8, 5.6);
+    }
+    // набережная и зелень
+    w.box(110, .6, 20, grass, 34, .3, -36); const leaf = leaves(), trunk = paint({ color: 0x6d5a48, roughness: 1 });
+    for (let i = 0; i < 20; i++) w.tree(leaf, trunk, -14 + i * 5, -31 - (i * 7) % 10, 6 + i % 4);
+    for (const [x, z, h, W] of [[20, -48, 20, 13], [38, -52, 27, 15], [58, -49, 17, 18], [2, -51, 15, 14]]) { const m = lit(arcade(5, 5, '#e9dfcc', '#6d8ba0', '#f7f2e6', false), arcade(5, 5, '', '', '', true), { roughness: .8 }); w.box(W, h, 9, m, x, h / 2, z); w.box(W + .8, .7, 9.8, blue, x, h + .2, z); }
+    root.userData = { h: 30, name: 'АТЫРАУ', ru: 'Мост между Европой и Азией' };
+    return root;
+  }
+
+  // ---------- Тараз: мавзолей Айша-бибі ----------
+  // Куб из резной терракоты, по углам сужающиеся кверху колонны, стрельчатая ниша и высокий
+  // шестнадцатигранный шатёр. Вокруг розы: сюда приезжают молодожёны.
+  function taraz() {
+    const root = new THREE.Group(), g = new THREE.Group(), { put, box, cyl } = kit(g);
+    g.rotation.y = -.55; g.scale.setScalar(1.12); root.add(g);
+    const carve = (rx, ry, kind) => canvasTex(256, 256, (x, w, h) => {
+      x.fillStyle = '#c98f5c'; x.fillRect(0, 0, w, h);
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const X = c * 32 + 16, Y = r * 32 + 16; x.save(); x.translate(X, Y);
+        x.fillStyle = (r + c) % 2 ? '#d9a673' : '#d19a66'; x.fillRect(-15, -15, 30, 30); x.fillStyle = '#8a552f';
+        if (kind || (r + c) % 2) { for (let k = 0; k < 4; k++) { x.rotate(Math.PI / 2); x.beginPath(); x.moveTo(0, -2); x.quadraticCurveTo(8, -6, 0, -13); x.quadraticCurveTo(-8, -6, 0, -2); x.fill(); } } else { x.rotate(Math.PI / 4); x.fillRect(-9, -9, 18, 18); x.fillStyle = '#e4b684'; x.fillRect(-5, -5, 10, 10); x.fillStyle = '#8a552f'; x.fillRect(-2, -2, 4, 4); }
+        x.restore();
+      }
+    }, rx, ry);
+    const wall = skin(carve(3, 3), { roughness: .95 }, .36), col = skin(carve(3, 4, 1), { roughness: .95 }, .36), bandM = skin(carve(8, .6, 1), { roughness: .95 }, .36);
+    const clay = paint({ color: 0xcf9a68, roughness: 1, flatShading: true }, .22), clay2 = paint({ color: 0xb57f4e, roughness: 1 }, .2), dark = paint({ color: 0x5a3520, roughness: 1 }), stone = paint({ color: 0xd9cdb8, roughness: .95 });
+    const W = 16, H = 15;
+    box(W + 9, .7, W + 9, stone, 0, .5, 0); box(W + 6, .7, W + 6, stone, 0, 1.1, 0);
+    box(W, H, W, wall, 0, 1.4 + H / 2, 0); box(W + .6, 1.5, W + .6, bandM, 0, H + .4, 0); box(W + 1, .45, W + 1, clay2, 0, H + 1.4, 0); box(W + .5, 1.2, W + .5, clay2, 0, 2, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * W / 2, z = sz * W / 2;
+      cyl(2, 2.75, 7.6, 22, col, x, 5.2, z); cyl(2.35, 2, .7, 22, clay2, x, 9.3, z); cyl(1.75, 2.1, 5.6, 22, col, x, 12.4, z); cyl(2.35, 1.75, 1.3, 22, clay2, x, 15.8, z); cyl(2.1, 2.3, .5, 22, clay, x, 16.7, z);
+    }
+    for (let k = 0; k < 4; k++) {
+      const F = new THREE.Group(); F.rotation.y = k * Math.PI / 2; g.add(F);
+      const s = new THREE.Shape(); s.moveTo(-4.7, 0); s.lineTo(4.7, 0); s.lineTo(4.7, 12.4); s.lineTo(-4.7, 12.4); s.closePath();
+      const a = new THREE.Path(); a.moveTo(-3.1, .02); a.lineTo(-3.1, 6); a.quadraticCurveTo(-2.9, 9.2, 0, 11); a.quadraticCurveTo(2.9, 9.2, 3.1, 6); a.lineTo(3.1, .02); a.closePath(); s.holes.push(a);
+      const e = new THREE.ExtrudeGeometry(s, { depth: .9, bevelEnabled: false, curveSegments: 10 }), uv = e.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 7, uv.getY(i) / 7);
+      put(e, col, 0, 1.4, W / 2, 0, F); put(new THREE.PlaneGeometry(6.2, 11), bandM, 0, 6.9, W / 2 + .08, 0, F); put(new THREE.BoxGeometry(2.3, 4.6, .3), dark, 0, 3.7, W / 2 + .15, 0, F); put(new THREE.BoxGeometry(2.9, .4, .5), clay2, 0, 6.2, W / 2 + .2, 0, F);
+    }
+    // барабан и гранёный шатёр
+    cyl(6.7, 7.1, 2.6, 16, clay, 0, H + 2.7, 0); cyl(6.95, 6.95, .5, 16, clay2, 0, H + 4.1, 0); cyl(6.2, 6.5, 1.8, 16, wall, 0, H + 5.2, 0); cyl(6.7, 6.5, .4, 16, clay2, 0, H + 6.2, 0);
+    { const tent = new THREE.ConeGeometry(6.4, 12.5, 32, 1), p = tent.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 - .06 * (Math.round(a / (Math.PI / 16)) & 1); if (p.getY(i) < 0) { p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } } put(tent, clay, 0, H + 12.6, 0); }
+    cyl(.1, .22, 1.8, 6, clay2, 0, H + 19.4, 0);
+    // розы, дорожка, деревья
+    const r = kit(root), pave = season(0xdccfb4, 0xe8edf1), bush = season(0x3f7f3c, 0xe2ecf1), rose = season(0xd93a55, 0xf4f8fb), pink = season(0xf3a1b5, 0xf4f8fb), leaf = leaves(), trunk = paint({ color: 0x6d5a48, roughness: 1 });
+    r.cyl(22, 22.3, .34, 48, pave, 0, .14, 0);
+    for (let i = 0; i < 44; i++) { const a = Math.PI * .12 + i / 44 * Math.PI * 1.25, x = Math.cos(a) * 20, z = Math.sin(a) * 20; r.put(new THREE.SphereGeometry(.85, 7, 5), bush, x, .6, z); for (const [dx, dz] of [[.35, .4], [-.4, .35], [0, .7]]) r.put(new THREE.SphereGeometry(.36, 6, 4), (i + dx > 0 && i % 2) ? rose : pink, x + dx, 1.25, z + dz); }
+    for (let i = 0; i < 13; i++) r.tree(leaf, trunk, -14 + i * 5.2, -24 - (i % 3) * 4, 8 + i % 4);
+    root.userData = { h: 40, name: 'ТАРАЗ', ru: 'Мавзолей Айша-Биби' };
+    return root;
+  }
+  return { turkistan, aktau, karagandy, aktobe, pavlodar, baikonyr, semey, atyrau, taraz };
 }

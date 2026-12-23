@@ -4,7 +4,7 @@
 // Место загадки выбирает landmarks.js (planQuiz), дорогу перед арками освобождает track (setDeliveryCheck).
 import * as THREE from 'three';
 import { CFG, avenue, laneX } from './config.js';
-import { lang } from './i18n.js';
+import { lang, t } from './i18n.js';
 import { rnd } from './extrasState.js';
 
 const en = lang === 'en';
@@ -12,19 +12,22 @@ const en = lang === 'en';
 const CITY = {
   almaty: ['Алматы', 'Almaty'], shymkent: ['Шымкент', 'Shymkent'], karagandy: ['Қарағанды', 'Karaganda'],
   taraz: ['Тараз', 'Taraz'], aktau: ['Ақтау', 'Aktau'], turkistan: ['Түркістан', 'Turkistan'],
+  baikonyr: ['Байқоңыр', 'Baikonur'], semey: ['Семей', 'Semey'], atyrau: ['Атырау', 'Atyrau'],
   aktobe: ['Ақтөбе', 'Aktobe'], pavlodar: ['Павлодар', 'Pavlodar'], oskemen: ['Өскемен', 'Oskemen'],
 };
 const cityName = (id) => CITY[id][en ? 1 : 0];
 const SHOW = 135;                                     // за сколько метров появляется вопрос
 
 const css = `#quiz{display:none;position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;box-sizing:border-box;width:min(94%,372px);color:#fff;text-align:center;pointer-events:none}
-#quiz.show{display:block} #game:has(#quiz.show) #xToast{bottom:calc(134px + env(safe-area-inset-bottom))}
+#quiz.show{display:block} #game:has(#quiz.show) #xToast{bottom:calc(134px + env(safe-area-inset-bottom))} #game:has(#quiz.done) #xToast{bottom:calc(184px + env(safe-area-inset-bottom))} #game:has(#quiz.after) #xToast{bottom:calc(114px + env(safe-area-inset-bottom))}
 #game:is(.menu,:has(#over:not([hidden])),:has(#revive:not([hidden]))) #quiz{display:none}
 #quiz .qcard{padding:8px 9px 9px;border-radius:20px;background:linear-gradient(#0d3b60f2,#06203af2);border:1px solid #a2edff55;box-shadow:0 8px 22px #00152b66;animation:qIn .32s cubic-bezier(.2,.9,.3,1.25)}
 @keyframes qIn{from{opacity:0;transform:translateY(24px)}}
 #quiz .q{font-weight:900;font-size:17px;line-height:1.25}
 #quiz .q small{font-size:13px;font-weight:600;color:#bfe0f2}
 #quiz .bar{height:3px;margin:6px 4px 8px;border-radius:2px;background:#ffffff26;overflow:hidden}#quiz .bar i{display:block;height:100%;background:#ffd052;transform-origin:left}
+#quiz .q em{display:block;font-style:normal;font-size:15px;line-height:1.3;color:#ffe08a}#quiz .q em+em{font-size:13px;color:#cfe6f5}
+#quiz.after :is(.a,.bar){display:none}#quiz.after .q{padding:3px 0 2px}
 #quiz .a{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #quiz .a span{--c:#2fd3e0;display:grid;place-items:center;min-height:46px;box-sizing:border-box;padding:6px 4px;border-radius:13px;background:#ffffff12;border:2px solid var(--c);color:#fff;font-weight:900;font-size:clamp(14px,4.4cqw,18px);line-height:1.15;white-space:nowrap;transition:transform .12s,background .12s}
 #quiz .a span+span{--c:#ffb52e}
@@ -76,6 +79,23 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   const RUN = 30;
+  // табличка у дороги: город и название места, появляется после ответа
+  const SIGN = 62, sc = document.createElement('canvas'); sc.width = 1024; sc.height = 400;
+  const signMap = new THREE.CanvasTexture(sc); signMap.colorSpace = THREE.SRGBColorSpace; signMap.anisotropy = 8;
+  const sign = new THREE.Group(); sign.visible = false; scene.add(sign);
+  {
+    const put = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); sign.add(o); };
+    const wood = new THREE.MeshStandardMaterial({ color: 0xf2b83a, roughness: .35, metalness: .4, emissive: 0x5a3a00, emissiveIntensity: .5 });
+    put(new THREE.BoxGeometry(7.3, 3.05, .22), wood, 0, 4.1, 0); put(new THREE.PlaneGeometry(7, 2.75), new THREE.MeshBasicMaterial({ map: signMap }), 0, 4.1, .13);
+    for (const x of [-2.7, 2.7]) put(new THREE.CylinderGeometry(.13, .17, 2.8, 8), wood, x, 1.4, 0);
+  }
+  function printSign(city, lines) {
+    const x = sc.getContext('2d'), fit = (s, px, y, color) => { do x.font = `900 ${px}px system-ui, sans-serif`; while (x.measureText(s).width > 950 && (px -= 3) > 28); x.fillStyle = color; x.fillText(s, 512, y); };
+    x.fillStyle = '#0b3355'; x.fillRect(0, 0, 1024, 400); x.textAlign = 'center'; x.textBaseline = 'middle';
+    const two = lines.length > 1;
+    fit(city.toUpperCase(), 150, two ? 108 : 135, '#ffffff'); fit(lines[0], 76, two ? 242 : 288, '#ffe08a'); if (two) fit(lines[1], 58, 334, '#bfe0f2');
+    signMap.needsUpdate = true;
+  }
   const arches = TINT.map((color) => {
     const g = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ color, roughness: .45, emissive: color, emissiveIntensity: .22 });
     const add = (geo, m, y, sx, sy, sz, to = g) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.scale.set(sx, sy, sz); to.add(o); return o; };
@@ -128,7 +148,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
 
   let cur = null, right = 0, prev = -1, hold = 0;
   function start(q) {
-    cur = q; hold = 0; line.innerHTML = ASK;
+    cur = q; hold = 0; line.innerHTML = ASK; ui.classList.remove('after', 'done');
     const others = Object.keys(CITY).filter((id) => id !== q.city);
     const other = others[Math.floor(rnd(0, others.length)) % others.length];
     right = rnd() < .5 ? 0 : 1;
@@ -137,12 +157,15 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
     pills.forEach((p, i) => { p.textContent = i ? q.names[i] + ' →' : '← ' + q.names[i]; p.className = ''; });
   }
   function finish(pick) {
-    cur.done = true; hold = 2.4;
+    cur.done = true; hold = 2.6; ui.classList.add('done');
     pills.forEach((p, i) => { p.textContent = (i === right ? '✓ ' : '') + cur.names[i]; p.className = i === right ? 'right' : i === pick ? 'wrong' : ''; });
     print(arches[right], cur.names[right], '#13804a');
-    line.textContent = onAnswer(pick < 0 ? 'skip' : pick === right ? 'right' : 'wrong', cityName(cur.city));
+const result = onAnswer(pick < 0 ? 'skip' : pick === right ? 'right' : 'wrong', cityName(cur.city)), lines = t(cur.place).split(' · ');
+    line.textContent = result;
+    for (const s of lines) { const e = document.createElement('em'); e.textContent = s; line.append(e); }
+    printSign(cityName(cur.city), lines);
   }
-  function reset() { cur = null; prev = -1; hold = 0; root.visible = false; ui.classList.remove('show'); }
+  function reset() { cur = null; prev = -1; hold = 0; root.visible = sign.visible = false; ui.classList.remove('show'); }
   // lane — полоса курьера; away — бежит по эстакаде LRT и арки не касается
   function update(dt, { d, running, lane, away }) {
     if (!cur) {
@@ -159,8 +182,13 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
         if (running && prev >= 0 && prev < cur.gate && d >= cur.gate) finish(pick);
         else bar.style.transform = `scaleX(${THREE.MathUtils.clamp(ahead / SHOW, 0, 1)})`, pills.forEach((p, i) => p.classList.toggle('on', i === pick));
       } else hold -= dt;
-      ui.classList.toggle('show', running && (cur.done ? hold > 0 : ahead < SHOW));
-      if (cur.done && hold <= 0 && ahead < -8) { cur = null; root.visible = false; }
+      // после ответа название остаётся на экране, пока бежим мимо
+      const beside = cur.done && ahead > -88;
+      if (cur.done && hold <= 0 && !ui.classList.contains('after')) { line.firstChild.textContent = cityName(cur.city); ui.classList.add('after'); ui.classList.remove('done'); }
+      ui.classList.toggle('show', running && (cur.done ? hold > 0 || beside : ahead < SHOW));
+      sign.visible = cur.done && ahead > -SIGN - 8;
+      sign.position.set(CFG.roadHalf + CFG.sidewalk + 4, 0, -(ahead + SIGN)); sign.rotation.y = -.22;
+      if (cur.done && hold <= 0 && !beside) { cur = null; root.visible = sign.visible = false; ui.classList.remove('show'); }
     }
     prev = running ? d : -1;
   }

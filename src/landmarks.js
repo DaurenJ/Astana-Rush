@@ -1005,10 +1005,84 @@ function cathedral() {
   return g;
 }
 
+// ---------- Гость из Алматы: телебашня на Көктөбе ----------
+// Настоящая башня: 371,5 м, стальная труба на широком конусе, кольца-площадки на 146 и 252 м,
+// выше — антенна в красно-белую полосу. Стоит на зелёном холме, за ним снежные горы, сбоку канатка.
+const seasonal = [];                                  // материалы, которые зимой белеют
+export function setLandmarksWinter(on) { for (const s of seasonal) s.m.userData.base.setHex(on ? s.snow : s.summer); }
+function kokTobe() {
+  const g = new THREE.Group();
+  const grass = M({ color: 0x5f9a48, roughness: 1, flatShading: true });
+  const wood = M({ color: 0x2f6b43, roughness: 1, flatShading: true });
+  const rock = M({ color: 0xffffff, roughness: 1, flatShading: true, vertexColors: true });
+  for (const m of [grass, wood, rock]) m.userData.led = true;                  // это не фасады: без подсветки стен
+  seasonal.push({ m: grass, summer: 0x5f9a48, snow: 0xe8eff5 }, { m: wood, summer: 0x2f6b43, snow: 0x5d8a78 });
+  // горы: тёмный низ, снежные вершины
+  const peaks = [[2, 33, 22], [22, 45, 29], [46, 40, 28], [68, 48, 32]];
+  const low = new THREE.Color(0x47617f), snow = new THREE.Color(0xffffff), c = new THREE.Color();
+  for (const [x, h, r] of peaks) {
+    const geo = new THREE.ConeGeometry(r, h, 9, 6).toNonIndexed(), p = geo.attributes.position, col = [];
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) / h + .5, n = Math.sin(p.getX(i) * 1.7 + x) * Math.cos(p.getZ(i) * 1.3 + p.getY(i));
+      if (y > .02 && y < .98) { p.setX(i, p.getX(i) * (1 + n * .16)); p.setZ(i, p.getZ(i) * (1 + n * .16)); }
+      c.copy(low).lerp(snow, THREE.MathUtils.smoothstep(y + n * .09, .42, .62));
+      col.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    g.add(mesh(geo, rock, x, h / 2 - 1, -58));
+  }
+  // холм
+  const HILL = 13;
+  const hill = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  hill.scale(19, HILL, 22);
+  g.add(mesh(hill, grass));
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4, k = .45 + .5 * ((i * 7) % 10) / 10, y = HILL * Math.sqrt(1 - k * k);
+    g.add(mesh(new THREE.ConeGeometry(1.25, 4.2, 6), wood, Math.cos(a) * 19 * k, y + 1.5, Math.sin(a) * 22 * k));
+  }
+  // башня
+  const steel = M({ color: 0xe9edf0, roughness: .45, metalness: .15 }), dark = M({ color: 0x4c5b69, roughness: .4, metalness: .3 });
+  const red = M({ color: 0xd8322b, roughness: .5 }), top = HILL - .6, K = 50 / 371.5;
+  const tube = (r0, r1, y0, y1, m, n = 14) => g.add(mesh(new THREE.CylinderGeometry(r1, r0, y1 - y0, n), m, 0, top + (y0 + y1) / 2));
+  tube(4.4, 1.75, 0, 7, steel, 12);
+  tube(1.75, 1.05, 7, 252 * K, steel);
+  for (let i = 0; i < 6; i++) {                       // рёбра широкого основания
+    const a = i / 6 * Math.PI * 2, rib = mesh(new THREE.BoxGeometry(.35, 7.6, .5), dark, Math.cos(a) * 3.1, top + 3.5, Math.sin(a) * 3.1);
+    rib.rotation.order = 'YXZ'; rib.rotation.y = -a; rib.rotation.z = .36;
+    g.add(rib);
+  }
+  for (const [h, r] of [[146, 2.9], [252, 2.5]]) {    // кольцевые площадки
+    const y = h * K;
+    tube(r * .62, r, y - 1.1, y - .3, steel, 18);
+    tube(r, r, y - .3, y + .75, dark, 18);
+    tube(r + .15, r * .8, y + .75, y + 1.15, steel, 18);
+  }
+  for (let i = 0; i < 7; i++) {                        // антенна
+    const a = 252 * K + 1 + i * 2.2;
+    tube(.72 - i * .085, .64 - i * .085, a, a + 2.2, i % 2 ? steel : red, 8);
+  }
+  // канатная дорога
+  const from = new THREE.Vector3(-3, HILL + 2.6, 5), to = new THREE.Vector3(-17, 7, 32);
+  const len = from.distanceTo(to), cable = mesh(new THREE.CylinderGeometry(.07, .07, len, 4), dark);
+  cable.position.copy(from).lerp(to, .5);
+  cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  g.add(cable, mesh(new THREE.BoxGeometry(.5, 7, .5), dark, to.x, 3.5, to.z), mesh(new THREE.BoxGeometry(.5, 4, .5), dark, from.x, HILL + .7, from.z));
+  for (const [i, m] of [[.22, red], [.52, M({ color: 0x1b8fd0, roughness: .5 })], [.82, red]]) {
+    const p = from.clone().lerp(to, i);
+    g.add(mesh(new THREE.BoxGeometry(1.7, 1.5, 1.4), m, p.x, p.y - 1.7, p.z), mesh(new THREE.BoxGeometry(1.74, .55, 1.44), dark, p.x, p.y - 1.5, p.z));
+  }
+  g.userData = { h: top + 66, name: 'АЛМАТЫ', ru: 'Телебашня Көктөбе' };
+  return g;
+}
+
 // ---------- маршрут: бесконечный, районы сменяются случайно ----------
 // Забег идёт без выбора берега: левый берег (новая Астана) и правый берег
 // (старый город) чередуются, между ними — мост через Есиль.
 // x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
+// Загадка «Из какого города?»: здание-гость стоит через QUIZ_AHEAD м после арок с ответами (quiz.js).
+const QUIZ_AHEAD = 92;
+const QUIZ = { make: kokTobe, x: 32, along: true, city: 'almaty' };
 const POOLS = {
   left: [
     { make: concertHall, x: 46 },
@@ -1048,7 +1122,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
-  for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE]) {
+  for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, QUIZ]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
     const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
     skipHiddenTransforms(obj);
@@ -1065,10 +1139,10 @@ export function createLandmarks(scene) {
   const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
-  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
+  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false,quizPlanned=false;
   function reset() {
     extras.reset();
-    expoPlanned=keruenPlanned=false;
+    expoPlanned=keruenPlanned=quizPlanned=false;
     plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
     if(keruenPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===baiterek));return;}
@@ -1120,6 +1194,7 @@ export function createLandmarks(scene) {
     }
     const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
     zones.push({ from, to: bridgeS, district });
+    if (!quizPlanned && !skylinePreview && !megaPreview && !keruenPreview) planQuiz(from, bridgeS);
     // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
     if (district === 'left') {
       const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
@@ -1139,12 +1214,30 @@ export function createLandmarks(scene) {
     plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: t('мост через Есиль · дальше') + ' ' + t(DISTRICT_NAME[next]) } });
     planEnd = bridgeS;
   }
+  // одна загадка за забег, как можно раньше: рядом нет других зданий, ТРЦ с доставкой и реки
+  function planQuiz(from, bridgeS) {
+    for (let gate = from + 240; gate + QUIZ_AHEAD < bridgeS - 190; gate += 10) {
+      const s = gate + QUIZ_AHEAD;
+      if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen
+        ? it.s > gate - 165 && it.s < gate + 210 : Math.abs(it.s - s) < 105))) continue;
+      plan.push({ ...QUIZ, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: QUIZ.city, done: false } });
+      plan.sort((a, b) => a.s - b.s);
+      quizPlanned = true;
+      return;
+    }
+  }
+  // загадка, чьи арки стоят в отрезке [lo, hi]
+  function quizBetween(lo, hi) {
+    ensure(hi + QUIZ_AHEAD);
+    for (let i = firstAt(lo + QUIZ_AHEAD); i < plan.length && plan[i].s <= hi + QUIZ_AHEAD; i++) if (plan[i].quiz) return plan[i].quiz;
+    return null;
+  }
   // свободное место для арки: не под эстакадой, не у реки и не вплотную к зданиям
   function planGate(from, bridgeS, first) {
     const spots = [];
     for (let s = from + (first ? 230 : 260); s < bridgeS - 180; s += 10) {
       if (lrt.some((l) => s > l.from - 45 && s < l.to + 45)) continue;
-      if (plan.some((it) => !it.river && Math.abs(it.s - s) < GATE_CLEAR)) continue;
+      if (plan.some((it) => !it.river && (Math.abs(it.s - s) < GATE_CLEAR || it.quiz && s > it.quiz.gate - 150 && s < it.s))) continue;
       spots.push(s);
     }
     if (!spots.length) return;
@@ -1388,7 +1481,8 @@ export function createLandmarks(scene) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.22);   // сильнее — здание выцветает добела
       }
-      if (!label && ahead < 240 && ahead > 40) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
+      if (it.quiz && !it.quiz.done) continue;                    // название — только после ответа
+      if (!label && ahead < 240 && ahead > (it.quiz ? 8 : 40)) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
 
     }
     if (waterS !== null && Math.abs(waterS - d) < 400) {
@@ -1422,9 +1516,13 @@ export function createLandmarks(scene) {
         if (from <= c + r && to >= c - r) return true;
         continue;
       }
+      if (it.quiz && kind !== 'building') {           // у арок с городами — ни столбов, ни остановок
+        const r = kind === 'stop' ? 60 : 12;
+        if (from <= it.quiz.gate + r && to >= it.quiz.gate - r) return true;
+      }
       if (c < s - 300 || c > s + 300) continue;
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;
-      if (kind === 'tree' && side === it.side && s > c - 80 && s < c + 40) return true;
+      if (kind === 'tree' && side === it.side && s > c - (it.quiz ? 170 : 80) && s < c + 40) return true;
     }
     return false;
   }
@@ -1468,7 +1566,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, nearRiver, lrtSegments, lrtAt, setNight, extras, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, nearRiver, lrtSegments, lrtAt, setNight, extras, get plan() { return plan; } };
 }
 
 

@@ -218,4 +218,4 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 
 /* Название места уступает место сообщению сразу, а возвращается с паузой. */
 #game #place {transition:opacity .35s .15s,transform .35s .15s}
-#game:has(#bonus.pop) #place,#game:has(#dvHint.show) #place,#game:has(#sms.show) #place {opacity:0;transition:opacity .08s}
+#game:has(#quiz.show) #place,#game:has(#bonus.pop) #place,#game:has(#dvHint.show) #place,#game:has(#sms.show) #place {opacity:0;transition:opacity .08s}

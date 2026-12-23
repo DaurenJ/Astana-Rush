@@ -8,7 +8,7 @@ import { createVehicleFx } from './vehicleFx.js';
 import { createCorner } from './districts.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
-import { createLandmarks, setLandmarkModels } from './landmarks.js';
+import { createLandmarks, setLandmarkModels, setLandmarksWinter } from './landmarks.js';
 import { createDelivery, setKioskModel } from './delivery.js';
 import { createInspector } from './inspector.js';
 import { createLighting } from './lighting.js';
@@ -17,6 +17,7 @@ import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createCityHumor, createStreetTalk } from './cityHumor.js';
 import { createTurns } from './turns.js';
+import { createQuiz } from './quiz.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, makeSiteEngineer, setWorkProps } from './props.js';
@@ -182,7 +183,7 @@ function deliveryS(k) {
     const prev=dvPlan.at(-1)??0;
     let s = dvPlan.length ? prev + CFG.deliveryEvery : CFG.deliveryFirst;
     s+=Math.round((Math.random()-.5)*(dvPlan.length?160:90));
-    while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35) || landmarks.gateBetween(s - 45, s + 75) !== null) s += 60;
+    while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35) || landmarks.gateBetween(s - 45, s + 75) !== null || landmarks.quizBetween(s - 210, s + 165)) s += 60;
     // Если ТРЦ попадает в этот отрезок, следующая доставка — у его входа.
     const mall=fixedStopDemo?null:landmarks.mallStopBetween(prev+240,s+260);
     if(mall!==null)s=mall;
@@ -228,7 +229,7 @@ track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setRoofSource(world.roofSource);
 track.setWinterCheck(() => weather.winter);
-track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false));
+track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
 const player = createPlayer(scene);
 player.setOutfit(outfitById(progress.outfit));   // образ из гардероба (модель — когда загрузится)
 const input = createInput(root);
@@ -273,6 +274,18 @@ turns = createTurns({
     newStreet: () => { world.refresh(player.st.distance); },
   },
 });
+// загадка «Из какого города?»: две арки с ответами, полоса = ответ; ошибка ничем не грозит
+const QUIZ_PAY = 3000, QUIZ_TIME = 10;
+const quiz = createQuiz({ scene, landmarks, onAnswer(result, city) {
+  if (result === 'right') {
+    finds += QUIZ_PAY; timeLeft += QUIZ_TIME; updateEarn(true);
+    audio.delivery(); audio.coin(10); runFx.celebrate?.(player.st);
+    return '+' + money(QUIZ_PAY) + ' · +' + QUIZ_TIME + ' ' + t('с');
+  } else {
+    if (result === 'wrong') audio.bonk();
+    return '📍 ' + t('Это {0}!', city);
+  }
+} });
 let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 const weather = createWeather(scene);
@@ -285,6 +298,7 @@ weather.onChange((on, night, rain) => {
   world.setRain?.(rain);
   world.setWinter(on);
   setTreesWinter(on);
+  setLandmarksWinter(on);
   world.setNight(night,period,on);
   setCityNight(night);
   setVehiclesNight(night,period);
@@ -820,7 +834,7 @@ function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
   if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
-    const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
+    const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30) && !landmarks.quizBetween(d - 20, d + 260);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
@@ -1086,7 +1100,7 @@ function resetRun() {
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   events.reset();
-  turns.reset(); hud.turnSign.classList.remove('show');
+  quiz.reset(); turns.reset(); hud.turnSign.classList.remove('show');
   clearTimeout(smsTimer);
   hud.sms.classList.remove('show');
   rollWeather();
@@ -1522,6 +1536,7 @@ function step(real) {
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left) || placeLabel;
+  quiz.update(dt, { d: player.st.distance, running: state === 'run', lane: player.st.lane, away: !!railUntil });
   updateInspector(dt);
   const wasBlowing = weather.blizzard > 0;
   weather.update(dt, speed, player.st.x,perf.level);
@@ -1543,8 +1558,8 @@ function step(real) {
   }
   {
     const d = player.st.distance;
-    const calm = !blowing && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
+    const calm = !blowing && !landmarks.quizBetween(d - 30, d + 200) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !landmarks.quizBetween(d - 30, d + 390) && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
@@ -1689,7 +1704,7 @@ function step(real) {
   // City moments only read existing game state; they never spawn geometry or change movement.
   const st=player.st,d=st.distance,works=track.works,jam=track.jam;
   cityHumor.update(dt,{running:state==='run',d,
-    canStart:!tut.active && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
+    canStart:!tut.active && !quiz.active && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
     winter:weather.winter,rain:weather.rain,wind:events.debug.wind.phase==='gust',
     works:!!(works&&d>=works.from-65&&d<=works.to+5),jam:!!(jam&&d>=jam.from-65&&d<=jam.to+5),
     snowHits:world.snowHitCount,jumping:st.air&&st.vy>0&&!st.dropping,
@@ -1817,7 +1832,7 @@ requestAnimationFrame(frame);
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
-  avenue, deliveryS, landmarks, dv, delivery, inspector, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
+  avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

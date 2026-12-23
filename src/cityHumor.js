@@ -130,6 +130,15 @@ const chatter={
     ['Мәссаған, жүйрік екен!', 'Wow, he’s quick!']
   ]
 };
+// Сценка раз за забег: девушка спрашивает слово, следующие прохожие гадают, әже отвечает верно.
+const FEMALE=['girl','woman','schoolgirl'];
+const scene=[
+  {who:FEMALE,line:['Как на казахском кочерга?','What’s “fire poker” in Kazakh?']},
+  {line:['Күптерме?','Kupterme?']},
+  {line:['Темір таяқ па?','Iron stick?']},
+  {line:['Білмеймін, әжемнен сұра!','No idea, ask my granny!'],not:['elder']},
+  {who:['elder'],line:['Көсеу ғой, айналайын!','It’s “köseu”, dear!'],spare:['Көсеу ғой!','It’s “köseu”!']}
+];
 const replies={
   pizza:[
     ['Опоздаешь — ты уволен!', 'Late again? You’re fired!'],
@@ -173,6 +182,7 @@ export function createStreetTalk(node,point,english,onRadio){
   // Строитель встречается редко: начинаем со случайной фразы, иначе всегда звучала бы первая.
   const cursor={walk:0,car:1,rush:Math.floor(Math.random()*chatter.rush.length),plans:Math.floor(Math.random()*chatter.plans.length)};
   let reaction=null;
+  let step=0,said=0,stepAge=0,spoken=new Set();     // ход сценки
   function stop(){if(speaker)speaker.userData.radio=false;node.hidden=true;speaker=actor=reaction=null;}
   function reply(kind,person,left){
     if(!person)return;
@@ -186,7 +196,7 @@ export function createStreetTalk(node,point,english,onRadio){
     age=0;wait=3;
   }
   function reset(){
-    stop();wait=2.8;tries=0;age=0;wantCar=false;
+    stop();wait=2.8;tries=0;age=0;wantCar=false;step=said=stepAge=0;spoken.clear();
   }
   function project(obj,car,camera){
     point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);
@@ -212,31 +222,42 @@ export function createStreetTalk(node,point,english,onRadio){
     }
     if(!allowed){stop();wait=Math.max(wait,1);return;}
     wait-=dt;
+    // сценка начинается после двух обычных реплик; если нужный человек долго не встречается, не ждём
+    const act=said>=2?scene[step]:null, waiting=!!act;
+    if(waiting && (stepAge+=dt)>(step?40:16)){if(step)step=scene.length;else said=stepAge=0;return;}
     for(const w of walkers)if(w.obj.userData.spoke && !w.obj.visible)w.obj.userData.spoke=false;
     // строителю пауза между чужими репликами короче: его фразы короткие, а встреча редкая
-    const site=!speaker && wait>0 && wait<5.5 && walkers.some(w=>w.obj.visible && w.obj.userData.job && !w.obj.userData.spoke);
+    const site=!waiting && !speaker && wait>0 && wait<5.5 && walkers.some(w=>w.obj.visible && w.obj.userData.job && !w.obj.userData.spoke);
     if(!speaker && wait>0 && !site)return;
     camera.updateMatrixWorld();
     if(!speaker){
       if(!site){wait=.24;tries++;}
       for(let pass=-1;pass<(site?0:tries<5?1:2) && !speaker;pass++){
-        const car=pass<0?false:pass===0?wantCar:!wantCar;
+        const car=pass<0||waiting?false:pass===0?wantCar:!wantCar;
         for(const entry of car?obstacles:walkers){
           if(pass===-1 && (!entry.obj.userData.job || entry.obj.userData.spoke))continue;
           if(car && (entry.type!=='car'||!entry.k||entry.taxiWeave))continue;
           const obj=entry.obj,z=-obj.position.z;
           if(!obj.visible || z<(car && entry.k>0?40:25) || z>55 || !project(obj,car,camera))continue;
           if(Math.abs(point.x)<.13 || z<(obj.userData.job?speed*1.1+3:speed*(car?1+entry.k:1.1)*1.35+9))continue;
+          const who=obj.userData.person;
+          const free=!car && !obj.userData.job && who && !spoken.has(obj);
+          const fits=act && free && (!act.who||act.who.includes(who)) && !act.not?.includes(who);
+          const spare=act?.spare && free && stepAge>14;
+          if(waiting && !fits && !spare)continue;
           tries=0;
           actor=entry;speaker=obj;age=0;wantCar=!car;
           const kind=car?'car':obj.userData.job||'walk',lines=chatter[kind];
-          const line=lines[cursor[kind]%lines.length];
+          const line=fits?act.line:spare?act.spare:lines[cursor[kind]%lines.length];
           node.textContent=line[english?1:0];
           if(line[2]){obj.userData.radio=true;onRadio?.();}
           if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
           // Cycle through every line before repeating a punchline.
-          cursor[kind]++;
-          node.dataset.detached="no";node.dataset.kind=kind;node.hidden=false;wait=6.5+(cursor[kind]%4)*.75;
+          const inScene=fits||spare;
+          if(inScene){step++;stepAge=0;spoken.add(obj);}
+          else{cursor[kind]++;said++;}
+          node.dataset.detached="no";node.dataset.kind=kind;node.hidden=false;
+          wait=inScene&&step<scene.length?2.6:6.5+(cursor[kind]%4)*.75;
           break;
         }
       }

@@ -1018,6 +1018,7 @@ export function createWorld(scene) {
   for(const [i,kind] of cast.entries()){
     const obj=makePed({kind,anim:'walk',t:Math.random()*2});
     if(!obj)continue;
+    obj.userData.person=kind;          // кто идёт — для уличных сценок (cityHumor.js)
     obj.visible=false;
     scene.add(obj);
     const school=kind.startsWith('school');
@@ -1027,6 +1028,7 @@ export function createWorld(scene) {
     if(school){
       const friend=makePed({kind:kind==='schoolboy'?'schoolgirl':'schoolboy',anim:'walk',t:Math.random()*2});
       if(friend){
+        friend.userData.person=kind==='schoolboy'?'schoolgirl':'schoolboy';
         friend.visible=false;scene.add(friend);
         walkers[walkers.length-1].paired=true;
         walkers.push({...route,paired:true,obj:friend,lateral:.43,phase:route.phase+.36});

@@ -1012,67 +1012,122 @@ const seasonal = [];                                  // материалы, к�
 export function setLandmarksWinter(on) { for (const s of seasonal) s.m.userData.base.setHex(on ? s.snow : s.summer); }
 function kokTobe() {
   const g = new THREE.Group();
-  const grass = M({ color: 0x5f9a48, roughness: 1, flatShading: true });
-  const wood = M({ color: 0x2f6b43, roughness: 1, flatShading: true });
+  // плавный шум для рельефа — без Math.random, чтобы горы были одинаковыми
+  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (x, y) => {
+    const ix = Math.floor(x), iy = Math.floor(y), u = (x - ix) ** 2 * (3 - 2 * (x - ix)), v = (y - iy) ** 2 * (3 - 2 * (y - iy));
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(hash(ix, iy), hash(ix + 1, iy), u), THREE.MathUtils.lerp(hash(ix, iy + 1), hash(ix + 1, iy + 1), u), v);
+  };
+  const smooth = THREE.MathUtils.smoothstep;
+  const grass = M({ color: 0x6fae4e, roughness: 1, vertexColors: true });
+  const fir = M({ color: 0x2c6b46, roughness: 1, flatShading: true }), firTop = M({ color: 0x3d8455, roughness: 1, flatShading: true });
   const rock = M({ color: 0xffffff, roughness: 1, flatShading: true, vertexColors: true });
-  for (const m of [grass, wood, rock]) m.userData.led = true;                  // это не фасады: без подсветки стен
-  seasonal.push({ m: grass, summer: 0x5f9a48, snow: 0xe8eff5 }, { m: wood, summer: 0x2f6b43, snow: 0x5d8a78 });
-  // горы: тёмный низ, снежные вершины
-  const peaks = [[2, 33, 22], [22, 45, 29], [46, 40, 28], [68, 48, 32]];
-  const low = new THREE.Color(0x47617f), snow = new THREE.Color(0xffffff), c = new THREE.Color();
-  for (const [x, h, r] of peaks) {
-    const geo = new THREE.ConeGeometry(r, h, 9, 6).toNonIndexed(), p = geo.attributes.position, col = [];
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i) / h + .5, n = Math.sin(p.getX(i) * 1.7 + x) * Math.cos(p.getZ(i) * 1.3 + p.getY(i));
-      if (y > .02 && y < .98) { p.setX(i, p.getX(i) * (1 + n * .16)); p.setZ(i, p.getZ(i) * (1 + n * .16)); }
-      c.copy(low).lerp(snow, THREE.MathUtils.smoothstep(y + n * .09, .42, .62));
-      col.push(c.r, c.g, c.b);
+  for (const m of [grass, fir, firTop, rock]) { m.userData.led = true; m.userData.glow = .06; }           // это не фасады: без подсветки стен
+  seasonal.push({ m: grass, summer: 0x6fae4e, snow: 0xf2f7fb }, { m: fir, summer: 0x2c6b46, snow: 0x2f6650 }, { m: firTop, summer: 0x3d8455, snow: 0xe6f0f5 });
+
+  // Заилийский Алатау: сплошная гряда с гребнями, еловым поясом внизу и снегом наверху
+  const MW = 118, MD = 46, SX = 76, SZ = 26, geo0 = new THREE.PlaneGeometry(MW, MD, SX, SZ);
+  geo0.rotateX(-Math.PI / 2);
+  const mp = geo0.attributes.position;
+  for (let i = 0; i < mp.count; i++) {
+    const x = mp.getX(i), z = mp.getZ(i), u = x / MW + .5, v = .5 - z / MD;       // v: 0 — подножие, 1 — задний край
+    const ridge = 1 - Math.abs(2 * noise(x * .05 + 3, z * .026 + 8) - 1), fine = 1 - Math.abs(2 * noise(x * .11 + 20, z * .07 + 4) - 1);
+    const spine = Math.pow(smooth(v, -.05, .8), .85) * (1 - .55 * smooth(v, .74, 1));
+    const ends = smooth(u, 0, .16) * (1 - smooth(u, .86, 1));
+    mp.setY(i, ends * spine * (17 + 17 * ridge + 7 * fine + 3 * noise(x * .3, z * .3)));
+    mp.setX(i, x + (hash(i, 1) - .5) * .9); mp.setZ(i, z + (hash(i, 2) - .5) * .9);
+  }
+  const range = geo0.toNonIndexed(), rp = range.attributes.position, col = [];
+  const forest = new THREE.Color(0x3c6657), stone = new THREE.Color(0x62748c), shade = new THREE.Color(0x4a5b75), snow = new THREE.Color(0xffffff), c = new THREE.Color();
+  for (let i = 0; i < rp.count; i += 3) {
+    const y = (rp.getY(i) + rp.getY(i + 1) + rp.getY(i + 2)) / 3, x = rp.getX(i), z = rp.getZ(i);
+    const n = noise(x * .3, z * .3) - .5;
+    c.copy(forest).lerp(hash(i, 5) > .5 ? stone : shade, smooth(y + n * 7, 7, 14)).lerp(snow, smooth(y + n * 12, 19, 25));
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+  }
+  range.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  range.computeVertexNormals();
+  g.add(mesh(range, rock, 40, -.4, -56));
+
+  // холм Көктөбе: неровный, с тропами и ельником
+  const HILL = 13.5, RX = 19, RZ = 23;
+  const hillY = (x, z) => {
+    const r = Math.min(1, Math.hypot(x / RX, z / RZ));
+    return HILL * (1 - smooth(r, .1, 1)) + (1 - r) * r * 5 * (noise(x * .22 + 9, z * .22 + 2) - .35);
+  };
+  const hill = new THREE.CircleGeometry(1, 40, 0, Math.PI * 2);
+  {
+    const rings = 14, seg = 40, pos = [], colr = [], idx = [];
+    for (let r = 0; r <= rings; r++) for (let a = 0; a <= seg; a++) {
+      const k = r / rings, t = a / seg * Math.PI * 2, x = Math.cos(t) * RX * k, z = Math.sin(t) * RZ * k;
+      pos.push(x, hillY(x, z), z);
+      const f = .8 + .28 * noise(x * .45, z * .45);
+      colr.push(f, f, f);
+      if (r && a) { const p = r * (seg + 1) + a, q = p - seg - 1; idx.push(q - 1, p, p - 1, q - 1, q, p); }
     }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    g.add(mesh(geo, rock, x, h / 2 - 1, -58));
+    hill.setIndex(idx);
+    hill.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    hill.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+    hill.deleteAttribute('uv'); hill.deleteAttribute('normal');
+    hill.computeVertexNormals();
+    if (hill.attributes.normal.getY(0) < 0) { hill.setIndex(idx.reverse()); hill.computeVertexNormals(); }
   }
-  // холм
-  const HILL = 13;
-  const hill = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  hill.scale(19, HILL, 22);
   g.add(mesh(hill, grass));
-  for (let i = 0; i < 26; i++) {
-    const a = i * 2.4, k = .45 + .5 * ((i * 7) % 10) / 10, y = HILL * Math.sqrt(1 - k * k);
-    g.add(mesh(new THREE.ConeGeometry(1.25, 4.2, 6), wood, Math.cos(a) * 19 * k, y + 1.5, Math.sin(a) * 22 * k));
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.39996, k = Math.sqrt(.12 + .84 * hash(i, 3)), x = Math.cos(a) * RX * k, z = Math.sin(a) * RZ * k;
+    const h = 2.6 + 2.4 * hash(i, 7), y = hillY(x, z) - .2;
+    g.add(mesh(new THREE.ConeGeometry(h * .33, h * .6, 7), fir, x, y + h * .36, z),
+      mesh(new THREE.ConeGeometry(h * .26, h * .5, 7), fir, x, y + h * .62, z),
+      mesh(new THREE.ConeGeometry(h * .17, h * .4, 7), firTop, x, y + h * .87, z));
   }
-  // башня
-  const steel = M({ color: 0xe9edf0, roughness: .45, metalness: .15 }), dark = M({ color: 0x4c5b69, roughness: .4, metalness: .3 });
-  const red = M({ color: 0xd8322b, roughness: .5 }), top = HILL - .6, K = 50 / 371.5;
-  const tube = (r0, r1, y0, y1, m, n = 14) => g.add(mesh(new THREE.CylinderGeometry(r1, r0, y1 - y0, n), m, 0, top + (y0 + y1) / 2));
-  tube(4.4, 1.75, 0, 7, steel, 12);
-  tube(1.75, 1.05, 7, 252 * K, steel);
-  for (let i = 0; i < 6; i++) {                       // рёбра широкого основания
-    const a = i / 6 * Math.PI * 2, rib = mesh(new THREE.BoxGeometry(.35, 7.6, .5), dark, Math.cos(a) * 3.1, top + 3.5, Math.sin(a) * 3.1);
-    rib.rotation.order = 'YXZ'; rib.rotation.y = -a; rib.rotation.z = .36;
-    g.add(rib);
+
+  // башня: расширенное книзу основание, ствол из стальных секций, две кольцевые площадки, антенна
+  const skin = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#eef1f3'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? 'rgba(84,104,124,.20)' : 'rgba(255,255,255,.55)'; x.fillRect(i * 32, 0, 13, h); }
+    x.fillStyle = 'rgba(62,80,98,.5)'; for (let y = 0; y < h; y += 64) x.fillRect(0, y, w, 5);
+  }, 2, 5);
+  const steel = M({ map: skin, roughness: .42, metalness: .2 }), white = M({ color: 0xf3f5f6, roughness: .45 });
+  const dark = M({ color: 0x2f4358, roughness: .25, metalness: .35 }), red = M({ color: 0xdc3128, roughness: .5 });
+  steel.userData.glow = white.userData.glow = .1;                             // ночью башня не пересвечена
+  const lamp = M({ color: 0xffe2a0, emissive: 0xffb84a, emissiveIntensity: .55, roughness: .5 });
+  const top = HILL - .5, K = 54 / 371.5;
+  const lathe = (pts, m, n = 24) => g.add(mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n), m, 0, top));
+  lathe([[5, -1], [4.3, .6], [3.3, 2.6], [2.6, 5], [2.2, 8], [1.95, 13], [1.72, 146 * K], [1.32, 252 * K]], steel);
+  for (let i = 0; i < 8; i++) {                       // арочные опоры вокруг основания
+    const a = i / 8 * Math.PI * 2, curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(6.4, -1.4, 0), new THREE.Vector3(3.6, 2.6, 0), new THREE.Vector3(2.35, 8, 0));
+    const leg = mesh(new THREE.TubeGeometry(curve, 8, .24, 5), white, 0, top); leg.rotation.y = a; g.add(leg);
   }
-  for (const [h, r] of [[146, 2.9], [252, 2.5]]) {    // кольцевые площадки
+  for (const [h, r] of [[146, 3.7], [252, 2.9]]) {    // площадки: чаша, стеклянный пояс, огни, козырёк
     const y = h * K;
-    tube(r * .62, r, y - 1.1, y - .3, steel, 18);
-    tube(r, r, y - .3, y + .75, dark, 18);
-    tube(r + .15, r * .8, y + .75, y + 1.15, steel, 18);
+    lathe([[1.5, y - 2.1], [r * .8, y - .9], [r, y - .5], [r, y - .2]], white, 28);
+    lathe([[r * .95, y - .2], [r * .95, y + .8]], dark, 28);
+    lathe([[r * 1.03, y + .8], [r * 1.03, y + 1.05], [r * .98, y + 1.08]], lamp, 28);
+    lathe([[r * 1.06, y + 1.06], [r * .9, y + 1.45], [1.3, y + 2]], white, 28);
   }
-  for (let i = 0; i < 7; i++) {                        // антенна
-    const a = 252 * K + 1 + i * 2.2;
-    tube(.72 - i * .085, .64 - i * .085, a, a + 2.2, i % 2 ? steel : red, 8);
+  const base = 252 * K + 1.9;                         // антенна в красно-белую полосу
+  for (let i = 0; i < 9; i++) {
+    const r = .8 - i * .078;
+    g.add(mesh(new THREE.CylinderGeometry(r - .06, r, 2, 10), i % 2 ? white : red, 0, top + base + 1 + i * 2));
   }
-  // канатная дорога
-  const from = new THREE.Vector3(-3, HILL + 2.6, 5), to = new THREE.Vector3(-17, 7, 32);
-  const len = from.distanceTo(to), cable = mesh(new THREE.CylinderGeometry(.07, .07, len, 4), dark);
-  cable.position.copy(from).lerp(to, .5);
-  cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-  g.add(cable, mesh(new THREE.BoxGeometry(.5, 7, .5), dark, to.x, 3.5, to.z), mesh(new THREE.BoxGeometry(.5, 4, .5), dark, from.x, HILL + .7, from.z));
-  for (const [i, m] of [[.22, red], [.52, M({ color: 0x1b8fd0, roughness: .5 })], [.82, red]]) {
-    const p = from.clone().lerp(to, i);
-    g.add(mesh(new THREE.BoxGeometry(1.7, 1.5, 1.4), m, p.x, p.y - 1.7, p.z), mesh(new THREE.BoxGeometry(1.74, .55, 1.44), dark, p.x, p.y - 1.5, p.z));
+  g.add(mesh(new THREE.SphereGeometry(.34, 8, 6), lamp, 0, top + base + 18.2));
+
+  // канатная дорога: два троса, опоры, кабинки со стёклами
+  const from = new THREE.Vector3(-4, HILL + 3.4, 5), to = new THREE.Vector3(-17, 8, 33);
+  const dir = to.clone().sub(from), len = dir.length(); dir.normalize();
+  for (const o of [-.9, .9]) {
+    const cable = mesh(new THREE.CylinderGeometry(.06, .06, len, 4), dark);
+    cable.position.copy(from).lerp(to, .5); cable.position.x += o;
+    cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); g.add(cable);
   }
-  g.userData = { h: top + 66, name: 'АЛМАТЫ', ru: 'Телебашня Көктөбе' };
+  for (const [p, h] of [[to, 8.2], [from, 5]]) g.add(mesh(new THREE.CylinderGeometry(.22, .4, h, 8), white, p.x, p.y - h / 2, p.z), mesh(new THREE.BoxGeometry(2.4, .3, .5), dark, p.x, p.y, p.z));
+  const blue = M({ color: 0x1597d4, roughness: .4 }), yellow = M({ color: 0xffc42e, roughness: .4 });
+  for (const [k, m, o] of [[.16, red, -.9], [.38, blue, .9], [.6, yellow, -.9], [.84, red, .9]]) {
+    const p = from.clone().lerp(to, k); p.x += o;
+    g.add(mesh(new THREE.BoxGeometry(.08, 1, .08), dark, p.x, p.y - .5, p.z), mesh(new THREE.BoxGeometry(1.5, .5, 1.7), m, p.x, p.y - 2.3, p.z),
+      mesh(new THREE.BoxGeometry(1.42, .75, 1.62), dark, p.x, p.y - 1.7, p.z), mesh(new THREE.BoxGeometry(1.55, .22, 1.75), m, p.x, p.y - 1.2, p.z));
+  }
+  g.userData = { h: top + base + 19, name: 'АЛМАТЫ', ru: 'Телебашня Көктөбе' };
   return g;
 }
 
@@ -1082,7 +1137,7 @@ function kokTobe() {
 // x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
 // Загадка «Из какого города?»: здание-гость стоит через QUIZ_AHEAD м после арок с ответами (quiz.js).
 const QUIZ_AHEAD = 92;
-const QUIZ = { make: kokTobe, x: 32, along: true, city: 'almaty' };
+const QUIZ = { make: kokTobe, x: 28, along: true, city: 'almaty' };
 const POOLS = {
   left: [
     { make: concertHall, x: 46 },
@@ -1521,7 +1576,7 @@ export function createLandmarks(scene) {
         if (from <= it.quiz.gate + r && to >= it.quiz.gate - r) return true;
       }
       if (c < s - 300 || c > s + 300) continue;
-      if (kind === 'building' && side === it.side && s > c - 230 && s < c + 60) return true;
+      if (kind === 'building' && side === it.side && s > c - 230 && s < c + (it.quiz ? 95 : 60)) return true;
       if (kind === 'tree' && side === it.side && s > c - (it.quiz ? 170 : 80) && s < c + 40) return true;
     }
     return false;
@@ -1562,7 +1617,7 @@ export function createLandmarks(scene) {
       }
       if(m.userData.nightEdge)m.emissiveIntensity=on?2.4:.38;
       m.userData.baseEday ||= m.userData.baseE.clone();
-      m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(0.32).add(m.userData.baseEday) : m.userData.baseEday);
+      m.userData.baseE.copy(on ? m.userData.base.clone().multiplyScalar(m.userData.glow ?? 0.32).add(m.userData.baseEday) : m.userData.baseEday);
     }
   }
 

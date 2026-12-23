@@ -18,61 +18,109 @@ const cityName = (id) => CITY[id][en ? 1 : 0];
 const SHOW = 135;                                     // за сколько метров появляется вопрос
 
 const css = `#quiz{display:none;position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;box-sizing:border-box;width:min(94%,372px);color:#fff;text-align:center;pointer-events:none}
-#quiz.show{display:block} #game:has(#quiz.show) #xToast{bottom:calc(120px + env(safe-area-inset-bottom))}
+#quiz.show{display:block} #game:has(#quiz.show) #xToast{bottom:calc(134px + env(safe-area-inset-bottom))}
 #game:is(.menu,:has(#over:not([hidden])),:has(#revive:not([hidden]))) #quiz{display:none}
-#quiz .q{display:inline-block;padding:5px 13px;border-radius:12px;background:rgba(8,42,73,.94);font-weight:800;font-size:16px;line-height:1.25}
-#quiz .q small{font-size:13px;font-weight:600;color:#cfe6f5}
-#quiz .a{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-#quiz .a span{padding:9px 6px;border-radius:12px;background:rgba(8,42,73,.94);border:2px solid #ffffff4d;font-weight:800;font-size:17px;line-height:1.15;overflow-wrap:anywhere}
-#quiz .a .on{background:#ffd052;border-color:#ffd052;color:#092540}
+#quiz .qcard{padding:8px 9px 9px;border-radius:20px;background:linear-gradient(#0d3b60f2,#06203af2);border:1px solid #a2edff55;box-shadow:0 8px 22px #00152b66;animation:qIn .32s cubic-bezier(.2,.9,.3,1.25)}
+@keyframes qIn{from{opacity:0;transform:translateY(24px)}}
+#quiz .q{font-weight:900;font-size:17px;line-height:1.25}
+#quiz .q small{font-size:13px;font-weight:600;color:#bfe0f2}
+#quiz .bar{height:3px;margin:6px 4px 8px;border-radius:2px;background:#ffffff26;overflow:hidden}#quiz .bar i{display:block;height:100%;background:#ffd052;transform-origin:left}
+#quiz .a{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#quiz .a span{--c:#2fd3e0;display:grid;place-items:center;min-height:46px;box-sizing:border-box;padding:6px 4px;border-radius:13px;background:#ffffff12;border:2px solid var(--c);color:#fff;font-weight:900;font-size:clamp(14px,4.4cqw,18px);line-height:1.15;white-space:nowrap;transition:transform .12s,background .12s}
+#quiz .a span+span{--c:#ffb52e}
+#quiz .a .on{background:var(--c);color:#06203a;transform:scale(1.03)}
 #quiz .a .right{background:#13804a;border-color:#7df0b0;color:#fff}
-#quiz .a .wrong{background:#a5322a;border-color:#ffb0a6;color:#fff}`;
+#quiz .a .wrong{background:#a5322a;border-color:#ffb0a6;color:#fff}
+@media(prefers-reduced-motion:reduce){#quiz .qcard{animation:none}#quiz .a span{transition:none}}`;
 
 export function createQuiz({ scene, landmarks, onAnswer }) {
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
   const ui = document.createElement('div'); ui.id = 'quiz';
   const ASK = en ? 'Which city is this from?' : 'Бұл қай қала? <small lang="ru">Из какого города?</small>';
-  ui.innerHTML = `<div class="q">${ASK}</div><div class="a"><span></span><span></span></div>`;
+  ui.innerHTML = `<div class="qcard"><div class="q">${ASK}</div><div class="bar"><i></i></div><div class="a"><span></span><span></span></div></div>`;
   document.getElementById('game').append(ui);
-  const line = ui.querySelector('.q'), pills = ui.querySelectorAll('.a span');
+  const line = ui.querySelector('.q'), pills = ui.querySelectorAll('.a span'), bar = ui.querySelector('.bar i');
 
   // ---------- две арки: стойки, перекладина и щит с названием города ----------
   const root = new THREE.Group();
   root.visible = false;
   scene.add(root);
-  const post = new THREE.CylinderGeometry(.13, .16, 1, 10), box = new THREE.BoxGeometry(1, 1, 1), H = 4.1;
-  const arches = [0, 1].map(() => {
-    const g = new THREE.Group();
-    const paint = new THREE.MeshStandardMaterial({ color: 0x17a9c4, roughness: .45, emissive: 0x0b5a6b, emissiveIntensity: .5 });
-    const posts = [0, 1].map(() => { const p = new THREE.Mesh(post, paint); p.scale.y = H; p.position.y = H / 2; g.add(p); return p; });
-    const beam = new THREE.Mesh(box, paint); beam.position.y = H; beam.scale.set(1, .22, .3); g.add(beam);
-    const c = document.createElement('canvas'); c.width = 512; c.height = 176;
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ map }));
-    board.position.set(0, H + .62, .18); g.add(board);
+  // левая — бирюзовая, правая — янтарная: те же цвета у кнопок и дорожек на асфальте
+  const TINT = ['#12a9bb', '#f09a1a'], H = 4.2, BW = 3.3, BH = 1.5;
+  const box = new THREE.BoxGeometry(1, 1, 1), curve = new THREE.TorusGeometry(1, .07, 6, 28, Math.PI);
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7f4ec, roughness: .5 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf2b83a, roughness: .3, metalness: .55, emissive: 0x5a3a00, emissiveIntensity: .5 });
+  // силуэт щита: плечи и купол посередине, как у портала
+  function outline(p, w, h) {
+    const l = -w / 2, b = -h / 2, sh = h * .3;
+    p.moveTo(l, b); p.lineTo(-l, b); p.lineTo(-l, sh - .08); p.quadraticCurveTo(-l, sh, -l - .12, sh); p.lineTo(w * .27, sh);
+    p.quadraticCurveTo(w * .2, h / 2, 0, h / 2); p.quadraticCurveTo(-w * .2, h / 2, -w * .27, sh);
+    p.lineTo(l + .12, sh); p.quadraticCurveTo(l, sh, l, sh - .08); p.closePath();
+    return p;
+  }
+  const slab = new THREE.ExtrudeGeometry(outline(new THREE.Shape(), BW + .16, BH + .16), { depth: .22, bevelEnabled: false, curveSegments: 14 });
+  const face = new THREE.ShapeGeometry(outline(new THREE.Shape(), BW, BH), 14);
+  { const p = face.attributes.position, uv = face.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / BW + .5, p.getY(i) / BH + .5); }
+  // завиток қошқар мүйіз
+  function horn(x, cx, cy, s) {
+    x.lineWidth = s * .26; x.lineCap = 'round';
+    for (const d of [-1, 1]) { x.beginPath(); x.moveTo(cx, cy + s); x.lineTo(cx, cy); x.bezierCurveTo(cx, cy - s, cx + d * s * 1.5, cy - s, cx + d * s * 1.4, cy + s * .05); x.bezierCurveTo(cx + d * s * 1.3, cy + s * .6, cx + d * s * .6, cy + s * .45, cx + d * s * .8, cy); x.stroke(); }
+  }
+  function carpetTex(color) {                          // дорожка со стрелками, вдали тает
+    const c = document.createElement('canvas'); c.width = 128; c.height = 1024;
+    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 1024);
+    gr.addColorStop(0, color + 'e0'); gr.addColorStop(.55, color + '90'); gr.addColorStop(1, color + '00');
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 1024);
+    x.strokeStyle = '#fff'; x.lineWidth = 15; x.lineJoin = 'round';
+    for (let i = 0; i < 6; i++) { x.globalAlpha = .9 - i * .14; const y = 70 + i * 150; x.beginPath(); x.moveTo(30, y + 52); x.lineTo(64, y); x.lineTo(98, y + 52); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  const RUN = 30;
+  const arches = TINT.map((color) => {
+    const g = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ color, roughness: .45, emissive: color, emissiveIntensity: .22 });
+    const add = (geo, m, y, sx, sy, sz, to = g) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.scale.set(sx, sy, sz); to.add(o); return o; };
+    const posts = [0, 1].map(() => {
+      const p = new THREE.Group(); g.add(p);
+      add(box, white, H / 2, .26, H, .3, p); add(box, paint, H * .47, .28, H * .5, .32, p);
+      add(box, gold, .16, .4, .32, .46, p); for (const y of [H * .21, H * .73, H - .06]) add(box, gold, y, .34, .1, .4, p);
+      return p;
+    });
+    const beam = add(box, white, H + .06, 1, .24, .34), rim = add(box, gold, H - .09, 1, .07, .38);
+    const arc = add(curve, gold, H - 1.05, 1, .95, 1);
+    const c = document.createElement('canvas'); c.width = 768; c.height = 349;
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const board = new THREE.Group(); g.add(board);
+    add(slab, gold, 0, 1, 1, 1, board).position.z = -.08;
+    add(face, new THREE.MeshBasicMaterial({ map }), 0, 1, 1, 1, board).position.z = .15;
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(1, RUN), new THREE.MeshBasicMaterial({ map: carpetTex(color), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+    carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, .035, RUN / 2); g.add(carpet);
     root.add(g);
-    return { g, posts, beam, board, map, c };
+    return { g, posts, beam, rim, arc, board, map, c, carpet, color };
   });
-  function print(a, text, bg = '#0a2f52') {
-    const x = a.c.getContext('2d'), w = a.c.width, h = a.c.height;
-    x.fillStyle = bg; x.fillRect(0, 0, w, h);
-    x.strokeStyle = '#ffd052'; x.lineWidth = 12; x.strokeRect(6, 6, w - 12, h - 12);
+  function print(a, text, bg) {
+    const x = a.c.getContext('2d'), w = a.c.width, h = a.c.height, gr = x.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, bg || a.color); gr.addColorStop(.42, bg || a.color); gr.addColorStop(.43, '#0b3355'); gr.addColorStop(1, '#06203a');
+    if (bg) { x.fillStyle = bg; } else x.fillStyle = gr;
+    x.fillRect(0, 0, w, h);
+    x.strokeStyle = x.fillStyle = '#fff3cf';
+    horn(x, w / 2, 62, 27);
+    for (const d of [-1, 1]) for (let i = 0; i < 2; i++) horn(x, w / 2 + d * (190 + i * 100), 108, 14);
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    let size = 104;
-    do x.font = `800 ${size}px system-ui, sans-serif`; while (x.measureText(text).width > w - 56 && (size -= 4) > 40);
-    x.fillText(text, w / 2, h / 2 + 4);
+    let size = 150;
+    do x.font = `900 ${size}px system-ui, sans-serif`; while (x.measureText(text).width > w - 60 && (size -= 4) > 50);
+    x.fillText(text, w / 2, h * .715);
     a.map.needsUpdate = true;
   }
   // ширина и место арок зависят от улицы: проспект (3 полосы), широкая (4), двор и парк (2)
   function layout() {
     const [l, r, w] = avenue.wide ? [(laneX(-2) + laneX(-1)) / 2, (laneX(0) + laneX(1)) / 2, avenue.width * 2 - .3]
       : avenue.yard ? [laneX(0), laneX(1), 2.3] : [laneX(-1), laneX(1), CFG.laneWidth + .15];
-    const k = THREE.MathUtils.clamp((r - l) / 3.35, .72, 1.4);
+    const k = THREE.MathUtils.clamp((r - l) / 3.6, .68, 1.35);
     arches.forEach((a, i) => {
       a.g.position.x = i ? r : l;
       a.posts[0].position.x = -w / 2; a.posts[1].position.x = w / 2;
-      a.beam.scale.x = w + .3;
-      a.board.scale.set(k, k, 1); a.board.position.y = H + .1 + .55 * k;
+      a.beam.scale.x = w + .4; a.rim.scale.x = w + .46; a.arc.scale.x = w / 2 - .1; a.carpet.scale.x = w - .25;
+      a.board.scale.set(k, k, 1); a.board.position.y = H + .2 + (BH / 2 + .06) * k;
     });
   }
   // 0 — левая арка, 1 — правая, -1 — между ними
@@ -85,7 +133,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
     const other = others[Math.floor(rnd(0, others.length)) % others.length];
     right = rnd() < .5 ? 0 : 1;
     q.names = right ? [cityName(other), cityName(q.city)] : [cityName(q.city), cityName(other)];
-    arches.forEach((a, i) => print(a, q.names[i]));
+    arches.forEach((a, i) => { print(a, q.names[i]); a.carpet.visible = true; });
     pills.forEach((p, i) => { p.textContent = i ? q.names[i] + ' →' : '← ' + q.names[i]; p.className = ''; });
   }
   function finish(pick) {
@@ -109,7 +157,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
       const pick = away ? -1 : choice(lane);
       if (!cur.done) {
         if (running && prev >= 0 && prev < cur.gate && d >= cur.gate) finish(pick);
-        else pills.forEach((p, i) => p.classList.toggle('on', i === pick));
+        else bar.style.transform = `scaleX(${THREE.MathUtils.clamp(ahead / SHOW, 0, 1)})`, pills.forEach((p, i) => p.classList.toggle('on', i === pick));
       } else hold -= dt;
       ui.classList.toggle('show', running && (cur.done ? hold > 0 : ahead < SHOW));
       if (cur.done && hold <= 0 && ahead < -8) { cur = null; root.visible = false; }

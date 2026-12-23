@@ -132,7 +132,8 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     put(cliff, chalk, 6, CL / 2, -10); box(56, .3, 32, top, 6, CL + .05, -10);
     for (let i = 0; i < 16; i++) { const o = put(new THREE.DodecahedronGeometry(.8 + (i * 7 % 5) * .28), chalk, -20 + i * 3.3, .4, 9.4 + (i % 3) * 1.1, i); o.scale.y = .7; }
     // Каспий
-    box(56, .3, 30, sea, 6, .2, 24);
+    box(60, .2, 33, season(0xdfcf9f, 0xeef3f7), 6, .2, 24.5);                       // песчаный берег
+    box(56, .3, 29, sea, 6, .24, 22.5);
     for (let i = 0; i < 9; i++) box(9 + i % 4 * 4, .06, .4, foam, -14 + (i * 17) % 42, .38, 12 + i * 2.8, .05 * (i % 3 - 1));
     // дом: два крыла, козырёк на крыше, башня лестниц
     for (const sx of [-1, 1]) {
@@ -158,8 +159,6 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
       put(new THREE.ExtrudeGeometry(sh, { depth: w + .8, bevelEnabled: false }), redRoof, x - (w + .8) / 2, CL + 4, 2.4, Math.PI / 2);
       for (let i = 0; i < 3; i++) box(1.3, 1.6, .1, black, x - w / 3 + i * w / 3, CL + 2.2, 4.95);
     }
-    // чайки
-    for (const [x, y, z] of [[-12, 17, 20], [-7, 21, 16], [6, 19, 22], [-16, 26, 8], [12, 24, 14]]) for (const d of [-1, 1]) { const o = box(1.3, .08, .45, foam, x + d * .6, y, z); o.rotation.z = d * .4; }
     g.userData = { h: 54, name: 'АҚТАУ', ru: 'Маяк на крыше дома' };
     return g;
   }
@@ -211,9 +210,8 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     const seam = new THREE.DodecahedronGeometry(1, 1), sp = seam.attributes.position;
     for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), k = 1 + .13 * Math.sin(x * 7 + y * 5) * Math.cos(z * 6 + x * 3); sp.setXYZ(i, Math.max(-.84, Math.min(.84, x)) * k, Math.max(-.62, Math.min(.62, y)) * k, z * k); }
     seam.computeVertexNormals(); add(seam, coal, -.15, 12.35, .2).scale.set(4.7, 1.75, 1.9);
-    // груда угля и отбойный молоток справа
+    // груда угля справа
     for (const [x, y, z, r] of [[4.6, .8, 0, 1.1], [5.3, .6, .9, .8], [4.3, 1.9, -.5, .8], [5.4, 1.7, -.4, .7]]) add(new THREE.DodecahedronGeometry(r), coal, x, y, z);
-    bone([4.4, 3.4, .9], [5.5, .8, 1.3], .22, .12, bronze2);
     // копёр
     const iron = paint({ color: 0x4d6476, roughness: .6, metalness: .3 }, .25), red = paint({ color: 0xd23a2c, roughness: .5 }, .4);
     const HF = new THREE.Group(); HF.position.set(14, 0, -24); HF.rotation.y = -.5; g.add(HF);

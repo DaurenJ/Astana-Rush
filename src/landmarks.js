@@ -1222,6 +1222,26 @@ function zherAna() {
 // x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
 // Загадка «Из какого города?»: здание-гость стоит через QUIZ_AHEAD м после арок с ответами (quiz.js).
 const QUIZ_AHEAD = 92;
+// Земля вокруг гостя. Дорога и площадь вдали растворяются в тумане, а здание видно за 250 м:
+// без своей лужайки оно выглядит висящим в воздухе. Края лужайки мягко сходят на нет.
+function guestGround(x) {
+  const X0 = 9, X1 = 170, Z0 = -120, Z1 = 88;              // от тротуара вправо, вдоль дороги
+  const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), im = g.createImageData(W, H), sm = THREE.MathUtils.smoothstep;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const u = i / (W - 1), v = j / (H - 1), k = (j * W + i) * 4, n = 232 + 14 * Math.sin(i * .9 + Math.sin(j * .5) * 2) * Math.cos(j * .7);
+    im.data[k] = im.data[k + 1] = im.data[k + 2] = n;       // v: 0 — дальний край, 1 — ближний
+    im.data[k + 3] = 255 * sm(u, 0, .012) * (1 - sm(u, .55, 1)) * sm(v, 0, .3) * (1 - sm(v, .72, 1));
+  }
+  g.putImageData(im, 0, 0);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const m = M({ map, color: 0x86b863, roughness: 1, transparent: true, depthWrite: false });
+  m.userData.led = true; m.userData.glow = .04;
+  seasonal.push({ m, summer: 0x86b863, snow: 0xf0f5f9 });
+  const o = mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), m, (X0 + X1) / 2 - x, .23, (Z0 + Z1) / 2);
+  o.rotation.x = -Math.PI / 2; o.renderOrder = -1;
+  return o;
+}
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
@@ -1271,7 +1291,9 @@ export function createLandmarks(scene) {
   const objs = new Map();
   for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, ...QUIZ]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
-    const obj = lightFacades(bake(r.make()), cool ? 'cool' : 'warm');
+    const made = r.make();
+    if (r.city) made.add(guestGround(r.x));
+    const obj = lightFacades(bake(made), cool ? 'cool' : 'warm');
     skipHiddenTransforms(obj);
     obj.visible = false;
     obj.rotation.y = r.along ? 0 : r.x > 0 ? -Math.PI / 2 : Math.PI / 2; // фасадом к дороге

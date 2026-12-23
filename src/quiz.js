@@ -12,7 +12,7 @@ const en = lang === 'en';
 const CITY = {
   almaty: ['Алматы', 'Almaty'], shymkent: ['Шымкент', 'Shymkent'], karagandy: ['Қарағанды', 'Karaganda'],
   taraz: ['Тараз', 'Taraz'], aktau: ['Ақтау', 'Aktau'], turkistan: ['Түркістан', 'Turkistan'],
-  pavlodar: ['Павлодар', 'Pavlodar'], oskemen: ['Өскемен', 'Oskemen'],
+  aktobe: ['Ақтөбе', 'Aktobe'], pavlodar: ['Павлодар', 'Pavlodar'], oskemen: ['Өскемен', 'Oskemen'],
 };
 const cityName = (id) => CITY[id][en ? 1 : 0];
 const SHOW = 135;                                     // за сколько метров появляется вопрос

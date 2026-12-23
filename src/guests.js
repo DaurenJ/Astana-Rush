@@ -84,7 +84,7 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     {
       const pts = [[4.9, 0], [5.7, 1.3], [5.8, 3], [5, 5.3], [3.3, 7.2], [1.3, 8.4], [0, 8.9]], dome = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 72), p = dome.attributes.position;
       for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + .045 * Math.cos(a * 24); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-      dome.computeVertexNormals(); put(dome, ribM, 0, BH + 6.2, -17);
+      dome.computeVertexNormals(); put(dome, ribM, 0, BH + 6.2, -17, Math.PI);
     }
     cyl(.1, .24, 2, 8, gold, 0, BH + 15.9, -17);
     lathe([[2.9, 0], [2.7, 1.5], [1.6, 2.8], [0, 3.4]], 20, roof, 9, BH + .6, -18);
@@ -233,5 +233,130 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     g.userData = { h: 30, name: 'ҚАРАҒАНДЫ', ru: 'Монумент «Шахтёрская слава»' };
     return g;
   }
-  return { turkistan, aktau, karagandy };
+  // общий приём для мечетей: стена с рядами стрельчатых окон (дневная и ночная картинка)
+  function arcade(cols, rows, wallC, glassC, frameC, night) {
+    return canvasTex(cols * 64, rows * 96, (x, w, h) => {
+      x.fillStyle = night ? '#000' : wallC; x.fillRect(0, 0, w, h);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const X = c * 64 + 32, Y = r * 96, win = (k) => { x.beginPath(); x.moveTo(X - 14 - k, Y + 82 + k); x.lineTo(X - 14 - k, Y + 42); x.quadraticCurveTo(X - 13 - k, Y + 24 - k, X, Y + 14 - k); x.quadraticCurveTo(X + 13 + k, Y + 24 - k, X + 14 + k, Y + 42); x.lineTo(X + 14 + k, Y + 82 + k); x.closePath(); x.fill(); };
+        if (!night) { x.fillStyle = frameC; win(5); }
+        x.fillStyle = night ? ((r * 3 + c * 5) % 4 ? '#ffcf7a' : '#5a3d18') : glassC; win(0);
+        if (!night) { x.fillStyle = frameC; x.fillRect(X - 1.5, Y + 20, 3, 62); x.fillRect(X - 14, Y + 50, 28, 3); x.fillRect(c * 64, Y, 64, 5); }
+      }
+    });
+  }
+  const lit = (day, night, opts) => { const m = paint({ map: day, emissiveMap: night, ...opts }); m.userData.nightWindows = true; return m; };
+  const crescent = (put, m, x, y, z, s) => { const o = put(new THREE.TorusGeometry(.5 * s, .11 * s, 6, 16, Math.PI * 1.5), m, x, y + s, z); o.rotation.z = -Math.PI / 4; put(new THREE.CylinderGeometry(.06 * s, .1 * s, s, 6), m, x, y, z); };
+
+  // ---------- Ақтөбе: мечеть «Нұр Ғасыр» ----------
+  // Белое квадратное здание, золотой купол, по углам четыре белых гранёных минарета с золотыми
+  // главками. Перед мечетью — золотой каркас юрты, как в сквере рядом.
+  function aktobe() {
+    const root = new THREE.Group(), g = new THREE.Group(), { put, box, cyl, lathe } = kit(g);
+    g.rotation.y = -.42; root.add(g);
+    const day = arcade(7, 2, '#f4f2ec', '#5f8197', '#d9b765', false), nightT = arcade(7, 2, '', '', '', true);
+    const wall = lit(day, nightT, { roughness: .6 }), white = paint({ color: 0xf7f5ef, roughness: .55 }, .26), trim = paint({ color: 0xe3ddcf, roughness: .7 }, .2);
+    const gold = paint({ color: 0xf0b32f, roughness: .24, metalness: .6, emissive: 0x6e4700, emissiveIntensity: .45 }, .55), glass = paint({ color: 0x4e7690, roughness: .2, metalness: .3 }, .3), dark = paint({ color: 0x55606a, roughness: .7 });
+    const W = 27, H = 11.5;
+    box(W + 6, .8, W + 6, trim, 0, .5, 0); box(W + 4.6, .7, W + 4.6, white, 0, 1.2, 0);
+    box(W, H, W, wall, 0, 1.5 + H / 2, 0); box(W + 1, .9, W + 1, trim, 0, 1.6 + H, 0); box(W + .5, .35, W + .5, gold, 0, 2.2 + H, 0);
+    for (let i = 0; i < 12; i++) for (const s of [-1, 1]) { const k = -W / 2 + 1.2 + i * (W - 2.4) / 11; box(.9, 1.1, .4, white, k, 2.8 + H, s * W / 2); box(.4, 1.1, .9, white, s * W / 2, 2.8 + H, k); }
+    // порталы со стрельчатыми нишами на двух видимых сторонах
+    for (const [ry, dx, dz] of [[0, 0, 1], [-Math.PI / 2, -1, 0]]) {
+      const P = new THREE.Group(); P.position.set(dx * W / 2, 1.5, dz * W / 2); P.rotation.y = ry; g.add(P);
+      const s = new THREE.Shape(); s.moveTo(-5, 0); s.lineTo(5, 0); s.lineTo(5, 15); s.lineTo(-5, 15); s.closePath();
+      const a = new THREE.Path(); a.moveTo(-3.2, .02); a.lineTo(-3.2, 7.6); a.quadraticCurveTo(-3, 11, 0, 13); a.quadraticCurveTo(3, 11, 3.2, 7.6); a.lineTo(3.2, .02); a.closePath(); s.holes.push(a);
+      put(new THREE.ExtrudeGeometry(s, { depth: 1.8, bevelEnabled: false, curveSegments: 10 }), white, 0, 0, 0, 0, P);
+      put(new THREE.PlaneGeometry(6.6, 13), glass, 0, 6.5, .35, 0, P); for (const X of [-1.6, 0, 1.6]) put(new THREE.BoxGeometry(.16, 12, .16), gold, X, 6, .45, 0, P); for (const Y of [3, 6, 9]) put(new THREE.BoxGeometry(6.4, .16, .16), gold, 0, Y, .45, 0, P);
+      put(new THREE.BoxGeometry(10.5, .5, 2.3), gold, 0, 15.2, .9, 0, P); put(new THREE.BoxGeometry(2.6, 4.2, .3), dark, 0, 2.1, .5, 0, P);
+      for (let i = 0; i < 4; i++) put(new THREE.BoxGeometry(9 + i * 1.2, .38, 1.1), trim, 0, -.1 - i * .37, 2.2 + i, 0, P);
+    }
+    // барабан с окнами и золотой купол
+    const Y = 2.4 + H;
+    cyl(10.4, 10.8, 1.6, 8, white, 0, Y + .8, 0); cyl(8.8, 9, 3.6, 32, lit(arcade(20, 1, '#f4f2ec', '#5f8197', '#d9b765', false), arcade(20, 1, '', '', '', true), { roughness: .6 }), 0, Y + 3.3, 0); cyl(9.3, 9.1, .55, 32, gold, 0, Y + 5.3, 0);
+    {
+      const dome = new THREE.LatheGeometry([[8.7, 0], [9.2, 1.5], [9, 3.4], [7.9, 5.7], [5.8, 7.8], [3, 9.4], [.9, 10.3], [0, 10.8]].map(([r, h]) => new THREE.Vector2(r, h)), 64), p = dome.attributes.position;
+      for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + .014 * Math.cos(a * 32); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+      dome.computeVertexNormals(); put(dome, gold, 0, Y + 5.5, 0, Math.PI);
+    }
+    crescent(put, gold, 0, Y + 16.7, 0, 1.7);
+    // минареты
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (W / 2 + .6), z = sz * (W / 2 + .6);
+      box(5, 15, 5, white, x, 7.8, z); box(5.5, .6, 5.5, trim, x, 15.5, z); box(1.2, 6, 5.15, glass, x, 9, z); box(5.15, 6, 1.2, glass, x, 9, z);
+      cyl(2.1, 2.7, 4, 8, white, x, 17.6, z); cyl(1.6, 2, 14, 8, white, x, 26.4, z);
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; box(.45, 9, .45, glass, x + Math.sin(a) * 1.62, 26.6, z + Math.cos(a) * 1.62, a); }
+      lathe([[1.6, 33], [2.5, 34.4], [2.6, 34.7]], 8, white, x, 0, z); cyl(2.65, 2.65, .9, 8, gold, x, 35.1, z);
+      cyl(1.35, 1.45, 3.4, 8, white, x, 37.2, z); cyl(1.9, 1.7, .5, 8, gold, x, 39, z);
+      lathe([[1.45, 0], [1.95, .9], [1.85, 1.9], [1.1, 3.1], [.45, 4.1], [.15, 5.4], [0, 6]], 16, gold, x, 39.2, z); crescent(put, gold, x, 45.2, z, .8);
+    }
+    // площадь, фонтан и золотой каркас юрты «Шаңырақ»
+    const r = kit(root), pave = season(0xd9d2c4, 0xe8edf1), leaf = leaves(), trunk = paint({ color: 0x6d5a48, roughness: 1 });
+    r.cyl(26, 26.3, .34, 48, pave, 0, .14, 0);
+    const yx = -13, yz = 25, R = 4.6;
+    r.cyl(R + .8, R + 1, .5, 32, trim, yx, .5, yz);
+    const bar = (a, b, w) => { const o = r.put(new THREE.CylinderGeometry(w, w, a.distanceTo(b), 5), gold); o.position.copy(a).lerp(b, .5); o.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); };
+    for (let i = 0; i < 18; i++) {
+      const at = (k, rad, y) => V(yx + Math.cos(k / 18 * Math.PI * 2) * rad, y, yz + Math.sin(k / 18 * Math.PI * 2) * rad);
+      bar(at(i, R, .7), at(i + 2, R, 3.6), .09); bar(at(i, R, .7), at(i - 2, R, 3.6), .09);
+      const mid = at(i, R * .74, 5.3); bar(at(i, R, 3.6), mid, .1); bar(mid, at(i, 1.1, 6.5), .1);
+    }
+    for (const [rad, y, t] of [[R, 3.6, .15], [1.1, 6.5, .2]]) r.put(new THREE.TorusGeometry(rad, t, 6, 30), gold, yx, y, yz).rotation.x = Math.PI / 2;
+    for (const a of [.5, -.5]) { const o = r.put(new THREE.BoxGeometry(2.2, .14, .14), gold, yx, 6.6, yz); o.rotation.y = a; }
+    for (let i = 0; i < 8; i++) r.tree(leaf, trunk, 6 + i * 4.5, 27 - i * 2.6 - (i % 2) * 2, 5 + i % 3);
+    root.userData = { h: 47, name: 'АҚТӨБЕ', ru: 'Мечеть «Нұр Ғасыр»' };
+    return root;
+  }
+
+  // ---------- Павлодар: мечеть Мәшһүр Жүсіп ----------
+  // Здание-звезда из песочного кирпича, бирюзовый складчатый шатёр-купол, похожий на юрту,
+  // четыре круглых кирпичных минарета с острыми бирюзовыми шпилями, вход с наклонными пилонами.
+  function pavlodar() {
+    const root = new THREE.Group(), g = new THREE.Group(), { put, box, cyl, lathe } = kit(g);
+    g.rotation.y = -.5; root.add(g);
+    const bt = (rx, ry) => canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#d79a5d'; x.fillRect(0, 0, w, h); for (let r = 0; r < 32; r++) for (let c = 0; c < 9; c++) { x.fillStyle = ['#dba166', '#d09355', '#e0aa71', '#c98d50'][(r * 5 + c * 3) % 4]; x.fillRect(c * 32 - (r % 2) * 16 + 1, r * 8 + 1, 30, 6); } }, rx, ry);
+    const brick = skin(bt(4, 2), { roughness: .9 }, .32), shaft = skin(bt(3, 10), { roughness: .9 }, .34);
+    const wall = lit(arcade(8, 2, '#d59a5f', '#3d5a68', '#e9bd86', false), arcade(8, 2, '', '', '', true), { roughness: .85 });
+    const teal = paint({ color: 0x0fa596, roughness: .32, metalness: .15 }, .45), teal2 = paint({ color: 0x0b8478, roughness: .4 }, .4), glass = paint({ color: 0x47707a, roughness: .2, metalness: .3 }, .3), step = paint({ color: 0xc88a55, roughness: .95 }), dark = paint({ color: 0x5b3a28, roughness: .8 });
+    const gold = GOLD(); gold.userData.led = true; gold.userData.glow = .5;
+    // восьмиконечная звезда: два квадрата, повёрнутые на 45°, в два яруса
+    for (const [s, h, y] of [[25, 7.6, 3.8], [19, 3.4, 9.2]]) for (const a of [0, Math.PI / 4]) { box(s, h, s, wall, 0, y, 0, a); box(s + .6, .6, s + .6, brick, 0, y + h / 2, 0, a); }
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8, x = Math.cos(a) * 12.6, z = Math.sin(a) * 12.6; cyl(0, 1.5, 3.2, 4, teal, x, 9.4, z, -a); }
+    // купол: складчатый колокол и гладкая шапка с золотыми поясами
+    {
+      const pts = [[13.4, 0], [12.9, 1], [11.7, 4], [10.4, 8], [9.1, 12], [7.9, 15.6], [7.5, 17]], bell = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 96), p = bell.attributes.position;
+      for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), k = 1 + (.055 * (1 - y / 22)) * Math.abs(Math.cos(a * 12)) - .02; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+      const flat = bell.toNonIndexed(); flat.computeVertexNormals(); put(flat, teal, 0, 11, 0);
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; cyl(0, 1.55, 1.5, 3, teal2, Math.cos(a) * 13, 11, Math.sin(a) * 13, -a); }
+    }
+    cyl(7.75, 7.75, .7, 40, gold, 0, 28.2, 0); lathe([[7.5, 0], [7.5, 1.5], [6.9, 3.6], [5.2, 5.6], [2.9, 6.9], [.9, 7.5], [0, 7.6]], 40, teal, 0, 28.4, 0); cyl(7.6, 7.62, .28, 40, gold, 0, 29.9, 0);
+    crescent(put, gold, 0, 36.5, 0, 1.5);
+    // вход: наклонные пилоны, стеклянный клин, террасы лестницы
+    const P = new THREE.Group(); P.position.set(0, 0, 12.5); g.add(P);
+    for (const s of [-1, 1]) {
+      put(new THREE.BoxGeometry(4.2, 13.5, 5.5), brick, s * 4.9, 6.75, 0, 0, P);
+      const o = put(new THREE.BoxGeometry(1.5, 14.6, 5.8), shaft, s * 2.2, 6.9, .7, 0, P); o.rotation.z = s * .2;
+      put(new THREE.BoxGeometry(1.8, .5, .2), dark, s * 5, 11.4, 2.8, 0, P);
+    }
+    const wedge = new THREE.Shape(); wedge.moveTo(-3.1, 0); wedge.lineTo(3.1, 0); wedge.lineTo(.5, 12.6); wedge.lineTo(-.5, 12.6); wedge.closePath();
+    put(new THREE.ShapeGeometry(wedge), glass, 0, .2, 2.6, 0, P); for (let i = 1; i < 5; i++) put(new THREE.BoxGeometry(5.8 - i, .14, .14), teal, 0, i * 2.4, 2.7, 0, P);
+    for (let i = 0; i < 6; i++) box(10 + i * 1.1, 3 - i * .5, 1.5, step, 0, (3 - i * .5) / 2, 16.4 + i * 1.5);
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(2.4, 4.4 - i, 3, brick, s * (7 + i * .5), (4.4 - i) / 2, 17 + i * 3);
+    // минареты
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * 15.2, z = sz * 15.2 - 1;
+      cyl(1.75, 2.35, 33, 20, shaft, x, 16.5, z); for (const y of [9, 17, 25]) cyl(2.35 - y * .018, 2.35 - y * .018, .35, 20, brick, x, y, z);
+      lathe([[1.75, 32.6], [2.7, 34], [2.75, 35], [2.6, 35.2]], 16, teal, x, 0, z);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; box(.36, 2.5, .36, teal2, x + Math.cos(a) * 1.7, 36.4, z + Math.sin(a) * 1.7, -a); } cyl(1.2, 1.2, 2.5, 12, brick, x, 36.4, z);
+      cyl(2.35, 2.2, .5, 16, teal, x, 37.8, z); cyl(.06, 1.75, 9, 8, teal, x, 42.5, z); crescent(put, gold, x, 47, z, .7);
+    }
+    // парк вокруг: ели и берёзы
+    const r = kit(root), pave = season(0xd6cdbd, 0xe8edf1), leaf = leaves(), trunk = paint({ color: 0xe6e2da, roughness: 1 }), fir = season(0x2c6b46, 0x4f7d6b, { flatShading: true });
+    r.cyl(26, 26.3, .34, 48, pave, 0, .14, 0);
+    for (let i = 0; i < 9; i++) r.tree(leaf, trunk, 10 + i * 4.4, 24 - i * 2.4 - (i % 2) * 3, 6 + i % 3);
+    for (let i = 0; i < 7; i++) { const x = -15 + i * 5.2, z = 26 + (i % 2) * 2.5; r.cyl(0, 1.3, 3.4, 7, fir, x, 1.9, z); r.cyl(0, .9, 2.4, 7, fir, x, 3.4, z); }
+    root.userData = { h: 50, name: 'ПАВЛОДАР', ru: 'Мечеть Машхур Жусупа' };
+    return root;
+  }
+  return { turkistan, aktau, karagandy, aktobe, pavlodar };
 }

@@ -2046,46 +2046,7 @@ export function makeSiteEngineer(){
   const paper=new THREE.Mesh(new THREE.PlaneGeometry(.54,.35),new THREE.MeshStandardMaterial({map:plan}));
   paper.rotation.x=-Math.PI/2;paper.position.y=.011;sheet.add(paper);
   roll.name='Rolled drawings';sheet.name='Floor plan';
-  // Рация в левой руке: крупная и жёлтая, чтобы читалась с дороги. На бегу он говорит в неё,
-  // над чертежом подносит ко рту, когда заговорит (userData.radio ставит cityHumor.js).
-  const radio=new THREE.Group(),black=mat('radioBlack',{color:0x15191d,roughness:.6}),shell=mat('radioShell',{color:0xffc21f,roughness:.5,emissive:0x4a3000,emissiveIntensity:.5});
-  radio.add(box(.115,.21,.07,shell,0,0,0),box(.123,.05,.078,black,0,-.09,0),box(.123,.03,.078,black,0,.095,0),
-    box(.028,.2,.028,black,-.036,.205,0),box(.034,.03,.034,shell,-.036,.31,0),box(.03,.035,.03,black,.034,.125,0),
-    box(.018,.09,.03,mat('radioKey',{color:0xe2382c}),.063,.01,0));
-  for(const z of [-1,1]){
-    radio.add(box(.078,.05,.006,mat('radioScreen',{color:0x8fe0b0,emissive:0x2f8f5c,emissiveIntensity:.5}),0,.045,z*.037));
-    for(let k=0;k<3;k++)radio.add(box(.07,.009,.006,black,0,-.005-k*.02,z*.037));
-  }
-  bake(radio,{collapse:true});radio.name='Walkie-talkie';
-  const arm=['LeftArm','LeftForeArm','LeftHand'].map(n=>body.getObjectByName('mixamorig1'+n));
-  const hasArm=arm.every(Boolean);radio.visible=hasArm;
-  const [S,E,H,T,face,left,goal,v1,v2]=Array.from({length:9},()=>new THREE.Vector3());
-  const q=new THREE.Quaternion(),qw=new THREE.Quaternion(),qp=new THREE.Quaternion();
-  let raise=0;
-  // повернуть кость так, чтобы направление from→to совпало с from→goal
-  function aim(bone,from,to,target){
-    q.setFromUnitVectors(v1.subVectors(to,from).normalize(),v2.subVectors(target,from).normalize());
-    bone.getWorldQuaternion(qw);bone.parent.getWorldQuaternion(qp);
-    bone.quaternion.copy(qp.invert().multiply(q).multiply(qw));
-    bone.updateWorldMatrix(false,true);
-  }
-  function liftRadio(){
-    body.updateWorldMatrix(true,true);
-    arm[0].getWorldPosition(S);arm[1].getWorldPosition(E);arm[2].getWorldPosition(H);
-    head.getWorldPosition(T);goggles.getWorldPosition(face).sub(T).setY(0).normalize();
-    left.set(face.z,0,-face.x);
-    goggles.getWorldPosition(T).addScaledVector(face,.09).addScaledVector(left,.07);T.y-=.17;
-    T.lerpVectors(H,T,raise);
-    const a=S.distanceTo(E),b=E.distanceTo(H);
-    v1.subVectors(T,S);const c=Math.min(v1.length(),(a+b)*.98);v1.normalize();T.copy(S).addScaledVector(v1,c);
-    const along=(a*a-b*b+c*c)/(2*c),out=Math.sqrt(Math.max(0,a*a-along*along));
-    // локоть опущен и чуть отведён наружу
-    goal.set(0,-1,0).addScaledVector(left,.45);goal.addScaledVector(v1,-goal.dot(v1)).normalize();
-    goal.multiplyScalar(out).add(S).addScaledVector(v1,along);
-    aim(arm[0],S,E,goal);arm[1].getWorldPosition(E);arm[2].getWorldPosition(H);
-    aim(arm[1],E,H,T);
-  }
-  g.name='Site engineer';g.add(body,roll,sheet,radio);
+  g.name='Site engineer';g.add(body,roll,sheet);
   const mixer=new THREE.AnimationMixer(body);
   const run=mixer.clipAction(WORKER.clips.run).play(),read=mixer.clipAction(WORKER.clips.give).play();
   const tmp=new THREE.Vector3();
@@ -2096,12 +2057,6 @@ export function makeSiteEngineer(){
     mixer.update(0);
     roll.visible=!busy;sheet.visible=busy;
     if(busy){head.rotateX(.31+.065*Math.sin(time*2));head.rotateY(.18*Math.sin(time*1.7));}
-    if(hasArm){
-      raise+=((g.userData.radio||!busy?1:0)-raise)*.45;
-      if(raise>.02)liftRadio();
-      arm[2].getWorldPosition(tmp);g.worldToLocal(tmp);
-      radio.position.copy(tmp);radio.position.y+=.03;radio.rotation.set(.12+.35*(1-raise),0,0);
-    }
     hand.getWorldPosition(tmp);g.worldToLocal(tmp);
     if(busy){
       sheet.position.copy(tmp);sheet.position.x+=.16;sheet.position.z+=.09;

@@ -191,7 +191,7 @@ export function createStreetTalk(node,point,english,onRadio){
   const cursor={walk:0,car:1,rush:Math.floor(Math.random()*chatter.rush.length),plans:Math.floor(Math.random()*chatter.plans.length)};
   let reaction=null;
   let step=0,said=0,stepAge=0,spoken=new Set();     // ход сценки
-  function stop(){if(speaker)speaker.userData.radio=false;node.hidden=true;speaker=actor=reaction=null;}
+  function stop(){node.hidden=true;speaker=actor=reaction=null;}
   function reply(kind,person,left){
     if(!person)return;
     stop();
@@ -258,7 +258,6 @@ export function createStreetTalk(node,point,english,onRadio){
           const kind=car?'car':obj.userData.job||'walk',lines=chatter[kind];
           const line=fits?act.line:spare?act.spare:lines[cursor[kind]%lines.length];
           node.textContent=line[english?1:0];
-          if(obj.userData.job)obj.userData.radio=true;       // любую фразу строитель говорит в рацию
           if(line[2])onRadio?.();
           if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
           // Cycle through every line before repeating a punchline.

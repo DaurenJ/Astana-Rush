@@ -2046,11 +2046,16 @@ export function makeSiteEngineer(){
   const paper=new THREE.Mesh(new THREE.PlaneGeometry(.54,.35),new THREE.MeshStandardMaterial({map:plan}));
   paper.rotation.x=-Math.PI/2;paper.position.y=.011;sheet.add(paper);
   roll.name='Rolled drawings';sheet.name='Floor plan';
-  // рация в левой руке; userData.radio=true — поднимает её ко рту (ставит cityHumor.js)
-  const radio=new THREE.Group(),black=mat('radioBlack',{color:0x15191d,roughness:.6});
-  radio.add(box(.07,.15,.045,black,0,0,0),box(.016,.13,.016,black,-.022,.135,0),
-    box(.046,.035,.006,mat('radioScreen',{color:0x8fe0b0,emissive:0x2f8f5c,emissiveIntensity:.5}),0,.035,.025),
-    box(.05,.045,.006,orange,0,-.025,.025));
+  // Рация в левой руке: крупная и жёлтая, чтобы читалась с дороги. На бегу он говорит в неё,
+  // над чертежом подносит ко рту, когда заговорит (userData.radio ставит cityHumor.js).
+  const radio=new THREE.Group(),black=mat('radioBlack',{color:0x15191d,roughness:.6}),shell=mat('radioShell',{color:0xffc21f,roughness:.5,emissive:0x4a3000,emissiveIntensity:.5});
+  radio.add(box(.115,.21,.07,shell,0,0,0),box(.123,.05,.078,black,0,-.09,0),box(.123,.03,.078,black,0,.095,0),
+    box(.028,.2,.028,black,-.036,.205,0),box(.034,.03,.034,shell,-.036,.31,0),box(.03,.035,.03,black,.034,.125,0),
+    box(.018,.09,.03,mat('radioKey',{color:0xe2382c}),.063,.01,0));
+  for(const z of [-1,1]){
+    radio.add(box(.078,.05,.006,mat('radioScreen',{color:0x8fe0b0,emissive:0x2f8f5c,emissiveIntensity:.5}),0,.045,z*.037));
+    for(let k=0;k<3;k++)radio.add(box(.07,.009,.006,black,0,-.005-k*.02,z*.037));
+  }
   bake(radio,{collapse:true});radio.name='Walkie-talkie';
   const arm=['LeftArm','LeftForeArm','LeftHand'].map(n=>body.getObjectByName('mixamorig1'+n));
   const hasArm=arm.every(Boolean);radio.visible=hasArm;
@@ -2092,7 +2097,7 @@ export function makeSiteEngineer(){
     roll.visible=!busy;sheet.visible=busy;
     if(busy){head.rotateX(.31+.065*Math.sin(time*2));head.rotateY(.18*Math.sin(time*1.7));}
     if(hasArm){
-      raise+=((g.userData.radio?1:0)-raise)*.45;
+      raise+=((g.userData.radio||!busy?1:0)-raise)*.45;
       if(raise>.02)liftRadio();
       arm[2].getWorldPosition(tmp);g.worldToLocal(tmp);
       radio.position.copy(tmp);radio.position.y+=.03;radio.rotation.set(.12+.35*(1-raise),0,0);

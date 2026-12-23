@@ -88,7 +88,7 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
 // A single screen-space balloon follows an existing speaker. Independent
 // phrase selection keeps dialogue from changing the generated route.
 const chatter={
-  // Третий элемент true — реплика по рации: 📻 в облачке, рация у рта.
+  // Третий элемент true — реплика по рации: 📻 в облачке и щелчок рации.
   rush:[
     ['Срочно!', 'Urgent!'],
     ['Планёрка через минуту!', 'Site meeting in a minute!'],
@@ -250,7 +250,8 @@ export function createStreetTalk(node,point,english,onRadio){
           const kind=car?'car':obj.userData.job||'walk',lines=chatter[kind];
           const line=fits?act.line:spare?act.spare:lines[cursor[kind]%lines.length];
           node.textContent=line[english?1:0];
-          if(line[2]){obj.userData.radio=true;onRadio?.();}
+          if(obj.userData.job)obj.userData.radio=true;       // любую фразу строитель говорит в рацию
+          if(line[2])onRadio?.();
           if(obj.userData.job)obj.userData.spoke=true;       // одна реплика за встречу
           // Cycle through every line before repeating a punchline.
           const inScene=fits||spare;

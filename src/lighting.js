@@ -262,7 +262,7 @@ function makeContacts(scene) {
     batch.setMatrixAt(batch.count++,matrix);
   }
   const vehicles=new Set(['car','bus','truck','tow','plow','sweeper','police','govcar','wcar','limo']);
-  const people=new Set(['walker','scooter']);
+  const people=new Set(['walker','jay','scooter']);
   const update=(st,objects,curb,quality) => {
     frame.st=st;                                  // курьер — для флажков (только чтение)
     batch.count=0;

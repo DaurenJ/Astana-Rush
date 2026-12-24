@@ -1683,6 +1683,8 @@ function step(real) {
 
   if(state==='run'){
     const rover=track.obstacles.find(o=>o.rover && !o.warned && o.s-player.st.distance<o.rover.finish+o.rover.span+4 && o.s>player.st.distance+8);
+    const jay=track.obstacles.find(o=>o.jay && !o.warned && o.s-player.st.distance<o.jay.finish+o.jay.span && o.s>player.st.distance+8);
+    if(jay){jay.warned=true;tip('jay',t('🚶 Человек на дороге! Обойди или прыгай'));}
     if(rover){rover.warned=true;tip('rover',t('🤖 Робот! Прыгай или обойди'));}
   }
   if (state === 'run' && dv.phase==='idle') {

@@ -903,7 +903,7 @@ export function createPlayer(scene) {
   function react(hit,speed,side=false){
     if(!hit){contact=null;return;}
     const heavy=['bus','truck','plow','sweeper','tow'].includes(hit.type);
-    const kind=side?'side':heavy?'heavy':hit.type==='walker'?'walker':
+    const kind=side?'side':heavy?'heavy':hit.type==='walker'||hit.type==='jay'?'walker':
       hit.p.top?'car':hit.p.y0>.55?'high':hit.p.block?'solid':'trip';
     const dir=Math.sign(st.x-hit.x)||Math.sign(st.fromX-hit.x)||(st.x>0?-1:1);
     const closing=Math.max(0,speed+(hit.k?hit.k*speed:hit.v||0));

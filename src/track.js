@@ -111,7 +111,7 @@ export function createTrack(scene) {
   const pools = {};                 // переиспользуем модели, чтобы не плодить мусор
   const made = {};
   const COLLAPSE = new Set(['car', 'bus', 'truck', 'tow', 'plow','sweeper', 'bins', 'bench', 'planter', 'flowerbin', 'meshbox', 'hatch', 'scaffold', 'barrier', 'cones']);   // цвета не меняются в игре
-  const NO_BAKE = new Set(['walker', 'exarm', 'bench', 'planter', 'flowerbin']);   // у прохожего качаются руки и ноги
+  const NO_BAKE = new Set(['walker', 'jay', 'exarm', 'bench', 'planter', 'flowerbin']);   // у прохожего качаются руки и ноги
   // блик фары — общий спрайт; на машину два, на время вспышки
   let glowMat = null;
   function addGlow(o) {
@@ -188,7 +188,7 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, nextAsyk = 90, wantRing = false, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
-  let nextRover=170,firstMerge=true,nextTaxi=0,nextSuitcase=0;
+  let nextRover=170,nextJay=290,firstMerge=true,nextTaxi=0,nextSuitcase=0;
   let roofSource=()=>null;
   const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], kozhe: [], cashback: [], outfit: [], gift: [], asyk: [], asykring: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -218,7 +218,7 @@ export function createTrack(scene) {
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();nextRover=170;nextTaxi=0;nextSuitcase=rnd(1350,2600);
+    clearRows();nextRover=170;nextJay=rnd(260,340);nextTaxi=0;nextSuitcase=rnd(1350,2600);
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
@@ -263,7 +263,7 @@ export function createTrack(scene) {
   function lateCorridorClear(lane,start,k,len,d,pace,maxTravel=Infinity){
     const exit=Math.min(maxTravel,(start-d+len+18)/Math.max(.1,1+k));
     for(const o of obstacles){
-      if(o.lane!==lane && o.rover?.source!==lane && o.merge?.source!==lane && (o.taxiWeave?.done||o.taxiWeave?.source!==lane))continue;
+      if(o.lane!==lane && o.rover?.source!==lane && !o.jay?.lanes.includes(lane) && o.merge?.source!==lane && (o.taxiWeave?.done||o.taxiWeave?.source!==lane))continue;
       if(o.s+o.p.len<d-18)continue;
       const ok=o.k||((o.v||0)/Math.max(1,pace));
       // Buses that brake, and independently paced convoys, may slow down.
@@ -588,6 +588,49 @@ export function createTrack(scene) {
     if(avenue.classic){lastPass=[source+1];lastRowS=s;}
     nextRover=s+rnd(460,790);
     return true;
+  }
+
+  // Пешеход с тротуара выбегает на дорогу и застывает в одной полосе. Место известно заранее,
+  // за секунду до встречи он уже стоит; полосы на его пути и полоса для объезда проверены.
+  function tryJay(s,d,pace,px){
+    if(s<nextJay || avenue.park || s-d<78 || inDelivery(s,135) || convoy || taxiActive() || bayOffset(1,s)>0 ||
+       (roofRun && s<roofRun.to+28) || (works && s<works.to+28) || toyAt(s) ||
+       (jam && s<jam.to+28) || stopsBetween(s-24,s+24).length)return false;
+    const clear=l=>!reserved.some(r=>r.lane===l && r.from<s+8 && r.to>s-8) && lateCorridorClear(l,s,0,.9,d,pace);
+    const min=avenue.yard?0:-1, path=[], spots=[];
+    for(let l=1;l>=min && clear(l);l--){
+      path.push(l);
+      const guide=l<1 ? l+1 : l-1;
+      if(l<1 || clear(guide))spots.push({lane:l,guide,lanes:[...path]});
+    }
+    if(!spots.length)return false;
+    spots.sort((a,b)=>Math.abs(laneX(a.lane)-px)-Math.abs(laneX(b.lane)-px));
+    const spot=spots[Math.random()<.65 ? 0 : (Math.random()*spots.length)|0];
+    const o=addObstacle('jay',spot.lane,s), from=CFG.roadHalf+.75, to=laneX(spot.lane);
+    o.x=from;
+    o.jay={lanes:spot.lanes,from,to,finish:Math.max(16,pace*1.02),span:THREE.MathUtils.clamp((from-to)/3.7*pace,14,50),run:0};
+    for(const l of new Set([...spot.lanes,spot.guide])){
+      reserved.push({lane:l,from:s-7,to:s+7});
+      dropCoins(l,s-7,s+7);
+    }
+    for(let j=-2;j<=2;j++)addCoinRaw(spot.guide,s+j*2,.9);
+    guideLane=spot.guide;
+    if(avenue.classic){lastPass=[spot.guide+1];lastRowS=s;}
+    nextJay=s+rnd(360,680);
+    return true;
+  }
+  function updateJay(o,ahead,dt){
+    const r=o.jay, ped=o.obj.userData.ped, u=THREE.MathUtils.clamp((r.finish+r.span-ahead)/r.span,0,1);
+    const x=r.from+(r.to-r.from)*(1-(1-u)**1.35), step=Math.abs(x-o.x);
+    o.x=x; r.run+=step; r.stop=u>=1 ? (r.stop||0)+dt : 0;
+    const turn=THREE.MathUtils.smoothstep(u,.86,1), body=o.obj.children[0];
+    o.obj.rotation.y=-Math.PI/2*(1-turn);              // бежит поперёк, в конце оборачивается к курьеру
+    if(body)body.rotation.x=u>0 && u<1 ? .2*(1-turn) : 0;
+    const cry=o.obj.userData.cry;
+    if(cry)cry.visible=u>0 && ahead>5 && ahead<60;
+    if(!ped)return;
+    if(u>=1 && ped.greet)ped.greet(time,0,Math.min(1,r.stop*5),0);
+    else ped.street(u>0 ? r.run*.62 : time,u>0 ? 1 : 0,0,30);
   }
 
   function parkRow(s,d,pace){
@@ -980,6 +1023,9 @@ export function createTrack(scene) {
       if(alive && !gateSoon && tryRover(nextRow,d,pace,px)){
         nextRow+=Math.max(32,pace*1.4);continue;
       }
+      if(alive && !gateSoon && tryJay(nextRow,d,pace,px)){
+        nextRow+=Math.max(30,pace*1.35);continue;
+      }
       // If traffic already occupies the first crossing, let it clear before
       // filling another row. Keep all safety checks for the actual crossing.
       if(alive && nextRover===170 && nextRow>=170 && nextRow<215 && !inDelivery(nextRow,135) && !convoy && !roofRun && !works){
@@ -1048,6 +1094,7 @@ export function createTrack(scene) {
         o.x=x;
         o.obj.rotation.y=Math.sign(r.to-r.from)*Math.PI/2*(1-THREE.MathUtils.smoothstep(u,.77,1));
       }
+      if(o.jay)updateJay(o,o.s-d,dt);
       if(o.taxiWeave)updateTaxi(o,o.s-d);
       else if(o.merge)updateMerge(o,o.s-d,dt);
       if(o.bayAt!==undefined){
@@ -1083,9 +1130,9 @@ export function createTrack(scene) {
       // что уже целиком скрыты метелью. Видимые проезжают как обычно — путь среди них был проверен.
       const hidden = storm && -z - o.p.len/2 > (scene.fog?.far ?? CFG.viewDistance) + 2;
       const blocksPath = hidden && (Math.abs(o.x-laneX(0)) <= o.p.w/2+.45 ||
-        o.taxiWeave || o.merge || o.rover);
+        o.taxiWeave || o.merge || o.rover || o.jay);
       if (z > 14 || blocksPath) { give(o.type, o.obj); continue; }
-      o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : (o.lane===2||o.lane===avenue.leftWalk ? CFG.curbHeight-.15 : 0), z);
+      o.obj.position.set(o.x, o.obj.userData.vehicle ? o.obj.position.y : (o.lane===2||o.lane===avenue.leftWalk||o.jay&&o.x>CFG.roadHalf ? CFG.curbHeight-.15 : 0), z);
       o.obj.visible = z > -CFG.viewDistance - 6;       // за туманом всё равно не видно — не рисуем
       if (o.type==='walker' && o.obj.userData.ped) {
         o.obj.visible=z>-64 && z<7;

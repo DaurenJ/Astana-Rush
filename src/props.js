@@ -48,6 +48,7 @@ export const PROPS = {
   hatch:   { w: 1.1, len: 1.2, y0: -1, y1: 0.25, act: 'jump' },
   scaffold:{ w: 1.6, len: 2.4, y0: 1.15, y1: 3.4, act: 'slide' },
   walker:  { w: 0.8, len: 0.6, y0: 0, y1: 1.2, act: 'jump' },   // прохожий: можно обойти или перепрыгнуть (над головой)
+  jay:     { w: 0.8, len: 0.6, y0: 0, y1: 1.2, act: 'jump' },   // выбежал на дорогу: обойти или перепрыгнуть
   bins:    { w: 1.6, len: 1.0, y0: 0, y1: 1.3, act: 'jump' },    // жёлтый и зелёный контейнеры раздельного сбора
   flowerbin:{ w: 0.9, len: 0.9, y0: 0, y1: 1.15, act: 'jump' },  // урна с клумбой сверху (Сарыарка)
   meshbox: { w: 1.6, len: 1.3, y0: 0, y1: 1.35, act: 'jump' },   // сетчатый бокс для пластика (ниже ростом) — перепрыгнуть или обойти
@@ -2314,7 +2315,24 @@ export function makeAzhe() {
   return g;
 }
 
-export const MAKERS = { exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
+// Пешеход, который выбегает на дорогу; над головой — «Ойбай!»
+let cryTex=null;
+function makeJay() {
+  const o = makePed({ kind: ['man', 'youth', 'woman', 'youth'][(Math.random() * 4) | 0], anim: 'walk', t: Math.random() });
+  const g = o || new THREE.Group();
+  if (!cryTex) {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 160; const x = c.getContext('2d');
+    x.fillStyle = '#ffd93b'; x.strokeStyle = '#1b2a3a'; x.lineWidth = 8; x.lineJoin = 'round';
+    x.beginPath(); x.roundRect(8, 8, 368, 108, 40); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(166, 113); x.lineTo(192, 150); x.lineTo(218, 113); x.closePath(); x.fill();
+    x.fillStyle = '#1b2a3a'; x.font = '900 66px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Ойбай!', 192, 66);
+    cryTex = new THREE.CanvasTexture(c); cryTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const cry = new THREE.Sprite(new THREE.SpriteMaterial({ map: cryTex, transparent: true, depthWrite: false, fog: false }));
+  cry.scale.set(1.9, .79, 1); cry.position.y = 2.45; cry.visible = false; g.add(cry); g.userData.cry = cry;
+  return g;
+}
+export const MAKERS = { jay: makeJay, exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
 // Кузова транспорта отражают небо так же, как основной поток машин.
 // Материалы общие, поэтому шейдер назначается каждому только один раз.
 function glossy(obj) {

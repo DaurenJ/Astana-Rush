@@ -415,5 +415,65 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
     return g;
   }
 
-  return { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem };
+  // ---------- ЖК «Атлант» ----------
+  // Белая башня в 21 этаж с коричневой вставкой на углу и стеклянными эркерами, длинный корпус
+  // в 8 этажей с магазинами внизу и вторая башня во дворе. С балкона падает чемодан — см. userData.drop.
+  function atlant() {
+    const g = new THREE.Group(), k = kit(g), { put, box, clad } = k, F = 3.3, B = 3.2;
+    // 4×4 окна: стена, глубокий проём, рама, корзина кондиционера; часть окон светится
+    const panes = (wall, shade, seed) => canvasTex(512, 512, (c) => {
+      c.fillStyle = wall; c.fillRect(0, 0, 512, 512);
+      for (let r = 0; r < 4; r++) for (let q = 0; q < 4; q++) {
+        const x = q * 128, y = r * 128, v = (r * 7 + q * 5 + r * q * 3 + seed) % 16, lit = v === 3 || v === 11;
+        c.fillStyle = shade; c.fillRect(x + 27, y + 14, 72, 96);
+        const l = c.createLinearGradient(x, y + 20, x + 60, y + 110); l.addColorStop(0, lit ? '#ffe0a0' : ['#5f7f92', '#4c6a7c', '#6f8fa0'][v % 3]); l.addColorStop(1, lit ? '#d8a552' : '#22323d');
+        c.fillStyle = l; c.fillRect(x + 34, y + 20, 62, 88); c.fillStyle = '#2a2f34'; c.fillRect(x + 62, y + 20, 4, 88); c.fillRect(x + 34, y + 44, 62, 3);
+        c.fillStyle = 'rgba(0,0,0,.1)'; c.fillRect(x, y + 124, 128, 4);
+        if (v % 5 === 1) { c.fillStyle = '#cfccc4'; c.fillRect(x + 100, y + 80, 24, 26); c.fillStyle = '#a5a29b'; for (let i = 0; i < 4; i++) c.fillRect(x + 102, y + 84 + i * 6, 20, 2); }
+      }
+    });
+    const white = skin(panes('#efede8', '#cfcbc3', 0), { roughness: .8 }, .15), brown = skin(panes('#6d5b50', '#4c3f38', 5), { roughness: .8 }, .2);
+    const plain = paint({ color: 0xf1efea, roughness: .8 }, .12), umber = paint({ color: 0x5b4c44, roughness: .8 }, .1), beige = paint({ color: 0xd9c3ac, roughness: .7 }, .13);
+    const dark = skin(glassTex(['#5d8496', '#6f97a8', '#4d7385'], ['#33505f', '#3f6070'], '#8b9ba3', .16), { roughness: .2, metalness: .15 }, .2), iron = paint({ color: 0x2a2f34, roughness: .5 }, .12), shop = skin(glassTex(['#51707f', '#ffdf9e', '#46626f'], ['#2c414c', '#c79a55', '#30454f'], '#23292e', .2), { roughness: .2 }, .8);
+    const T = 4 * B, H = 4 * F;
+    const tower = (x, z, w, d, n, flip, grid) => {
+      const h = n * F, s = flip ? -1 : 1, X = w / 2, Z = d / 2;
+      clad(w, h, d, white, T, H, x, h / 2 + 4, z); box(w + .1, 4, d + .1, dark, x, 2, z); box(w + .5, .35, d + .5, plain, x, 4.1, z);
+      box(w + .3, 1.5, d + .3, plain, x, h + 4.6, z);
+      // коричневый угол наверху — на двух стенах сразу
+      const bh = 6 * F, bw = 2 * B; clad(bw + .3, bh, d * .5 + .3, brown, T, H, x + s * (X - bw / 2), h + 4 - bh / 2, z + Z * .5);
+      clad(3 * B, 3 * F, .3, brown, T, H, x - s * (X - 1.7 * B), 4 + 2.5 * F, z + Z + .02);
+      // стеклянные эркеры
+      for (const [u, f, m] of [[-.24, 8, 3], [.1, 12, 3], [-.05, 4, 2.5]]) box(B * 1.05, m * F, .9, dark, x + s * u * w, 4 + f * F, z + Z + .3);
+      for (const [u, f, m] of [[-.2, 9, 3], [.22, 5, 3]]) for (const q of [-1, 1]) box(.9, m * F, B * 1.05, dark, x + q * (X + .3), 4 + f * F, z + u * d);
+      if (grid) { const gh = 9 * F; box(w * .62, gh, .5, dark, x + s * w * .16, h + 4 - gh / 2, z + Z + .1); for (let i = 0; i <= 4; i++) box(.45, gh, .8, beige, x + s * w * .16 + (i / 4 - .5) * w * .62, h + 4 - gh / 2, z + Z + .15); for (let i = 0; i <= 3; i++) box(w * .62 + .45, .45, .8, beige, x + s * w * .16, h + 4 - gh * i / 3, z + Z + .15); }
+      // пентхаус, крыша, ограждение
+      box(w - 3.4, 3.4, d - 3.4, dark, x, h + 7, z); box(w - 2.6, .5, d - 2.6, umber, x, h + 8.9, z); box(w * .4, 2, d * .35, umber, x - s * 2, h + 10, z - 1);
+      k.cyl(.35, .35, 2.2, 8, plain, x + s * 3, h + 10.4, z - 2);
+    };
+    tower(20, -1, 18, 18, 20, false, false);
+    tower(-24, -21, 17, 15, 17, true, true);
+    // длинный корпус вдоль улицы
+    const L = 43, cx = -10.5, D = 15, z0 = -1.5, h = 7 * F;
+    clad(L, h, D, white, T, H, cx, h / 2 + 4, z0); box(L + .1, 4, D + .1, shop, cx, 2, z0); box(L + .5, .4, D + .7, plain, cx, 4.15, z0); box(L + .3, 1.1, D + .3, plain, cx, h + 4.5, z0);
+    clad(2 * B + .3, 5 * F, D + .3, brown, T, H, cx - L / 2 + B, h + 4 - 2.5 * F, z0); clad(4 * B, 2 * F, .3, brown, T, H, cx + 5, h + 4 - F, z0 + D / 2 + .02);
+    for (let i = 0; i <= 12; i++) box(.7, 4, .5, i % 4 ? plain : umber, cx - L / 2 + .4 + i * (L - .8) / 12, 2, z0 + D / 2 + .15);
+    box(L - 5, 3, D - 4.5, dark, cx, h + 6.4, z0); box(L - 4, .4, D - 3.6, umber, cx, h + 8.1, z0);
+    // вывески магазинов
+    [['ДҮКЕН', '#c9342c'], ['КОФЕ', '#6b4a2f'], ['ДӘРІХАНА', '#1d9a55'], ['ГҮЛДЕР', '#1c9aa6']].forEach(([s, bg], i) => put(new THREE.PlaneGeometry(6, 1.15), skin(label([s], bg, '#ffffff', 512, 100), { roughness: .6 }, 1), cx - 15 + i * 10.2, 3.5, z0 + D / 2 + .5));
+    // название на крыше корпуса — к дороге и навстречу курьеру
+    const name = new THREE.MeshBasicMaterial({ map: label(['ATLANT'], null, '#ffffff', 1024, 220), transparent: true, side: THREE.DoubleSide });
+    put(new THREE.PlaneGeometry(17, 3.7), name, cx + 3, h + 10.6, z0 + D / 2 - 1.2); box(17, .2, .25, iron, cx + 3, h + 8.7, z0 + D / 2 - 1.3);
+    put(new THREE.PlaneGeometry(11, 2.4), name, 29.25, 4 + 19 * F + 2.6, -1, Math.PI / 2);
+    // тот самый балкон: распахнутая дверь, свет и перила
+    const by = 4 + 10 * F, bx = 23.5, bz = 8; box(4.4, .3, 2.2, plain, bx, by, bz + 1.1); box(2.1, 2.7, .2, paint({ color: 0xffd98c, roughness: .5, emissive: 0xffc05a, emissiveIntensity: .5 }, 1.2), bx, by + 1.5, bz + .1); box(.1, 2.6, 1.1, dark, bx - 1.1, by + 1.5, bz + .6);
+    box(4.4, .1, .1, iron, bx, by + 1.25, bz + 2.15); for (let i = 0; i <= 8; i++) box(.06, 1.1, .06, iron, bx - 2.2 + i * .55, by + .7, bz + 2.15); for (const q of [-1, 1]) box(.1, .1, 2.1, iron, bx + q * 2.2, by + 1.25, bz + 1.1);
+    // двор перед домом
+    const pav = paint({ color: 0xc3b8aa, roughness: .95 }, .14), lawn = season(0x6ba84a, 0xf2f7fb), fir = season(0x2f6b45, 0xb9cfd0, { flatShading: true }), bark = paint({ color: 0x6b4b34, roughness: 1 }, .06);
+    box(66, .14, 7, pav, -1.5, .07, 10); for (const x of [-26, -12, 2]) { box(9, .3, 2, lawn, x, .15, 12); for (const q of [-2.6, 2.6]) k.fir(fir, bark, x + q, 12, 4.2 + (x + q) % 1.3); }
+    g.userData = { h: 76, name: 'АТЛАНТ', ru: 'ЖК «Атлант»', drop: { x: bx, y: by + 1.2, z: bz + 2.4 } };
+    return g;
+  }
+
+  return { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem };
 }

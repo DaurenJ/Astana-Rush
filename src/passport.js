@@ -24,6 +24,7 @@ const LIST = [
   ['northernLights', 'Солтүстік сәуле', 'Сев. сияние', 'Northern Lights', P('M24 74V42Q32 30 38 38V74ZM43 74V28Q50 16 57 26V74ZM62 74V44Q70 34 76 40V74Z')],
   ['kmgArch', 'ҚазМұнайГаз', 'КазМунайГаз', 'KazMunayGas', P('M22 74V38H36V30H64V38H78V74H62V56A12 12 0 0 0 38 56V74Z')],
   ['shabyt', 'Шабыт', 'Шабыт', 'Shabyt', P('M26 32Q50 46 74 32L68 74H32Z') + S('M26 30Q50 18 74 30', 3)],
+  ['atlant', 'Атлант', 'ЖК «Атлант»', 'Atlant', P('M22 74V24H42V74ZM45 74V50H78V74Z') + S('M56 40H70V48H56ZM60 40V36H66V40', 2.6)],
   ['megaSilkWay', 'MEGA Silk Way', 'MEGA', 'MEGA Silk Way', S('M20 56Q30 34 42 48T62 44T80 52', 5) + P('M22 60H78V74H22Z')],
   ['keruen', 'Керуен', 'Керуен', 'Keruen', P('M20 74V46Q50 34 80 46V74Z') + S('M36 38V26H64V38', 3.4)],
   ['hotelKazakhstan', 'Қонақүй', 'Гост. Казахстан', 'Kazakhstan Hotel', P('M34 74V32H66V74ZM32 28L38 18L42 26L46 17L50 26L54 17L58 26L62 18L68 28Z')],

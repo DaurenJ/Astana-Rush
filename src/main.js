@@ -230,6 +230,7 @@ track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setRoofSource(world.roofSource);
+track.setDropSource(landmarks.dropAt);
 track.setToyCheck((s) => events.feastAt(s, 10));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
@@ -1768,7 +1769,7 @@ function step(real) {
     const taxi=!announcedTaxi&&track.obstacles.find(o=>o.taxiWeave&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
     if(taxi){announcedTaxi=true;tip('taxi',t('🚕 Осторожно, такси перестраивается!'));}
     const falling=track._powers.find(p=>p.type==='suitcase'&&!p.warned&&p.s-player.st.distance<110);
-    if(falling){falling.warned=true;tip('case',t('💼 Чемодан с деньгами падает с крыши!'));}
+    if(falling){falling.warned=true;falling.atlant ? tip('atlant',t('💼 С ЖК «Атлант» падает чемодан с деньгами!'),4) : tip('case',t('💼 Чемодан с деньгами падает с крыши!'));}
   }
   updateAsyk();
   updateThrill(dt);

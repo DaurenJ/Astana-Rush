@@ -26,6 +26,7 @@ function facadeShader(shader) {
         // солнца. Стекло узнаём по цвету: голубовато-серое, не светлое.
         vec3 gc = diffuseColor.rgb;
         float gl = smoothstep(0.012, 0.06, gc.b - gc.r) * (1.0 - smoothstep(0.32, 0.55, dot(gc, vec3(0.2126, 0.7152, 0.0722))));
+        gl *= 1.0 - smoothstep(55.0, 130.0, length(vViewPosition));   // вдали отражения в мелких окнах рябят
         if (gl > 0.0) {
           vec3 vd = normalize(vViewPosition);
           vec3 rw = inverseTransformDirection(reflect(-vd, normal), viewMatrix);
@@ -58,7 +59,7 @@ function facadeShader(shader) {
         // стене. Светим только стекло, по квартирам вразнобой, тёплым светом.
         vec3 base = diffuseColor.rgb;
         float lumW = dot(base, vec3(0.2126, 0.7152, 0.0722));
-        float glass = smoothstep(0.012, 0.06, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW));
+        float glass = smoothstep(0.012, 0.06, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW)) * (1.0 - smoothstep(110.0, 210.0, length(vViewPosition)));
         float heightM = (vFacade.w - 0.25) * 800.0;
         // сплошное бирюзовое остекление офисов: ячейки мельче, свет тусклее и холоднее
         float office = smoothstep(0.08, 0.2, base.g - base.r);

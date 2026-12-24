@@ -1118,7 +1118,7 @@ function guestGround(x) {
   return o;
 }
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
-const { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
+const { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
@@ -1141,8 +1141,9 @@ const QUIZ = [
 // Здания на оси бульвара и площади чередуются по сторонам, чтобы город был вокруг, а не с одного бока.
 // x < 0 — слева: там за разделителем вторая дорога и тротуар до −21,5 м, поэтому здания стоят дальше.
 const ROUTES = {
-  bulvar: { bank: 'left', style: 'left', take: [4, 5], list: [
+  bulvar: { bank: 'left', style: 'left', take: [5, 6], list: [
     { make: khanShatyr, x: 40.5, open: true },
+    { make: atlant, x: 28 },
     { make: kmgArch, x: -36.5, open: true },
     { make: northernLights, x: -52.5, along: true },
     { make: abuDhabiPlaza, x: 41, along: true },
@@ -1231,7 +1232,7 @@ export function createLandmarks(scene) {
     let pick = fixed;
     if (!pick) {                                       // часть зданий маршрута, порядок — как на карте
       const n = route.take[0] + ((Math.random() * (route.take[1] - route.take[0] + 1)) | 0);
-      const must = name === 'bulvar' ? [baiterek] : [];
+      const must = name === 'bulvar' ? [baiterek, atlant] : [];
       const keep = new Set([...must.map(place), ...shuffle(route.list.filter((r) => !must.includes(r.make)))].slice(0, n));
       pick = route.list.filter((r) => keep.has(r));
       if (first && Math.random() < .6) pick = pick.slice((Math.random() * (pick.length - 1)) | 0);   // старт каждый раз с другого места
@@ -1283,7 +1284,7 @@ export function createLandmarks(scene) {
   function planQuiz(from, bridgeS) {
     for (let gate = from + 240; gate + QUIZ_AHEAD < bridgeS - 190; gate += 10) {
       const s = gate + QUIZ_AHEAD;
-      if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen
+      if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen || it.make === atlant
         ? it.s > gate - 165 && it.s < gate + 210 : Math.abs(it.s - s) < 105))) continue;
       const guest = QUIZ[quizNext++ % QUIZ.length];
       plan.push({ ...guest, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: guest.city, done: false, place: objs.get(guest.make).obj.userData.ru } });
@@ -1320,6 +1321,15 @@ export function createLandmarks(scene) {
       ring = (ring + 1) % RING.length;
       planZone(RING[ring], planEnd);
     }
+  }
+  // балкон ЖК «Атлант», если место s рядом с ним: откуда падает чемодан
+  function dropAt(s) {
+    ensure(s + 120);
+    for (let i = firstAt(s - 60); i < plan.length && plan[i].s <= s + 120; i++) if (plan[i].make === atlant) {
+      const it = plan[i], q = objs.get(atlant).obj.userData.drop;
+      return { key: it.s, x: it.x - it.side * q.z, y: q.y, s: it.s - it.side * q.x };
+    }
+    return null;
   }
   // какой район на этой позиции маршрута
   function districtAt(s) {
@@ -1668,7 +1678,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, nearRiver, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; } };
 }
 
 

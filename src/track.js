@@ -100,6 +100,10 @@ function makeSuitcase(){
   const halo=new THREE.Mesh(new THREE.RingGeometry(.77,.88,24),new THREE.MeshBasicMaterial({color:0xffd65b,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));
   halo.rotation.x=-Math.PI/2;halo.position.y=.065;halo.visible=false;root.add(halo);
   root.userData.spin=spin;root.userData.lid=lid;root.userData.halo=halo;
+  // золотое сияние вокруг чемодана, пока он летит
+  { const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),q=x.createRadialGradient(32,32,2,32,32,32);
+    q.addColorStop(0,'rgba(255,225,120,.95)');q.addColorStop(.4,'rgba(255,190,60,.45)');q.addColorStop(1,'rgba(255,170,30,0)');x.fillStyle=q;x.fillRect(0,0,64,64);
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,transparent:true,fog:false}));glow.scale.setScalar(6.5);glow.renderOrder=-1;root.add(glow);root.userData.glow=glow; }
   return root;
 }
 
@@ -190,7 +194,7 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, nextAsyk = 90, wantRing = false, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
-  let nextRover=170,nextJay=290,firstMerge=true,nextTaxi=0,nextSuitcase=0;
+  let nextRover=170,nextJay=290,firstMerge=true,nextTaxi=0,nextSuitcase=0,dropAt=null,lastDrop=null;
   let roofSource=()=>null;
   const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], kozhe: [], cashback: [], outfit: [], gift: [], asyk: [], asykring: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -220,7 +224,7 @@ export function createTrack(scene) {
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();nextRover=170;nextJay=rnd(260,340);nextTaxi=0;nextSuitcase=rnd(1350,2600);
+    clearRows();nextRover=170;nextJay=rnd(260,340);nextTaxi=0;nextSuitcase=rnd(1350,2600);lastDrop=null;
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
@@ -489,22 +493,35 @@ export function createTrack(scene) {
 
   function trySuitcase(s,lane,d,pace){
     const at=s-8;
-    if(avenue.yard||at<nextSuitcase||at-d<79||inDelivery(at,115)||
-       convoy||roofRun&&s<roofRun.to+30||works&&s<works.to+30||jam&&s<jam.to+30||
+    const home=dropAt?.(at), atlant=home && home.key!==lastDrop && home.s-at>-14 && home.s-at<86;   // у ЖК «Атлант» — всегда
+    if(!atlant&&(avenue.yard||at<nextSuitcase)||at-d<(atlant?60:79)||inDelivery(at,atlant?30:115)||
+       convoy&&!(atlant&&lane===convoy.open)||roofRun&&s<roofRun.to+30||works&&s<works.to+30||jam&&s<jam.to+30||
        isReserved(lane,at)||powers.some(p=>!p.taken&&Math.abs(p.s-at)<8)||
        !lateCorridorClear(lane,at,0,2,d,pace))return;
-    const roof=roofSource(at);
+    const roof=atlant ? home : roofSource(at);
     if(!roof)return;
     const obj=powerPool.suitcase.pop()||makeSuitcase();
     obj.userData.lid.rotation.x=0;
     scene.add(obj);
-    const value=[10000,15000,20000][Math.floor(Math.random()*3)];
+    if(atlant)lastDrop=home.key;
+    const value=(atlant?[20000,25000,30000]:[10000,15000,20000])[Math.floor(Math.random()*3)];
     powers.push({type:'suitcase',lane,x:laneX(lane,at),s:at,obj,value,taken:false,
-      roof,startD:d,landD:at-34,landed:false});
+      roof,atlant:!!atlant,startD:atlant?Math.max(d,at-112):d,landD:at-(atlant?26:34),landed:false});
     reserved.push({lane,from:at-3,to:at+3});
-    nextSuitcase=at+rnd(3300,5100);
+    nextSuitcase=Math.max(nextSuitcase,at+rnd(3300,5100));
   }
 
+  // У ЖК «Атлант» ищем свободное место сами, не дожидаясь очередного ряда машин.
+  let dropTry=0;
+  function atlantDrop(d,pace){
+    if(!dropAt||d<dropTry&&dropTry-d<20)return;
+    dropTry=d+4;
+    const home=dropAt(d+84);
+    if(!home||home.key===lastDrop)return;
+    const lanes=(avenue.yard?[0,1]:[1,0,-1]).sort(()=>Math.random()-.5);
+    for(let at=home.s-28;at>=home.s-84;at-=4)
+      if(at-d>=62&&at-d<135)for(const lane of lanes){trySuitcase(at+8,lane,d,pace);if(home.key===lastDrop)return;}
+  }
   function animateSuitcase(p,d){
     const u=THREE.MathUtils.clamp((d-p.startD)/Math.max(1,p.landD-p.startD),0,1);
     const glide=THREE.MathUtils.smoothstep(u,0,1);
@@ -519,6 +536,8 @@ export function createTrack(scene) {
     spin.rotation.set(p.landed?0:u*4*Math.PI, p.landed?Math.sin(time*2)*.3:u*3*Math.PI, p.landed?0:Math.sin(u*Math.PI)*.55);
     p.obj.userData.lid.rotation.x=p.landed?-1.48*THREE.MathUtils.smoothstep(d-p.landD,0,4):0;
     const halo=p.obj.userData.halo;halo.visible=p.landed;halo.scale.setScalar(1+.06*Math.sin(time*5));
+    spin.scale.setScalar(p.landed?1.25:THREE.MathUtils.lerp(3,1.25,u));                 // в полёте крупнее, чтобы его было видно издалека
+    if(p.obj.userData.glow)p.obj.userData.glow.visible=!p.landed;
   }
 
   // Ведущая дорожка из монет: между рядами достаточно одного свайпа.
@@ -1192,6 +1211,7 @@ export function createTrack(scene) {
       rWrite++;
     }
     if (reserved.length !== rWrite) reserved.length = rWrite;
+    if(alive)atlantDrop(d,Math.max(speedAt(d),speed));
     let pWrite = 0;
     for (const p of powers) {
       const z = -(p.s - d);
@@ -1472,7 +1492,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

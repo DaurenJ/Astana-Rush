@@ -19,6 +19,7 @@ const COLORS = {
   packDark: 0xc98d16,
 };
 
+const ROLL_TIME = .62;
 export const GIVE_TIME = 1.0, STUMBLE_TIME = 0.7, WALK_BELOW = 6.5; // с, с, м/с
 
 const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
@@ -208,7 +209,7 @@ export function createPlayer(scene) {
     // кумыс: wings — осталось секунд; airJump — второй прыжок потрачен; gliding — летит на крыльях;
     // flap — событие взмаха для звука; wingsHold — крылья сложены (передача заказа, поворот)
     wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false,
-    trick: null, trickDone: '', nearT: 0, nearSide: 1, storm: 0,   // трюк в прыжке, уворот вплотную, сила бурана
+    trick: null, trickDone: '', nearT: 0, nearSide: 1, storm: 0, danceT: 0, dance: '', rollT: 0, peak: 0,   // трюк в прыжке, уворот вплотную, сила бурана
   };
   const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
@@ -319,6 +320,7 @@ export function createPlayer(scene) {
       else st.y = st.ground;
     }
     // прыжок и падение
+    if (st.air) st.peak = Math.max(st.peak, st.y); else st.peak = st.y;
     if (st.air) {
       // Точное смещение за кадр при постоянном ускорении.
       const gravity=g*(st.dropping ? CFG.fastDrop : 1);
@@ -337,11 +339,17 @@ export function createPlayer(scene) {
         motion.age=0;
         motion.impact=THREE.MathUtils.clamp(-st.vy/v0,.18,1.25);
         st.y = st.ground; st.vy = 0; st.air = false; st.edgeTime=0; st.dropping = false; st.gliding = st.airJump = false;
-        if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
+        // спрыгнул с высоты и бросился вниз — перекат вместо подката (хитбокс тот же, низкий)
+        if (st.slideAfterLand) {
+          if (st.peak - st.ground > 2.5 && st.scooter <= 0 && !reducedMotion.matches) { st.rollT = ROLL_TIME; st.trick = null; st.trickDone = 'roll'; }
+          st.slideT = st.rollT > 0 ? ROLL_TIME + .02 : CFG.slideTime; st.slideAfterLand = false;
+        }
       }
     }
     tickTrick(dt);
     st.nearT=Math.max(0,st.nearT-dt);
+    st.danceT=Math.max(0,st.danceT-dt);
+    st.rollT=st.air || st.slideT<=0 ? 0 : Math.max(0,st.rollT-dt);
     // подкат
     if (st.slideT > 0) st.slideT = Math.max(0, st.slideT - dt);
     if (st.giveT > 0) st.giveT = Math.max(0, st.giveT - dt);
@@ -657,7 +665,7 @@ export function createPlayer(scene) {
   }
   // Визуальные реакции не меняют положение игрока, опору и область столкновений.
   const gesture={};
-  const restGesture={storm:0,shield:0,stormAge:0,bus:0,dodge:0,wind:0,strap:0,quiet:0,strapAge:2,
+  const restGesture={dance:0,danceAge:0,danceKind:'',storm:0,shield:0,stormAge:0,bus:0,dodge:0,wind:0,strap:0,quiet:0,strapAge:2,
       variant:0,vault:0,hoodY:0,hoodZ:0,hand:1,windAge:0};
   function clearGesture(){Object.assign(gesture,restGesture);}
   clearGesture();
@@ -715,6 +723,10 @@ export function createPlayer(scene) {
     a.stormAge=blow>.2 ? a.stormAge+dt : 0;
     const cover=blow>.2 && !avoid && a.stormAge%5.2<3 ? 1 : 0;
     a.shield+=(cover-a.shield)*(1-Math.exp(-dt*9));
+    const dancing=st.danceT>0 && !st.air && !avoid;
+    if(st.danceT>0)a.danceKind=st.dance;
+    a.dance+=((dancing?1:0)-a.dance)*(1-Math.exp(-dt*11));
+    a.danceAge=a.dance>.02 ? a.danceAge+dt : 0;
     a.wind+=((gust && !st.air && !roof && !avoid && a.windAge<1.65?1:0)-a.wind)*gain;
   }
 
@@ -740,7 +752,7 @@ export function createPlayer(scene) {
     r.Spine1[0].rotateY(twist*.16);
     const spread=.5*near+.23*st.wJump*(1-Math.abs(flight))+.11*motion.compression+.12*st.wSlide+.85*a.bus;
     const side=.27*motion.steer+.09*motion.shoulder+twist*.32;
-    if(spread+Math.abs(side)+a.wind+a.shield+a.strap+a.vault<.002)return;
+    if(spread+Math.abs(side)+a.wind+a.shield+a.dance+a.strap+a.vault<.002)return;
     balanceArm(r.LeftArm[0],leftBase,-spread-Math.max(0,side));
     balanceArm(r.RightArm[0],rightBase,spread+Math.max(0,-side));
     foreL.copy(r.LeftForeArm[0].quaternion);foreR.copy(r.RightForeArm[0].quaternion);
@@ -758,6 +770,8 @@ export function createPlayer(scene) {
       }
       reachPoint.set(st.x+.21*a.hand,a.hoodY+.065,a.hoodZ);
       reachHand(r,a.hand,v);
+    }else if(a.dance>.02){
+      dancePose(r,h);
     }else if(!st.air && Math.max(a.wind,a.shield)>.01 && hero.head){
       hero.head.getWorldPosition(reachPoint);
       reachPoint.x+=.085;reachPoint.y+=.18;reachPoint.z-=.115;
@@ -784,6 +798,52 @@ export function createPlayer(scene) {
       h.localToWorld(tuckFoot.set(i?.13:-.13,.62,-.2));
       tuckPole.set(i?.15:-.15,.35,-1).applyQuaternion(tuckQ);
       twoBone(r[key+'UpLeg'],r[key+'Leg'],r[key+'Foot'],tuckFoot,tuckPole,tuck);
+    }
+  }
+
+  // Перекат: тело сгруппировано и делает оборот у самой земли.
+  function rollPose(r,h){
+    const u=1-st.rollT/ROLL_TIME, turn=-smooth(u,.02,.9)*Math.PI*2, C=.92;
+    const w=smooth(u,0,.16)*(1-smooth(u,.8,1)), low=C+(.58-C)*w;
+    r.Spine[0].rotateX(.55*w);r.Spine1[0].rotateX(.4*w);
+    if(hero.head)hero.head.rotateX(.45*w);
+    h.rotation.x+=turn;
+    h.position.y+=low-C*Math.cos(turn);h.position.z-=C*Math.sin(turn);
+    h.updateWorldMatrix(true,true);
+    if(w<.02)return;
+    h.getWorldQuaternion(tuckQ);
+    for(let i=0;i<2;i++){
+      const key=i?'Right':'Left', s=i?1:-1;
+      h.localToWorld(tuckFoot.set(s*.13,.62,-.3));
+      tuckPole.set(s*.2,.4,-1).applyQuaternion(tuckQ);
+      twoBone(r[key+'UpLeg'],r[key+'Leg'],r[key+'Foot'],tuckFoot,tuckPole,w);
+      // руками обхватывает колени
+      h.localToWorld(reachPoint.set(s*.2,.86,-.42));
+      elbow.set(s,-.3,0).applyQuaternion(tuckQ);
+      twoBone(r[key+'Arm'],r[key+'ForeArm'],r[key+'Hand'],reachPoint,elbow,w);
+    }
+  }
+  // Танец на бегу: ноги бегут как бежали, работают плечи и руки.
+  // zhorga — қара жорға: локти в стороны, плечи по очереди вверх, ладони ходят у груди;
+  // toy — руки над головой, покачивание.
+  function dancePose(r,h){
+    const w=gesture.dance, b=gesture.danceAge*Math.PI*2*1.75, beat=Math.sin(b), hop=Math.abs(Math.sin(b));
+    const zh=gesture.danceKind!=='toy';
+    r.Spine[0].rotateZ((zh?.13:.1)*beat*w);r.Spine1[0].rotateY((zh?.3:.12)*beat*w);
+    if(hero.head)hero.head.rotateZ(-.16*beat*w);
+    h.position.y+=.035*hop*w;
+    h.updateWorldMatrix(true,true);
+    for(let i=0;i<2;i++){
+      const key=i?'Right':'Left', s=i?1:-1, up=s*beat;           // −1…1: чьё плечо сейчас вверху
+      if(zh){
+        reachPoint.set(s*(.5+.13*up),1.2+.17*up,-.2-.12*Math.cos(b)*s);
+        elbow.set(s*1.2,.55+.5*up,.25);
+      }else{
+        reachPoint.set(s*.3+.17*beat,1.98+.07*up,-.12);
+        elbow.set(s*1.3,.2,.1);
+      }
+      h.localToWorld(reachPoint);
+      twoBone(r[key+'Arm'],r[key+'ForeArm'],r[key+'Hand'],reachPoint,elbow,w);
     }
   }
 
@@ -817,6 +877,7 @@ export function createPlayer(scene) {
       if(!reducedMotion.matches)gesturePose(r,h,flight);
     }
     if(r && st.trick && st.trick.kind!=='bag')flipPose(r,h);
+    if(r && st.rollT>0)rollPose(r,h);
     if(!heroDress) return;
     const bag=heroDress.bag, scale=heroDress.scale;
     const phase=hero.actions.run ? hero.actions.run.time/hero.actions.run.getClip().duration*2*Math.PI : 0;
@@ -897,7 +958,7 @@ export function createPlayer(scene) {
   function updateHero(dt, speed) {
     // выбор анимации: падение > передача > спотыкание > прыжок > подкат > шаг > бег
     const want = st.celebrate ? 'victory' : st.menu ? 'idle' : st.dead ? 'fall' : st.tired && speed < 2 ? 'idle' : st.giveT > 0 ? 'give' : st.stumbleT > 0 ? 'stumble'
-      : st.scooter > 0 ? 'idle' : st.air ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
+      : st.scooter > 0 ? 'idle' : st.air ? 'jump' : st.rollT > 0 ? 'jump' : st.slideT > 0 ? 'slide' : speed < WALK_BELOW ? 'walk' : 'run';
     const stride=want==='run' || want==='walk';
     const fade=want==='jump' ? .075 : want==='slide' ? .09 :
       stride && (hero.current==='run' || hero.current==='walk') ? .19 :
@@ -1041,7 +1102,7 @@ export function createPlayer(scene) {
     takeaway?.removeFromParent();
     takeaway=null;
     Object.assign(st, { railX:null, lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
-      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false, trick: null, trickDone: '', nearT: 0, storm: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
+      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false, trick: null, trickDone: '', nearT: 0, storm: 0, danceT: 0, rollT: 0, peak: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     resetMotion();
     st.phase=0;
     m.root.rotation.set(0,0,0);

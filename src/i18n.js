@@ -249,6 +249,7 @@ const KK = {
 const EN = {
   'Чуть не задел!': 'Close call!',
   'Сальто!': 'Flip!',
+  'Перекат!': 'Roll!',
   'Трюк!': 'Bag trick!',
   'Асық! Собери три — и бросай': 'Asyk! Collect three, then throw',
   'Асық ату! Встань напротив круга': 'Asyk throw! Line up with the circle',

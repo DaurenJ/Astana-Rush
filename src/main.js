@@ -253,6 +253,7 @@ const events = createEvents({
   ui: {
     bonus: (t, bad) => showBonus(t, bad), warn,
     baursak: () => collectBaursak(true),
+    dance: () => dance('toy', .35),
     sarqyt: () => { dv.sarqyt = true; audio.coin(8); updateEarn(true); showBonus(t('Сарқыт! Отнеси клиенту: +{0}', money(SARQYT_PAY))); },
     fine: speedFine,
     flash: () => { replay(hud.flash,'on'); },
@@ -569,6 +570,8 @@ const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
 // Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
+let dashT=0;                                     // рывок после переката
+function dance(kind,sec){ player.st.dance=kind; player.st.danceT=Math.max(player.st.danceT,sec); }
 const thrill={left:0,chain:0,slowT:0,node:null,
   slow(real){
     if(this.slowT<=0 || state!=='run')return 1;
@@ -590,7 +593,8 @@ function updateThrill(dt){
   thrill.left=Math.max(0,thrill.left-dt);
   if(state!=='run'){st.trickDone='';return;}
   if(st.trickDone){
-    thrill.pay(t(st.trickDone==='bag'?'Трюк!':'Сальто!'),300);
+    if(st.trickDone==='roll')dashT=.9;
+    thrill.pay(t(st.trickDone==='bag'?'Трюк!':st.trickDone==='roll'?'Перекат!':'Сальто!'),300);
     st.trickDone='';
   }
   if(dv.phase!=='idle' || railUntil || ghostT>0)return;
@@ -637,7 +641,7 @@ function updateAsyk() {
       p.paid = true;
       if (p.hits) {
         const sum = p.hits === 5 ? ASYK_PAY : 1500;
-        finds += sum; if (p.hits === 5) { timeLeft += ASYK_TIME; runFx.celebrate?.(st); }
+        finds += sum; if (p.hits === 5) { dance('zhorga',2.4); timeLeft += ASYK_TIME; runFx.celebrate?.(st); }
         audio.asyk(p.hits); updateEarn(true);
         showBonus(p.hits === 5 ? t('Асық! Бесеуі де! +{0} · +{1} с', money(sum), ASYK_TIME) : t('Асық! +{0}', money(sum)));
       }
@@ -1166,7 +1170,7 @@ function restart() {
 function resetRun() {
   if (shop.open || settings.open_) return;
   hud.over.hidden = true;
-  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset();
+  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=0;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;
@@ -1560,7 +1564,8 @@ function step(real) {
     // плавный старт: разгон за первые ~0.8 с
     // самокат: плавный разгон до ×SCOOTER_BOOST и обратно
     scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
-    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK);
+    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + .2 * Math.min(1, dashT / .4) * (1 - scooterK));
+    dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
       if (player.st.scooter === 0) audio.scooterOff();
@@ -1619,6 +1624,8 @@ function step(real) {
   player.st.storm=weather.blizzard;
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   ghost.tick(real,player.st,speed,state==='run' && !tut.active,dv.phase!=='hand' && dv.phase!=='corner' && perf.level<3);
+  // пробежал свой рекорд — қара жорға
+  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);}
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
     timeLeft+=GATE_TIME;
     showBonus(t('🏛 Арка! +{0} с',GATE_TIME));

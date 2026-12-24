@@ -273,6 +273,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (ahead < 34 && !feast.played && c.state === 'run') { feast.played = true; audio.dombra?.(); }
     // шашу: гости осыпают монетами того, кто бежит по дорожке
     if (walk && Math.abs(ahead) < 10.5) {
+      ui.dance?.();
       feast.rain -= dt;
       if (feast.rain <= 0) { feast.rain = .16; track.addCoinAt(2, c.d + rnd(5, 9), rnd(.6, 1.6)); }
     }

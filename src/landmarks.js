@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { createGuests } from './guests.js';
+import { createBuildings } from './buildings.js';
 import { CFG, avenue } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -54,6 +55,8 @@ function fromModel(src, H) {
     o.castShadow = false; o.receiveShadow = false;
     o.material = o.material.clone();
     o.material.fog = false;                      // дымку считаем сами: туман дороги (140 м) стирал здание добела
+    // ночью здание светится своими цветами; без карты свечение было одним белым пятном
+    if (o.material.map && !o.material.emissiveMap) { o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 1; o.material.userData.glow = .42; }
     o.material.userData.base = o.material.color.clone();
     o.material.userData.baseE = (o.material.emissive || new THREE.Color(0)).clone();
   });
@@ -281,36 +284,6 @@ function hazretSultan() {
   return g;
 }
 
-// ---------- Национальный музей: семь блоков из синего стекла и белого мрамора ----------
-function nationalMuseum() {
-  const g = new THREE.Group();
-  const glassT = canvasTex(64, 64, (c, w, h) => {
-    c.fillStyle = '#2f78b8'; c.fillRect(0, 0, w, h);
-    const gr = c.createLinearGradient(0, 0, w, h);
-    gr.addColorStop(0, 'rgba(255,255,255,0.28)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(240,248,255,0.85)'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, h);
-  });
-  const glass = (w, h) => { const t = glassT.clone(); t.needsUpdate = true; t.repeat.set(Math.round(w / 3), Math.round(h / 3.5)); return M({ map: t, roughness: 0.15, metalness: 0.4 }); };
-  const marble = M({ color: 0xf4f2ec, roughness: 0.55 });
-  const blocks = [
-    // [x, z, w, h, d, стекло?]
-    [-30, 4, 22, 13, 30, false],
-    [-12, 0, 16, 20, 26, true],
-    [3, -2, 14, 28, 22, true],
-    [16, 0, 12, 36, 18, true],
-    [28, 3, 14, 24, 22, true],
-    [40, 5, 16, 15, 26, false],
-    [6, 14, 70, 7, 10, false],
-  ];
-  for (const [x, z, w, h, d, isGlass] of blocks) {
-    g.add(mesh(new THREE.BoxGeometry(w, h, d), isGlass ? glass(w, h) : marble, x, h / 2, z));
-    if (isGlass) g.add(mesh(new THREE.BoxGeometry(w + 0.6, 0.8, d + 0.6), marble, x, h, z));
-  }
-  g.userData = { h: 36, name: 'ҰЛТТЫҚ МУЗЕЙ', ru: 'Национальный музей' };
-  return g;
-}
-
 // =================== проспект Мәңгілік Ел ===================
 
 // Триумфальная арка «Мәңгілік Ел» — ворота через весь проспект: курьер пробегает под ней.
@@ -445,7 +418,7 @@ function botanicalGarden() {
 
 // EXPO: стеклянный шар «Нұр Әлем» (в жизни 80 м в диаметре, 100 м высотой) и павильоны вокруг
 function nurAlem() {
-  if (MODELS.nuralem) { const g = fromModel(MODELS.nuralem, 50); g.userData = { h: 50, name: 'НҰР ӘЛЕМ · EXPO', ru: 'Шар «Нур Алем», EXPO-2017' }; return g; }
+  if (MODELS.nuralem) { const g = dressNurAlem(fromModel(MODELS.nuralem, 50)); g.userData = { h: 50, name: 'НҰР ӘЛЕМ · EXPO', ru: 'Шар «Нур Алем», EXPO-2017' }; return g; }
   const g = new THREE.Group();
   const R = 21;
   const grid = canvasTex(512, 256, (c, w, h) => {
@@ -914,83 +887,7 @@ function northernLights(){
   return g;
 }
 
-// здание «КазМунайГаз»: две башни, соединённые аркой, в арке — проход
-function kmgArch() {
-  const g = new THREE.Group();
-  const fac = canvasTex(64, 64, (c, w, h) => {
-    c.fillStyle = '#d9cdb4'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#5f7f93'; c.fillRect(14, 10, 36, 44);
-  }, 6, 22);
-  const stoneM = M({ map: fac, roughness: 0.7 });
-  const H = 62, W = 46;
-  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(14, H, 22), stoneM, sx * (W / 2 - 7), H / 2));
-  // арка-перемычка с полукруглым проёмом
-  g.add(mesh(new THREE.BoxGeometry(W - 28, 16, 22), stoneM, 0, H - 8));
-  const arch = mesh(new THREE.TorusGeometry((W - 28) / 2, 1.2, 6, 24, Math.PI), M({ color: 0xf2ede2, roughness: 0.6 }), 0, H - 16, 11.2);
-  g.add(arch);
-  g.add(mesh(new THREE.CylinderGeometry(8, 8, 3, 24, 1, false, 0, Math.PI), M({ color: 0xe9e2d2, roughness: 0.7 }), 0, H + 1.5).rotateZ(Math.PI / 2).rotateY(Math.PI / 2));
-  g.add(mesh(new THREE.BoxGeometry(W + 6, 4, 26), M({ color: 0xcfc5b0, roughness: 0.8 }), 0, 2));
-  g.userData = { h: H + 6, name: 'ҚАЗМҰНАЙГАЗ', ru: 'Здание «КазМунайГаз» с аркой' };
-  return g;
-}
-
-// «Шабыт» — Дворец творчества: синий стеклянный цилиндр со скошенным верхом
-function shabyt() {
-  const g = new THREE.Group();
-  const R = 22, H = 34;
-  const geo = new THREE.CylinderGeometry(R, R, H, 48, 6, false);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, p.getY(i) + p.getX(i) * 0.35);   // скос крыши
-  geo.computeVertexNormals();
-  const fac = canvasTex(128, 64, (c, w, h) => {
-    c.fillStyle = '#2b6fae'; c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(255,255,255,0.35)'; for (let x = 0; x < w; x += 8) c.fillRect(x, 0, 2, h);
-    c.fillStyle = '#f2c230'; c.fillRect(0, h - 8, w, 3);
-  }, 12, 6);
-  g.add(mesh(geo, M({ map: fac, roughness: 0.2, metalness: 0.4 }), 0, H / 2 + 2));
-  g.add(mesh(new THREE.CylinderGeometry(R + 4, R + 5, 2, 48), M({ color: 0xe1ddd4, roughness: 0.8 }), 0, 1));
-  g.userData = { h: H + 12, name: 'ШАБЫТ', ru: 'Дворец творчества «Шабыт»' };
-  return g;
-}
-
 // =================== правый берег: старый город ===================
-
-// Гостиница «Казахстан»: белая башня с синим стеклом и ажурной «короной» наверху
-function hotelKazakhstan() {
-  const g = new THREE.Group();
-  const H = 54, W = 20, D = 16;
-  const fac = canvasTex(64, 64, (c, w, h) => {
-    c.fillStyle = '#f2f0ea'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#3f6f97'; c.fillRect(10, 10, 44, 42);
-    c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(10, 10, 44, 6);
-  }, 7, 17);
-  const facM = M({ map: fac, roughness: 0.5 });
-  g.add(mesh(new THREE.BoxGeometry(W, H, D), facM, 0, H / 2));
-  // скошенные углы-«пилоны» белого камня
-  const white = WHITE();
-  for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(2.2, H + 2, D + 0.6), white, sx * (W / 2 - 0.4), (H + 2) / 2));
-  // стилобат
-  g.add(mesh(new THREE.BoxGeometry(W + 22, 8, D + 14), M({ color: 0xe6e1d6, roughness: 0.8 }), 0, 4));
-  g.add(mesh(new THREE.BoxGeometry(W + 22.4, 5, 0.3), M({ color: 0x2f4a62, roughness: 0.2, metalness: 0.4 }), 0, 3.5, (D + 14) / 2));
-  // «корона»: кольцо из золотистых зубцов и ажурный купол
-  const gold = GOLD();
-  const crownY = H + 2;
-  g.add(mesh(new THREE.CylinderGeometry(9, 9.5, 3, 24), white, 0, crownY + 1.5));
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const tooth = mesh(new THREE.ConeGeometry(1.1, 7, 4), gold, Math.cos(a) * 8.6, crownY + 6.5, Math.sin(a) * 8.6);
-    g.add(tooth);
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI;
-    const arc = mesh(new THREE.TorusGeometry(7.5, 0.25, 4, 24, Math.PI), gold, 0, crownY + 3, 0);
-    arc.rotation.y = a;
-    g.add(arc);
-  }
-  g.add(mesh(new THREE.ConeGeometry(0.4, 9, 6), gold, 0, crownY + 15));
-  g.userData = { h: H + 22, name: 'ҚАЗАҚСТАН', ru: 'Гостиница «Казахстан»' };
-  return g;
-}
 
 // Дворец «Целинный»: советский модернизм — стеклянный фасад с рёбрами на стилобате,
 // над входом мозаичное панно
@@ -1312,6 +1209,7 @@ function guestGround(x) {
   return o;
 }
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
+const { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
@@ -1324,6 +1222,7 @@ const QUIZ = [
   { make: guests.semey, x: 37, along: true, city: 'semey' },
   { make: guests.atyrau, x: 31, along: true, city: 'atyrau' },
   { make: guests.taraz, x: 32.5, along: true, city: 'taraz' },
+  { make: hotelKazakhstan, x: 31, along: true, city: 'almaty' },
 ];
 const POOLS = {
   left: [
@@ -1334,16 +1233,15 @@ const POOLS = {
     { make: baiterek, x: 24 },
     { make: akorda, x: -50 },
     { make: hazretSultan, x: 34 },
-    { make: nationalMuseum, x: 31 },
+    { make: nationalMuseum, x: 29.5, open: true },
     { make: pyramid, x: 35 },
     { make: kazakhEli, x: -36, along: true },
     { make: abuDhabiPlaza, x: 41, along:true },
     { make: northernLights, x: -52, along:true },
-    { make: kmgArch, x: 25 },
-    { make: shabyt, x: 39 },
+    { make: kmgArch, x: 25, open: true },
   ],
   right: [
-    { make: hotelKazakhstan, x: 27 },
+    { make: shabyt, x: 41, open: true },
     { make: tselinny, x: -50 },
     { make: cathedral, x: 36 },
   ],
@@ -1365,7 +1263,7 @@ export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
   for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, ...QUIZ]) {
-    const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid].includes(r.make);
+    const cool = [abuDhabiPlaza, northernLights, nurAlem, concertHall, pyramid].includes(r.make);
     const made = r.make();
     if (r.city) made.add(guestGround(r.x));
     const obj = lightFacades(bake(made), cool ? 'cool' : 'warm');

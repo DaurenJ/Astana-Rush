@@ -15,9 +15,12 @@ export const NEW_YEAR = active();
 
 // ---------- гирлянда над дорогой: от фонаря у тротуара до разделителя ----------
 const COLORS = [0xff3b3b, 0xffc928, 0x2fe07a, 0x3aa0ff, 0xffffff];
-export const bulbMats = COLORS.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+export const bulbMats = COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .55, roughness: .22 }));
+const starMat = new THREE.MeshStandardMaterial({ color: 0xffc21f, emissive: 0x8a5200, emissiveIntensity: .7, roughness: .3, metalness: .35 });
+// объёмная пятиконечная звезда с гранями
+const starGeo = (() => { const p = []; for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .2 : .48; p.push([Math.cos(a) * r, Math.sin(a) * r, 0]); } const v = []; for (let i = 0; i < 10; i++) { const a = p[i], b = p[(i + 1) % 10]; v.push(0, 0, .17, ...a, ...b, 0, 0, -.17, ...b, ...a); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); g.computeVertexNormals(); return g; })();
 const wireMat = new THREE.MeshBasicMaterial({ color: 0x1d2a36 });
-const bulbGeo = new THREE.SphereGeometry(0.12, 8, 6);
+const bulbGeo = new THREE.SphereGeometry(0.095, 10, 8);
 export function makeGarland() {
   const g = new THREE.Group();
   const x0 = -(CFG.roadHalf + 0.5), x1 = CFG.roadHalf + CFG.sidewalk - 0.35 - 4.4, y = 6.1, sag = 0.9;
@@ -34,8 +37,8 @@ export function makeGarland() {
     g.add(b);
   }
   // золотая звезда посередине
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), new THREE.MeshBasicMaterial({ color: 0xffd640 }));
-  star.position.copy(pts[N >> 1]); star.position.y -= 0.45; star.scale.set(1.4, 1.75, 0.5);
+  const star = new THREE.Mesh(starGeo, starMat);
+  star.position.copy(pts[N >> 1]); star.position.y -= 0.45;
   g.add(star);
   return g;
 }
@@ -44,7 +47,7 @@ const base = COLORS.map((c) => new THREE.Color(c));
 export function twinkle(time) {
   for (let i = 0; i < bulbMats.length; i++) {
     const k = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * 3 + i * 1.3));
-    bulbMats[i].color.copy(base[i]).multiplyScalar(k);
+    bulbMats[i].emissive.copy(base[i]).multiplyScalar(k * 1.5);
   }
 }
 

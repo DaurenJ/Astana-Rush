@@ -6,8 +6,8 @@ import { frame } from './extrasState.js';
 import * as THREE from 'three';
 
 const palettes = {
-  day:    ['#1657aa','#3489d8','#7fc1ef','#c3e3f8','#dcedfa'],
-  snow:   ['#486fa6','#7898be','#a5c4df','#d5e4ed','#eef5f8'],
+  day:    ['#0f56b8','#2b8ae3','#74c2f7','#bfe5fb','#dff0fb'],
+  snow:   ['#2468bd','#5195da','#98c8ee','#d2e8f7','#f0f6fb'],
   dawn:   ['#385494','#737fc2','#c4afd0','#ffccae','#ffe8cd'],
   sunset: ['#283d88','#7267aa','#d58498','#ffad71','#ffe1a2'],
   night:  ['#050f29','#0c1b42','#1e3362','#454779','#786084'],
@@ -20,14 +20,40 @@ const palettes = {
 // Ночь чуть темнее и холоднее, чтобы читались фонари; дождь — рассеянный свет.
 const LIGHT = {
   day:      {sky:0xd8ecff,ground:0x8d8376,hemi:1.12,sun:0xfff0d4,power:2.42,exp:1.04,shade:1,   contact:.52,fog:.48,gloss:.55},
-  snow:     {sky:0xe7efff,ground:0xc7d8ed,hemi:1.27,sun:0xfff5e9,power:1.42,exp:1.01,shade:.82, contact:.5, fog:.36,gloss:.5},
+  snow:     {sky:0xdce9ff,ground:0xc9d3e6,hemi:1.22,sun:0xffe6bf,power:2.25,exp:1.06,shade:.95, contact:.5, fog:.42,gloss:.55},
   dawn:     {sky:0xffe7f2,ground:0xc18d75,hemi:1.44,sun:0xffd1a2,power:2.35,exp:1.08,shade:1,   contact:.46,fog:.48,gloss:.7},
   sunset:   {sky:0xffe7f2,ground:0xc18d75,hemi:1.44,sun:0xffae68,power:2.35,exp:1.08,shade:1,   contact:.46,fog:.48,gloss:.7},
   night:    {sky:0x8ea6e6,ground:0x6f5d5c,hemi:1,   sun:0xa9c3ff,power:.6, exp:1.1, shade:.6,  contact:.44,fog:.4,gloss:.42},
   polar:    {sky:0x93a8dc,ground:0x6f7895,hemi:.96, sun:0xb4c8ff,power:.56,exp:1.08,shade:.55, contact:.42,fog:.36,gloss:.4},
-  rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xdfe8f2,power:.95,exp:1,  shade:.38, contact:.64,fog:.3,gloss:.72},
+  rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xe9ecef,power:1.05,exp:1.1,  shade:.38, contact:.64,fog:.3,gloss:.72},
   rainnight:{sky:0x8c9fcf,ground:0x6b5e5c,hemi:.94, sun:0x9fb6e6,power:.45,exp:1.08,shade:.4,  contact:.5, fog:.32}
 };
+// Цвет: киношная кривая ACES гасит насыщенность, поэтому возвращаем её здесь же.
+// Это часть обычного шейдера материалов — отдельного прохода по экрану нет.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 c = ACESFilmicToneMapping( color );
+    float l = dot( c, vec3( .2126, .7152, .0722 ) );
+    c = max( mix( vec3( l ), c, 1.1 + .16 * smoothstep( .02, .3, l ) ), 0. );
+    c *= mix( vec3( .99, .996, 1.015 ), vec3( 1.02, 1.004, .975 ), smoothstep( .04, .55, l ) );   // тени холоднее, свет теплее
+    return saturate( c );
+  }`);
+// Контровой свет курьера: тонкий светлый край отделяет его от дороги.
+export const heroRim = { value: new THREE.Color(0x000000) };
+function rimShader(shader) {
+  shader.uniforms.uRim = heroRim;
+  shader.fragmentShader = 'uniform vec3 uRim;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
+    `float rimK = 1. - saturate( dot( normal, normalize( vViewPosition ) ) );
+     outgoingLight += uRim * smoothstep( .62, 1., rimK ) * .75 * saturate( .5 + normal.y * .6 );
+     #include <opaque_fragment>`);
+}
+export function rimLight(object) {
+  object.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) {
+    if (!m.isMeshStandardMaterial || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) continue;
+    m.onBeforeCompile = rimShader; m.needsUpdate = true;
+  } });
+}
 const W = 2048, H = 512, horizon = H * 0.8;
 // Небо для дешёвых отражений (лак машин, стёкла): верх, горизонт, земля и сила.
 // Общие uniform-объекты: шейдеры читают их сами, без пересборки программ.
@@ -308,6 +334,7 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     sun.intensity=L.power;
     sun.shadow.intensity=L.shade;
     renderer.toneMappingExposure=L.exp;
+    heroRim.value.set(L.sun).multiplyScalar(night ? .3 : wet ? .28 : warm ? .75 : .55);
     contacts.tone(L.contact,night);
     const sky=palettes[mode];
     skyReflection.uEnvTop.value.set(sky[2]);

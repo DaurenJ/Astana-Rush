@@ -11,7 +11,7 @@ import { createTrack, speedAt } from './track.js';
 import { createLandmarks, setLandmarkModels, setLandmarksWinter } from './landmarks.js';
 import { createDelivery, setKioskModel } from './delivery.js';
 import { createInspector } from './inspector.js';
-import { createLighting } from './lighting.js';
+import { createLighting, rimLight } from './lighting.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
@@ -84,7 +84,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 boot.stage = 'models';
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.CustomToneMapping;   // ACES с возвращённой насыщенностью, см. lighting.js
 renderer.toneMappingExposure = 1.05;
 root.prepend(renderer.domElement);
 
@@ -1257,6 +1257,22 @@ resize();
 
 let camX = 0, camY = CFG.camHeight, camGround = 0, camTarget = 0, lowT = 0, camFly = 0;
 let speedView=0, bankView=0, landingDip=0;
+// Стартовый экран: камера низко за плечом медленно обходит курьера, видно его целиком и город.
+// После «СТАРТ» она плавно взлетает на своё место в забеге.
+let menuK=1, menuTime=0, rimT=0;
+const menuCam=new THREE.PerspectiveCamera(), menuPos=new THREE.Vector3();
+function menuView(dt){
+  menuK=state==='menu' ? 1 : Math.max(0,menuK-dt/1.25);
+  if(!menuK)return;
+  const still=corner.reduced.matches;
+  if(state==='menu' && !still)menuTime+=dt;
+  const a=still ? .42 : Math.sin(menuTime*.3+.75)*.62, r=3.35;
+  menuPos.set(player.st.x+Math.sin(a)*r,1.5+.12*Math.sin(menuTime*.4),Math.cos(a)*r);
+  menuCam.position.copy(menuPos);
+  menuCam.lookAt(player.st.x-Math.sin(a)*2.2,1.32,-Math.cos(a)*2.2);
+  const k=THREE.MathUtils.smootherstep(menuK,0,1);
+  camera.position.lerp(menuPos,k);camera.quaternion.slerp(menuCam.quaternion,k);
+}
 function updateCamera(dt) {
   const dynamic=state==='run' && !corner.reduced.matches && dv.phase==='idle' && !turnYaw;
   const fast=dynamic ? THREE.MathUtils.smoothstep(speed,11,31) : 0;
@@ -1324,6 +1340,8 @@ function updateCamera(dt) {
   if(turning && corner.reduced.matches){
     hud.turnFade.style.opacity=THREE.MathUtils.smoothstep(.5-Math.abs(u-.5),.28,.45).toFixed(3);
   }
+  menuView(dt);
+  if((rimT-=dt)<0){rimT=1;rimLight(player.object);}
   corner.pass(corner.reduced.matches ? 0 : u,side,weather.night);
   // тень следует за персонажем
   lighting.follow(player.st.x);

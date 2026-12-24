@@ -63,6 +63,8 @@ export function createSettings(root, { audio, perf, onSound }) {
     ${rowsHTML()}
     <button class="close" type="button" aria-label="${t('ГОТОВО')}">${th('ГОТОВО')}</button></div>`;
   root.appendChild(box);
+  // почта и версия игры живут здесь, а не на главном экране
+  const contact = document.querySelector('.menuContact'); if (contact) box.querySelector('.panel').append(contact);
   const blocks = [box];
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, render);
   if (tg?.active) window.addEventListener('astana:tg-fullscreen', render);

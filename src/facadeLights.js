@@ -62,12 +62,15 @@ function facadeShader(shader) {
         float heightM = (vFacade.w - 0.25) * 800.0;
         // сплошное бирюзовое остекление офисов: ячейки мельче, свет тусклее и холоднее
         float office = smoothstep(0.08, 0.2, base.g - base.r);
-        vec2 cell = floor(vec2(vFacade.x * mix(70.0, 120.0, office), vFacade.y * heightM / mix(3.1, 1.6, office)));
+        vec2 grid = vec2(vFacade.x * mix(70.0, 120.0, office), vFacade.y * heightM / mix(3.1, 1.6, office));
+        vec2 cell = floor(grid), gw = fwidth(vec2(vFacade.x * 95.0, vFacade.y * heightM / 2.4));
+        // вдали окно меньше точки экрана: вместо ряби — ровное тёплое свечение
+        float sharp = 1.0 - smoothstep(0.22, 0.6, max(gw.x, gw.y));
         float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
         float on = step(mix(0.5, 0.62, office), rnd) * smoothstep(0.03, 0.08, vFacade.y);
         vec3 tint = fract(rnd * 7.13) > 0.88 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.86, 0.62), fract(rnd * 3.7));
         tint = mix(tint, vec3(0.78, 0.86, 0.95), office);
-        totalEmissiveRadiance += tint * glass * on * (0.5 + 0.6 * fract(rnd * 5.3)) * mix(1.0, 0.32, office) * (0.35 + 0.65 * fadeF);
+        totalEmissiveRadiance += mix(vec3(1.0, 0.77, 0.5) * glass * 0.05, tint * glass * on * (0.5 + 0.6 * fract(rnd * 5.3)), sharp) * mix(1.0, 0.32, office) * (0.35 + 0.65 * fadeF);
         #endif
       }
     `);

@@ -22,7 +22,7 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 /* Верх меню и блок действий имеют общую ось. В середине остаётся курьер. */
 #game #menu {
   padding:max(6vh,env(safe-area-inset-top)) var(--edge) max(2.5vh,env(safe-area-inset-bottom));
-  background:linear-gradient(#041a34eb,#06324fa6 25%,transparent 46% 55%,#03213c98 71%,#06192ff5);
+  background:linear-gradient(#04254ecc,#06406a70 22%,transparent 38% 68%,#03213c80 80%,#06192fe0);
 }
 #menu > div {width:min(100%,360px);min-width:0}
 #game #menu h1 {font-size:clamp(32px,min(12.7cqw,7.5vh),64px);font-weight:900;line-height:.96}
@@ -61,7 +61,7 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #game .big small,#game #again .l2 {font-size:clamp(12px,3.5cqw,15px);font-weight:650;margin-top:3px;letter-spacing:0;opacity:1}
 #game #menu .ctrl {margin:0;line-height:1.2}
 #menu .ctrl:has(#menuInstall[hidden]) {display:none}
-#game #menu .version {font-size:11px;color:#c4dcee;letter-spacing:.05em;opacity:1}
+#game .version {font-size:11px;color:#42596f;letter-spacing:.05em;opacity:1}
 
 /* Таймер не сдвигается при смене цифр. Слева учитываем ширину кнопки паузы. */
 #game #runBar {

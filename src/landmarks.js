@@ -1251,18 +1251,27 @@ export function createLandmarks(scene) {
     const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
     zones.push({ from, to: bridgeS, district });
     if (!skylinePreview && !megaPreview && !keruenPreview) planQuiz(from, bridgeS);
-    // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
+    // LRT на левом берегу: линия над разделителем со станцией; в конце путь сворачивает с проспекта.
+    // to — начало последнего пролёта, turn.s — где начинается дуга, turn.side — куда она уходит.
     if (route.bank === 'left') {
-      const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + (route.gate ? rnd(560, 680) : rnd(700, 1000)));
-      if (b - a > 400) {
-        const SPAN = 30, a2 = Math.round(a / SPAN) * SPAN, b2 = Math.round(b / SPAN) * SPAN;
-        // Только законченные перегоны. Последняя платформа целиком на полотне.
-        const stops=[];
-        for(let station=a2+300;station<=b2-40;station+=300){
-          stops.push({station,name:LRT_STATIONS[lrtN++ % LRT_STATIONS.length]});
+      const SPAN = 30, demo = first && new URLSearchParams(location.search).has('lrt');
+      let a = demo ? 120 : from + rnd(230, 420);
+      for (let line = 0; line < (route.gate ? 1 : 2); line++) {
+        let done = null;
+        for (let a2 = Math.round(a / SPAN) * SPAN; !done && a2 + 520 < bridgeS - RIVER_HALF - 20; a2 += SPAN) {
+          const turn = a2 + 420, free = (side) => !plan.some((it) => {
+            if (it.river || it.s < turn - 260 || it.s > turn + 260) return false;
+            if (it.quiz && it.quiz.gate > turn - 40 && it.quiz.gate < turn + 75) return true;
+            const o = objs.get(it.make);
+            return it.side === side && it.s + o.from < turn + 62 && it.s + Math.min(o.to, 70) > turn - 8;
+          });
+          const sides = (Math.random() < .65 ? [1, -1] : [-1, 1]).filter(free);
+          if (sides.length) done = { from: a2, to: turn - SPAN, turn: { s: turn, side: sides[0] }, stops: [{ station: a2 + 300, name: LRT_STATIONS[lrtN++ % LRT_STATIONS.length] }] };
+          else if (demo && a2 > 600) break;
         }
-        lrt.push({from:a2,to:b2,stops,...stops[0]});
-
+        if (!done) break;
+        lrt.push({ ...done, ...done.stops[0] }); plan.turns = lrt.map((l) => l.turn);
+        a = done.turn.s + rnd(260, 420);
       }
       if (route.gate) planGate(from, bridgeS, first);
     }
@@ -1292,7 +1301,7 @@ export function createLandmarks(scene) {
   function planGate(from, bridgeS, first) {
     const spots = [];
     for (let s = from + (first ? 230 : 260); s < bridgeS - 180; s += 10) {
-      if (lrt.some((l) => s > l.from - 45 && s < l.to + 45)) continue;
+      if (lrt.some((l) => s > l.from - 45 && s < l.turn.s + 95)) continue;
       if (plan.some((it) => !it.river && (Math.abs(it.s - s) < GATE_CLEAR || it.quiz && s > it.quiz.gate - 150 && s < it.s))) continue;
       spots.push(s);
     }
@@ -1528,6 +1537,7 @@ export function createLandmarks(scene) {
         const beside = s + H > it.s + o.from - 1 && s - H < it.s + o.to + 1;
         if (beside && room < PLAZA_SLIM) continue;
         if (extras.clear(it.side, 'tree', s - H, s + H, plan)) continue;
+        const bend = avenue.classic && turnNear(s, 60); if (bend && bend.side === it.side && s + H > bend.s + 12 && s - H < bend.s + 46) continue;
         if (plan.some((e) => e !== it && (e.river ? Math.abs(e.s - s) < RIVER_HALF + H + 6
           : !e.gate && e.side === it.side && (e.quiz ? s > e.s - 62 && s < e.s + 62 : s + H > e.s + objs.get(e.make).from - 6 && s - H < e.s + objs.get(e.make).to + 6)))) continue;
         plazaList.push({ x: it.side * (edge - .4), z: -(s - d), side: it.side, kind: beside && room < PLAZA_DEEP + .5 ? 2 : (n + (it.side > 0 ? 0 : 1)) % 2 });
@@ -1584,6 +1594,13 @@ export function createLandmarks(scene) {
     const from=s+(footprint?.from ?? 0), to=s+(footprint?.to ?? 0);
     const edge=RIVER_HALF+(kind==='building' ? BANK_CLEARANCE : 0);
     if (extras.clear(side, kind, from, to, plan)) return true;     // праздничная площадка
+    // дуга LRT идёт над дорогой и уходит между домами: место под ней свободно
+    const bend = kind === 'stop' || kind === 'cross' || kind === 'stroll' ? null : turnNear(s, 90);
+    if (bend && avenue.classic) {
+      if (kind === 'median') return s < bend.s + 26 && s > bend.s - 40;
+      if (side === bend.side && to > bend.s + (kind === 'building' ? 12 : 4) && from < bend.s + (kind === 'building' ? 50 : 46)) return true;
+      if (kind !== 'building' && kind !== 'tree' && s > bend.s - 36 && s < bend.s + 36) return true;
+    }
     const lo=Math.min(s-300,from-edge), hi=Math.max(s+300,to+edge);
     for(let i=firstAt(lo);i<plan.length && plan[i].s<=hi;i++){
       const it=plan[i];
@@ -1627,6 +1644,7 @@ export function createLandmarks(scene) {
     for(let i=lo;i<lrt.length && lrt[i].from<s+600;i++)nearby.push(lrt[i]);
     return nearby;
   }
+  const turnNear = (s, pad) => { for (const l of lrt) if (Math.abs(l.turn.s + 20 - s) < pad) return l.turn; return null; };
   function lrtAt(s) {
     let lo=0,hi=lrt.length;
     while(lo<hi){const mid=(lo+hi)>>>1;if(lrt[mid].from<=s+8)lo=mid+1;else hi=mid;}
@@ -1650,7 +1668,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, nearRiver, lrtSegments, lrtAt, setNight, extras, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, nearRiver, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; } };
 }
 
 

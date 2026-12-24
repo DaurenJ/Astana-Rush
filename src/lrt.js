@@ -295,7 +295,7 @@ export function createLRT(scene) {
     crowd.add(obj);
     passengers.push({ped:obj.userData.ped,z,side,wave});
   }
-  let clock=0, tick=0;
+  let clock=0, tick=0, blink=0;
   function animateCrowd(dt,ahead,onDeck){
     clock+=dt;tick++;
     passengers.forEach((p,i)=>{
@@ -313,10 +313,64 @@ export function createLRT(scene) {
     const seg=segs(s).find(g=>g.from<=s && g.to>s);
     if(seg)service={seg,s,dir:Math.random()<.5?-1:1};
   }
+  // ---------- поворот: полотно плавно уходит с проспекта вбок ----------
+  // Собран для поворота направо; налево — та же модель, отражённая по X. Ноль — начало дуги.
+  const R = 34, LEG = 62, HIT_NEAR = 16.5, HIT_FAR = 10;
+  // точка пути: u — метры от начала дуги, off — смещение от оси, side — куда поворот
+  function bend(u, off, side = 1) {
+    if (u <= 0) return { x: off, s: u, a: 0 };
+    const r = R - side * off, arc = r * Math.PI / 2;
+    if (u < arc) { const a = u / r; return { x: side * (R - r * Math.cos(a)), s: r * Math.sin(a), a: side * a }; }
+    return { x: side * (R + u - arc), s: r, a: side * Math.PI / 2 };
+  }
+  const flash = new THREE.MeshBasicMaterial({ color: 0xffb020 });
+  const arrowTex = (bg, fg, draw) => new THREE.MeshBasicMaterial({ map: tex(256, 160, (c, w, h) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.strokeStyle = fg; c.fillStyle = fg; c.lineWidth = 30; c.lineJoin = 'miter'; draw(c, w, h); }) });
+  const chevron = arrowTex('#d8202c', '#ffffff', (c, w, h) => { for (const x of [40, 118]) { c.beginPath(); c.moveTo(x, 24); c.lineTo(x + 62, h / 2); c.lineTo(x, h - 24); c.stroke(); } });
+  const warnArrow = arrowTex('#ffc928', '#15181c', (c, w, h) => { c.lineWidth = 24; c.beginPath(); c.moveTo(84, h - 12); c.lineTo(84, 74); c.quadraticCurveTo(84, 44, 116, 44); c.lineTo(168, 44); c.stroke(); c.beginPath(); c.moveTo(160, 8); c.lineTo(226, 44); c.lineTo(160, 82); c.fill(); });
+  const turnout = new THREE.Group();
+  {
+    const sweep = (o0, o1, y0, y1, m) => {                       // брус вдоль всего поворота
+      const v = [], id = [], N = 20, us = [];
+      for (let i = 0; i <= N; i++) us.push(i / N); us.push(2);
+      const at = (t, o) => { const r = R - o; return t <= 1 ? [R - r * Math.cos(t * Math.PI / 2), -r * Math.sin(t * Math.PI / 2)] : [R + LEG, -r]; };
+      us.forEach((t, i) => { const [ax, az] = at(t, o0), [bx, bz] = at(t, o1); for (const [x, y, z] of [[ax, y0, az], [bx, y0, bz], [bx, y0, bz], [bx, y1, bz], [bx, y1, bz], [ax, y1, az], [ax, y1, az], [ax, y0, az]]) v.push(x, y, z); if (i) for (let q = 0; q < 8; q += 2) { const a = (i - 1) * 8 + q, b = i * 8 + q; id.push(a, a + 1, b, a + 1, b + 1, b); } });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(id); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2));
+      const o = new THREE.Mesh(g, m); turnout.add(o); return o;
+    };
+    const both = (m) => { const k = m.clone(); k.side = THREE.DoubleSide; return k; };
+    const C = both(concrete), D = both(concreteDark), RL = both(rail);
+    sweep(-3.7, 3.7, DECK_Y + .02, DECK_Y + .8, C); sweep(-3.8, 3.8, DECK_Y - .08, DECK_Y + .18, both(underside));
+    for (const q of [-1, 1]) { sweep(q * 1.91 - .23, q * 1.91 + .23, DECK_Y - .45, DECK_Y, D); sweep(q * 3.6 - .1, q * 3.6 + .1, DECK_Y + .8, DECK_Y + 1.15, C); }
+    for (const x of [-2.4, -1, 1, 2.4]) sweep(x - .05, x + .05, DECK_Y + .8, DECK_Y + .92, RL);
+    for (let u = 1.5; u < R * Math.PI / 2 + LEG; u += 3) for (const o of [-1.7, 1.7]) { const p = bend(u, o); const t = box(2.14, .06, .34, concreteDark, p.x, DECK_Y + .83, -p.s); t.rotation.y = -p.a; turnout.add(t); }
+    // опоры — вне проезжей части и тротуара
+    for (const u of [0, 1.063 * R, R * Math.PI / 2 + 6, R * Math.PI / 2 + 32]) {
+      const p = bend(u, 0); turnout.add(box(1.5, DECK_Y - .6, 1.5, concrete, p.x, (DECK_Y - .6) / 2, -p.s)); for (const y of [.58, 1.05]) turnout.add(box(1.515, .14, 1.515, safety, p.x, y, -p.s));
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(2.68, .92, 1.2, 12), concrete); head.scale.z = .44; head.rotation.y = -p.a; head.position.set(p.x, DECK_Y - .6, -p.s); turnout.add(head);
+    }
+    // щиты со стрелками по внешнему борту: прямо по ходу курьера
+    for (const u of [5, 9.5, 14, 18.5, 23, 27.5]) {
+      const p = bend(u, -3.25), g = new THREE.Group(); g.position.set(p.x, DECK_Y + .8, -p.s); g.rotation.y = .12 + p.a * .45;
+      g.add(box(2.5, 1.5, .12, frame, 0, 1.75, -.05)); const f = new THREE.Mesh(new THREE.PlaneGeometry(2.36, 1.36), chevron); f.position.set(0, 1.75, .03); g.add(f);
+      for (const x of [-.95, .95]) g.add(box(.12, 1.1, .12, rail, x, .5, -.05)); for (let i = 0; i < 6; i++) g.add(box(.42, .34, .16, i % 2 ? frame : signal, -1.05 + i * .42, .72, 0));
+      turnout.add(g);
+    }
+    // жёлтые знаки «поворот» ещё на прямой
+    for (const s of [70, 46, 24]) for (const x of [-3.62, 3.62]) { const g = new THREE.Group(); g.position.set(x, DECK_Y + 1.1, s); g.add(box(.1, 1.3, .1, rail, 0, .6, -.06)); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .94), warnArrow); f.position.set(0, 1.6, .02); g.add(box(1.6, 1.04, .07, ink0(), 0, 1.6, -.04), f); turnout.add(g); }
+  }
+  function ink0() { return concreteDark; }
+  bake(turnout);
+  const lamps = new THREE.Group(); for (const s of [70, 46, 24]) for (const x of [-3.62, 3.62]) { const l = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), flash); l.position.set(x, DECK_Y + 3.45, s); lamps.add(l); } bake(lamps); lamps.userData.keep = true; turnout.add(lamps);
+  turnout.visible = false; scene.add(turnout);
+  // на дуге состав едет отдельными вагонами
+  const bendCars = new THREE.Group(); bendCars.visible = false; scene.add(bendCars);
+  for (let i = 0; i < 4; i++) { const holder = new THREE.Group(), car = bake(carBody(i === 0 || i === 3)); car.position.y = DECK_Y + .92; if (i === 3) car.rotation.y = Math.PI; holder.add(car); bendCars.add(holder); }
+  function turnAt(s) { for (const g of segs(s)) if (g.turn && s > g.turn.s - 160 && s < g.turn.s + 60) return g.turn; return null; }
+
   let segs = () => [];
   const tr = { seg: null, s: 0, v: 0, lane: 1.2 };
 
-  function segAt(s, segments) { return segments.find((g) => s >= g.from - 160 && s <= g.to + 20) || null; }
+  function segAt(s, segments) { return segments.find((g) => s >= g.from - 160 && s <= g.turn.s + 60) || null; }
 
   function update(dt, d, holdNext=false, onDeck=false) {
     // пролёты в зоне видимости
@@ -336,6 +390,10 @@ export function createLRT(scene) {
       }
       uploadInstances(batch);
     }
+
+    const curve = segments.find((q) => q.turn.s > d - 75 && q.turn.s < d + CFG.viewDistance + 60)?.turn;
+    turnout.visible = !!curve;
+    if (curve) { turnout.position.set(X, 0, -(curve.s - d)); turnout.scale.x = curve.side; blink += dt; flash.color.setHex(blink % .7 < .35 ? 0xffb020 : 0x5a3500); }
 
     // Переиспользуем павильон после того, как он полностью ушёл за камеру.
     const g = segAt(d, segments);
@@ -367,11 +425,11 @@ export function createLRT(scene) {
 
     // поезд: идёт навстречу или в ту же сторону; ушёл из вида — новый рейс
     // поезд всегда целиком на эстакаде: полотно идёт от g.from до g.to + SPAN
-    const deckLo = g ? g.from : 0, deckHi = g ? g.to + SPAN : 0;
+    const deckLo = g ? g.from : 0, deckHi = g ? g.turn.s + (R + 1.7 * g.turn.side) * Math.PI / 2 + LEG : 0;   // дуга и прямая за ней
     const clampHead = () => {
       // s — голова поезда; навстречу хвост дальше головы, попутно — ближе
-      if (tr.v < 0) tr.s = Math.min(Math.max(tr.s, deckLo), deckHi - TRAIN_LEN);
-      else tr.s = Math.min(Math.max(tr.s, deckLo + TRAIN_LEN), deckHi);
+      if (tr.v < 0) tr.s = Math.min(Math.max(tr.s, deckLo), deckHi);
+      else tr.s = Math.min(Math.max(tr.s, deckLo + TRAIN_LEN), deckHi + TRAIN_LEN);     // дальше состав уходит за дома
     };
     const respawn = () => {
       tr.v = Math.random() < 0.6 ? -15 : 15;
@@ -389,7 +447,7 @@ export function createLRT(scene) {
       if(!waiting)tr.s += tr.v * dt;
       clampHead();                                     // доехал до конца эстакады — стоит в тупике
       let lo = tr.v < 0 ? tr.s : tr.s - TRAIN_LEN, hi = lo + TRAIN_LEN;
-      if (!holdNext && (hi < d - 60 || (!waiting && tr.v > 0 && lo > d + 240))){
+      if (!holdNext && (hi < d - 60 || (tr.v > 0 && lo >= deckHi - 1) || (!waiting && tr.v > 0 && lo > d + 240))){
         respawn();
         lo=tr.v<0?tr.s:tr.s-TRAIN_LEN;hi=lo+TRAIN_LEN;
       }
@@ -400,7 +458,18 @@ export function createLRT(scene) {
       // Оба направления обслуживают дальний путь, ближний открыт для обхода.
       train.position.set(X - 1.7, 0, -(tr.s - d));
       train.rotation.y = tr.v < 0 ? 0 : Math.PI;
-    } else { train.visible = false; tr.seg = null; }
+      bendCars.visible = train.visible && hi > g.turn.s;
+      if (bendCars.visible) {
+        train.visible = false; bendCars.position.set(X, 0, d - g.turn.s);
+        bendCars.children.forEach((car, i) => {
+          const u = (tr.v < 0 ? tr.s + CAR / 2 + i * (CAR + GAP) : tr.s - CAR / 2 - i * (CAR + GAP)) - g.turn.s;
+          const a = bend(u - 4.2, -1.7, g.turn.side), b = bend(u + 4.2, -1.7, g.turn.side);
+          car.visible = g.turn.s + u + CAR / 2 < deckHi;
+          car.position.set((a.x + b.x) / 2, 0, -(a.s + b.s) / 2);
+          car.rotation.y = -Math.atan2(b.x - a.x, b.s - a.s) + (tr.v < 0 ? 0 : Math.PI);
+        });
+      }
+    } else { train.visible = bendCars.visible = false; tr.seg = null; }
     return label;
   }
 
@@ -410,7 +479,7 @@ export function createLRT(scene) {
     const g=segs(s).find(seg=>s>=seg.from && s<seg.to);
     if(!g)return 0;
     for(const stop of g.stops||[g]){
-      if(s<stop.station-54)return short ? stop.station-39 : Math.min(stop.station+75,g.to+SPAN-8);
+      if(s<stop.station-54)return short ? stop.station-39 : stop===(g.stops||[g]).at(-1) ? g.turn.s+HIT_NEAR : stop.station+75;   // последняя станция: дальше только поворот
       if(s<stop.station+55)return 0;              // под навес с автобуса не запрыгнуть
     }
     return 0;
@@ -441,7 +510,7 @@ export function createLRT(scene) {
     }
     return true;
   }
-  return { crossingClear, runway, stationNear, ceiling, headroom:DECK_Y+5.45, prepare, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
+  return { crossingClear, runway, stationNear, ceiling, headroom:DECK_Y+5.45, prepare, turnAt, hitFar:HIT_FAR, hitNear:HIT_NEAR, live:() => train.visible || bendCars.visible, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
 }
 
 

@@ -233,3 +233,12 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 @keyframes thrill{0%{opacity:0;transform:translate(-50%,16px) scale(.7)}16%{opacity:1;transform:translate(-50%,0) scale(1.12)}30%{transform:translate(-50%,-3px) scale(1)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
 #game.menu #thrill,#game:has(#over:not([hidden])) #thrill,#game:has(#revive:not([hidden])) #thrill{display:none}
 @media(prefers-reduced-motion:reduce){#thrill.pop{animation:none;opacity:1}}
+
+/* LRT сворачивает: спрыгивай */
+#bendSign{position:absolute;left:50%;top:21%;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 24px 13px;border-radius:18px;
+  background:#d8202c;border:3px solid #fff;color:#fff;font-weight:900;text-align:center;white-space:nowrap;pointer-events:none;box-shadow:0 8px 26px #0007;animation:bendPulse .5s ease-in-out infinite alternate}
+#bendSign[hidden]{display:none}
+#bendSign b{font-size:34px;line-height:1.05;letter-spacing:.3px}
+#bendSign span{font-size:15px;font-weight:700}
+@keyframes bendPulse{to{transform:translateX(-50%) scale(1.07)}}
+@media (prefers-reduced-motion:reduce){#bendSign{animation:none}}

@@ -776,7 +776,7 @@ export function createTrack(scene) {
     scene.add(cell);
     const center=-(CFG.roadHalf+CFG.median/2);
     powers.push({type:'energy',lane,x:center+1.7,s:s+68,y:7.92,rail:true,obj:cell,taken:false});
-    for(let u=52;u<=end-s-7;u+=4){
+    for(let u=52;u<=end-s-32;u+=4){                 // перед поворотом монет нет: пора спрыгивать
       if(u===68)continue;
       addCoinRaw(lane,s+u,8.82);
       coins[coins.length-1].x=center+1.7;

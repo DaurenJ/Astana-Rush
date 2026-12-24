@@ -3,6 +3,7 @@
 // Пока модель не загрузилась (или её нет), makePed возвращает null — тогда остаются старые человечки.
 import * as THREE from 'three';
 import { bake } from './bake.js';
+import { trackActor } from './lod.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { convertClips, alignPeopleClips } from './retarget.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -410,6 +411,7 @@ function makeQ(kind, anim, t) {
   g.userData.keep=true;
   g.userData.ped.heightFactor=kk/q.k;
   Object.assign(g.userData.ped,animateCitizen(g,root,q,kind,anim,t,mixer,clip));
+  trackActor(root);
   return g;
 }
 export function setPeopleModel(gltf) {
@@ -483,5 +485,6 @@ export function makePed({ kind, anim = 'walk', t = 0 } = {}) {
   g.userData.keep=true;
   g.userData.ped.wait = time => g.userData.ped.setTime(time+t);
   g.userData.ped.street = (time,v) => g.userData.ped.setTime(v ? time*v/1.4+t : t);
+  trackActor(root);
   return g;
 }

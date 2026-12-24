@@ -1708,7 +1708,9 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; } };
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+    places: () => [...objs.values()].map((o) => ({ obj: o.obj })),
+    around(lo, hi) { const set = new Set(); for (let i = firstAt(lo); i < plan.length && plan[i].s <= hi; i++) if (plan[i].make && objs.has(plan[i].make)) set.add(objs.get(plan[i].make).obj); return set; } };
 }
 
 

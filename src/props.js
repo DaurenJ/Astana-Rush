@@ -2,6 +2,7 @@
 // Позже любую можно заменить на скачанную модель: важно только сохранить
 // габариты из PROPS (по ним считаются столкновения).
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
+import { trackActor } from './lod.js';
 import * as THREE from 'three';
 import { equip, equipCar } from './vehicleFx.js';
 import { skyGloss } from './fleet.js';
@@ -2109,6 +2110,7 @@ export function makeSiteEngineer(){
       roll.position.copy(tmp);roll.rotation.x=.38+.14*Math.cos(time*8);
     }
   };
+  trackActor(g);
   return g;
 }
 

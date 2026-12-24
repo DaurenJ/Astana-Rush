@@ -19,11 +19,11 @@ const shared = new Map();
 const _c = new THREE.Color();
 function plain(m) {
   return m.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors && !m.userData.live &&
-    m.emissive.getHex() === 0 && !m.alphaMap && !m.normalMap;
+    m.emissive.getHex() === 0 && !m.alphaMap && !m.normalMap && m.userData.led == null && !m.userData.meshyWindows;
 }
-function sharedMat(m) {
+function sharedMat(m, kind) {
   const r = m.roughness < 0.55 ? 0.35 : 0.8, mt = m.metalness < 0.3 ? 0 : 0.6;   // крупные корзины — меньше материалов
-  const key = r + '|' + mt + '|' + (m.flatShading ? 1 : 0) + '|' + m.side;
+  const key = kind + '|' + r + '|' + mt + '|' + (m.flatShading ? 1 : 0) + '|' + m.side;
   let s = shared.get(key);
   if (!s) shared.set(key, (s = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: mt, flatShading: m.flatShading, side: m.side })));
   return s;
@@ -70,7 +70,7 @@ export function bake(root, opt = {}) {
       for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
       if (g.attributes.color) g.deleteAttribute('color');
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      material = sharedMat(material);
+      material = sharedMat(material, opt.collapse === 'facade' ? 'facade' : '');   // у домов свой набор: на него ложится шейдер фасадов
     }
     const sig = Object.keys(g.attributes).sort().join(',');
     const key = material.uuid + '|' + sig + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0);

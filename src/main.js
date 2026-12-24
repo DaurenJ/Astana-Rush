@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { CFG, avenue, laneX, bayOffset, hardStage, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
+import { updateActors } from './lod.js';
+import { createWarmer } from './warm.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
 import { createVehicleFx } from './vehicleFx.js';
@@ -1972,6 +1974,13 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+// Перед каждым кадром собираем пачки одинаковых предметов и упрощаем дальних людей.
+let warmer = null;
+function drawScene() {
+  world.syncBatches();
+  updateActors();
+  renderer.render(scene, camera);
+}
 function renderFrame(now) {
   const raw = (now - last) / 1000;
   // DOM-меню работает независимо, за ним на паузе статичная сцена.
@@ -1983,7 +1992,7 @@ function renderFrame(now) {
   if (!gamePaused) step(dt);
   telegram?.setPlaying(state === 'run' && !gamePaused);
   if (ready) boot.stage = state + '/render';
-  renderer.render(scene, camera);
+  drawScene();
   if (!ready && heroReady && !boot.lost) {
     if (perf.finishLoading()) {
       // Показываем меню только после успешного кадра в высоком качестве.
@@ -1995,6 +2004,7 @@ function renderFrame(now) {
     }
   }
   if (ready && state === 'menu') track.warmTraffic();
+  if (ready) (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).tick(state, player.st.distance);
   const meters = Math.floor(player.st.distance);
   if (meters !== shownDistance) {
     shownDistance = meters;
@@ -2053,8 +2063,9 @@ window.__game = debugMode ? {
   teleport(d) { player.st.distance = d; world.refresh(d); },
   get snowballs(){return world.snowStats;},
   god: false,
+  warm() { (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).all(); }, warmTick() { warmer?.tick('run', player.st.distance); },
   slowTime, ghostRun: ghost, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
-  sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) renderer.render(scene, camera); },
+  sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) drawScene(); },
 } : Object.freeze({
   get state(){return state;},
   avenue:Object.freeze({get mode(){return avenue.mode;}}),

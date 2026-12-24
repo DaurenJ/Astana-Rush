@@ -207,6 +207,7 @@ export function setMeshyTrees(models) {
       if (k === 'spruce') m.color.setScalar(1.25);           // голубая ель — светлее, серебристее
       if (k==='spruce'||k==='pine') m.onBeforeCompile=snowOnBranches;
       if (k === 'bare') m.visible = false;                 // голое дерево видно только зимой
+      g.userData.batch = true;                             // одинаковые деревья рисуются пачкой, см. batcher.js
       parts.push(g);
     });
     MX[k] = parts;
@@ -296,6 +297,7 @@ export function updateTreeBillboards(camera) {
   }
 }
 
+let shrubGeo = null;
 export function makeTreeSlot() {
   if (bbMat) return bbSlot();
   const g = new THREE.Group();
@@ -304,7 +306,7 @@ export function makeTreeSlot() {
   const variants = list.map(([f, w]) => { const t0 = f(); const t = t0.userData.noBake ? t0 : bake(t0); t.userData.w = w; return t; });
   // подстриженный куст у основания (не у всех)
   const shrub = blob(0.55, mat('shrub', { color: 0x4d8f3c, flatShading: true, vertexColors: true }), 1);
-  shadeByHeight(shrub.geometry);
+  if (shrubGeo) { shrub.geometry.dispose(); shrub.geometry = shrubGeo; } else { shadeByHeight(shrub.geometry); shrubGeo = shrub.geometry; shrubGeo.userData.batch = true; }
   shrub.scale.set(1.4, 0.6, 1);
   shrub.position.set(0, 0.32, rnd(2.5, 4));
   g.add(shrub);

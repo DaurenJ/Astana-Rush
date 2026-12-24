@@ -1,4 +1,5 @@
 import { skipHiddenTransforms, uploadInstances } from './perf.js';
+import { createBatcher } from './batcher.js';
 import { lightFacades } from './facadeLights.js';
 // Мир: бесконечная дорога в три полосы, тротуары и придорожные объекты.
 // Персонаж стоит на месте (z = 0, бежит в сторону -Z), а мир едет навстречу.
@@ -437,6 +438,7 @@ export function createWorld(scene) {
   // Каждый объект знает свою сторону и вид; когда уезжает за камеру, его
   // переставляют вперёд и решают, показывать ли (у достопримечательностей
   // и на мосту — простор).
+  const batcher = createBatcher(scene, CFG.viewDistance + 12);
   const props = [];
   let clearFn = () => false;
   let dNow = 0;
@@ -448,6 +450,7 @@ export function createWorld(scene) {
     if(target===props)scene.add(obj);
     const p = { obj, spacing, side, kind, onRecycle };
     target.push(p);
+    if(kind==='tree')batcher.add(obj);
     return p;
   }
   // Готовим парк под загрузчиком. До первого входа его объекты не участвуют
@@ -566,6 +569,7 @@ export function createWorld(scene) {
     return bake(g,{collapse:true});
   }
   const streetMast=mast(false), medianMast=mast(true);
+  for(const m of [streetMast,medianMast])m.traverse(o=>{if(o.isMesh && !o.material.transparent && !Array.isArray(o.material))o.geometry.userData.batch=true;});
   function addMast(side,z,median,flag){
     const obj=(median?medianMast:streetMast).clone();
     obj.userData.noBake=true;
@@ -575,14 +579,18 @@ export function createWorld(scene) {
       f.position.set(0,3.92,0);f.rotation.y=Math.PI/2;obj.add(f);
     }
     addProp(obj,z,median?30:24,side,median?'mlamp':'lamp');
-    streetLights.push({obj,side,median});
+    streetLights.push({obj,side,median});batcher.add(obj);
   }
   let lampIndex=0;
   for(let z=NEAR;z>NEAR-span(24);z-=24){
     addMast(1,z-12,false,lampIndex++%2===0);
     addMast(-1,z,false,false);
   }
-  if (NEW_YEAR) for (let z = NEAR; z > NEAR - span(48); z -= 48) addProp(makeGarland(), z - 12, 48, 1, 'lamp');
+  if (NEW_YEAR) {
+    const garland = bake(makeGarland());                         // одна форма на все гирлянды — рисуются пачкой
+    garland.traverse((o) => { if (o.isMesh) o.geometry.userData.batch = true; });
+    for (let z = NEAR; z > NEAR - span(48); z -= 48) { const g = garland.clone(); g.userData.noBake = true; addProp(g, z - 12, 48, 1, 'lamp'); batcher.add(g); }
+  }
   for(let z=NEAR;z>NEAR-span(30);z-=30)addMast(-1,z,true,false);
   function positionMasts(){
     for(const {obj,side,median} of streetLights){
@@ -776,7 +784,7 @@ export function createWorld(scene) {
   apronGeo.rotateX(-Math.PI/2);
   apronGeo.translate((BAY.width-.36)/2,.014,0);
   for(const side of [-1,1]){
-    const stop=makeBusStop(side);
+    const stop=makeBusStop(side);bake(stop,{collapse:true});
     stop.rotation.y=side>0?-Math.PI/2:Math.PI/2;
     const p=addProp(stop,side>0?-115:-40,span(150),side,'stop');
     p.passengers=stop.children.filter(child=>child.userData.ped);
@@ -809,7 +817,7 @@ export function createWorld(scene) {
   const options=new URLSearchParams(location.search);
   const preview=options.has('architecture'),triumphPreview=options.has('triumph');
   function bakeB(b){
-    const model=lightFacades(b.userData.noBake?b:bake(b),b.userData.facadeStyle);
+    const model=lightFacades(b.userData.noBake?b:bake(b,{collapse:'facade'}),b.userData.facadeStyle);
     const bounds=new THREE.Box3().setFromObject(model);
     model.userData.frontWidth=bounds.max.x-bounds.min.x;
     return model;
@@ -1406,7 +1414,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

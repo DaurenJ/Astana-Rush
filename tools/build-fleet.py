@@ -34,7 +34,7 @@ def reduce_model(path):
         assert 'byteStride' not in view and view['byteLength']==acc['count']*struct.calcsize('<'+fmt)
         return list(struct.iter_unpack('<'+fmt,raw[start:start+view['byteLength']]))
     vertices, faces, colors, keys = [], [], [], {}
-    # Weld vertices within a 11 cm cell, retaining material boundaries.
+    # Weld vertices within a 13 cm cell, retaining material boundaries.
     for node in doc['nodes']:
         part = doc['meshes'][node['mesh']]['primitives'][0]
         a = part['attributes']
@@ -43,7 +43,7 @@ def reduce_model(path):
         remap = []
         for point,color in zip(coords,rgba):
             pos = tuple(x+y for x,y in zip(point,node['translation']))
-            key = tuple(round(x/.11) for x in pos)+color
+            key = tuple(round(x/.13) for x in pos)+color
             if key not in keys:
                 keys[key] = len(vertices)
                 vertices.append(pos)

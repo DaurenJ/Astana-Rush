@@ -1,23 +1,12 @@
 """Changan CS55 Plus из общей заготовки кроссовера (assets/fleet45/tucson.glb.bin).
-Запуск из корня: python tools/build-changan.py  — пишет assets/fleet45/changan.glb.bin и обновляет distant.glb.bin.
+Запуск из корня: python tools/build-changan.py  — пишет assets/fleet45/changan.glb.bin (дальние копии — tools/round-fleet.py).
 Берём кузов, стёкла, зеркала, номера и колёса; решётка, фары, фонари, бампер и надписи — свои."""
-import gzip, json, struct, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
+from fleet_round import load, original, round_body, save
 
 D = Path('assets/fleet45')
-raw = gzip.decompress((D/'tucson.glb.bin').read_bytes())
-n = struct.unpack('<I', raw[12:16])[0]
-doc, blob = json.loads(raw[20:20+n]), raw[28+n:]
-def read(i):
-    a = doc['accessors'][i]; v = doc['bufferViews'][a['bufferView']]
-    t = {5126: '<f4', 5121: 'u1', 5123: '<u2'}[a['componentType']]; s = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[a['type']]
-    return np.frombuffer(blob, t, a['count']*s, v.get('byteOffset', 0)+a.get('byteOffset', 0)).reshape(-1, s).copy()
-nodes = []
-for nd in doc['nodes']:
-    p = doc['meshes'][nd['mesh']]['primitives'][0]
-    nodes.append([nd['name'], nd['translation'], *(read(p['attributes'][k]) for k in ('POSITION', 'NORMAL', 'COLOR_0')), read(p['indices']).reshape(-1, 3).astype(int)])
-
+nodes = load(original('tucson'))
 name, move, P, N, C, F = nodes[0]
 # ---- части заготовки (связные куски одного цвета) ----
 ids, w = {}, []
@@ -113,87 +102,7 @@ for i in (0, .13, .26): plate([(i-.008, .19), (i+.008, .19), (i+.008, .27), (i-.
 plate([(.42, .212), (.63, .212), (.665, .30), (.47, .30)], B-.014, CHROME, .03); plate([(.442, .226), (.618, .226), (.642, .286), (.482, .286)], B-.020, BLACK, 0)
 
 P, N, C, F = np.concatenate(pos), np.concatenate(nor), np.concatenate(col), np.concatenate(tri)
-# ---- скругление: сначала дробим длинные рёбра, потом гнём кузов вместе с фарами и решёткой ----
-def split(P, N, C, F, need):
-    while True:
-        P2, N2, C2, mid, out = [P], [N], [C], {}, []; base = len(P); new = []
-        def m(i, j):
-            k = (min(i, j), max(i, j))
-            if k not in mid: mid[k] = base+len(new); new.append(k)
-            return mid[k]
-        for t in F:
-            cut = [need(P[t[i]], P[t[(i+1) % 3]]) for i in range(3)]; c = sum(cut)
-            if not c: out.append(t); continue
-            while not (cut[0] and (c != 2 or cut[1])): t = np.roll(t, -1); cut = cut[1:]+cut[:1]
-            x, y, z = t; a = m(x, y)
-            if c == 1: out += [(x, a, z), (a, y, z)]
-            elif c == 2: q = m(y, z); out += [(a, y, q), (x, a, q), (x, q, z)]
-            else: q, r = m(y, z), m(z, x); out += [(x, a, r), (a, y, q), (r, q, z), (a, q, r)]
-        if not new: return P, N, C, F
-        i, j = np.array(new).T; n = N[i]+N[j]; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
-        P, N, C, F = np.concatenate([P, (P[i]+P[j])/2]), np.concatenate([N, n]), np.concatenate([C, C[i]]), np.array(out)
-def need(p, q):
-    if max(abs(p[2]), abs(q[2])) < 1.5: return False
-    return np.hypot(p[0]-q[0], .7*(p[1]-q[1])) > .155 and max(abs(p[0]), abs(q[0])) > .3 or min(abs(p[2]), abs(q[2])) > 1.3 and abs(p[2]-q[2]) > .16
-glass = (C[:, :3] == (3, 8, 16)).all(1) & (P[:, 2] < -1.4); P[glass, 2] -= .016; P[glass, 1] += .008      # заднее стекло чуть наружу
-P, N, C, F = split(P.astype('f8'), N.astype('f8'), C, F, need)
-def step(v, a, b): t = np.clip((v-a)/(b-a), 0, 1); return t*t*(3-2*t)
-def bend(p):
-    x, y, z = p.T.copy(); ax = np.abs(x); front = z > 0
-    w = np.where(front, step(z, 1.50, 2.18), step(-z, 1.50, 2.16))
-    side = np.clip((ax-.27)/.65, 0, 1)
-    pull = np.where(front, .36, .27)*side**2.1                                          # углы в плане
-    pull = pull+np.where(front, .13, .07)*np.clip((y-.76)/.30, 0, 1)**2                 # нос и крышка скругляются кверху
-    pull = pull+np.where(front, .09, .07)*np.clip((.36-y)/.18, 0, 1)**1.6               # и подбираются снизу
-    low = 1-step(y, 1.02, 1.40); pull = pull*np.where(front, y < 1.12, low)+np.where(front, 0, (1-low)*.10*side**2)
-    z = z-np.sign(z)*w*pull
-    y = y-np.where(front, .075, .03)*w*step(y, .74, 1.0)*low*(.35+.65*side)           # капот и крылья опускаются к носу
-    x = x*(1-np.where(front, .055, .04)*w)
-    x = x*(1-.045*step(y, 1.02, 1.62)); roof = step(y, 1.40, 1.62)                      # кабина уже кверху
-    y = y-.055*roof*np.clip(ax/.72, 0, 1.1)**2.6                                        # крыша круглее
-    y = y-np.clip((y-1.1)/.5, 0, 1)*np.clip(-(z+.1)/1.6, 0, 1)**1.6*.055                # и падает к корме
-    return np.stack([x, y, z], 1)
-e = 1e-4; J = np.stack([(bend(P+np.eye(3)[i]*e)-bend(P-np.eye(3)[i]*e))/(2*e) for i in range(3)], 2)
-N = np.einsum('nij,nj->ni', np.linalg.inv(J).transpose(0, 2, 1), N); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6); P = bend(P)
-# мягкие нормали кузова: грани до 52° сглаживаются
-paint = (C[:, :3] == PAINT).all(1); FP = F[paint[F[:, 0]]]; rest = F[~paint[F[:, 0]]]
-fn = np.cross(P[FP[:, 1]]-P[FP[:, 0]], P[FP[:, 2]]-P[FP[:, 0]]); near = {}
-flip = np.einsum('ij,ij->i', fn, N[FP].sum(1)) < 0; fn[flip] *= -1; un = fn/np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-for i, f in enumerate(FP):
-    for v in f: near.setdefault(tuple(np.round(P[v]*1500).astype(int)), []).append(i)
-vp, vn, key, nf = [], [], {}, []
-for i, f in enumerate(FP):
-    t = []
-    for v in f:
-        k = near[tuple(np.round(P[v]*1500).astype(int))]; q = fn[[j for j in k if un[j]@un[i] > .61]].sum(0); q = q/(np.linalg.norm(q) or 1)
-        kk = (*np.round(P[v]*2000).astype(int), *np.round(q*60).astype(int))
-        if kk not in key: key[kk] = len(vp); vp.append(P[v]); vn.append(q)
-        t.append(key[kk])
-    nf.append(t)
-used = np.unique(rest); remap = np.zeros(len(P), int); remap[used] = np.arange(len(used)); k = len(used)
-P, N, C, F = np.concatenate([P[used], vp]), np.concatenate([N[used], vn]), np.concatenate([C[used], np.tile(np.array([*PAINT, 255], 'u1'), (len(vp), 1))]), np.concatenate([remap[rest], np.array(nf)+k])
-assert len(P) < 65536
+P, N, C, F = round_body(P, N, C, F, zf=2.15, zr=-2.13, top=1.04, roof=1.64)
 nodes[0] = ['Changan_CS55_Plus', move, P, N, C, F]
-
-out = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=[], meshes=[], accessors=[], bufferViews=[],
-           materials=[dict(name='Fleet', doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=.18, roughnessFactor=.37))])
-data = bytearray()
-def put(a, t, kind, **e):
-    b = a.astype(t).tobytes(); out['bufferViews'].append(dict(buffer=0, byteOffset=len(data), byteLength=len(b))); data.extend(b); data.extend(bytes(-len(data) % 4))
-    out['accessors'].append(dict(bufferView=len(out['bufferViews'])-1, componentType={'<f4': 5126, 'u1': 5121, '<u2': 5123}[t], count=a.size if kind == 'SCALAR' else len(a), type=kind, **e)); return len(out['accessors'])-1
-for nm, mv, p, q, c, f in nodes:
-    prim = dict(attributes=dict(POSITION=put(p, '<f4', 'VEC3', min=[float(x) for x in p.min(0)], max=[float(x) for x in p.max(0)]), NORMAL=put(q, '<f4', 'VEC3'), COLOR_0=put(c, 'u1', 'VEC4', normalized=True)), indices=put(f.reshape(-1), '<u2', 'SCALAR'), material=0)
-    out['nodes'].append(dict(name=nm, mesh=len(out['meshes']), translation=mv)); out['meshes'].append(dict(name=nm, primitives=[prim]))
-out['buffers'] = [dict(byteLength=len(data))]
-js = json.dumps(out, separators=(',', ':')).encode(); js += b' '*(-len(js) % 4)
-glb = struct.pack('<4s4I', b'glTF', 2, 28+len(js)+len(data), len(js), 0x4e4f534a)+js+struct.pack('<II', len(data), 0x4e4942)+data
-(D/'changan.glb.bin').write_bytes(gzip.compress(glb, 9, mtime=0))
+save(nodes, D/'changan.glb.bin')
 print('changan', len(F), 'tris', len(P), 'verts')
-# дальние упрощённые копии собираются из всех машин сразу
-with tempfile.TemporaryDirectory() as t:
-    old = {}
-    for f in D.glob('*.glb.bin'):
-        if f.name == 'distant.glb.bin': continue
-        old[f] = f.read_bytes(); (Path(t)/f.name[:-4]).write_bytes(gzip.decompress(old[f]) if old[f][0] == 31 else old[f])
-    subprocess.check_call([sys.executable, 'tools/build-fleet.py', t])
-    for f, b in old.items(): f.write_bytes(b)

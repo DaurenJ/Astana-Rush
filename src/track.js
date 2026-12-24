@@ -135,20 +135,20 @@ export function createTrack(scene) {
   const specialCars=new Set(['wcar','limo','police','govcar']);
   function buildObstacle(type,localTruck=false,model=null,forcedModel=null){
     made[type] = (made[type] || 0) + 1;
-    return (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    return (forcedModel==='bendy' && bake(MAKERS.bendy(),{collapse:true})) || (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
   }
   // По одной модели в кадре меню. Не добавляем заготовки в сцену.
   // Размеры колонн соответствуют spawnConvoy в events.js.
-  const warmQueue=['truck/local','rover','truck','bus','hatch','plow','sweeper','plow','sweeper','plow','trench'];
+  const warmQueue=['truck/local','rover','truck','bus','bendy','hatch','plow','sweeper','plow','sweeper','plow','trench'];
   let warmIndex=0;
   function warmTraffic(){
     if(warmIndex>=warmQueue.length)return;
     const key=warmQueue[warmIndex++];
-    const local=key==='truck/local', type=local?'truck':key;
+    const local=key==='truck/local', type=local?'truck':key==='bendy'?'bus':key;
     const pool=pools[key] ||= [];
     const target=key==='plow'?3:key==='sweeper'?2:1;
     if(pool.length>=target)return;
-    const obj=buildObstacle(type,local);
+    const obj=buildObstacle(type,local,null,key==='bendy'?'bendy':null);
     obj.traverse(child=>{
       const geo=child.geometry;
       if(geo && !geo.boundingSphere && !child.isSkinnedMesh)geo.computeBoundingSphere();
@@ -158,7 +158,7 @@ export function createTrack(scene) {
   const take = (type,localTruck=false,forcedModel=null) => {
     const model=type==='car'?(forcedModel||nextCar()):specialCars.has(type)?type:null;
     // Одинаковые модели переиспользуются и в потоке, и в манёврах такси.
-    const key=localTruck?'truck/local':model?'fleet/'+model:type;
+    const key=localTruck?'truck/local':forcedModel==='bendy'?'bendy':model?'fleet/'+model:type;
     const list = (pools[key] ||= []);
     const o = list.pop() || buildObstacle(type,localTruck,model,forcedModel);
     if(type==='rover'){
@@ -242,7 +242,7 @@ export function createTrack(scene) {
 
   // stop — автобус к остановке (всегда автобус); иначе изредка вместо автобуса спецмашина
   function addObstacle(type, lane, s, oncoming = 0, stop = false, forcedModel=null) {
-    if (type === 'bus' && !stop && hasTrucks() && Math.random() < 0.3) type = 'truck';
+    if (type === 'bus' && !stop && forcedModel!=='bendy' && hasTrucks() && Math.random() < 0.3) type = 'truck';
     const obj = take(type,type==='truck' && s<230,forcedModel);
     obj.rotation.y = type === 'bus' || type === 'car' || type === 'truck' ? (oncoming ? 0 : Math.PI) : 0;
     if (obj.userData.setStopped) { obj.userData.setStopped(false); obj.userData.arriving = false; }   // из пула — двери закрыты
@@ -283,7 +283,7 @@ export function createTrack(scene) {
     return true;
   }
   function lateVehicle(type,lane,meet,d,k,pace,model=null){
-    const start=meet+k*(meet-d),len=PROPS[type].len;
+    const start=meet+k*(meet-d),len=PROPS[model==='bendy'?'bendy':type].len;
     if(!lateCorridorClear(lane,start,k,len,d,pace))return null;
     const o=addObstacle(type,lane,start,k>0?k*pace:0,false,model);
     o.k=k;o.lateTraffic=true;
@@ -306,7 +306,8 @@ export function createTrack(scene) {
     const gate=front && avenue.classic ? gateBetween(meet-5,meet+140) : null;
     if(gate!==null && gate>lastGate)front=false;
     if(front && meet>=10000 && type==='bus')type='car';
-    const model=type==='car'?nextCar():null;
+    // гармошка — навстречу где угодно, попутно только на проспекте: там ряд ждёт, пока она проедет
+    const model=type==='car'?nextCar():type==='bus'&&(front||avenue.classic)&&Math.random()<(avenue.classic?.5:.3)?'bendy':null;
     const fast=isCobalt(model), heavy=type==='bus';
     const k=front ? (fast?rnd(1.02,1.34):heavy?rnd(.42,.62):rnd(.58,.97))
       : -(fast?rnd(.52,.68):heavy?rnd(.19,.32):rnd(.26,.49));
@@ -868,18 +869,18 @@ export function createTrack(scene) {
     if (!inRoof && !convoy && s >= nextRoofRun && !(avenue.classic && gateBetween(s-5,s+130)>lastGate) && !inDelivery(s, CFG.deliveryClearBefore) && !inDelivery(s + 50, CFG.deliveryClearBefore)) {
       // под эстакадой LRT левую полосу не берём — камера на крыше упрётся в эстакаду
       const lane = underLrt(s) || underLrt(s + 45) ? ((Math.random() * 2) | 0) : ((Math.random() * 3) | 0) - 1;
-      const n = 2 + ((Math.random() * 2) | 0);
+      const n = 2 + ((Math.random() * 2) | 0), long = Math.random()<.5 ? (Math.random()*n)|0 : -1;   // один из автобусов колонны — гармошка
       // два варианта: эвакуатор-трамплин или легковушка вплотную к автобусу (прыжок на крышу, второй — на автобус)
       const viaCar = Math.random() < 0.5;
       const lead = viaCar ? 'car' : 'tow';
       // две машины подряд (по крышам ~9 м) — успеть прыгнуть второй раз на автобус
       const leadLen = viaCar ? PROPS.car.len * 2 + 1.0 : PROPS.tow.len;
-      const from = s, busStart = s + leadLen + (viaCar ? 0.8 : 0.6), to = busStart + n * (PROPS.bus.len + 1.4);
+      const from = s, busStart = s + leadLen + (viaCar ? 0.8 : 0.6), to = busStart + n * (PROPS.bus.len + 1.4) + (long<0 ? 0 : PROPS.bendy.len-PROPS.bus.len);
       if (![-1, 0, 1].some((l) => l === lane && reserved.some((r) => r.lane === l && r.to > from && r.from < to))) {
         types[lane + 1] = null;                        // в этом ряду полоса — под эвакуатор
         const leadO = addObstacle(lead, lane, from);
         if (viaCar) extendRoof(addObstacle('car', lane, from + PROPS.car.len + 1.0));
-        for (let i = 0; i < n; i++) addObstacle('bus', lane, busStart + i * (PROPS.bus.len + 1.4));
+        for (let i = 0, at = busStart; i < n; i++) at += addObstacle('bus', lane, at, 0, false, i===long?'bendy':null).p.len + 1.4;
         reserved.push({ lane, from: from - 3, to: to + 2 });
         if (viaCar) {
           // монеты подсказывают: дуга на крышу машины и вторая дуга — на автобус
@@ -923,7 +924,7 @@ export function createTrack(scene) {
         // монеты на крыше — повод запрыгнуть
         if (t === 'car' && Math.random() < 0.45) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
       }
-      longest = Math.max(longest, PROPS[t].len);
+      longest = Math.max(longest, PROPS[t].len, obstacles.at(-1).lane===lane ? obstacles.at(-1).p.len : 0);
     }
 
     // На старой улице встречные и попутные появляются в общих полосах.

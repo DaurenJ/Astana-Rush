@@ -31,6 +31,7 @@ export const PROPS = {
   police:  { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true, top: [[0, 1.1, 0.98], [1.1, 3.4, 1.6], [3.4, 4.5, 0.98]] },
   govcar:  { w: 1.85, len: 4.5, y0: 0, y1: 1.62, block: true, top: [[0, 0.9, 1.0], [0.9, 4.0, 1.62], [4.0, 4.5, 1.0]] },
   bus:     { w: 2.5, len: 11.0, y0: 0, y1: 3.2, block: true, top: [[0, 11.0, 3.2]] },   // по крыше можно бежать
+  bendy:   { w: 2.5, len: 17.5, y0: 0, y1: 3.2, block: true, top: [[0, 17.5, 3.2]] },   // автобус-гармошка: в игре это тот же 'bus', только длиннее
   // по машине можно пробежать: top — рельеф крыши вдоль длины [от, до, высота]
   // (багажник/капот ниже, крыша выше)
   car:     { w: 1.85, len: 4.5, y0: 0, y1: 1.6, block: true,
@@ -143,7 +144,7 @@ function windowTint(c,x,y,w,h) {
   sky.addColorStop(1,'#06131f66');
   c.fillStyle=sky; c.fillRect(x,y,w,h);
 }
-function busSide(key, frontLeft, doors) {
+function busSide(key, frontLeft, doors, logoAt = 3.4) {
   const L = LIVERIES[key];
   const H = BUS_Y1 - BUS_Y0;
   return canvasTex(1024, 256, (c, w, h) => {
@@ -196,7 +197,7 @@ function busSide(key, frontLeft, doors) {
     }
     // надписи (без зеркалирования)
     c.textBaseline = 'middle';
-    if (L.logo) { c.fillStyle = L.logoCol; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText(L.logo, X(3.4), Y(3.06) + (key === 'blue' ? 0 : 0)); }
+    if (L.logo) { c.fillStyle = L.logoCol; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText(L.logo, X(logoAt), Y(3.06) + (key === 'blue' ? 0 : 0)); }
     c.fillStyle = key === 'iveco' ? '#222' : '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
     c.fillText('A ' + (100 + ((Math.random() * 899) | 0)), X(2.3), Y(2.72));
   });
@@ -689,6 +690,48 @@ function makeBus() {
     blinkM.emissiveIntensity=g.userData.indicator?1.4:0;
   };
   g.userData.livery = key;
+  return g;
+}
+
+// ---------- автобус-гармошка: передний салон, складчатое сочленение, прицеп со своей осью ----------
+const BENDY = { L: 17.5, a: 9, b: 7.2 };                         // общая длина, передняя и задняя секции, м
+function makeBendy() {
+  const src = makeBus(), mats = src.children[0].material, key = src.userData.livery;
+  const g = new THREE.Group(), rear = new THREE.Group(), fold = new THREE.Group();
+  const half = BENDY.L / 2, za = half - BENDY.a / 2, zb = -half + BENDY.b / 2, joint = half - BENDY.a - (BENDY.L - BENDY.a - BENDY.b) / 2;
+  const H = BUS_Y1 - BUS_Y0, dark = mat('bendyEnd', { color: 0x15181b, roughness: 0.9 });
+  // секция берёт свою часть общего рисунка борта: from — сколько метров от передка пропустить
+  const tail = BUS_TEX[key + '/tail'] ||= [busSide(key, true, false, 7.4), busSide(key, false, true, 7.4)].map((map) => new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0.1 }));   // у прицепа надпись посередине
+  const section = (len, from, front, z, to) => {
+    const geo = new THREE.BoxGeometry(BUS_W, H, len), uv = geo.attributes.uv;
+    for (let q = 0; q < 4; q++) { uv.setX(q, (from + uv.getX(q) * len) / BUS_L); uv.setX(q + 4, 1 - (from + (1 - uv.getX(q + 4)) * len) / BUS_L); }
+    const b = new THREE.Mesh(geo, mats.map((m, n) => n === (front ? 5 : 4) ? dark : !front && n < 2 ? tail[n] : m));
+    b.position.set(0, BUS_Y0 + H / 2, z); b.castShadow = true; to.add(b);
+    to.add(box(BUS_W - 0.3, 0.12, len - 0.3, mats[2], 0, BUS_Y1 + 0.06, z));
+    to.add(box(0.6, 0.3, 2.4, mat('busAC_' + key, { color: key === 'blue' ? 0x3ba7de : 0xe9ecef, roughness: 0.6 }), 0.8, BUS_Y1 + 0.2, z - 0.3));
+  };
+  rear.position.z = fold.position.z = joint;
+  section(BENDY.a, 0, true, za, g); section(BENDY.b, BUS_L - BENDY.b, false, zb - joint, rear);
+  for (const x of [-0.92, 0.92]) { g.add(box(0.42, 0.18, 0.06, headl(), x, 0.86, half + 0.02)); rear.add(box(0.2, 0.55, 0.06, taill(), x * 1.13, 1.0, -half - 0.02 - joint)); }
+  const mirM = mat('busMirror', { color: 0x15181b, roughness: 0.5 });
+  for (const s of [-1, 1]) { g.add(box(0.05, 0.05, 0.5, mirM, s * 1.28, 2.95, half - 0.1)); g.add(box(0.12, 0.42, 0.08, mirM, s * 1.3, 2.62, half + 0.16)); }
+  // гармошка: рёбра через одно выступают, складки между ними утоплены
+  const rib = mat('bendyRib', { color: 0x4b5157, roughness: 0.85 }), crease = mat('bendyFold', { color: 0x1b1e22, roughness: 0.95 });
+  const N = 13, span = BENDY.L - BENDY.a - BENDY.b + 0.12;
+  for (let i = 0; i < N; i++) { const out = i % 2 === 0; fold.add(box(out ? 2.46 : 2.22, out ? H - 0.08 : H - 0.3, span / N, out ? rib : crease, 0, BUS_Y0 + H / 2 + (out ? 0 : -0.02), span / 2 - (i + 0.5) * span / N)); }
+  fold.add(box(1.7, 0.16, span + 0.5, dark, 0, 0.4, 0));
+  const front = [half - 2.35, half - 8.05], back = -half + 2.95;
+  wheels(g, [-1.1, 1.1], front, 0.5); wheels(rear, [-1.1, 1.1], [back - joint], 0.5);
+  equip(g, half, [...front, back], 0.5, 1.28, 0.92, 0.86, 1.0);
+  const plate = plateMat();
+  g.add(box(0.65, 0.16, 0.03, plate, 0, 0.52, half + 0.01)); rear.add(box(0.71, 0.16, 0.03, plate, 0, 0.58, -half - 0.01 - joint));
+  for (const part of [rear, fold]) { bake(part, { collapse: true }); part.userData.keep = true; g.add(part); }
+  g.userData.setStopped = (on) => { g.userData.stopped = on; };
+  g.userData.tick = (t) => {                                     // на ходу прицеп чуть «виляет», складки идут за ним
+    const a = g.userData.vehicle.moving ? 0.014 * Math.sin(t * 1.7) : 0;
+    rear.rotation.y = a; fold.rotation.y = a / 2;
+  };
+  g.userData.livery = key; g.userData.p = PROPS.bendy;
   return g;
 }
 
@@ -2332,14 +2375,14 @@ function makeJay() {
   cry.scale.set(1.9, .79, 1); cry.position.y = 2.45; cry.visible = false; g.add(cry); g.userData.cry = cry;
   return g;
 }
-export const MAKERS = { jay: makeJay, exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
+export const MAKERS = { bendy: makeBendy, jay: makeJay, exarm: () => new THREE.Group(), trench: makeTrench, police: makePolice, govcar: makeGovCar, plow: () => makeRoadCleaner(false), sweeper: () => makeRoadCleaner(true), tow: makeTowTruck, limo: makeLimo, wcar: makeWeddingCar, bins: makeBins, flowerbin: makeFlowerBin, meshbox: makeMeshBox, bench: makeBench, hatch: makeHatch, scaffold: makeScaffold, walker: makeWalker, stand: makeStand, planter: makePlanter, bus: makeBus, car: makeAnyCar, barrier: makeBarrier, cones: makeCones, boom: makeBoom, gantry: makeGantry, hole: makeHole, truck: makeTruck };
 // Кузова транспорта отражают небо так же, как основной поток машин.
 // Материалы общие, поэтому шейдер назначается каждому только один раз.
 function glossy(obj) {
   obj.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) skyGloss(m); });
   return obj;
 }
-for (const k of ['bus','truck','tow','plow','sweeper','police','govcar','limo','wcar','car']) {
+for (const k of ['bus','bendy','truck','tow','plow','sweeper','police','govcar','limo','wcar','car']) {
   const make = MAKERS[k];
   MAKERS[k] = (...args) => glossy(make(...args));
 }

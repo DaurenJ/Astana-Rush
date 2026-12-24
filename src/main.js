@@ -135,7 +135,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
     if (got.every((r) => r.status === 'fulfilled')) setMeshyTrees(Object.fromEntries(TN.map((n, i) => [n, got[i].value.scene])));
   })();
   await Promise.all([cityReady, treesReady]);
-  const landmarksReady = Promise.all(['khanshatyr', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'pyramid'].map((n) =>
+  const landmarksReady = Promise.all(['akorda', 'hazrat', 'nuralem', 'kazakheli', 'pyramid'].map((n) =>
     ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
 
   // Упрощённые модели загружаются только при сбое основного набора.

@@ -94,43 +94,96 @@ function baiterek() {
 }
 
 // ---------- Хан Шатыр: прозрачный шатёр на эллипсе, наклонная мачта ----------
+// Собран по фотографиям: зелёный холм с лестницей, каменное кольцо с круглыми окнами,
+// серебристый шатёр из панелей «в разбежку», тёмная решётка наверху и наклонный шпиль.
+// Ночью шатёр светится и плавно меняет цвет (userData.show).
 function khanShatyr() {
-  if (MODELS.khanshatyr) { const g = fromModel(MODELS.khanshatyr, 54); g.userData = { h: 54, name: 'ХАН ШАТЫР', ru: 'Хан Шатыр' }; return g; }
-  const g = new THREE.Group();
-  const S = 0.36;
-  const base = mesh(new THREE.CylinderGeometry(96 * S, 100 * S, 20 * S, 64), M({ color: 0xd9cfbe, roughness: 0.85 }), 0, 10 * S);
-  base.scale.z = 0.975;
-  g.add(base);
-  // шатёр: вогнутый конус по сетке тросов
-  const pts = [];
-  const R0 = 72 * S, y0 = 20 * S, Ht = 90 * S;
-  for (let i = 0; i <= 24; i++) {
-    const u = i / 24;
-    pts.push(new THREE.Vector2(Math.max(0.6, R0 * Math.pow(1 - u, 1.7)), y0 + (Ht - y0) * u));
+  const root = new THREE.Group(), g = new THREE.Group(); root.add(g);
+  g.rotation.y = .85; g.scale.set(.82, .9, .82);                                   // входом к тому, кто подбегает
+  const add = (geo, m, x = 0, y = 0, z = 0, ry = 0, to = g) => { const o = mesh(geo, m, x, y, z); o.rotation.y = ry; to.add(o); return o; };
+  const lathe = (pts, n, m) => { const o = add(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n), m); o.rotation.y = Math.PI; return o; };
+  const led = (m, glow) => { m.userData.led = true; m.userData.glow = glow; return m; };
+  const grass = led(M({ color: 0x6ba84a, roughness: 1 }), .06), stone = led(M({ color: 0xcfc4b4, roughness: .9 }), .24), dark = led(M({ color: 0x3a3d42, roughness: .6 }), .22);
+  const steel = led(M({ color: 0xf2f5f7, roughness: .35, metalness: .3 }), .42), step = led(M({ color: 0x8d8a86, roughness: .9 }), .2);
+  seasonal.push({ m: grass, summer: 0x6ba84a, snow: 0xf2f7fb });
+  // холм и каменное кольцо
+  lathe([[37, 0], [36, .5], [33.4, 2.2], [31, 4.1], [30.2, 4.35]], 72, grass);
+  const slab = canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#cdc3b5'; c.fillRect(0, 0, w, h); for (let r = 0; r < 6; r++) for (let k = 0; k < 8; k++) { c.fillStyle = ['#d2c8ba', '#c8beb0', '#cfc6b9'][(r * 5 + k) % 3]; c.fillRect(k * 32 + (r % 2) * 16 + 1, r * 21.3 + 1, 30, 19.6); } }, 22, 1);
+  const ringM = led(M({ map: slab, emissiveMap: slab, roughness: .9 }), .24);
+  lathe([[30.6, 3.9], [30.4, 4.5], [28.4, 5.35], [25.4, 6.3], [22.6, 7]], 96, ringM);
+  // круглые окна-фонари по кольцу
+  const glassDay = led(M({ color: 0x8fc4bf, roughness: .15, metalness: .3, emissive: 0x1c3a38 }), .95);
+  for (let i = 0; i < 26; i++) {
+    const a = (i + .5) / 26 * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .2) continue;
+    const P = new THREE.Group(); P.position.set(Math.sin(a) * 28.7, 5.25, Math.cos(a) * 28.7); P.rotation.y = a; g.add(P);
+    const tube = mesh(new THREE.CylinderGeometry(.92, .92, 1.7, 18), steel); tube.rotation.x = 1.1; P.add(tube);
+    const pane = mesh(new THREE.CylinderGeometry(.76, .76, .06, 18), i % 3 ? glassDay : dark, 0, .4, .78); pane.rotation.x = 1.1; P.add(pane);
   }
-  const geo = new THREE.LatheGeometry(pts, 64);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { // эллипс 143×115 и наклон вершины
-    const u = (p.getY(i) - y0) / (Ht - y0);
-    p.setZ(i, p.getZ(i) * 0.8);
-    p.setX(i, p.getX(i) - u * u * 9 * S);
-  }
-  geo.computeVertexNormals();
-  const net = canvasTex(512, 256, (c, w, h) => {
-    c.fillStyle = '#e3eef4'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = 'rgba(120,140,155,0.55)'; c.lineWidth = 2;
-    for (let i = 0; i <= 64; i++) { c.beginPath(); c.moveTo(i * w / 64, 0); c.lineTo(i * w / 64, h); c.stroke(); }
-    c.strokeStyle = 'rgba(120,140,155,0.8)'; c.lineWidth = 3;
-    for (let j = 0; j <= 16; j++) { c.beginPath(); c.moveTo(0, j * h / 16); c.lineTo(w, j * h / 16); c.stroke(); }
+  // шатёр: профиль снят с фото, вершина смещена
+  const Y0 = 6.95, H = 30.5, R0 = 22.9;
+  const prof = [[0, 1], [.05, .93], [.12, .815], [.2, .7], [.3, .575], [.4, .47], [.5, .385], [.6, .318], [.7, .265], [.8, .22], [.875, .188]];
+  const smoothProf = new THREE.CatmullRomCurve3(prof.map(([u, r]) => new THREE.Vector3(r, u, 0)));
+  const lean = (o) => { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.max(0, (p.getY(i) - Y0) / H); p.setX(i, p.getX(i) + 2.3 * u * u); } o.geometry.computeVertexNormals(); };
+  const panels = canvasTex(1024, 1024, (c, w, h) => {
+    c.fillStyle = '#cfdbe6'; c.fillRect(0, 0, w, h);
+    const N = 16, R = 26;
+    for (let r = 0; r < R; r++) for (let k = -1; k < N; k++) {
+      const x = k * w / N + (r % 2) * w / N / 2, y = r * h / R, v = (r * 7 + k * 13 + 91) % 5;
+      const q = c.createLinearGradient(x, 0, x + w / N, 0); q.addColorStop(0, ['#e3ebf2', '#d3dee8', '#dce6ee', '#c8d5e1', '#dfe8ef'][v]); q.addColorStop(1, ['#c3d0dd', '#bccbd9', '#c9d5e0', '#b6c6d5', '#c5d2de'][v]);
+      c.fillStyle = q; c.fillRect(x + 1.5, y + 1.5, w / N - 3, h / R - 3);
+    }
+    c.strokeStyle = 'rgba(120,140,160,.75)'; c.lineWidth = 3; for (let k = 0; k <= N; k++) { c.beginPath(); c.moveTo(k * w / N, 0); c.lineTo(k * w / N, h); c.stroke(); }
+    c.fillStyle = 'rgba(105,122,142,.5)'; for (const v of [.3, .46, .6, .73, .86]) c.fillRect(0, h * (1 - v), w, 7);
+  }, 6, 1);
+  const tentM = led(M({ map: panels, emissiveMap: panels, color: 0xf3f7fb, roughness: .34, metalness: .32 }), .5);
+  const tentPts = []; for (let i = 0; i <= 44; i++) { const v = smoothProf.getPoint(i / 44); tentPts.push([v.x * R0, Y0 + v.y * H]); }
+  const tent = lathe(tentPts, 96, tentM); tent.rotation.y = 0; lean(tent);
+  // нижний кант, белый пояс с окошками, решётка и крышка
+  const rim = lathe([[23.15, 6.75], [23.2, 7.1], [22.7, 7.25]], 96, steel);
+  const at = (u) => 2.3 * u * u, belt = Y0 + H * .875;
+  const cyl = (r1, r0, h, m, y, n = 36) => add(new THREE.CylinderGeometry(r1, r0, h, n), m, at((y - Y0) / H), y, 0);
+  cyl(3.95, 4.42, 1.5, steel, belt + .7);
+  for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, y = belt + .75; add(new THREE.BoxGeometry(.5, .6, .12), dark, at((y - Y0) / H) + Math.sin(a) * 4.17, y, Math.cos(a) * 4.17, a); }
+  cyl(2.55, 3.85, 3.1, dark, belt + 3);
+  for (let k = 0; k < 7; k++) { const y = belt + 1.65 + k * .45, r = 3.98 - k * .195; cyl(r, r + .06, .17, k % 2 ? stone : steel, y); }
+  cyl(2.35, 2.62, .3, steel, belt + 4.7); cyl(1.1, 2.3, .55, steel, belt + 5.1);
+  // шпиль продолжает наклон
+  { const s = add(new THREE.CylinderGeometry(.09, .5, 19, 12), steel, at(1.04) + .95, belt + 14.4, 0); s.rotation.z = -.095; const t = add(new THREE.SphereGeometry(.26, 10, 8), glassDay, at(1.04) + 1.86, belt + 23.9, 0); }
+  // лестница, тёмный портал и вход
+  for (let k = 0; k < 13; k++) { const u = k / 12, z = 38.6 - u * 8.4, w = 17.5 - u * 5.4; add(new THREE.BoxGeometry(w, .36, .9), step, 0, .1 + u * 4, z); add(new THREE.BoxGeometry(w - .1, .05, .1), stone, 0, .3 + u * 4, z + .44); }
+  add(new THREE.BoxGeometry(12, 3.9, 8.6), step, 0, 1.9, 31);
+  for (const s of [-1, 1]) { const wl = add(new THREE.BoxGeometry(.7, 1.5, 12.4), dark, s * 8.1, 2.55, 34.4); wl.rotation.set(.43, s * .3, 0, 'YXZ'); add(new THREE.BoxGeometry(1.1, 4.4, 6.4), dark, s * 6.7, 5.4, 28.6); }
+  add(new THREE.BoxGeometry(14.6, 1.75, 6.6), dark, 0, 7.4, 28.6); add(new THREE.BoxGeometry(15, .16, 6.9), steel, 0, 8.33, 28.6);
+  const door = canvasTex(512, 160, (c, w, h) => { c.fillStyle = '#1d2c38'; c.fillRect(0, 0, w, h); for (let k = 0; k < 12; k++) { const q = c.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#9fc3cf'); q.addColorStop(1, '#f0c98a'); c.fillStyle = q; c.fillRect(k * 42.7 + 3, 6, 37, h - 10); } c.fillStyle = '#1d2c38'; c.fillRect(0, 62, w, 6); });
+  add(new THREE.PlaneGeometry(12.2, 2.9), led(M({ map: door, emissiveMap: door, roughness: .3 }), 1), 0, 5.25, 31.2);
+  const sign = canvasTex(1024, 128, (c, w, h) => {
+    c.fillStyle = '#2c2f34'; c.fillRect(0, 0, w, h); c.fillStyle = '#f7f9fb'; c.font = '900 92px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ХАН ШАТЫР', w / 2, h / 2 + 5);
+    c.strokeStyle = '#e2b95a'; c.lineWidth = 8; for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x = w / 2 + s * (345 + k * 56); for (const d of [-1, 1]) { c.beginPath(); c.arc(x + d * 11, 58, 11, d > 0 ? 3.4 : -.3, d > 0 ? 8 : -4.9, d < 0); c.stroke(); } c.beginPath(); c.moveTo(x, 58); c.lineTo(x, 100); c.stroke(); }
   });
-  const tent = new THREE.Mesh(geo, M({ map: net, color: 0xffffff, roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
-  g.add(tent);
-  // мачта до 150 м
-  const mast = mesh(new THREE.CylinderGeometry(0.35, 1.1, 60 * S, 8), M({ color: 0xe6e6e6, metalness: 0.6, roughness: 0.3 }), -9 * S, Ht + 30 * S - 2);
-  g.add(mast);
-  g.add(mesh(new THREE.TorusGeometry(3 * S, 0.5, 6, 20), mast.material, -9 * S, Ht - 1).rotateX(Math.PI / 2));
-  g.userData = { h: 150 * S, name: 'ХАН ШАТЫР', ru: 'Хан Шатыр' };
-  return g;
+  add(new THREE.PlaneGeometry(14, 1.72), led(M({ map: sign, emissiveMap: sign, roughness: .5, emissive: 0x555555 }), 1), 0, 7.4, 31.93);
+  // ели на склоне, клумбы и флаги перед входом
+  const fir = led(M({ color: 0x2f6b45, roughness: 1, flatShading: true }), .06), bark = led(M({ color: 0x6b4b34, roughness: 1 }), .06);
+  seasonal.push({ m: fir, summer: 0x2f6b45, snow: 0xb9cfd0 });
+  for (let i = 0; i < 26; i++) {
+    const s = i % 2 ? 1 : -1, a = s * (.42 + (i >> 1) * .2), r = 34.4 + (i * 7 % 3) * .7, y = 1.3 - (i * 7 % 3) * .45, k = .8 + (i * 5 % 4) * .13, X = Math.sin(a) * r, Z = Math.cos(a) * r;
+    add(new THREE.CylinderGeometry(.1, .13, .9, 5), bark, X, y + .4, Z); for (let q = 0; q < 3; q++) add(new THREE.ConeGeometry((1.15 - q * .27) * k, 1.35 * k, 7), fir, X, y + (1.25 + q * .78) * k, Z, i + q);
+  }
+  const bloom = [led(M({ color: 0xf08a24, roughness: 1 }), .1), led(M({ color: 0xe0447f, roughness: 1 }), .1)];
+  for (const m of bloom) seasonal.push({ m, summer: m.color.getHex(), snow: 0xf4f8fb });
+  for (const s of [-1, 1]) for (let r = 0; r < 2; r++) for (let k = 0; k < 11; k++) { const a = s * (.31 + k * .034), R = 37.5 + r * .8; add(new THREE.IcosahedronGeometry(.42, 0), bloom[(r + k) % 2], Math.sin(a) * R, .3, Math.cos(a) * R, k); }
+  const cloth = [0x19a9c4, 0xffffff, 0xd9303a, 0xf2b52b].map((c) => led(M({ color: c, roughness: .8, side: THREE.DoubleSide }), .3));
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const a = s * (.36 + k * .075), R = 39.4, X = Math.sin(a) * R, Z = Math.cos(a) * R; add(new THREE.CylinderGeometry(.06, .09, 8.4, 6), steel, X, 4.2, Z); add(new THREE.PlaneGeometry(1, 2.3, 3, 1), cloth[k], X + .55, 7, Z, -.4); }
+
+  root.userData = { h: 55, name: 'ХАН ШАТЫР', ru: 'Хан Шатыр' };
+  // ночная подсветка: цвет плавно идёт по кругу, как на настоящем
+  const glow = new THREE.Color(), HUES = [0x1f7fe0, 0x18b8b0, 0x7a3fe0, 0xd8327f, 0xf09a2c];
+  const A = HUES.map((h) => new THREE.Color(h));
+  root.userData.show = (night, sec) => {
+    if (!night) return;
+    const k = sec / 5 % A.length, a = A[k | 0], b = A[((k | 0) + 1) % A.length], f = THREE.MathUtils.smoothstep(k % 1, .35, 1);
+    tentM.userData.baseE.copy(glow.copy(a).lerp(b, f)).multiplyScalar(.8);
+  };
+  return root;
 }
 
 // ---------- Акорда: белый мрамор, сине-золотой купол, золотой шпиль ----------
@@ -1277,7 +1330,7 @@ const POOLS = {
     { make: concertHall, x: 46 },
     { make: botanicalGarden, x: -40, along: true },
     { make: nurAlem, x: 41 },
-    { make: khanShatyr, x: 38 },
+    { make: khanShatyr, x: 40.5, open: true },
     { make: baiterek, x: 24 },
     { make: akorda, x: -50 },
     { make: hazretSultan, x: 34 },
@@ -1312,7 +1365,7 @@ export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
   for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, ...QUIZ]) {
-    const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid, khanShatyr].includes(r.make);
+    const cool = [abuDhabiPlaza, northernLights, nurAlem, shabyt, concertHall, pyramid].includes(r.make);
     const made = r.make();
     if (r.city) made.add(guestGround(r.x));
     const obj = lightFacades(bake(made), cool ? 'cool' : 'warm');
@@ -1668,6 +1721,7 @@ export function createLandmarks(scene) {
       o.obj.visible = true;
       o.obj.position.set(it.x, 0, -ahead);
       // дымка: чем дальше, тем ближе к цвету неба
+      o.obj.userData.show?.(nightOn, performance.now() / 1000);
       const dist = Math.hypot(it.x, ahead);
       const f = THREE.MathUtils.clamp((dist - 110) / 480, 0, 0.7);
       for (const m of o.mats) {
@@ -1716,7 +1770,7 @@ export function createLandmarks(scene) {
       if (it.quiz && kind === 'lamp' && side === it.side && s > it.quiz.gate - 45 && s < c + 25) return true;   // фонари не заслоняют гостя
       if (c < s - 300 || c > s + 300) continue;
       if (kind === 'building' && side === it.side && s > c - 230 && s < c + (it.quiz ? 95 : 60)) return true;
-      if (kind === 'tree' && side === it.side && s > c - (it.quiz ? 170 : 80) && s < c + 40) return true;
+      if (kind === 'tree' && side === it.side && s > c - (it.quiz || it.open ? 170 : 80) && s < c + 40) return true;
     }
     return false;
   }
@@ -1746,7 +1800,9 @@ export function createLandmarks(scene) {
   }
 
   // ночь: дымка к ночному небу, здания подсвечены прожекторами снизу
+  let nightOn = false;
   function setNight(on, skyColor) {
+    nightOn = !!on;
     SKY.set(skyColor);
     setBridgeNight(on);
     for (const o of objs.values()) for (const m of o.mats) {

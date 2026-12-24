@@ -84,15 +84,16 @@ export function createPassport() {
     b.addEventListener('click', (e) => { e.stopPropagation(); open(b); });
     after.after(b);
   }
-  let prev = -1;
-  function reset() { prev = -1; }
+  let prev = -1, fresh = 0;
+  function reset() { prev = -1; fresh = 0; }
   function visit(id) {
     const r = byId.get(id);
     if (!r || got[id]) return;
     got[id] = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(got)); } catch { /* */ }
-    const n = count();
-    toast(`${name(r)} · ${en ? 'stamp' : 'мөр · штамп'} ${n}/${LIST.length}`, stamp(r, LIST.indexOf(r)));
+    const n = count(); fresh++;
+    // Показываем только самый первый штамп и последний: остальные — одной строкой в итогах забега.
+    if (n === 1 || n === LIST.length) toast(`${name(r)} · ${en ? 'stamp' : 'мөр · штамп'} ${n}/${LIST.length}`, stamp(r, LIST.indexOf(r)));
     dispatchEvent(new CustomEvent('astana:passport', { detail: { id, count: n, total: LIST.length, complete: n === LIST.length } }));
   }
   // штамп — в момент, когда курьер поравнялся со зданием
@@ -101,5 +102,5 @@ export function createPassport() {
       for (const it of plan) if (it.s > prev && it.s <= d) visit(it.river ? 'esil' : it.make?.name);
     prev = running ? d : -1;
   }
-  return { reset, update, open, visit, get count() { return count(); }, total: LIST.length };
+  return { reset, update, open, visit, get fresh() { return fresh; }, get count() { return count(); }, total: LIST.length };
 }

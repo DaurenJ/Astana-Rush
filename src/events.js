@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CFG, laneX, avenue, bayOffset } from './config.js';
+import { makeToy, TOY_HALF } from './toy.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -60,7 +61,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       if (c.state === 'run' && c.d > wind.next && c.calm) {
         wind.phase = 'sms'; wind.t = 0;
         audio.sms();
-        ui.sms(t('ДЧС г. Астаны'), t('Внимание! Штормовое предупреждение. Порывы ветра 23–28 м/с. Будьте осторожны!'));
+        ui.sms(t('ДЧС г. Астаны'), t('Штормовое предупреждение! Ветер до 28 м/с'));
       }
       return 0;
     }
@@ -92,7 +93,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
         const closing=c.speed+(o.k!==undefined ? o.k*c.speed : o.v||0);
         return o.s<c.d+Math.max(24,1.15*closing);
       });
-      if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); ui.warn(t('Ветер сносит!')); }
+      if (to >= (avenue.wide ? -3 : -1) && to <= 2 && !player.st.air && !busyTo) { player.act(wind.dir > 0 ? 'right' : 'left'); audio.wind(0.8); }
     }
     if (wind.t > 5.2) {
       wind.phase = 'off'; wind.next = c.d + rnd(1800, 2700);
@@ -220,7 +221,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (!azhe.obj) {
       if (c.state === 'run' && c.d > azhe.next) {
         let s = c.d + 160;
-        if (bayOffset(1,s) || deliveryNear(s, 40, 40) || landmarks.nearRiver(s)) { azhe.next = c.d + 60; return; }
+        if (bayOffset(1,s) || feastAt(s, 20) || deliveryNear(s, 40, 40) || landmarks.nearRiver(s)) { azhe.next = c.d + 60; return; }
         placeAzhe(s);
       }
       return;
@@ -244,8 +245,45 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     }
     if (ahead < -25) { hideAzhe(); azhe.next = c.d + rnd(900, 1500); }
   }
+  // ---------- той у дороги ----------
+  const feast = { obj: null, on: false, s: 0, next: rnd(620, 900), given: false, k: 0, rain: 0, played: false };
+  // Площадка выбирается за пределами видимости: деревья, фонари и помехи там ещё не стоят.
+  const FEAST_AHEAD = 235;
+  function updateFeast(dt, c) {
+    if (!feast.on) {
+      if (c.state !== 'run' || c.d < feast.next) return;
+      const s = c.d + FEAST_AHEAD;
+      const cross = Math.round((s - 60) / CFG.crossEvery) * CFG.crossEvery + 60;     // переход со светофором
+      const bad = Math.abs(s - cross) < 26 || bayOffset(1, s - 14) || bayOffset(1, s) || bayOffset(1, s + 14) || deliveryNear(s, 75, 45) || landmarks.nearRiver(s) ||
+        landmarks.quizBetween(s - 40, s + 120) || landmarks.gateBetween(s - 40, s + 40) !== null || landmarks.clear(1, s, 'street', { from: -14, to: 14 }) || landmarks.clear(1, s, 'tree', { from: -14, to: 14 });
+      if (bad) { feast.next = c.d + 35; return; }
+      feast.obj ||= makeToy();
+      if (!feast.obj.parent) scene.add(feast.obj);
+      feast.s = s; feast.on = true; feast.given = false; feast.k = 0; feast.rain = 0; feast.played = false;
+      feast.obj.userData.bag.visible = true;
+      return;
+    }
+    const ahead = feast.s - c.d;
+    feast.obj.visible = ahead < CFG.viewDistance && ahead > -TOY_HALF - 8;
+    feast.obj.position.z = -ahead;
+    const walk = player.st.lane === 2 && c.state === 'run';
+    const want = walk && ahead < 16 && ahead > -1 && !feast.given ? 1 : 0;
+    feast.k += (want - feast.k) * Math.min(1, dt * 6);
+    if (feast.obj.visible) feast.obj.userData.tick(dt, ahead, feast.k);
+    if (ahead < 34 && !feast.played && c.state === 'run') { feast.played = true; audio.dombra?.(); }
+    // шашу: гости осыпают монетами того, кто бежит по дорожке
+    if (walk && Math.abs(ahead) < 10.5) {
+      feast.rain -= dt;
+      if (feast.rain <= 0) { feast.rain = .16; track.addCoinAt(2, c.d + rnd(5, 9), rnd(.6, 1.6)); }
+    }
+    if (!feast.given && walk && Math.abs(ahead) < 1.5) {
+      feast.given = true; feast.obj.userData.bag.visible = false; ui.sarqyt?.();
+    }
+    if (ahead < -TOY_HALF - 8) { feast.on = false; feast.obj.visible = false; feast.next = c.d + rnd(1500, 2200); }
+  }
+  const feastAt = (s, pad = 0) => feast.on && Math.abs(s - feast.s) < TOY_HALF + 2 + pad;
   // не ставим дерево/остановку прямо на скамейку
-  function clearAt(side, s, kind) { return side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
+  function clearAt(side, s, kind) { return side > 0 && kind !== 'building' && feastAt(s, kind === 'stop' ? 14 : 2) || side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
 
   // ---------- правительственный кортеж ----------
   const gov = { next: rnd(1600, 2400), cars: null };
@@ -260,7 +298,6 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
         gov.cars = track.spawnMotorcade(c.d, c.speed, lanes, leftFree ? 0 : 2);
         gov.free = leftFree ? -1 : 1;
         audio.siren(5);
-        ui.sms(t('Полиция'), t(leftFree ? 'Перекрытие движения: правительственный кортеж! Освободите полосы — левая свободна ←' : 'Перекрытие движения: правительственный кортеж! Освободите полосы — правая свободна →'));
         ui.warn(t(leftFree ? 'Кортеж! Уйди влево ←' : 'Кортеж! Уйди вправо →'));
       } else if (c.d > gov.next) gov.next = c.d + 80;
       return;
@@ -323,6 +360,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     updatePlows(dt, c);
     updateGov(dt, c);
     updateAzhe(dt, c);
+    updateFeast(dt, c);
     return shake;
   }
   function reset() {
@@ -335,9 +373,10 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     plow.cars = null; plow.next = rnd(500, 800);
     gov.cars = null; gov.next = rnd(1600, 2400);
     hideAzhe(); azhe.next = rnd(700, 1000);
+    feast.on = false; feast.next = rnd(620, 900); if (feast.obj) feast.obj.visible = false;
     for (const b of flock.birds) b.m.visible = false;
   }
   function clearConvoys() { wed.cars = plow.cars = gov.cars = null; }
-  return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe } };
+  return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe, feast }, feastAt };
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const colors = {
   bike:0x00d6cd, scooter:0x45eaff, energy:0xc5ff39, cashback:0x43ffb0,
-  suitcase:0xffd65b, baursak:0xffbd39, kumys:0xf6edb4, gift:0xff486d, outfit:0xbd8aff
+  suitcase:0xffd65b, baursak:0xffbd39, kumys:0xf6edb4, asyk:0xffd36b, gift:0xff486d, outfit:0xbd8aff
 };
 
 // Физика курьера не зависит от частиц. Координата Z растёт при движении к камере.

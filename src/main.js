@@ -45,6 +45,7 @@ import { audio } from './audio.js';
 import { createSlowTime } from './slowTime.js';
 import { createGhost } from './ghost.js';
 import { createNotices } from './notices.js';
+import { ASYK_NEED } from './asyk.js';
 import { createRevive } from './revive.js';
 import { clearToasts } from './extrasState.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -228,6 +229,7 @@ track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
 track.setGateCheck(landmarks.gateBetween);
 track.setStopsCheck((a, b) => world.stopsBetween(a, b));
 track.setRoofSource(world.roofSource);
+track.setToyCheck((s) => events.feastAt(s, 10));
 track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
 const player = createPlayer(scene);
@@ -251,6 +253,7 @@ const events = createEvents({
   ui: {
     bonus: (t, bad) => showBonus(t, bad), warn,
     baursak: () => collectBaursak(true),
+    sarqyt: () => { dv.sarqyt = true; audio.coin(8); updateEarn(true); showBonus(t('Сарқыт! Отнеси клиенту: +{0}', money(SARQYT_PAY))); },
     fine: speedFine,
     flash: () => { replay(hud.flash,'on'); },
     sms: (from, text) => {
@@ -320,9 +323,7 @@ function rollWeather() {
     : chance < 0.2 ? 'dawn' : chance < 0.5 ? 'sunset' : 'day';
   const rain=q ? q==='rain' : !on && Math.random()<.24;
   weather.set(on, night, rain);
-  if (night && !on) runLater(() => showBonus(t('Түнгі Астана 🌙')), 900);
   if (NEW_YEAR) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
-  else if (on) runLater(() => showBonus(t('Қыс! Астанада −25°')), 900);
 }
 const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
 weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain');
@@ -551,6 +552,15 @@ function replay(node,cls){
 const notices=createNotices(hud.bonus,replay);
 // обычное сообщение ждёт очереди; warn — показать сразу: от него зависит, что делать прямо сейчас
 function showBonus(text, bad = false, key = '') { notices.push(text,{bad,key}); }
+// Подсказка-обучение: каждую показываем не больше max раз за всё время, потом игрок уже знает.
+let tipCount={};
+try { tipCount=JSON.parse(localStorage.getItem('astanaRush.tips'))||{}; } catch { /* */ }
+function tip(key,text,max=2){
+  if((tipCount[key]||0)>=max)return;
+  tipCount[key]=(tipCount[key]||0)+1;
+  try { localStorage.setItem('astanaRush.tips',JSON.stringify(tipCount)); } catch { /* */ }
+  warn(text);
+}
 function warn(text) { notices.push(text,{now:true}); }
 
 // Цель и направление меняются отдельно от счётчика метров.
@@ -558,6 +568,37 @@ const cue=hud.dvHint, cueArrow=cue.querySelector('b'), cueText=cue.querySelector
 const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
+// Асық ату: бросок сам, когда курьер подбежал к кругу; важно выбрать полосу.
+let asyks = 0;
+const ASYK_PAY = 5000, ASYK_TIME = 5, SARQYT_PAY = 5000;
+function renderAsyks() {
+  let n = $('asyk');
+  if (!n) { n = document.createElement('div'); n.id = 'asyk'; n.innerHTML = '<i></i>'.repeat(ASYK_NEED); $('game').append(n); }
+  [...n.children].forEach((e, i) => e.classList.toggle('on', i < asyks));
+  n.classList.toggle('show', asyks > 0);
+}
+function updateAsyk() {
+  const st = player.st;
+  for (const p of track._powers) {
+    if (p.type !== 'asykring') continue;
+    const ahead = p.s - st.distance, u = p.obj.userData;
+    if (!u.thrown() && ahead < 9 + speed * .45 && ahead > 2 && state === 'run') {
+      const off = Math.abs(st.x - p.x);
+      p.hits = st.railX != null ? 0 : off < 1.15 ? 5 : off < 3.3 ? 2 : 0;
+      u.throwFrom(st.x, st.y + 1.3, -.4, p.hits);
+      asyks = 0; renderAsyks();
+    }
+    if (p.struck && !p.paid) {
+      p.paid = true;
+      if (p.hits) {
+        const sum = p.hits === 5 ? ASYK_PAY : 1500;
+        finds += sum; if (p.hits === 5) { timeLeft += ASYK_TIME; runFx.celebrate?.(st); }
+        audio.asyk(p.hits); updateEarn(true);
+        showBonus(p.hits === 5 ? t('Асық! Бесеуі де! +{0} · +{1} с', money(sum), ASYK_TIME) : t('Асық! +{0}', money(sum)));
+      }
+    }
+  }
+}
 function dvHint(target,left,ready,ahead){
   cue.classList.toggle('show',!!target);
   if(!target){if(cueText.textContent)cueText.textContent='';return;}
@@ -714,11 +755,12 @@ function updateDelivery(dt) {
       // оплата за заказ в тенге + иногда чаевые
       const pay = dv.price;
       const tip = !locker && Math.random() < 0.35 ? [200, 300, 500, 1000][(Math.random() * 4) | 0] * MONEY_K : 0;
-      dv.earned += pay + tip;
-      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; runLater(() => showBonus(t('💳 Кэшбэк +{0}', money(back))), 2200); }
-      const badge=dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
-      showBonus(dv.item.icon+' '+badge+t(locker?'+{0} · Посылка в постамате! +{1} с':'+{0} · Жеткізілді! +{1} с', money(pay), seconds));
-      if (tip) runLater(() => showBonus(t('Чаевые +{0} 🙏', money(tip))), 1100);
+      const sarqyt = !locker && dv.sarqyt ? SARQYT_PAY : 0;
+      if (sarqyt) dv.sarqyt = false;
+      dv.earned += pay + tip + sarqyt;
+      if (cashT > 0) { const back = round50(pay * CASH_ORDER); dv.earned += back; cashSum += back; }
+      const badge=sarqyt?t('Сарқыт')+' · ':dv.tier==='vip'?'VIP · ':dv.tier==='express'?'⏱ ✓ · ':'';
+      showBonus(dv.item.icon+' '+badge+t(locker?'+{0} · Посылка в постамате! +{1} с':'+{0} · Жеткізілді! +{1} с', money(pay + tip + sarqyt), seconds));
       missionDone(progress.report('deliv', dv.count, true));
       missionDone(progress.report('earn', dv.earned, true));
       missionT = Math.max(missionT, 2.3);
@@ -751,11 +793,10 @@ function updateDelivery(dt) {
     if(dv.k>=dv.nextLocker && dv.item.name!=='Посылка'){
       // The previous delivery was missed (no payout); dispatch a fresh parcel.
       assignOrder(dv.k-1);updateEarn();
-      showBonus(t('📦 Новый заказ: посылка в постамат'));
     }
     if(dv.tier!=='normal' && state==='run'){
       const detail=dv.tier==='vip' ? t('VIP ×2 · +5 с') : t('Срочно +50% · {0} с',Math.ceil(dv.remaining));
-      showBonus(dv.item.icon+' '+t(dv.item.name)+' · '+detail);
+      tip('tier-'+dv.tier,dv.item.icon+' '+t(dv.item.name)+' · '+detail,3);
     }
     dv.left = Math.random()<.5;
     setStopKind();
@@ -798,7 +839,7 @@ function collectBaursak(fromGrandma = false) {
   const seconds = slowTime.start(BAURSAK_TIME);
   energyFx.pickup('baursak'); powerHud(); audio.slowOn();
   audio.coin(8);
-  warn(t(fromGrandma ? 'Әже: Бауырсақ! Время замедлилось · {0} с' : 'Бауырсақ! Время замедлилось · {0} с', seconds));
+  tip('baursak',t(fromGrandma ? 'Әже: Бауырсақ! Время замедлилось · {0} с' : 'Бауырсақ! Время замедлилось · {0} с', seconds));
   missionDone(progress.report('baursak', 1));
 }
 // значок действующих усилений (самокат, энергетик) — один на все
@@ -841,7 +882,7 @@ function updateInspector(dt) {
   const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
     clear:!railUntil && !railGrace && dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
   if (ev === 'whistle') { audio.whistle(); warn(t('Погоня! Уходи на тротуар')); }
-  if (ev === 'dash') warn(t('Рывок! Смени полосу или прыгни'));
+  if (ev === 'dash') tip('dash',t('Рывок! Смени полосу или прыгни'),3);
   if (ev === 'caught' && state === 'run') {
     const penalty=mistakePenalty(FINE,d,8);
     timeLeft = Math.max(0.5, timeLeft - penalty);
@@ -944,7 +985,7 @@ function tickExpress(dt){
 }
 function renderOrder(){
   const tier=dv.tier==='vip'?'VIP ':dv.tier==='express'?'⏱'+Math.ceil(dv.remaining)+' ':'';
-  hud.order.textContent=dv.item.icon+' '+tier+money(dv.price)+(dv.surge?' ⚡':'');
+  hud.order.textContent=dv.item.icon+' '+tier+money(dv.price)+(dv.surge?' ⚡':'')+(dv.sarqyt?' 🥡':'');
   hud.order.dataset.tier=dv.tier;
   hud.order.title=t(dv.item.name)+(dv.item.name==='Посылка'?' · '+t('Постамат'):'')+' · '+money(dv.price);
   hud.deliv.textContent=String(dv.count)+(dv.streak?' ×'+dv.multiplier.toFixed(1):'');
@@ -972,6 +1013,7 @@ function gameOver() {
   $('oDeliv').textContent = dv.count;
   const summary=$('orderSummary');
   if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
+  if(summary && extras.passport.fresh)summary.innerHTML+=(summary.innerHTML?'<br>':'')+t('Паспорт: новых мест {0} · всего {1} из {2}',extras.passport.fresh,extras.passport.count,extras.passport.total);
   const dist = Math.floor(player.st.distance);
   ghost.finish(dist);
   const record = dist > best;
@@ -1079,6 +1121,7 @@ function restart() {
 function resetRun() {
   if (shop.open || settings.open_) return;
   hud.over.hidden = true;
+  asyks=0; renderAsyks(); dv.sarqyt=false;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;
@@ -1319,7 +1362,7 @@ function railInput(a){
       }else if(roofJump && st.air && st.vy>0 && st.railX===lrt.runnerX){
         // Запоминаем только явный свайп влево до набора высоты над вагоном.
         leftAfterRise=true;
-      }else if(!st.air)warn(t('⚡ LRT · ↑ затем ← на поезд'));
+      }else if(!st.air)tip('lrt-train',t('⚡ LRT · ↑ затем ← на поезд'));
     }else if(a==='slide' && st.air){
       leftAfterRise=roofJump=false;
       return false;
@@ -1343,12 +1386,12 @@ function railFloor(dt){
   if(st.distance>=railUntil || !avenue.classic){leaveRail(avenue.classic && st.railX===lrt.farX);return 0;}
   if(!stopHint && st.railX!=null && railUntil-st.distance<Math.max(26,speed*1.7)){
     stopHint=true;
-    warn(t('LRT · Спуск на дорогу'));
+    tip('lrt-exit',t('LRT · Спуск на дорогу'));
   }
   const hall=lrt.stationNear(st.distance);
   if(!hallHint && st.railX!=null && hall!==null && hall>0 && hall<24+speed*1.5 && railUntil>st.distance+hall){
     hallHint=true;
-    warn(t('LRT · Станция! Беги насквозь'));
+    tip('lrt-hall',t('LRT · Станция! Беги насквозь'));
   }
   // под навесом прыжок и крылья не поднимают курьера сквозь крышу
   if(hall!==null && Math.abs(hall)<28 && st.y>lrt.headroom){st.y=lrt.headroom;st.vy=Math.min(0,st.vy);}
@@ -1357,13 +1400,13 @@ function railFloor(dt){
     if(!st.air){railUntil=0;return 0;}
     if(st.y<lrt.runnerY)return 0;
     switchTrack(lrt.runnerX);
-    warn(t('LRT · ← → Смена пути · Ещё раз — спуск'));
+    tip('lrt-tracks',t('LRT · ← → Смена пути · Ещё раз — спуск'));
   }
   const gap=trainGap(), closing=Math.max(2,speed-(lrt.tr.speed||0));
   const overTrain=gap<=0 && st.distance<=lrt.tr.hi;
   if(!stopHint && !trainHint && gap>0 && gap<closing*.73 && !st.air && st.energy>0){
     trainHint=true;
-    warn(roofHint());
+    tip('lrt-roof',roofHint());
   }
   // Сначала набираем высоту и лишь затем пересекаем боковую стенку.
   if(!st.air)leftAfterRise=roofJump=false;
@@ -1373,7 +1416,7 @@ function railFloor(dt){
   }
   if(st.vy<=0)leftAfterRise=false;
   const onRoof=overTrain && Math.abs(st.x-lrt.farX)<1.38 && st.y>=lrt.roofY-.01;
-  if(!stopHint && onRoof && !aboard && st.vy<=0)warn(t('LRT · На крыше! → На пути'));
+  if(!stopHint && onRoof && !aboard && st.vy<=0)tip('lrt-onroof',t('LRT · На крыше! → На пути'));
   aboard=onRoof && st.vy<=0;
   if(st.railX===lrt.farX && gap<closing*.24+.8 && st.y<lrt.roofY-.01 &&
      !(roofJump && st.vy>0 && gap>closing*.22)){
@@ -1457,11 +1500,12 @@ function step(real) {
 
   if(state==='run' && avenue.classic && !railUntil){
     const ramp=track._powers.find(p=>p.y && !p.rail && !p.hinted && p.s-player.st.distance<65 && p.s>player.st.distance+20);
-    if(ramp){ramp.hinted=true;warn(t('LRT · ← На трамплин слева'));}
+    if(ramp){ramp.hinted=true;tip('lrt-ramp',t('LRT · ← На трамплин слева'));}
   }
   crossMedian();
   input.tick(real);
-  notices.tick(real,hud.sms.classList.contains('show'));
+  // вопрос о городе или СМС на экране — награды ждут своей очереди
+  notices.tick(real,hud.sms.classList.contains('show')||$('quiz')?.classList.contains('show'));
   tickExpress(clockDt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
@@ -1481,7 +1525,7 @@ function step(real) {
     if (player.st.flap) { player.st.flap = false; energyFx.flap(); audio.wings(); runFx.burst(player.st,'kumys'); }
     if (player.st.energy > 0) {
       player.st.energy = Math.max(0, player.st.energy - dt);
-      if (player.st.energy === 0) { showBonus(t('🦅 Крылья закончились'), true); audio.scooterOff(); }
+      if (player.st.energy === 0) { audio.scooterOff(); }
     }
     powerHud();
     updateMissionToast(dt);
@@ -1541,7 +1585,6 @@ function step(real) {
     const stage=hardStage(player.st.distance);
     if(stage>announcedHardStage){
       announcedHardStage=stage;
-      showBonus(t('🔥 {0} км · Сложность повышена!',stage===1?6:stage===2?9:12));
     }
   }
   sounds(dt, wasAir);
@@ -1580,21 +1623,22 @@ function step(real) {
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
       jamWarned = jam.from;
       const route=['↖','↑','↗'][jam.roofLane+1] || '↑';
-      warn(t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
+      tip('jam',t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
     const rover=track.obstacles.find(o=>o.rover && !o.warned && o.s-player.st.distance<o.rover.finish+o.rover.span+4 && o.s>player.st.distance+8);
-    if(rover){rover.warned=true;warn(t('🤖 Робот! Прыгай или обойди'));}
+    if(rover){rover.warned=true;tip('rover',t('🤖 Робот! Прыгай или обойди'));}
   }
   if (state === 'run' && dv.phase==='idle') {
     const taxi=!announcedTaxi&&track.obstacles.find(o=>o.taxiWeave&&o.s-player.st.distance<115&&o.s-player.st.distance>45);
-    if(taxi){announcedTaxi=true;warn(t('🚕 Осторожно, такси перестраивается!'));}
+    if(taxi){announcedTaxi=true;tip('taxi',t('🚕 Осторожно, такси перестраивается!'));}
     const falling=track._powers.find(p=>p.type==='suitcase'&&!p.warned&&p.s-player.st.distance<110);
-    if(falling){falling.warned=true;warn(t('💼 Чемодан с деньгами падает с крыши!'));}
+    if(falling){falling.warned=true;tip('case',t('💼 Чемодан с деньгами падает с крыши!'));}
   }
+  updateAsyk();
   if (state === 'run') {
     const hb = player.hitbox();
     if(player.st.laneT===1 || player.st.lane!==player.st.prevLane)rebound=null;
@@ -1645,7 +1689,6 @@ function step(real) {
       if(pw==='note'){
         finds+=pickup.value;
         updateEarn(true);audio.coin(6);
-        showBonus('💵 +'+money(pickup.value));
       }
       if(pw==='suitcase'){
         finds+=pickup.value;
@@ -1658,30 +1701,34 @@ function step(real) {
           finds+=1500;solved++;timeLeft+=5;
           updateEarn(true);audio.delivery();
           showBonus(pickup.completed+' +'+money(1500)+' · +5 '+t('с'));
-        }else showBonus(track.word.slice(0,track.letterIndex)+'·'.repeat(track.word.length-track.letterIndex),false,'word');
+        }
       }
       if (pw) runFx.burst(player.st,pw === 'kozhe' ? 'kumys' : pw);
       if (pw === 'baursak') collectBaursak();
+      if (pw === 'asyk') {
+        asyks++; audio.asyk(asyks); renderAsyks();
+        if (asyks >= ASYK_NEED) { track.requestRing(); tip('ring', t('Асық ату! Встань напротив круга'), 3); }
+        else tip('asyk', t('Асық! Собери три — и бросай'), 2);
+      }
       if (pw === 'scooter' || pw === 'bike') {
         events.onScooter(player.st.distance);
         player.selectRide(pw==='bike',pickup.obj.userData.spin.userData.blue);
         player.st.scooter = SCOOTER_TIME;
         audio.scooterOn();
-        warn(t(player.st.cycling?'Велосипед! Быстрее на {0} с':'Самокат! Быстрее на {0} с', SCOOTER_TIME));
+        tip('ride',t(player.st.cycling?'Велосипед! Быстрее на {0} с':'Самокат! Быстрее на {0} с', SCOOTER_TIME));
         powerHud();
         missionDone(progress.report('scooter', 1));
       }
       if (pw === 'energy' || pw === 'kumys' || pw === 'kozhe') {
         const seconds = activateJumpBoost(ENERGY_TIME, pw === 'kozhe' ? 'kumys' : pw, pw === 'kozhe' ? pickup.obj.userData.drinkMap : undefined);
         audio.energyDrink();
-        warn(pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds));
+        tip('wings',pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {
         const o=weatherOutfit(weather,period,player.outfit);
         player.setOutfit(o,!corner.reduced.matches);
         audio.coin(12);
-        showBonus('👕 '+t(o.name));
       }
       if (pw === 'gift') {
         // новогодний подарок: деньги, время или бонус
@@ -1702,7 +1749,7 @@ function step(real) {
       if (pw === 'cashback') {
         cashT = CASH_TIME; cashSum = 0; track.magnet(CASH_TIME);
         audio.coin(6);
-        warn(t('💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с', CASH_TIME));
+        tip('cash',t('💳 Кэшбэк! Монеты со всех полос ×10 и 20% с заказа · {0} с', CASH_TIME));
         powerHud();
         missionDone(progress.report('cashback', 1));
       }
@@ -1719,7 +1766,7 @@ function step(real) {
   // City moments only read existing game state; they never spawn geometry or change movement.
   const st=player.st,d=st.distance,works=track.works,jam=track.jam;
   cityHumor.update(dt,{running:state==='run',d,
-    canStart:!tut.active && !quiz.active && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
+    canStart:!tut.active && !quiz.active && !notices.current && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
     winter:weather.winter,rain:weather.rain,wind:events.debug.wind.phase==='gust',
     works:!!(works&&d>=works.from-65&&d<=works.to+5),jam:!!(jam&&d>=jam.from-65&&d<=jam.to+5),
     snowHits:world.snowHitCount,jumping:st.air&&st.vy>0&&!st.dropping,
@@ -1729,7 +1776,8 @@ function step(real) {
   lighting.contacts(player.st, track.obstacles, curb, perf.level);
   updateCamera(real);
   const moving = state === 'run' && dv.phase === 'idle';
-  streetTalk.update(dt,moving && !tut.active && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
+  // болтают, только когда на экране нет ничего важного
+  streetTalk.update(dt,moving && !tut.active && !quiz.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
   runFx.update(dt,moving ? speed : 0,moving ? scooterK : 0,perf.level);
   updateTreeBillboards(camera);
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);

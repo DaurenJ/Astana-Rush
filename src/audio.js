@@ -361,6 +361,18 @@ export const audio = {
     const t = ctx.currentTime;
     for (let i = 0; i < 3; i++) for (const f of [330, 415]) tone(f, t + i * 0.22, 0.16, { type: 'square', vol: 0.026, attack: 0.01 });
   },
+  // короткий кюй на тойе: пара тактов домбры
+  dombra() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime, tune = [NOTE.D4, NOTE.D4, NOTE.F4, NOTE.G4, NOTE.A4, NOTE.G4, NOTE.F4, NOTE.G4, NOTE.D4, NOTE.D4];
+    tune.forEach((n, i) => { const at = t + i * .17; playBuf(pluckBuffer(hz(n), .7, .6), at, .3, sfxBus); playBuf(pluckBuffer(hz(NOTE.D3), .6, .5), at + .012, i % 2 ? .1 : .2, sfxBus); });
+  },
+  // асық об асық: сухие щелчки кости
+  asyk(hits = 1) {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < hits; i++) { tone(1500 + i * 170, t + i * .045, .05, { type: 'triangle', vol: .2, attack: .002 }); noise(t + i * .045, .03, { vol: .2, freq: 2400, q: 2 }); }
+  },
   // сирена кортежа: «вой» вверх-вниз
   siren(dur = 4) {
     if (!ctx) return;

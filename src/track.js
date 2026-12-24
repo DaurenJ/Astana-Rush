@@ -12,6 +12,7 @@ import { NAURYZ, makeKozhePickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
+import { makeAsykPickup, makeAsykRing } from './asyk.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -185,11 +186,11 @@ export function createTrack(scene) {
   let nextFar=54,farOpen=-5;
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
-  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, nextAsyk = 90, wantRing = false, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
   let nextRover=170,firstMerge=true,nextTaxi=0,nextSuitcase=0;
   let roofSource=()=>null;
-  const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], kozhe: [], cashback: [], outfit: [], gift: [] };
+  const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], kozhe: [], cashback: [], outfit: [], gift: [], asyk: [], asykring: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
   let roofRun = null, nextRoofRun = 0;              // эвакуатор-трамплин и колонна автобусов: по крышам
 
@@ -221,7 +222,7 @@ export function createTrack(scene) {
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=54;farOpen=-5;
-    nextRail=0;lastGate=0;
+    nextRail=0;lastGate=0;nextAsyk=90;wantRing=false;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextKumys = Math.random() < .5;
     nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
@@ -460,6 +461,16 @@ export function createTrack(scene) {
     if(inDelivery(at,CFG.deliveryClearBefore) || isReserved(lane,at) ||
        powers.some(p=>Math.abs(at-p.s)<9) ||
        obstacles.some(o=>o.lane===lane && !o.k && o.s<at+2 && o.s+o.p.len>at-2))return;
+    if(at>=nextAsyk || wantRing){
+      // асық; после третьего — круг для броска в свободной полосе
+      const type=wantRing?'asykring':'asyk';
+      if(wantRing && inDelivery(at,130))return;
+      const obj=powerPool[type].pop() || (wantRing?makeAsykRing():makeAsykPickup());
+      obj.userData.reset?.();scene.add(obj);
+      powers.push({type,lane,x:laneX(lane,at),s:at,obj,taken:false});
+      wantRing=false;nextAsyk=at+rnd(95,165);
+      return;
+    }
     const note=at>=nextNote;
     if(!note && (at<nextLetter || powers.some(p=>p.type==='letter'&&!p.taken)))return;
     const type=note?'note':'letter',obj=powerPool[type].pop() || makeToken(note);
@@ -527,6 +538,10 @@ export function createTrack(scene) {
     reserved.push({lane,from:Math.min(start,s)-2,to:Math.max(start,s)+3});
   }
   function sidewalkRow(s,lane,blocked,d,pace){
+    if(lane===2 && toyAt(s)){                  // той: дорожка свободна, только монеты
+      for(let j=0;j<3;j++)addCoin(lane,s+j*2,.88);
+      return;
+    }
     if(lane!==-7 && bayOffset(lane===2?1:-1,s)>0){
       for(let i=-2;i<=2;i++)addCoin(lane,s+2*i,.88);
       return;
@@ -1136,10 +1151,17 @@ export function createTrack(scene) {
         powers[pWrite++]=p;
         continue;
       }
+      if(p.type==='asykring'){
+        p.obj.position.set(p.x,0,z);
+        if(z>-70 && p.obj.userData.tick(dt))p.struck=true;
+        if (powers[pWrite] !== p) powers[pWrite] = p;
+        pWrite++;
+        continue;
+      }
       p.obj.position.set(p.x, p.y ?? (p.lane === 2 || p.lane===avenue.leftWalk || (avenue.classic && (p.lane===-3||p.lane===-2)) ? CFG.curbHeight : 0), z);
       // карточку видно лицом: покачивается, а не крутится ребром
       p.obj.userData.spin.rotation.y = p.type === 'cashback' || p.type === 'outfit' ? Math.sin(time * 2.2) * 0.55 : time * 2.5;
-      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : (p.type === 'energy' || p.type === 'kumys' || p.type === 'kozhe') ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
+      p.obj.userData.spin.position.y = (p.type === 'baursak' ? 0.6 : p.type === 'asyk' ? 0.85 : (p.type === 'energy' || p.type === 'kumys' || p.type === 'kozhe') ? 0.85 : p.type === 'cashback' ? 0.95 : p.type === 'outfit' ? 0.9 : p.type === 'gift' ? 0.45 : 0.35) + Math.sin(time * 4) * 0.08;
       if(p.type==='letter'||p.type==='note'){
         const face=p.obj.userData.spin,note=p.type==='note';
         face.rotation.set(note ? -.53 : -.14,Math.sin(time*2)*.23,note ? .12*Math.sin(time*3) : 0);
@@ -1215,7 +1237,7 @@ export function createTrack(scene) {
   // подобрал самокат?
   function collectPower(px, py, ph, d) {
     for (const p of powers) {
-      if (p.taken || p.type==='suitcase'&&!p.landed || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > (p.y||0)+1.6 || py+ph < (p.y||0)) continue;
+      if (p.taken || p.type==='asykring' || p.type==='suitcase'&&!p.landed || Math.abs(p.s - d) > 1.0 || Math.abs(p.x - px) > 1.0 || py > (p.y||0)+1.6 || py+ph < (p.y||0)) continue;
       p.taken = true;
       if(p.type==='letter' && p.value===word[letterIndex]){
         letterIndex++;
@@ -1400,7 +1422,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { clearAhead, warmTraffic, setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, setRoofSource(fn){roofSource=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

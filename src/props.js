@@ -58,7 +58,7 @@ export const PROPS = {
 
 const M = {};
 const mat = (key, opts) => (M[key] ||= new THREE.MeshStandardMaterial(opts));
-const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
+export const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   b.position.set(x, y, z);
   b.castShadow = true;
@@ -78,7 +78,7 @@ export function setVehiclesNight(on,period='day') {
   taill().emissiveIntensity = on ? 2.2 : 0.6;
 }
 
-function canvasTex(w, h, draw) {
+export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);

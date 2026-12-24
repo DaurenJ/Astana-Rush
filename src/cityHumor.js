@@ -19,11 +19,11 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
     cachedTitle=title;cachedDetail=detail;render(title,detail);
   }
   function reset(){
-    active=null;nextAt=430+random()*230;contextAt=430;lastSnow=null;pendingSnow=-Infinity;lastJump=false;
+    active=null;nextAt=900+random()*500;contextAt=700;lastSnow=null;pendingSnow=-Infinity;lastJump=false;
     shown=completed=0;used.clear();display();
   }
   function stop(){active=null;display();}
-  function finish(d){active=null;contextAt=d+480;nextAt=Math.max(nextAt,d+550+random()*350);display();}
+  function finish(d){active=null;contextAt=d+1300;nextAt=Math.max(nextAt,d+1500+random()*700);display();}
   function start(kind,c){
     used.add(kind);shown++;
     const mode=kind==='winter'?'jump':kind==='jam'||kind==='walk'||kind==='rain'?'walk':kind==='delivery'?'delivery':'joke';
@@ -271,7 +271,7 @@ export function createStreetTalk(node,point,english,onRadio){
           if(inScene){step++;stepAge=0;spoken.add(obj);}
           else{cursor[kind]++;said++;}
           node.dataset.detached="no";node.dataset.kind=kind;node.hidden=false;
-          wait=inScene&&step<scene.length?2.6:6.5+(cursor[kind]%4)*.75;
+          wait=inScene&&step<scene.length?2.6:9+(cursor[kind]%4);
           break;
         }
       }

@@ -791,36 +791,66 @@ function skylineKit(g,aurora){
   return {block,sign,glazing,warm,silver,slate,edge};
 }
 
+// Абу-Даби Плаза по фотографиям: 310 м, узкая стеклянная башня тремя уступами, по бокам белые
+// вертикальные рёбра, пояса решёток на технических этажах и открытая золотая рама наверху.
+// Рядом три блока пониже и торговый центр с выпуклым стеклянным входом. +z — навстречу курьеру.
 function abuDhabiPlaza(){
   const g=new THREE.Group();
-  const {block,sign,glazing,warm,silver,slate,edge}=skylineKit(g,false);
-  const main=glazing(12,68,0xffffff), wings=glazing(10,32,0xc5d8eb);
-  // Торговая галерея с двухъярусным входом.
-  block(slate,0,0,0,59,9,33);
-  block(glazing(32,3,0xffffff),0,.35,16.6,57,7.7,.48);
-  for(let i=-7;i<=7;i++)block(warm,4*i,0,17,.38,8.3,.7);
-  for(const y of [4.2,8.3])block(silver,0,y,17,59,.48,1.8);
-  block(slate,0,4.7,18,23,.42,5.2);
-  sign('ABU DHABI PLAZA',20,5.15,18.08);
-  function tower(x,z,w,d,h,mat){
-    block(mat,x,9,z,w,h,d);
-    for(const s of [-1,1]){
-      for(const end of [-1,1])block(silver,x+s*w/2,9,z+end*d/2,.28,h,.25);
-      block(edge,x+s*w/2,9,z+d/2+.16,.21,h,.19);
-    }
-    for(let y=26;y<h-4;y+=26)block(slate,x,9+y,z,w+.42,1.18,d+.44);
-    block(slate,x,9+h,z,w+.4,1.45,d+.42);
-    block(edge,x,10.45+h,z,w+.54,.28,d+.55);
+  const {block,slate,edge}=skylineKit(g,false);
+  const fin=M({color:0xf0eee8,roughness:.5,emissive:0x35332f}), stone=M({color:0xcfc8bd,roughness:.75}), gold=M({color:0xe9c47a,roughness:.35,metalness:.35,emissive:0xb98a3a,emissiveIntensity:.35});
+  gold.userData.nightEdge=true;
+  // Стекло отражает небо: светлые облака, синева, ровная сетка этажей. Рисунок тянется по высоте здания.
+  const glass=(cols,rows,seed)=>{
+    const draw=lit=>canvasTex(512,1024,(c,w,h)=>{
+      if(lit){c.fillStyle='#000';c.fillRect(0,0,w,h);}
+      else{
+        const l=c.createLinearGradient(0,0,0,h);[['0','#d3edf8'],['.22','#8fc6e2'],['.42','#b9dff0'],['.62','#5f9fc4'],['.8','#7db5d2'],['1','#3f7598']].forEach(([a,b])=>l.addColorStop(+a,b));
+        c.fillStyle=l;c.fillRect(0,0,w,h);
+        for(let k=0;k<16;k++){const x=(k*197+seed*83)%w,y=(k*331+seed*57)%h,r=50+k*31%90,q=c.createRadialGradient(x,y,4,x,y,r);q.addColorStop(0,k%3?'rgba(240,250,255,.42)':'rgba(30,85,130,.3)');q.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=q;c.fillRect(0,0,w,h);}
+      }
+      const dx=w/cols,dy=h/rows;
+      for(let r=0;r<rows;r++)for(let q=0;q<cols;q++){
+        const v=(q*17+r*37+q*r*13+seed)%29;
+        if(lit){if(v<8){c.fillStyle=v%4?'#ffcf8c':'#cdeeff';c.fillRect(q*dx+1.5,r*dy+dy*.2,dx-3,dy*.62);}}
+        else{if(v<5){c.fillStyle=v%2?'rgba(20,60,95,.16)':'rgba(255,255,255,.16)';c.fillRect(q*dx,r*dy,dx,dy);}c.fillStyle='rgba(28,70,102,.42)';c.fillRect(q*dx,r*dy,dx,Math.max(1.4,dy*.13));}
+      }
+      if(!lit){c.fillStyle='rgba(225,244,252,.6)';for(let q=0;q<=cols;q+=Math.max(1,cols/4|0))c.fillRect(q*dx-1,0,2,h);}
+    });
+    const m=M({map:draw(false),roughness:.22,metalness:.12,emissiveMap:draw(true)});m.userData.nightWindows=true;return m;
+  };
+  const gMain=glass(12,64,3), gA=glass(14,30,8), gB=glass(12,24,15);
+  const ribs=(x,z,y,h,d,n)=>{ for(let i=0;i<n;i++)block(fin,x,y,z+(i/(n-1)-.5)*d,.75,h,d/n*.42); };      // белые рёбра на боковой стене
+  const grille=(x,z,y,w,d)=>{ block(slate,x,y,z,w+.1,3.2,d+.1);for(let i=0;i<=11;i++)block(fin,x+(i/11-.5)*w,y,z+d/2+.12,.42,3.2,.35); };
+  // ---- главная башня ----
+  const X=-9,Z=-14,D=19;
+  const tiers=[[0,0,19,D,70],[-1.1,70,16.8,D-.8,50],[-2.1,120,14.8,D-1.6,40]];
+  for(const [dx,y,w,d,h] of tiers){
+    block(gMain,X+dx,y,Z,w,h,d);
+    for(const q of [-1,1]){ribs(X+dx+q*(w/2+.3),Z-1.6,y,h,d-4.6,6);block(fin,X+dx+q*w/2,y,Z+d/2,.45,h,.5);}
+    block(fin,X+dx,y+h-.5,Z,w+.5,.7,d+.5);
   }
-  tower(-5,-2,15,19,122,main);
-  tower(5,-3,5.2,16,113,main);
-  tower(-15,-3,5.2,16,103,main);
-  tower(19,-5,15,16,62,wings);
-  tower(-23,5,10,15,39,wings);
-  tower(15,9,19,9,26,wings);
-  sign('QAZAQSTAN',14.4,128.4,7.68,-5);
-  sign('ADP',5.2,69,3.17,19);
-  g.userData={h:133,name:'ABU DHABI PLAZA',ru:'Абу-Даби Плаза — самое высокое здание Астаны'};
+  for(const [dx,y,w,d] of [[0,66.5,19,D],[-1.1,116.5,16.8,D-.8],[-2.1,151,14.8,D-1.6],[0,32,19,D]])grille(X+dx,Z,y,w,d);
+  // открытая корона: стойки, верхняя рама и золотой потолок
+  { const x=X-2.1,w=14.8,d=D-1.6,y=160;block(slate,x,y,Z,w-2,2.2,d-2);
+    for(const q of [-1,1])for(const e of [-1,0,1])block(fin,x+q*(w/2-.4),y,Z+e*(d/2-.4),.9,8.4,.9);
+    block(gold,x,y+7.5,Z,w-.5,.35,d-.5);block(fin,x,y+7.9,Z,w+.5,1.1,d+.5);
+    for(const q of [-1,1])block(edge,x+q*(w/2+.1),y+7.5,Z+d/2+.15,.25,.5,.2); }
+  // ---- блоки: два офисных справа и гостиница ближе к дороге ----
+  const slab=(x,z,w,d,h,m)=>{ block(m,x,9,z,w,h,d);block(fin,x,9+h,z,w+.5,.8,d+.5);block(slate,x,9.8+h,z,w-4,2.6,d-5);
+    for(const q of [-1,1]){ribs(x+q*(w/2+.3),z-2,9,h+1.6,d*.5,5);block(fin,x+q*w/2,9,z+d/2,.4,h,.45);} grille(x,z,9+h*.55,w,d); };
+  slab(17,-2,21,19,54,gA);slab(20,-24,17,15,67,gA);slab(-22,3,13,15,34,gB);
+  // ---- торговый центр ----
+  block(stone,0,0,-4,60,10,34);block(fin,0,9.6,-4,60.8,.9,34.8);
+  for(const [x,w] of [[-22,14],[21,16]]){block(gB,x,1,13.1,w,7,.3);for(let i=0;i<=4;i++)block(fin,x+(i/4-.5)*w,.6,13.4,.5,7.8,.6);}
+  { const r=24,h=12,arc=.62,front=new THREE.CylinderGeometry(r,r,h,24,4,true,-arc,arc*2),u=front.attributes.uv;
+    for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i),u.getY(i)*.35+.3);
+    const zc=17-r+3;g.add(mesh(front,gB,-1,h/2,zc));
+    for(const y of [8.6,h])g.add(mesh(new THREE.CylinderGeometry(r+.5,r+.5,.55,24,1,false,-arc-.03,arc*2+.06),fin,-1,y,zc)); }
+  // светящиеся буквы перед входом
+  { const map=canvasTex(1024,128,c=>{c.clearRect(0,0,1024,128);c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';let p=118;do c.font=`900 ${p}px sans-serif`;while(c.measureText('ABU DHABI PLAZA').width>1000&&(p-=2)>20);c.lineWidth=8;c.strokeStyle='#8a6a3c';c.strokeText('ABU DHABI PLAZA',512,68);c.fillStyle='#fff6e2';c.fillText('ABU DHABI PLAZA',512,68);});
+    const m=new THREE.MeshBasicMaterial({map,transparent:true,side:THREE.DoubleSide,fog:false});
+    g.add(mesh(new THREE.PlaneGeometry(24,3),m,-1,1.9,22.6),mesh(new THREE.PlaneGeometry(26,3.2),m,-30.4,7,-6));g.children.at(-1).rotation.y=-Math.PI/2;block(slate,-1,0,22.5,24.5,.35,1); }
+  g.userData={h:169,name:'ABU DHABI PLAZA',ru:'Абу-Даби Плаза — самое высокое здание Астаны'};
   return g;
 }
 
@@ -1232,7 +1262,7 @@ export function createLandmarks(scene) {
     let pick = fixed;
     if (!pick) {                                       // часть зданий маршрута, порядок — как на карте
       const n = route.take[0] + ((Math.random() * (route.take[1] - route.take[0] + 1)) | 0);
-      const must = name === 'bulvar' ? [baiterek, atlant] : [];
+      const must = name === 'bulvar' ? [baiterek, atlant, abuDhabiPlaza] : [];
       const keep = new Set([...must.map(place), ...shuffle(route.list.filter((r) => !must.includes(r.make)))].slice(0, n));
       pick = route.list.filter((r) => keep.has(r));
       if (first && Math.random() < .6) pick = pick.slice((Math.random() * (pick.length - 1)) | 0);   // старт каждый раз с другого места

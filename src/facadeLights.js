@@ -24,7 +24,11 @@ function facadeShader(shader) {
         diffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.16, hf)) * (0.97 + 0.07 * smoothstep(0.55, 1.0, hf));
         // Стёкла отражают небо (днём голубое, на закате оранжевое) и ловят блик
         // солнца. Стекло узнаём по цвету: голубовато-серое, не светлое.
+        #ifdef USE_MAP
+        vec3 gc = mix(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 3.5).rgb, smoothstep(18.0, 50.0, length(vViewPosition)));
+        #else
         vec3 gc = diffuseColor.rgb;
+        #endif
         float gl = smoothstep(0.012, 0.06, gc.b - gc.r) * (1.0 - smoothstep(0.32, 0.55, dot(gc, vec3(0.2126, 0.7152, 0.0722))));
         gl *= 1.0 - smoothstep(55.0, 130.0, length(vViewPosition));   // вдали отражения в мелких окнах рябят
         if (gl > 0.0) {
@@ -57,16 +61,20 @@ function facadeShader(shader) {
         #ifdef FACADE_WINDOWS
         // Окна в текстуре Meshy: голубовато-серое стекло на светлой или кирпичной
         // стене. Светим только стекло, по квартирам вразнобой, тёплым светом.
+        float heightM = (vFacade.w - 0.25) * 800.0;
+        vec2 gw = fwidth(vec2(vFacade.x * 95.0, vFacade.y * heightM / 2.4));
+        // чем мельче окно на экране, тем более размытую копию текстуры берём: порог по цвету перестаёт рябить
+        float sharp = 1.0 - smoothstep(0.12, 0.45, max(gw.x, gw.y));
+        #ifdef USE_MAP
+        vec3 base = diffuse * texture2D(map, vMapUv, mix(4.0, 1.0, sharp)).rgb;
+        #else
         vec3 base = diffuseColor.rgb;
+        #endif
         float lumW = dot(base, vec3(0.2126, 0.7152, 0.0722));
         float glass = smoothstep(0.012, 0.06, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW)) * (1.0 - smoothstep(110.0, 210.0, length(vViewPosition)));
-        float heightM = (vFacade.w - 0.25) * 800.0;
-        // сплошное бирюзовое остекление офисов: ячейки мельче, свет тусклее и холоднее
         float office = smoothstep(0.08, 0.2, base.g - base.r);
         vec2 grid = vec2(vFacade.x * mix(70.0, 120.0, office), vFacade.y * heightM / mix(3.1, 1.6, office));
-        vec2 cell = floor(grid), gw = fwidth(vec2(vFacade.x * 95.0, vFacade.y * heightM / 2.4));
-        // вдали окно меньше точки экрана: вместо ряби — ровное тёплое свечение
-        float sharp = 1.0 - smoothstep(0.22, 0.6, max(gw.x, gw.y));
+        vec2 cell = floor(grid);
         float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
         float on = step(mix(0.5, 0.62, office), rnd) * smoothstep(0.03, 0.08, vFacade.y);
         vec3 tint = fract(rnd * 7.13) > 0.88 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.86, 0.62), fract(rnd * 3.7));

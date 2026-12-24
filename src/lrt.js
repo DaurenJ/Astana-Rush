@@ -42,7 +42,27 @@ export function createLRT(scene) {
   // Опора как на настоящей линии: прямой ствол плавно расходится кверху двумя «рукавами»,
   // между ними на лицевой стороне — V-образный паз. На ней лежит коробчатая балка.
   const PIER_TOP = DECK_Y - .82, SHAFT = .8, WING = 2.55;
-  const GIRDER = [[3.05, DECK_Y - .02], [2.62, DECK_Y - .1], [2.3, DECK_Y - .3], [2.12, DECK_Y - .7], [2.02, PIER_TOP + .06]];   // правая половина сечения балки
+  // Правая половина сечения плиты: тонкий карниз со ступенькой, широкий свес и плавный изгиб к узкому низу.
+  const GIRDER = [[3.8, DECK_Y + .8], [3.8, DECK_Y + .6], [3.72, DECK_Y + .57], [3.72, DECK_Y + .36]];
+  for (const p of new THREE.CubicBezierCurve(new THREE.Vector2(3.6, DECK_Y + .3), new THREE.Vector2(2.75, DECK_Y + .16), new THREE.Vector2(2.35, DECK_Y - .1), new THREE.Vector2(2.06, PIER_TOP + .06)).getPoints(8)) GIRDER.push([p.x, p.y]);
+  const SECTION = [...GIRDER, ...[...GIRDER].reverse().map(([x, y]) => [-x, y])];
+  const sectionShape = () => { const sh = new THREE.Shape(); SECTION.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); return sh; };
+  const rust = new THREE.MeshStandardMaterial({ color: 0x7d5238, roughness: .6, metalness: .35 });      // рельсы
+  const plate = new THREE.MeshStandardMaterial({ color: 0xb9c6d1, roughness: .45, metalness: .25, emissive: 0x20262b });   // мостик между путями
+  const seam = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 1 }), underLine = new THREE.MeshStandardMaterial({ color: 0xa9a499, roughness: 1, emissive: 0x2a2825 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xe6ecf1, roughness: .5, emissive: 0x34383b, side: THREE.DoubleSide });
+  // Перила: белые изогнутые стойки и тонкие прутья, секция 2 м
+  const bars = tex(256, 128, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; const line = (x, lw, k) => { c.lineWidth = lw; c.beginPath(); c.moveTo(x, h); c.bezierCurveTo(x - k, h * .7, x + k, h * .35, x, 0); c.stroke(); }; for (const x of [0, w]) line(x, 30, 9); for (let i = 1; i < 11; i++) line(i * w / 11, 6, 9); c.fillStyle = '#fff'; c.fillRect(0, h - 9, w, 9); });
+  bars.colorSpace = THREE.NoColorSpace; bars.wrapS = THREE.RepeatWrapping;
+  const fence = new THREE.MeshStandardMaterial({ color: 0xe6ecf1, roughness: .5, emissive: 0x34383b, side: THREE.DoubleSide, alphaMap: bars, transparent: true, depthWrite: false });
+  const FENCE = [[3.7, .8], [3.8, 1], [3.8, 1.2], [3.7, 1.42], [3.66, 1.58]];
+  // лента перил вдоль пути: us — метры, at(u, смещение) → [x, z]
+  function fenceStrip(us, at, side) {
+    const v = [], uv = [], id = [], n = FENCE.length;
+    us.forEach((u, i) => FENCE.forEach(([o, y], k) => { const [x, z] = at(u, side * o); v.push(x, DECK_Y + y, z); uv.push(u / 2, k / (n - 1)); if (i && k) { const b = i * n + k, a = b - n; id.push(a - 1, a, b - 1, a, b, b - 1); } }));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id); g.computeVertexNormals();
+    return new THREE.Mesh(g, fence);
+  }
   function makePier() {
     const g = new THREE.Group();
     const flare = (sh, q) => sh.bezierCurveTo(q * SHAFT, 4.5, q * (SHAFT + .5), PIER_TOP - .95, q * WING, PIER_TOP - .52);
@@ -57,19 +77,18 @@ export function createLRT(scene) {
   function makeSpan() {
     const g = new THREE.Group();
     g.add(...makePier().children);
-    { const sh = new THREE.Shape(); GIRDER.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); [...GIRDER].reverse().forEach(([x, y]) => sh.lineTo(-x, y));
-      const e = new THREE.ExtrudeGeometry(sh, { depth: SPAN, bevelEnabled: false }); e.translate(0, 0, -SPAN); g.add(new THREE.Mesh(e, concreteDark), box(4, .02, SPAN, underside, 0, PIER_TOP + .055, -SPAN / 2)); }
-    for(const side of [-1,1]){
-      g.add(box(.14,.09,SPAN,rail,side*3.69,DECK_Y+1.17,-SPAN/2));
-      for(let j=0;j<10;j++)g.add(box(2.14,.06,.34,concreteDark,side*1.7,DECK_Y+.83,-1.5-3*j));
+    const e = new THREE.ExtrudeGeometry(sectionShape(), { depth: SPAN, bevelEnabled: false }); e.translate(0, 0, -SPAN);
+    g.add(new THREE.Mesh(e, concreteDark), box(4.06, .02, SPAN, underside, 0, PIER_TOP + .055, -SPAN / 2));
+    // стык пролётов над опорой и тонкие швы между блоками
+    for (let j = 0; j < 10; j++) { const w = j ? .035 : .16, q = new THREE.ExtrudeGeometry(sectionShape(), { depth: w, bevelEnabled: false }); q.translate(0, -DECK_Y, 0); q.scale(1.004, 1.012, 1); q.translate(0, DECK_Y - .006, -j * 3 - w / 2); g.add(new THREE.Mesh(q, j ? underLine : seam)); }
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 24; j++) g.add(box(2.1, .06, .5, concrete, side * 1.7, DECK_Y + .83, -.62 - 1.25 * j));   // шпалы
+      for (const x of [1, 2.4]) g.add(box(.1, .14, SPAN, rust, side * x, DECK_Y + .88, -SPAN / 2));
+      g.add(box(.13, .12, SPAN, safety, side * 3.08, DECK_Y + 1.06, -SPAN / 2));                                 // жёлтый контактный рельс
+      for (let j = 0; j < 10; j++) g.add(box(.09, .24, .16, seam, side * 3.08, DECK_Y + .9, -1.5 - 3 * j), box(.2, .16, .22, safety, side * 3.08, DECK_Y + 1.07, -1.5 - 3 * j));
+      g.add(box(.42, .1, SPAN, concrete, side * 3.48, DECK_Y + .85, -SPAN / 2));                                 // кабельный лоток
     }
-    const deck = box(7.4, 0.8, SPAN, [concrete, concrete, concrete, underside, concrete, concrete], 0, DECK_Y + 0.4, -SPAN / 2);
-    g.add(deck);
-    g.add(box(7.6, 0.25, SPAN, [concreteDark, concreteDark, concreteDark, underside, concreteDark, concreteDark], 0, DECK_Y + 0.05, -SPAN / 2));                 // нижняя кромка
-    for (const sx of [-1, 1]) g.add(box(0.2, 0.35, SPAN, concrete, sx * 3.6, DECK_Y + 0.97, -SPAN / 2)); // низкие бортики — поезд видно снизу
-    for (const x of [-2.4, -1.0, 1.0, 2.4]) g.add(box(0.1, 0.12, SPAN, rail, x, DECK_Y + 0.86, -SPAN / 2));
-    // контактной сети нет — у LRT питание снизу; столбики освещения
-    g.add(box(0.1, 2.2, 0.1, concreteDark, 3.6, DECK_Y + 1.9, -SPAN / 2), box(.5, .09, .16, concrete, 3.42, DECK_Y + 3.02, -SPAN / 2));
+    g.add(box(.84, .05, SPAN, plate, 0, DECK_Y + 1.03, -SPAN / 2), box(.62, .22, SPAN, seam, 0, DECK_Y + .9, -SPAN / 2));   // мостик
     for (let i = 0; i < 3; i++) g.children[i].castShadow = true;   // тень только от опоры — полотно не затемняет дорогу
     return g;
   }
@@ -77,9 +96,13 @@ export function createLRT(scene) {
   // и передаём смещения видимых копий одним буфером на элемент.
   const spanModel = bake(makeSpan());
   const matrix = new THREE.Matrix4(), want = new Set();
-  const spanBatches = spanModel.children.map(part => {
+  // Перила отдельно, кусками по 6 м: у станции их нет, там платформа.
+  const FENCE_L = 6, fenceModel = new THREE.Group();
+  for (const q of [-1, 1]) fenceModel.add(fenceStrip([0, FENCE_L], (u, o) => [o, -u], q), box(.12, .1, FENCE_L, white, q * 3.66, DECK_Y + 1.62, -FENCE_L / 2));
+  bake(fenceModel);
+  const batches = (model, max) => model.children.map(part => {
     part.updateMatrix();
-    const batch = new THREE.InstancedMesh(part.geometry, part.material, Math.ceil((CFG.viewDistance + 100) / SPAN) + 2);
+    const batch = new THREE.InstancedMesh(part.geometry, part.material, max);
     batch.count = 0;
     batch.frustumCulled = false;
     batch.castShadow = part.castShadow;
@@ -87,6 +110,7 @@ export function createLRT(scene) {
     scene.add(batch);
     return { batch, local: part.matrix };
   });
+  const spanMax = Math.ceil((CFG.viewDistance + 100) / SPAN) + 2, spanBatches = batches(spanModel, spanMax), fenceBatches = batches(fenceModel, spanMax * SPAN / FENCE_L), fenceAt = new Set();
 
   // станция: стеклянный павильон на эстакаде и башня с эскалатором вниз
   const glass = new THREE.MeshStandardMaterial({ color: 0x4695b1, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.74 });
@@ -352,12 +376,16 @@ export function createLRT(scene) {
       const o = new THREE.Mesh(g, m); turnout.add(o); return o;
     };
     const both = (m) => { const k = m.clone(); k.side = THREE.DoubleSide; return k; };
-    const C = both(concrete), D = both(concreteDark), RL = both(rail);
-    sweep(-3.7, 3.7, DECK_Y + .02, DECK_Y + .8, C); sweep(-3.8, 3.8, DECK_Y - .08, DECK_Y + .18, both(underside));
-    for (const q of [-1, 1]) { sweep(q * 3.6 - .1, q * 3.6 + .1, DECK_Y + .8, DECK_Y + 1.15, C); }
-    sweepRing([...GIRDER, ...[...GIRDER].reverse().map(([x, y]) => [-x, y])], D); sweep(-2, 2, PIER_TOP + .05, PIER_TOP + .07, both(underside));
-    for (const x of [-2.4, -1, 1, 2.4]) sweep(x - .05, x + .05, DECK_Y + .8, DECK_Y + .92, RL);
-    for (let u = 1.5; u < R * Math.PI / 2 + LEG; u += 3) for (const o of [-1.7, 1.7]) { const p = bend(u, o); const t = box(2.14, .06, .34, concreteDark, p.x, DECK_Y + .83, -p.s); t.rotation.y = -p.a; turnout.add(t); }
+    const C = both(concrete), D = both(concreteDark), RL = both(rust), Y = both(safety), S = both(seam), P = both(plate);
+    sweepRing(SECTION, D); sweep(-2.03, 2.03, PIER_TOP + .05, PIER_TOP + .07, both(underside));
+    for (const x of [-2.4, -1, 1, 2.4]) sweep(x - .05, x + .05, DECK_Y + .81, DECK_Y + .95, RL);
+    sweep(-.42, .42, DECK_Y + 1, DECK_Y + 1.05, P); sweep(-.31, .31, DECK_Y + .8, DECK_Y + 1.01, S);
+    for (const q of [-1, 1]) {
+      sweep(q * 3.08 - .065, q * 3.08 + .065, DECK_Y + 1, DECK_Y + 1.12, Y); sweep(q * 3.48 - .21, q * 3.48 + .21, DECK_Y + .8, DECK_Y + .9, C); sweep(q * 3.66 - .06, q * 3.66 + .06, DECK_Y + 1.57, DECK_Y + 1.67, white);
+      const us = []; for (let u = 0; u < R * Math.PI / 2; u += 2) us.push(u); us.push(R * Math.PI / 2, R * Math.PI / 2 + LEG);
+      turnout.add(fenceStrip(us, (u, o) => { const arc = R * Math.PI / 2, r = R - o; return u < arc ? [R - r * Math.cos(u / R), -r * Math.sin(u / R)] : [R + u - arc, -r]; }, q));
+    }
+    for (let u = .62; u < R * Math.PI / 2 + LEG; u += 1.25) for (const o of [-1.7, 1.7]) { const p = bend(u, o); const t = box(2.1, .06, .5, concrete, p.x, DECK_Y + .83, -p.s); t.rotation.y = -p.a; turnout.add(t); }
     // опоры — вне проезжей части и тротуара
     for (const u of [0, 1.063 * R, R * Math.PI / 2 + 6, R * Math.PI / 2 + 32]) {
       const p = bend(u, 0), pier = makePier(); pier.position.set(p.x, 0, -p.s); pier.rotation.y = -p.a; turnout.add(pier);
@@ -386,7 +414,16 @@ export function createLRT(scene) {
 
   function segAt(s, segments) { return segments.find((g) => s >= g.from - 160 && s <= g.turn.s + 60) || null; }
 
+  function fill(list, at) {
+    for (const { batch, local } of list) {
+      batch.count = 0; batch.visible = at.size > 0;
+      for (const s of at) { matrix.makeTranslation(X, 0, distNow - s).multiply(local); batch.setMatrixAt(batch.count++, matrix); }
+      uploadInstances(batch);
+    }
+  }
+  let distNow = 0;
   function update(dt, d, holdNext=false, onDeck=false) {
+    distNow = d;
     // пролёты в зоне видимости
     want.clear();
     const segments = segs(d);
@@ -395,15 +432,12 @@ export function createLRT(scene) {
       const k0 = Math.max(0, Math.floor((d - 40 - g.from) / SPAN)), k1 = Math.floor((Math.min(g.to, d + CFG.viewDistance + 60) - g.from) / SPAN);
       for (let k = k0; k <= k1; k++) want.add(g.from + k * SPAN);
     }
-    for (const {batch, local} of spanBatches) {
-      batch.count = 0;
-      batch.visible = want.size > 0;
-      for (const s of want) {
-        matrix.makeTranslation(X, 0, d - s).multiply(local);
-        batch.setMatrixAt(batch.count++, matrix);
-      }
-      uploadInstances(batch);
+    fenceAt.clear();
+    for (const s of want) for (let u = 0; u < SPAN; u += FENCE_L) {
+      const g = segments.find((q) => s >= q.from && s <= q.to);
+      if (!(g?.stops || []).some((q) => Math.abs(s + u + FENCE_L / 2 - q.station) < 24)) fenceAt.add(s + u);
     }
+    fill(spanBatches, want); fill(fenceBatches, fenceAt);
 
     const curve = segments.find((q) => q.turn.s > d - 75 && q.turn.s < d + CFG.viewDistance + 60)?.turn;
     turnout.visible = !!curve;

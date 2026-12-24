@@ -1117,7 +1117,7 @@ function guestGround(x) {
   return o;
 }
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
-const { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
+const { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
@@ -1152,6 +1152,7 @@ const POOLS = {
     { make: shabyt, x: 41, open: true },
     { make: tselinny, x: -42, open: true },
     { make: cathedral, x: 36, open: true },
+    { make: enu, x: 41, open: true },
   ],
 };
 const MEGA = {make:megaSilkWay,x:37};

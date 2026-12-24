@@ -352,5 +352,67 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
     return g;
   }
 
-  return { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, dressNurAlem };
+  // ---------- Евразийский национальный университет имени Гумилёва ----------
+  // Каменный портал: два глухих пилона с синими надписями, между ними лоджия и тёмное стекло
+  // за двумя колоннами. Перед зданием канал и белый мост с коваными перилами.
+  function enu() {
+    const g = new THREE.Group(), k = kit(g), { put, box } = k, R = new THREE.Group(); R.position.set(0, 0, -7); R.rotation.y = .42; g.add(R);
+    const slabs = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#bda592'; c.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) { c.fillStyle = ['#dcc6b4', '#d3bba8', '#e3cfbd', '#d8c0ae'][(r * 5 + q * 3 + r * q) % 4]; c.fillRect(q * 32 + 1, r * 32 + 1, 30, 30); } });
+    const side = canvasTex(256, 256, (c, w, h) => {                // один этаж боковой стены: камень и лента окон
+      c.fillStyle = '#ecca8c'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(140,105,60,.3)'; c.lineWidth = 2; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32, h); c.moveTo(0, i * 32); c.lineTo(w, i * 32); c.stroke(); }
+      c.fillStyle = '#b58c52'; c.fillRect(0, 74, w, 112); for (let i = 0; i < 4; i++) { const l = c.createLinearGradient(0, 80, 0, 180); l.addColorStop(0, i === 2 ? '#ffe3a0' : '#7fa3b8'); l.addColorStop(1, i === 2 ? '#d9a951' : '#3c586b'); c.fillStyle = l; c.fillRect(i * 64 + 6, 80, 52, 100); c.fillStyle = '#eef0ee'; c.fillRect(i * 64 + 31, 80, 3, 100); }
+    });
+    const stone = skin(slabs, { roughness: .8 }, .34), flank = skin(side, { roughness: .7 }, .5), cream = paint({ color: 0xf0d6a4, roughness: .7 }, .34), gold = paint({ color: 0xe8b552, roughness: .5, metalness: .15 }, .4), back = paint({ color: 0xc99a4c, roughness: .8 }, .3);
+    const glass = skin(glassTex(['#1f3a4d', '#24455a', '#1a3345'], ['#152a3a', '#1c3a4c'], '#5d7d8d', .22), { roughness: .12, metalness: .4 }, .8), pane = skin(glassTex(['#5b8fc4', '#4a7fb5'], ['#2f5c8d', '#356596'], '#f3f4f2', .3), { roughness: .2 }, .9);
+    const white = paint({ color: 0xf4f3ee, roughness: .6 }, .34), pav = paint({ color: 0xb98d7b, roughness: .9 }, .12), roof = paint({ color: 0x8c8f92, roughness: .9 }, .12), iron = paint({ color: 0x20262c, roughness: .5 }, .1), steel = paint({ color: 0xe8ecee, roughness: .4 }, .4);
+    const F = 9;                                                  // плоскость фасада
+    // пилоны, задняя часть, крыша
+    k.clad(12, 20, 18, stone, 7, 7, 17, 10, 0, 0, R); k.clad(12, 20, 18, stone, 7, 7, -17, 10, 0, 0, R); k.clad(22, 19.4, 15, stone, 7, 7, 0, 9.7, -1.5, 0, R); box(46.5, .5, 18.5, cream, 0, 20.2, 0, 0, R);
+    k.clad(40, 19, 26, flank, 9, 4.75, 0, 9.5, -22, 0, R); box(40.6, .5, 26.4, cream, 0, 19.2, -22, 0, R); k.clad(4, 20.4, 4, stone, 7, 7, 20, 10.2, -35, 0, R); k.clad(4, 20.4, 4, stone, 7, 7, -20, 10.2, -35, 0, R);
+    { const w = new THREE.PlaneGeometry(14, 16.6), u = w.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * 2, u.getY(i) * 4); for (const s of [-1, 1]) put(w, flank, s * 23.03, 9, -.6, s * Math.PI / 2, R); }
+    // стекло в глубине портала, колонны, двери
+    box(22, 11.6, .4, glass, 0, 5.8, 6.3, 0, R); box(22, .3, 3, pav, 0, .3, 7.8, 0, R); for (const x of [-2.6, 2.6]) box(1.15, 11.4, 1.15, white, x, 5.7, 8.7, 0, R); box(5, 3.4, .3, pane, 0, 2.1, 6.7, 0, R); box(5.6, .3, 1.8, steel, 0, 4, 7.3, 0, R);
+    // лоджия над входом: скошенный низ, окна в глубине, тонкие стойки, козырёк
+    { const q = k.wall([[0, 0], [2.6, 1.7], [2.6, 2.7], [0, 2.7]], 23.4, cream, 6, 11.7, 11.2, 8.4, 0, R); q.rotation.y = -Math.PI / 2; }
+    { const q = k.wall([[0, 0], [2.6, 0], [3, 1.7], [0, 2.5]], 23.8, gold, 6, 11.9, 18.1, 8.4, 0, R); q.rotation.y = -Math.PI / 2; }
+    box(22, 5, .3, back, 0, 15.8, 8.2, 0, R); for (let i = 0; i < 10; i++) { box(1.3, 1.9, .16, white, -9.9 + i * 2.2, 16.2, 8.42, 0, R); box(1.05, 1.65, .2, pane, -9.9 + i * 2.2, 16.2, 8.44, 0, R); } for (let i = 0; i <= 10; i++) box(.14, 4.4, .14, white, -11 + i * 2.2, 16, 10.8, 0, R); box(22.6, .12, .12, white, 0, 14.7, 10.8, 0, R);
+    // надписи на пилонах
+    const sign = (lines, x) => {
+      const t = canvasTex(768, 640, (c, w, h) => {
+        c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+        lines.forEach(([s, big], i) => { let p = big ? 92 : 76; do c.font = `900 ${p}px sans-serif`; while (c.measureText(s).width > w * .95 && (p -= 2) > 20); c.lineWidth = 5; c.strokeStyle = c.fillStyle = '#2337cf'; c.strokeText(s, w / 2, 60 + i * 96); c.fillText(s, w / 2, 60 + i * 96); });
+        c.fillStyle = '#2337cf'; c.beginPath(); c.arc(w / 2, 574, 48, 0, 7); c.fill(); c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.beginPath(); c.arc(w / 2, 574, 36, 0, 7); c.moveTo(w / 2 - 36, 574); c.lineTo(w / 2 + 36, 574); c.stroke();
+      });
+      put(new THREE.PlaneGeometry(10, 8.6), new THREE.MeshBasicMaterial({ map: t, transparent: true, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }), x, 14.4, F + .06, 0, R);
+    };
+    sign([['Л.Н. Гумилев'], ['атындағы'], ['ЕУРАЗИЯ', 1], ['ҰЛТТЫҚ', 1], ['УНИВЕРСИТЕТІ', 1]], -17.8); sign([['ЕВРАЗИЙСКИЙ', 1], ['НАЦИОНАЛЬНЫЙ', 1], ['УНИВЕРСИТЕТ', 1], ['имени'], ['Л.Н. Гумилева']], 17);
+    // надстройка и флаг на крыше
+    box(9, 1.8, 5, roof, -3, 21.3, -3, 0, R); box(8.6, .9, .1, glass, -3, 21.5, -.45, 0, R); k.cyl(.09, .13, 8.5, 6, steel, 5, 24.5, 3, R); { const f = put(new THREE.PlaneGeometry(4, 2.2, 6, 1), paint({ color: 0x17a9c6, roughness: .7, side: THREE.DoubleSide }, .5), 7.1, 27.4, 3, 0, R), p = f.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 1.7) * .28); f.geometry.computeVertexNormals(); const s = put(new THREE.CircleGeometry(.45, 14), paint({ color: 0xffd84a, side: THREE.DoubleSide }, .8), 7.1, 27.4, 3.34, 0, R); s.renderOrder = 1; }
+    // площадь, ступени
+    for (let i = 0; i < 3; i++) box(25 - i, .14, 1.1, white, 0, .5 - i * .14, F + .8 + i * 1.1, 0, R);
+    // канал вдоль дороги: набережная, вода (зимой лёд), ограда
+    const water = paint({ color: 0x4f9fbb, roughness: .08, metalness: .35 }, .3); seasonal.push({ m: water, summer: 0x4f9fbb, snow: 0xcfe2ee });
+    const lawn = season(0x6ba84a, 0xf2f7fb), kerb = paint({ color: 0xcfc6b8, roughness: .9 }, .16); const Z0 = 17.5, Z1 = 27.5, L = 84;
+    box(L, .22, Z1 - Z0, water, 0, .11, (Z0 + Z1) / 2); for (const z of [Z0, Z1]) box(L, .6, 1, kerb, 0, .3, z); for (const x of [-L / 2, L / 2]) box(1, .6, Z1 - Z0 + 1, kerb, x, .3, (Z0 + Z1) / 2);
+    const BX = 3, gap = (x) => Math.abs(x - BX) < 3.6;
+    for (const z of [Z0, Z1]) for (const [a, b] of [[-L / 2, BX - 3.4], [BX + 3.4, L / 2]]) { for (const y of [.8, 1.7]) box(b - a, .09, .09, iron, (a + b) / 2, y, z); for (let x = a; x <= b + .01; x += (b - a) / Math.round((b - a) / 1.6)) box(.09, 1.2, .09, iron, x, 1.2, z); }
+    for (const [x, w] of [[-24, 34], [27, 28]]) box(w, .2, 2.4, lawn, x, .1, 29.6);
+    // мост: белая арка, настил, кованые перила и фонари с цветами
+    const rise = (t) => .55 + Math.sin(t * Math.PI) * 2.5, A = 14.6, B = 30.4, N = 14, top = [], low = [];
+    for (let i = 0; i <= N; i++) { const t = i / N; top.push([A + (B - A) * t, rise(t)]); low.push([A + (B - A) * t, Math.max(0, rise(t) - .55 - .9 * Math.pow(Math.abs(t - .5) * 2, 2))]); }
+    { const q = k.wall([...low, ...top.slice().reverse()], 5.4, white, 6, BX + 2.7, 0, 0); q.rotation.y = -Math.PI / 2; }
+    const petals = [0xe2455c, 0xffffff, 0xf08cb0].map((c) => paint({ color: c, roughness: .9, flatShading: true }, .12)), leaf = season(0x4c8a3a, 0xc9d8d2, { flatShading: true }), lampM = paint({ color: 0xfff2cf, roughness: .3 }, 1.4);
+    const lamp = (x, y, z) => { k.cyl(.09, .15, 4.6, 6, iron, x, y + 2.3, z); put(new THREE.CylinderGeometry(.42, .2, .55, 6), lampM, x, y + 4.85, z); put(new THREE.ConeGeometry(.6, .35, 6), iron, x, y + 5.3, z); put(new THREE.IcosahedronGeometry(.55, 0), leaf, x, y + 3.5, z); for (let i = 0; i < 3; i++) put(new THREE.IcosahedronGeometry(.2, 0), petals[i], x + Math.sin(i * 2.1) * .42, y + 3.6, z + Math.cos(i * 2.1) * .42); };
+    for (const s of [-1, 1]) for (let i = 0; i < N; i++) {
+      const [z0, y0] = top[i], [z1, y1] = top[i + 1], len = Math.hypot(z1 - z0, y1 - y0), x = BX + s * 2.55;
+      for (const h of [.25, 1.2]) { const r = box(.1, .1, len, iron, x, (y0 + y1) / 2 + h, (z0 + z1) / 2); r.rotation.x = -Math.atan2(y1 - y0, z1 - z0); } for (let j = 0; j < 2; j++) box(.06, 1, .06, iron, x, y0 + (y1 - y0) * j / 2 + .7, z0 + (z1 - z0) * j / 2); if (i % 3 === 1) lamp(x, y0, z0);
+    }
+    box(5, .1, 1.6, pav, BX, .5, A - .5); for (const x of [-34, -20, 19, 34]) lamp(x, 0, 29.4);
+    // деревья за каналом
+    const fir = season(0x2f6b45, 0xb9cfd0, { flatShading: true }), bark = paint({ color: 0x6b4b34, roughness: 1 }, .06); for (const [x, z, h] of [[33, 6, 7], [37, 1, 8], [35, -7, 9], [-33, 9, 7.5], [-37, 4, 8.5], [39, 11, 5.5]]) k.fir(fir, bark, x, z, h);
+    g.userData = { h: 30, name: 'ЕНУ', ru: 'Евразийский университет имени Гумилёва' };
+    return g;
+  }
+
+  return { nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem };
 }

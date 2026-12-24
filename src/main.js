@@ -575,9 +575,9 @@ const SPRINT_TIME=2;
 // Рывок: почти вдвое быстрее; на больших скоростях прибавка не больше 14 м/с, чтобы успеть среагировать.
 const sprintBoost=v=>Math.min(.85,14/Math.max(1,v));
 let sprintT=0, sprintK=0;
-function startSprint(){
+function startSprint(time=SPRINT_TIME){
   if(state!=='run' || dv.phase!=='idle' || player.st.scooter>0 || player.st.stumbleT>0)return;
-  sprintT=SPRINT_TIME;
+  sprintT=Math.max(sprintT,time);
   audio.whoosh();runFx.burst(player.st,'energy');
   if(!corner.reduced.matches)try{navigator.vibrate?.(18);}catch{/* необязательная вибрация */}
 }
@@ -1568,7 +1568,7 @@ function step(real) {
   const dt = real * thrill.slow(real), clockDt = real * slowTime.tick(real, state === 'run');
   if (slowTime.ended) audio.slowOff();
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
-  if(locked){input.clear();crossingRequest=null;}
+  if(locked){input.clear(true);crossingRequest=null;}
   for(let a; !locked && (a=input.next(player.st));){
     const was = { air: player.st.air && player.st.edgeTime<=0, slide: player.st.slideT > 0, lane: player.st.lane };
     if(railInput(a) || medianInput(a))continue;
@@ -1601,10 +1601,14 @@ function step(real) {
     // самокат: плавный разгон до ×SCOOTER_BOOST и обратно
     scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
     if (dv.phase !== 'idle' || player.st.scooter > 0 || player.st.stumbleT > 0) sprintT = 0;
+    // держит палец — бежит с ускорением, пока не отпустит
+    if (input.holding && dv.phase === 'idle' && player.st.scooter <= 0 && player.st.stumbleT <= 0) {
+      if (sprintT <= 0) startSprint(.3); else sprintT = Math.max(sprintT, .3);
+    }
     sprintT = Math.max(0, sprintT - dt);
     sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 14 : 5));
     player.st.sprint = sprintK;                    // поза «руки назад»
-    if (player.st.distance > 90 && player.st.distance < 110) tip('sprint', t('👆👆 Нажми дважды — ускорение'));
+    if (player.st.distance > 90 && player.st.distance < 110) tip('sprint', t('👆 Держи палец — ускорение'));
     speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4), sprintBoost(speedAt(player.st.distance)) * sprintK) * (1 - scooterK));
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
@@ -1748,7 +1752,7 @@ function step(real) {
     const side = lastHit && player.st.laneT < 1 && lastHit.s < player.st.distance - 0.2 && lastHit.p.block;
     if (lastHit) runFx.burst(player.st,'hit',weather.winter,side ? Math.sign(lastHit.x-hb.x) : 0);
     if (side) {
-      input.clear();
+      input.clear(true);
       rebound=lastHit;
       collisionFeedback(player.bounce(lastHit,speed));
       lastHit = null;
@@ -1782,7 +1786,7 @@ function step(real) {
     } else if (lastHit) {
       state = 'dead'; endReason = 'crash';
       deadT=0;
-      input.clear();
+      input.clear(true);
       collisionFeedback(player.die(lastHit,speed),true);
     } else {
       const pickup = track.collectPower(hb.x, hb.y, hb.h, player.st.distance);

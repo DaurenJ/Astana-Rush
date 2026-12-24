@@ -1,5 +1,6 @@
 // Окно «Настройки»: язык, звук, качество графики.
 import { t, th, lang, LANGS, setLang } from './i18n.js';
+import { swipeSense, setSwipeSense } from './input.js';
 
 const css = `
 #settings { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(8, 24, 44, .62); }
@@ -20,6 +21,7 @@ const css = `
 }
 #game :is(#settings,.setRows) .seg button.on {background:#0b526f;color:white}
 #game :is(#settings,.setRows) .row > small {font-size:var(--caption);line-height:1.4;color:#42596f}
+#game :is(#settings,.setRows) .seg[data-k=swipe] {grid-template-columns:repeat(3,minmax(0,1fr))}
 #game #settings h2 {margin:0 0 14px}
 #game #pauseSet {margin:12px 0 4px}
 .gearBtn { position: absolute; top: 14px; left: 14px; z-index: 3; min-width: 44px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px;
@@ -50,6 +52,7 @@ function rowsHTML() {
   const row = (key,title,content) => `<div class="row"><b>${th(title)}</b><div class="seg" data-k="${key}" role="group" aria-label="${t(title)}">${content}</div></div>`;
   const languages = LANGS.map(([id,n]) => `<button type="button" data-v="${id}">${n}</button>`).join('');
   return row('lang','Язык',languages) + row('sound','Звук',onOff) +
+    row('swipe','Свайп',[['low','слабо'],['mid','норма'],['high','резко']].map(([id,n]) => `<button type="button" data-v="${id}">${t('Свайп: '+n)}</button>`).join('')) +
     (fsOk ? row('fs','Во весь экран',onOff) : tg?.active ? '' : `<div class="row"><b>${th('Во весь экран')}</b><small>${t('На iPhone: «Поделиться» → «На экран „Домой“» — игра откроется во весь экран.')}</small></div>`);
 }
 
@@ -64,12 +67,12 @@ export function createSettings(root, { audio, perf, onSound }) {
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, render);
   if (tg?.active) window.addEventListener('astana:tg-fullscreen', render);
   function render() {
-    const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0' };
+    const cur = { lang, sound: audio.enabled ? '1' : '0', fs: isFs() ? '1' : '0', swipe: swipeSense() };
     for (const el of blocks) for (const seg of el.querySelectorAll('.seg')) for (const b of seg.children) {
       const active = b.dataset.v === cur[seg.dataset.k];
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
-      if (seg.dataset.k !== 'lang') b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'Включить' : 'Выключить'));
+      if (seg.dataset.k !== 'lang' && seg.dataset.k !== 'swipe') b.setAttribute('aria-label', t(b.dataset.v === '1' ? 'Включить' : 'Выключить'));
     }
   }
   function onClick(e) {
@@ -78,6 +81,7 @@ export function createSettings(root, { audio, perf, onSound }) {
     const k = b.parentElement.dataset.k, v = b.dataset.v;
     if (k === 'lang' && v !== lang) { setLang(v); return; }
     if (k === 'sound' && (v === '1') !== audio.enabled) onSound();
+    if (k === 'swipe') setSwipeSense(v);
     if (k === 'fs') { setFs(v === '1').then(render); return; }
     render();
   }

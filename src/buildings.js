@@ -356,7 +356,8 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
   // Каменный портал: два глухих пилона с синими надписями, между ними лоджия и тёмное стекло
   // за двумя колоннами. Перед зданием канал и белый мост с коваными перилами.
   function enu() {
-    const g = new THREE.Group(), k = kit(g), { put, box } = k, R = new THREE.Group(); R.position.set(0, 0, -7); R.rotation.y = .42; g.add(R);
+    const g = new THREE.Group(), k = kit(g), { put, box } = k, R = new THREE.Group(); R.position.set(0, 0, -7); R.rotation.y = -.42;      // стоит слева от дороги, фасад вполоборота к курьеру
+    g.add(R);
     const slabs = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#bda592'; c.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) { c.fillStyle = ['#dcc6b4', '#d3bba8', '#e3cfbd', '#d8c0ae'][(r * 5 + q * 3 + r * q) % 4]; c.fillRect(q * 32 + 1, r * 32 + 1, 30, 30); } });
     const side = canvasTex(256, 256, (c, w, h) => {                // один этаж боковой стены: камень и лента окон
       c.fillStyle = '#ecca8c'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(140,105,60,.3)'; c.lineWidth = 2; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32, h); c.moveTo(0, i * 32); c.lineTo(w, i * 32); c.stroke(); }

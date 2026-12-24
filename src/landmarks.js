@@ -1132,36 +1132,51 @@ const QUIZ = [
   { make: guests.taraz, x: 32.5, along: true, city: 'taraz' },
   { make: hotelKazakhstan, x: 31, along: true, city: 'almaty' },
 ];
-const POOLS = {
-  left: [
-    { make: concertHall, x: 43, open: true },
-    { make: botanicalGarden, x: -40, along: true },
-    { make: nurAlem, x: 41 },
+// Маршруты по карте города. Здания идут в том порядке и примерно с той стороны, как в Астане:
+//  bulvar — бульвар Нұржол, с запада на восток: слева север, справа юг;
+//  square — за Есилем площадь Независимости;
+//  avenue — Мәңгілік Ел, с юга на север (арка-ворота только здесь);
+//  old    — старый город, с запада на восток.
+// Здания на оси бульвара и площади чередуются по сторонам, чтобы город был вокруг, а не с одного бока.
+// x < 0 — слева: там за разделителем вторая дорога и тротуар до −21,5 м, поэтому здания стоят дальше.
+const ROUTES = {
+  bulvar: { bank: 'left', style: 'left', take: [4, 5], list: [
     { make: khanShatyr, x: 40.5, open: true },
-    { make: baiterek, x: 24 },
-    { make: akorda, x: -50 },
-    { make: hazretSultan, x: 34 },
-    { make: nationalMuseum, x: 29.5, open: true },
+    { make: kmgArch, x: -36.5, open: true },
+    { make: northernLights, x: -52.5, along: true },
+    { make: abuDhabiPlaza, x: 41, along: true },
+    { make: baiterek, x: -35.5, open: true },
+    { make: concertHall, x: 43, open: true },
+    { make: akorda, x: -61, open: true },
+  ] },
+  square: { bank: 'right', style: 'left', take: [3, 4], list: [
     { make: pyramid, x: 35 },
     { make: kazakhEli, x: -36, along: true },
-    { make: abuDhabiPlaza, x: 41, along:true },
-    { make: northernLights, x: -52, along:true },
-    { make: kmgArch, x: 25, open: true },
-  ],
-  right: [
+    { make: nationalMuseum, x: 29.5, open: true },
+    { make: hazretSultan, x: -44.5, open: true },
     { make: shabyt, x: 41, open: true },
-    { make: tselinny, x: -42, open: true },
+  ] },
+  avenue: { bank: 'left', style: 'left', take: [3, 3], gate: true, list: [
+    { make: nurAlem, x: -53, open: true },
+    { make: botanicalGarden, x: -40, along: true },
+    { make: abuDhabiPlaza, x: 41, along: true },
+  ] },
+  old: { bank: 'right', style: 'right', take: [3, 3], list: [
+    { make: tselinny, x: -53.5, open: true },
     { make: cathedral, x: 36, open: true },
-    { make: enu, x: 41, open: true },
-  ],
+    { make: enu, x: -52.5, open: true },
+  ] },
 };
+const RING = ['bulvar', 'square', 'avenue', 'old'];   // между соседями по кругу — мост через Есиль
+const ALL = [...new Map(Object.values(ROUTES).flatMap((r) => r.list).map((r) => [r.make, r])).values()];
+const place = (make) => ALL.find((r) => r.make === make);
 const MEGA = {make:megaSilkWay,x:37};
 const KERUEN = {make:keruen,x:38};
-// арка-ворота: одна на каждый левобережный район, вне эстакады LRT
+// арка-ворота: только на проспекте Мәңгілік Ел, вне эстакады LRT
 const GATE = {make:triumphArch,x:GATE_X,along:true,gate:true,side:0};
 const GATE_CLEAR = 62;                               // до соседних зданий, м
 const BRIDGE = { river:true };
-const DISTRICT_NAME = { left: 'левый берег', right: 'правый берег · старый город' };
+const DISTRICT_NAME = { bulvar: 'бульвар Нұржол', square: 'площадь Независимости', avenue: 'проспект Мәңгілік Ел', old: 'правый берег · старый город' };
 const RIVER_HALF = 95;
 const BANK_CLEARANCE = 5; // от кромки воды до ближайшей части здания
 import { STATIONS as LRT_STATIONS } from './lrt.js';
@@ -1171,7 +1186,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
   const objs = new Map();
-  for (const r of [...POOLS.left, ...POOLS.right, MEGA, KERUEN, GATE, ...QUIZ]) {
+  for (const r of [...ALL, MEGA, KERUEN, GATE, ...QUIZ]) {
     const cool = [abuDhabiPlaza, northernLights, nurAlem, concertHall, pyramid].includes(r.make);
     const made = r.make();
     if (r.city) made.add(guestGround(r.x));
@@ -1191,56 +1206,39 @@ export function createLandmarks(scene) {
   const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
-  let plan = [], zones = [], planEnd = 0, lastUsed = { left: [], right: [] }, lrt = [], lrtN = 0, expoPlanned=false,keruenPlanned=false;
+  let plan = [], zones = [], planEnd = 0, ring = 0, lrt = [], lrtN = 0;
   shuffle(QUIZ); let quizNext = 0;                             // города идут по очереди, в том числе между забегами
   function reset() {
     extras.reset();
-    expoPlanned=keruenPlanned=false;
-    plan = []; zones = []; lastUsed = { left: [], right: [] }; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
+    ring = 0; plan = []; zones = []; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
     // старт каждый раз новый: случайный берег и случайное первое здание
-    if(keruenPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===baiterek));return;}
-    if(megaPreview && !earlyBridge){planZone('left',0,POOLS.left.find(r=>r.make===nurAlem));return;}
+    if(keruenPreview && !earlyBridge){planZone('bulvar',0,true,[place(baiterek)]);return;}
+    if(megaPreview && !earlyBridge){ring=2;planZone('avenue',0,true,[place(nurAlem)]);return;}
     if(skylinePreview && !earlyBridge){
-      planZone('left',0,POOLS.left.find(r=>r.make===abuDhabiPlaza));
+      planZone('bulvar',0,true,[place(abuDhabiPlaza),place(northernLights)]);
       return;
     }
-    const d0 = new URLSearchParams(location.search).has('lrt') || Math.random() < 0.6 ? 'left' : 'right';
-    planZone(d0, 0, POOLS[d0][(Math.random() * POOLS[d0].length) | 0]);
+    ring = new URLSearchParams(location.search).has('lrt') ? 0 : (Math.random() * RING.length) | 0;
+    planZone(RING[ring], 0, true);
   }
-  function planZone(district, from, first = null) {
-    const pool = POOLS[district].filter((r) => r !== first && !lastUsed[district].includes(r.make));
-    const pick = shuffle(pool.length >= 2 ? pool : POOLS[district].filter((r) => r !== first)).slice(0, district === 'right' ? 3 : 2 + ((Math.random() * 2) | 0));
-    if(first && skylinePreview && !earlyBridge){
-      const next=POOLS.left.find(r=>r.make===northernLights);
-      const idx=pick.indexOf(next);
-      if(idx>=0)pick.splice(idx,1);
-      pick.unshift(next);
+  function planZone(name, from, first = false, fixed = null) {
+    const route = ROUTES[name], district = route.style;
+    let pick = fixed;
+    if (!pick) {                                       // часть зданий маршрута, порядок — как на карте
+      const n = route.take[0] + ((Math.random() * (route.take[1] - route.take[0] + 1)) | 0);
+      const must = name === 'bulvar' ? [baiterek] : [];
+      const keep = new Set([...must.map(place), ...shuffle(route.list.filter((r) => !must.includes(r.make)))].slice(0, n));
+      pick = route.list.filter((r) => keep.has(r));
+      if (first && Math.random() < .6) pick = pick.slice((Math.random() * (pick.length - 1)) | 0);   // старт каждый раз с другого места
     }
-    if (first) pick.unshift(first);
-    // В первом левобережном районе встречаются обе узнаваемые пары.
-    // Остальные здания и порядок сохраняются случайными. Не вытесняем
-    // специально выбранный дебютный объект или уже выбранную пару.
-    if(district==='left'&&!skylinePreview&&!earlyBridge){
-      const priority=[...(!expoPlanned?[nurAlem]:[]),...(!keruenPlanned?[baiterek]:[])];
-      for(const make of priority){
-        if(pick.some(r=>r.make===make))continue;
-        let replace=-1;
-        for(let i=pick.length-1;i>=0;i--)if(pick[i]!==first&&!priority.includes(pick[i].make)){replace=i;break;}
-        if(replace>=0)pick[replace]=POOLS.left.find(r=>r.make===make);
-        else pick.push(POOLS.left.find(r=>r.make===make));
-      }
-    }
-    if (first && earlyBridge) pick.length=0;
-    lastUsed[district] = pick.map((r) => r.make);
+    if (first && earlyBridge) pick = [];
     let s = from + (first ? 160 : 240);
     for (const r of pick) {
       plan.push({ ...r, s, side: Math.sign(r.x), district });
       if(r.make===nurAlem){
-        expoPlanned=true;
         plan.push({...MEGA,s:s+155,side:1,district});
       }
       if(r.make===baiterek){
-        keruenPlanned=true;
         plan.push({...KERUEN,s:s+170,side:1,district});
       }
       s += rnd(520, 640);
@@ -1249,8 +1247,8 @@ export function createLandmarks(scene) {
     zones.push({ from, to: bridgeS, district });
     if (!skylinePreview && !megaPreview && !keruenPreview) planQuiz(from, bridgeS);
     // LRT на левом берегу: участок эстакады над разделителем со станцией посередине
-    if (district === 'left') {
-      const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + rnd(700, 1000));
+    if (route.bank === 'left') {
+      const a = first && new URLSearchParams(location.search).has('lrt') ? 120 : from + rnd(250, 500), b = Math.min(bridgeS - 220, a + (route.gate ? rnd(560, 680) : rnd(700, 1000)));
       if (b - a > 400) {
         const SPAN = 30, a2 = Math.round(a / SPAN) * SPAN, b2 = Math.round(b / SPAN) * SPAN;
         // Только законченные перегоны. Последняя платформа целиком на полотне.
@@ -1261,10 +1259,10 @@ export function createLandmarks(scene) {
         lrt.push({from:a2,to:b2,stops,...stops[0]});
 
       }
-      planGate(from, bridgeS, first);
+      if (route.gate) planGate(from, bridgeS, first);
     }
-    const next = district === 'left' ? 'right' : 'left';
-    plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: next, label: { name: 'ЕСІЛ', ru: t('мост через Есиль · дальше') + ' ' + t(DISTRICT_NAME[next]) } });
+    const next = RING[(ring + 1) % RING.length];
+    plan.push({ ...BRIDGE, s: bridgeS, side: 1, district: ROUTES[next].style, label: { name: 'ЕСІЛ', ru: t('мост через Есиль · дальше') + ' ' + t(DISTRICT_NAME[next]) } });
     planEnd = bridgeS;
   }
   // одна загадка на район, как можно раньше: рядом нет других зданий, ТРЦ с доставкой и реки
@@ -1305,8 +1303,8 @@ export function createLandmarks(scene) {
   }
   function ensure(d) {
     while (planEnd < d + 1200) {
-      const last = zones[zones.length - 1];
-      planZone(last.district === 'left' ? 'right' : 'left', planEnd);
+      ring = (ring + 1) % RING.length;
+      planZone(RING[ring], planEnd);
     }
   }
   // какой район на этой позиции маршрута

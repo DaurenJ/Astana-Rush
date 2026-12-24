@@ -91,7 +91,7 @@ export async function loadFleet(loader,base=location.href) {
   try {
     await Promise.all(['distant',...Object.keys(sizes)].map(async key=>{
       try {
-        const url=new URL('assets/fleet45/'+key+'.glb.bin',base);
+        const url=new URL('assets/fleet45/'+key+'.glb.bin'+(key==='changan'||key==='distant'?'?v=2':''),base);
         const res=await fetch(url.href,{signal:abort.signal});
         if(!res.ok) throw Error('HTTP '+res.status);
         const data=new Uint8Array(await res.arrayBuffer());

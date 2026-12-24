@@ -1,4 +1,5 @@
 import { skipHiddenTransforms, uploadInstances } from './perf.js';
+import { lang } from './i18n.js';
 // Трасса: бесконечная генерация препятствий и монет, встречные машины,
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
@@ -32,7 +33,8 @@ const ACTIONS = { barrier: 1.2, cones: 1, boom: 1, gantry: 1, hole: 0.8 };
 const WALK_OBST = { stand: 0.8, planter: 0.6, bench: 0.8, hatch: 0.7, scaffold: 0.9, walker: 1.1, bins: 1.0, flowerbin: 0.6, meshbox: 0.5 };
 
 // Одинаковое написание в обоих языках. Индекс нужен и для повторных букв.
-const WORDS=['ТОРТ','ТАКСИ','БАНАН','КИНО','РОБОТ','ПИЦЦА','СПОРТ','МЕТРО','МУЗЕЙ','ЛИМОН'];
+// Слово по буквам — на языке игрока: иностранцу кириллица ничего не скажет.
+const WORDS=lang==='en' ? ['TAXI','PIZZA','ROBOT','METRO','SPORT','LEMON','MUSIC','BREAD','MOVIE','BANANA'] : ['ТОРТ','ТАКСИ','БАНАН','КИНО','РОБОТ','ПИЦЦА','СПОРТ','МЕТРО','МУЗЕЙ','ЛИМОН'];
 function makeToken(note){
   const canvas=document.createElement('canvas');
   canvas.width=note?384:192;canvas.height=192;

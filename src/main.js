@@ -480,6 +480,7 @@ function beginRun() {
   assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
+  root.classList.toggle('rookie',best<=0);      // первый забег: вверху только метры, время и деньги
   input.clear();
   hud.hint.classList.add('hide');              // вместо текста — полупрозрачные стрелки управления
   startTutorial();
@@ -980,6 +981,7 @@ function speedFine(){
   return paid;
 }
 function renderWord(){
+  $('word').classList.toggle('begun',track.letterIndex>0);
   $('word').replaceChildren(...[...track.word].map((c,i)=>{
     const tag=document.createElement('b');
     tag.textContent=c;
@@ -1050,6 +1052,7 @@ function renderOrder(){
   hud.order.textContent=dv.item.icon+' '+tier+money(dv.price)+(dv.surge?' ⚡':'')+(dv.sarqyt?' 🥡':'');
   hud.order.dataset.tier=dv.tier;
   hud.order.title=t(dv.item.name)+(dv.item.name==='Посылка'?' · '+t('Постамат'):'')+' · '+money(dv.price);
+  $('delivBox').classList.toggle('has',dv.count>0);
   hud.deliv.textContent=String(dv.count)+(dv.streak?' ×'+dv.multiplier.toFixed(1):'');
 }
 function recordDelivery(d){
@@ -1075,6 +1078,7 @@ function gameOver() {
   clearRunTimers();notices.clear();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
   $('oDeliv').textContent = dv.count;
+  root.classList.remove('rookie');
   const summary=$('orderSummary');
   if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
   if(summary && extras.passport.fresh)summary.innerHTML+=(summary.innerHTML?'<br>':'')+t('Паспорт: новых мест {0} · всего {1} из {2}',extras.passport.fresh,extras.passport.count,extras.passport.total);
@@ -1223,6 +1227,7 @@ function resetRun() {
   player.st.scooter = 0; scooterK = 0; ghostT = 0; hud.power.classList.remove('show');
   guard = 1; updateGuard(); player.object.visible = true;
   player.st.energy = 0; energyFx.reset(); slowTime.reset();
+  $('delivBox').classList.remove('has');
   hud.deliv.textContent = 0;
 }
 $('again').addEventListener('click', restart);
@@ -2024,7 +2029,12 @@ function renderFrame(now) {
   // название места, мимо которого бежим
   if (placeLabel !== shownLabel) {
     shownLabel = placeLabel;
-    if (placeLabel) { hud.place.querySelector('b').textContent = placeLabel.name; hud.place.querySelector('span').textContent = t(placeLabel.ru); }
+    if (placeLabel) {
+      // по-английски: крупно понятное название, мелко — как это пишется в Астане
+      const full = t(placeLabel.ru), title = lang === 'en' ? full.split(/ — |, | · /)[0] : placeLabel.name;
+      hud.place.querySelector('b').textContent = lang === 'en' ? title[0].toUpperCase() + title.slice(1) : title;
+      hud.place.querySelector('span').textContent = lang === 'en' ? placeLabel.name : full;
+    }
     hud.place.classList.toggle('show', !!placeLabel);
   }
 }

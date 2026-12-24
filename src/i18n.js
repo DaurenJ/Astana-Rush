@@ -256,6 +256,20 @@ const KK = {
 };
 
 const EN = {
+  'Атамекен': 'Atameken',
+  'Есиль': 'Yesil',
+  'Мәңгілік Ел': 'Mangilik El',
+  'Астана Жұлдызы': 'Astana Zhuldyzy',
+  'Нура': 'Nura',
+  'Университет': 'University',
+  'Ұлы Дала': 'Uly Dala',
+  'Астана Арена': 'Astana Arena',
+  'Дворец единоборств': 'Martial Arts Palace',
+  'Сыганак': 'Syganak',
+  'Театр': 'Theatre',
+  'Жібек жолы': 'Zhibek Zholy',
+  'Нурлы Жол': 'Nurly Zhol',
+  'Неделя': 'Week',
   'Подробнее': 'Details',
   'В кошельке': 'Wallet:',
   'Чуть не задел!': 'Close call!',

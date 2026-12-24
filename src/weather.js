@@ -13,16 +13,19 @@ const fxRandom = () => ((fxSeed = (Math.imul(fxSeed, 1664525) + 1013904223) >>> 
 function sizedPoints(shader) {
   shader.vertexShader = 'attribute float aSize;\n' + shader.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
 }
-// Снег не летит в глаза: у камеры снежинки тают и не растут, а в середине кадра,
-// где дорога и курьер, ближний снег почти прозрачный. Вдали и по краям — как обычно.
+// Середина между «бьёт в глаза» и «снега не видно». Обычный снегопад: хлопья видны уже в 4–8 м
+// от камеры, над курьером чуть прозрачнее. В буран (uStorm 0…1) снег подлетает почти вплотную.
+const stormUniform = { value: 0 };
 function softSnow(shader) {
   sizedPoints(shader);
-  shader.vertexShader = 'varying float vSnow;\n' + shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+  shader.uniforms.uStorm = stormUniform;
+  shader.vertexShader = 'uniform float uStorm;\nvarying float vSnow;\n' + shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
     float sd = -mvPosition.z;
     vec2 sc = gl_Position.xy / max(gl_Position.w, 0.001);
     float edge = smoothstep(0.25, 0.95, length(sc * vec2(1.0, 0.75)));
-    vSnow = smoothstep(5.0, 12.0, sd) * mix(mix(0.38, 1.0, edge), 1.0, smoothstep(14.0, 34.0, sd));
-    gl_PointSize = vSnow < 0.02 ? 0.0 : min(gl_PointSize, scale * 0.014);`);
+    float near = smoothstep(mix(2.8, 1.2, uStorm), mix(7.0, 3.4, uStorm), sd);
+    vSnow = near * mix(mix(mix(0.7, 0.78, uStorm), 1.0, edge), 1.0, smoothstep(12.0, 28.0, sd));
+    gl_PointSize = vSnow < 0.02 ? 0.0 : min(gl_PointSize, scale * mix(0.021, 0.04, uStorm));`);
   shader.fragmentShader = 'varying float vSnow;\n' + shader.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if (vSnow < 0.02) discard;\n\tvec4 diffuseColor = vec4( diffuse, opacity * vSnow );');
 }
 // Текущая погода для модулей, которые читают её внутри onChange (свет неба).
@@ -55,12 +58,39 @@ export function createWeather(scene) {
   const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-  const flakeMat = new THREE.PointsMaterial({ size: 0.18, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, fog: false });
+  const flakeMat = new THREE.PointsMaterial({ size: 0.2, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, fog: false });
   flakeMat.onBeforeCompile = softSnow;
   const flakes = new THREE.Points(geo, flakeMat);
   flakes.visible = false;
   flakes.frustumCulled = false;
   scene.add(flakes);
+
+  // Ближний снег бурана: отдельная горсть хлопьев прямо перед камерой, вне бурана не рисуется.
+  const CLOSE = 230, nearBox = { x: 5, y0: .4, y1: 7.4, z0: -7, z1: 3.4 }, nearPos = new Float32Array(CLOSE * 3), nearSize = new Float32Array(CLOSE);
+  for (let i = 0; i < CLOSE; i++) {
+    nearPos[i * 3] = (fxRandom() * 2 - 1) * nearBox.x; nearPos[i * 3 + 1] = nearBox.y0 + fxRandom() * (nearBox.y1 - nearBox.y0); nearPos[i * 3 + 2] = nearBox.z0 + fxRandom() * (nearBox.z1 - nearBox.z0);
+    nearSize[i] = .55 + fxRandom() * .9;
+  }
+  const nearGeo = new THREE.BufferGeometry();
+  nearGeo.setAttribute('position', new THREE.BufferAttribute(nearPos, 3).setUsage(THREE.DynamicDrawUsage));
+  nearGeo.setAttribute('aSize', new THREE.BufferAttribute(nearSize, 1));
+  const nearMat = new THREE.PointsMaterial({ size: .15, map: flakeMat.map, transparent: true, depthWrite: false, fog: false });
+  nearMat.onBeforeCompile = softSnow;
+  const nearFlakes = new THREE.Points(nearGeo, nearMat);
+  nearFlakes.visible = false; nearFlakes.frustumCulled = false; scene.add(nearFlakes);
+  function driveNear(dt, dz, px, live) {
+    nearFlakes.visible = storm.k > .02;
+    if (!nearFlakes.visible) return;
+    nearMat.opacity = storm.k * .9; nearGeo.setDrawRange(0, live);
+    const w = nearBox.x * 2, h = nearBox.y1 - nearBox.y0, l = nearBox.z1 - nearBox.z0;
+    for (let i = 0; i < live; i++) {
+      let x = nearPos[i * 3] - dt * (9 + (i % 6) * 1.3), y = nearPos[i * 3 + 1] - dt * (2.4 + (i % 5) * .5), z = nearPos[i * 3 + 2] + dz * .6;
+      while (x < px - nearBox.x) x += w; while (x > px + nearBox.x) x -= w;
+      if (y < nearBox.y0) y += h; if (z > nearBox.z1) z -= l;
+      nearPos[i * 3] = x; nearPos[i * 3 + 1] = y; nearPos[i * 3 + 2] = z;
+    }
+    nearGeo.attributes.position.needsUpdate = true;
+  }
 
   // ночное небо: звёзды и луна (без тумана)
   const starPos = new Float32Array(900 * 3);
@@ -127,7 +157,7 @@ export function createWeather(scene) {
   veil.visible=false; veil.renderOrder=-50; veil.position.set(0,60,-80); scene.add(veil);
   function endStorm(){
     if(storm.k>0&&scene.fog){ scene.fog.near=storm.near; scene.fog.far=storm.far; scene.fog.color.copy(storm.was); }
-    storm.k=0; storm.t=-1; veil.visible=false; flakeMat.size=.18;
+    storm.k=0; storm.t=-1; veil.visible=nearFlakes.visible=false; flakeMat.size=.2; stormUniform.value=0;
   }
   function updateStorm(dt,speed,px){
     if(speed<2)dt=0;                               // в меню и на остановке буран не начинается
@@ -147,7 +177,7 @@ export function createWeather(scene) {
     // пелена закрывает небо и здания без тумана; стоит там, где туман уже сплошной
     veil.visible=true; veil.position.x=px; veil.position.z=-scene.fog.far*1.03;
     veil.material.color.copy(scene.fog.color); veil.material.opacity=k*.96;
-    flakeMat.size=.18+.1*k;
+    flakeMat.size=.2+.09*k; stormUniform.value=k;
   }
   const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
   let on = false, night = false, wet=false, time = 0;
@@ -213,6 +243,7 @@ export function createWeather(scene) {
         splashGeo.attributes.aSize.needsUpdate=true;
         return;
       }
+      driveNear(dt,dz,px,sparse?110:CLOSE);
       // sin(t + phase) по формуле сложения. Две функции на кадр для всего снега.
       const blow=storm.k*dt*15, fall=1+storm.k*1.6;     // метель сносит снег вбок и быстрее вниз
       const sx = Math.sin(time*1.3)*dt*.6, cx = Math.cos(time*1.3)*dt*.6;

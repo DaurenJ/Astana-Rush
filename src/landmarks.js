@@ -868,7 +868,8 @@ function northernLights(){
 // Настоящая башня: 371,5 м, стальная труба на широком конусе, кольца-площадки на 146 и 252 м,
 // выше — антенна в красно-белую полосу. Стоит на зелёном холме, за ним снежные горы, сбоку канатка.
 const seasonal = [];                                  // материалы, которые зимой белеют
-export function setLandmarksWinter(on) { for (const s of seasonal) s.m.userData.base.setHex(on ? s.snow : s.summer); }
+let plaza = null;
+export function setLandmarksWinter(on) { plaza?.setWinter(on); for (const s of seasonal) s.m.userData.base.setHex(on ? s.snow : s.summer); }
 function kokTobe() {
   const g = new THREE.Group();
   // плавный шум для рельефа — без Math.random, чтобы горы были одинаковыми
@@ -1180,6 +1181,7 @@ const DISTRICT_NAME = { bulvar: 'бульвар Нұржол', square: 'площ
 const RIVER_HALF = 95;
 const BANK_CLEARANCE = 5; // от кромки воды до ближайшей части здания
 import { STATIONS as LRT_STATIONS } from './lrt.js';
+import { createPlaza, PLAZA_STEP, PLAZA_DEEP, PLAZA_SLIM } from './plaza.js';
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -1198,13 +1200,16 @@ export function createLandmarks(scene) {
     scene.add(obj);
     const mats = new Set();
     obj.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.userData.base) mats.add(m); });
-    objs.set(r.make, { obj, mats: [...mats] });
+    // габариты на месте: вдоль дороги (от курьера) и расстояние от оси дороги до ближней стены
+    const b = new THREE.Box3().setFromObject(obj);
+    objs.set(r.make, { obj, mats: [...mats], from: -b.max.z, to: -b.min.z, near: r.x ? Math.max(0, r.x > 0 ? r.x + b.min.x : -(r.x + b.max.x)) : 0 });
   }
 
   const skylinePreview=new URLSearchParams(location.search).get('skyline')==='1';
   const megaPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('mega')==='1';
   const keruenPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('keruen')==='1';
   const earlyBridge=new URLSearchParams(location.search).get('bridge')==='1';
+  plaza = createPlaza(scene);
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
   let plan = [], zones = [], planEnd = 0, ring = 0, lrt = [], lrtN = 0;
   shuffle(QUIZ); let quizNext = 0;                             // города идут по очереди, в том числе между забегами
@@ -1507,9 +1512,33 @@ export function createLandmarks(scene) {
     const key = hide.sort().join();
     if (key !== skylineKey) { skylineKey = key; setSkylineHidden(hide); }
   }
+  // Сквер там, где ради вида на здание убраны деревья. Секции не заходят на само здание, реку, праздничную
+  // площадку и к соседям (загадка, ТРЦ). Край тротуара слева зависит от типа улицы.
+  const plazaList = [];
+  function layPlaza(d) {
+    plazaList.length = 0;
+    const leftEdge = avenue.yard ? avenue.yardLeft-CFG.sidewalk : avenue.wide ? avenue.left-CFG.sidewalk : -(CFG.roadHalf+CFG.median+CFG.farRoad+CFG.sidewalk);
+    const rightEdge = CFG.roadHalf + CFG.sidewalk, H = PLAZA_STEP / 2;
+    for (let i = firstAt(d - 60); i < plan.length && plan[i].s <= d + 330; i++) {
+      const it = plan[i];
+      if (it.river || it.gate || it.quiz || it.make === megaSilkWay || it.make === keruen) continue;
+      const o = objs.get(it.make), edge = it.side > 0 ? rightEdge : -leftEdge, room = o.near - edge;
+      for (let s = it.s - (it.open ? 156 : 67), n = 0; s < it.s + 30; s += PLAZA_STEP, n++) {
+        if (s - d < -H - 6 || s - d > CFG.viewDistance + 40) continue;
+        const beside = s + H > it.s + o.from - 1 && s - H < it.s + o.to + 1;
+        if (beside && room < PLAZA_SLIM) continue;
+        if (extras.clear(it.side, 'tree', s - H, s + H, plan)) continue;
+        if (plan.some((e) => e !== it && (e.river ? Math.abs(e.s - s) < RIVER_HALF + H + 6
+          : !e.gate && e.side === it.side && (e.quiz ? s > e.s - 62 && s < e.s + 62 : s + H > e.s + objs.get(e.make).from - 6 && s - H < e.s + objs.get(e.make).to + 6)))) continue;
+        plazaList.push({ x: it.side * (edge - .4), z: -(s - d), side: it.side, kind: beside && room < PLAZA_DEEP + .5 ? 2 : (n + (it.side > 0 ? 0 : 1)) % 2 });
+      }
+    }
+    plaza.update(plazaList);
+  }
   function update(d) {
     ensure(d);
     extras.update(d, plan);
+    layPlaza(d);
     syncSkyline(d);
     let label = null;
     waterS = null;
@@ -1609,7 +1638,7 @@ export function createLandmarks(scene) {
   function setNight(on, skyColor) {
     nightOn = !!on;
     SKY.set(skyColor);
-    setBridgeNight(on);
+    setBridgeNight(on); plaza.setNight(on);
     for (const o of objs.values()) for (const m of o.mats) {
       if(m.userData.nightWindows){
         m.userData.baseE.setHex(on?0xfff4de:0x000000);

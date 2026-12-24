@@ -17,6 +17,7 @@ const sizes = {
   cruiser:   [4.50,1.77,0.24,1.07,.85,.89],
   crossover: [4.39,1.59,0.34,1.08,.75,.85],
   byd:       [4.50,1.61,0.39,1.12,.76,.86],
+  changan:   [4.40,1.60,0.34,1.08,.84,.89],
   police:    [4.50,1.44,0.98,1.16,.67,.80],
   govcar:    [4.50,1.77,0.24,1.07,.85,.89],
   wcar:      [4.50,1.44,0.98,1.16,.67,.80],
@@ -30,6 +31,7 @@ const colors = {
   cruiser: [[4,5,7],0xf3f3ef],
   tucson: [[15,49,51],0x9ba2a7],
   crossover: [[63,81,97],0x2e405b],
+  changan: [[67,113,171],0x5a6068,0xf1f2ef,0xb9c0c7],
 };
 const models = new Map(), distant = new Map();
 const variants = new WeakMap();
@@ -68,7 +70,7 @@ export function skyGloss(material) {
 }
 skyGloss(paint);
 const traffic = ['camry','cobalt','k5','sonata','byd','taxi','tucson','cruiser','crossover',
-  'camry','cobalt','taxi','camry','byd','cruiser','sonata'];
+  'camry','cobalt','taxi','camry','byd','cruiser','sonata','changan','changan','changan'];
 const bag = [];
 export function nextCar() {
   if(!bag.length) {

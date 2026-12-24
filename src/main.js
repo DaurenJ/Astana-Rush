@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CFG, avenue, laneX, bayOffset, hardStage, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
+import { createCoinFly, countUp, confetti } from './juice.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
 import { createVehicleFx } from './vehicleFx.js';
@@ -1059,6 +1060,8 @@ function recordDelivery(d){
   if(dv.tier==='express')dv.expressDone++;
   return deliverySeconds(d)+dv.item.seconds+(dv.tier==='vip'?5:0);
 }
+const coinFly=createCoinFly(root,hud.earnBox), flyPoint=new THREE.Vector3();
+let stopCounts=[];
 function updateEarn(pop = false) {
   hud.earn.textContent = runSum();
   renderOrder();
@@ -1079,9 +1082,13 @@ function gameOver() {
   ghost.finish(dist);
   const record = dist > best;
   const gap=$('recordGap');
-  if(gap)gap.textContent=best>0 ? (record?'↑ +'+(dist-best)+' '+t('м'):t('До нового рекорда {0} м',best+1-dist)) : '';
+  const goal=best;
+  if(gap)gap.innerHTML=best>0 ? (record?'↑ +'+(dist-best)+' '+t('м'):th('До нового рекорда {0} м',best+1-dist)) : '';
+  $('oBar').hidden=record||!goal;
+  $('oBar').firstElementChild.style.width=Math.min(100,goal?dist/goal*100:0).toFixed(1)+'%';
   if (record) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* */ } player.celebrate(); audio.record(); }
-  $('oDist').textContent = dist.toLocaleString('ru-RU') + ' ' + t('м');
+  for(const stop of stopCounts)stop();
+  stopCounts=[countUp($('oDist'),dist,v=>v.toLocaleString('ru-RU')+' '+t('м'))];
   $('oCoins').textContent = money(track.coins * COIN_VALUE);
   const earnRecord = dv.earned > bestEarn;
   if (earnRecord) { bestEarn = dv.earned; try { localStorage.setItem(EARN_KEY, String(bestEarn)); } catch { /* */ } }
@@ -1126,7 +1133,10 @@ function gameOver() {
     tag.textContent = label;
     details.append(tag);
   }
-  $('oWallet').replaceChildren(t('+{0} в кошелёк · всего {1}', money(totalCredit), money(progress.wallet)), ' ', details);
+  stopCounts.push(countUp($('oGain'),totalCredit,v=>'+'+money(v),1100));
+  $('oTotal').textContent=money(progress.wallet);
+  $('oWallet').replaceChildren(details);
+  $('oMore').open=false;
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
   missionQueue.length = 0;
   updateMenuWallet();
@@ -1134,6 +1144,7 @@ function gameOver() {
   $('shareStatus').textContent='';
   hud.over.hidden = false;
   hud.over.scrollTop=0;
+  if(record && dist>=100)confetti(root);
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = best + ' ' + t('м');
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
@@ -1688,7 +1699,7 @@ function step(real) {
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   ghost.tick(real,player.st,speed,state==='run' && !tut.active,dv.phase!=='hand' && dv.phase!=='corner' && perf.level<3);
   // пробежал свой рекорд — қара жорға
-  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);}
+  if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);runFx.fireworks(player.st,6);}
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
     timeLeft+=GATE_TIME;
     showBonus(t('🏛 Арка! +{0} с',GATE_TIME));
@@ -1883,6 +1894,8 @@ function step(real) {
         coinStreak = performance.now() - lastCoin < 700 ? coinStreak + 1 : 0;
         lastCoin = performance.now();
         audio.coin(coinStreak);
+        flyPoint.set(player.st.x,player.st.y+1.15,-.4).project(camera);
+        coinFly((flyPoint.x*.5+.5)*W,(.5-flyPoint.y*.5)*H);
       }
     }
   }

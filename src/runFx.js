@@ -8,7 +8,7 @@ const colors = {
 // Физика курьера не зависит от частиц. Координата Z растёт при движении к камере.
 export function createRunFx(scene, camera) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const capacity = 56;
+  const capacity = 190;
   const particles = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
     new THREE.MeshBasicMaterial({transparent:true, opacity:.88, depthWrite:false}), capacity);
   particles.frustumCulled=false;
@@ -30,8 +30,27 @@ export function createRunFx(scene, camera) {
   wind.frustumCulled=false;
   wind.renderOrder=50;
   scene.add(particles,ring,wind);
+  // Салют: залпы в небе впереди. Каждый — шар искр, который раскрывается и гаснет.
+  const shells=[];
+  const SALUTE=[[0x22e6dc,0xffffff],[0xffc931,0xfff3b0],[0xff5d73,0xffd0d6],[0x6db4ff,0xffffff]];
+  function fireworks(st,n=5){
+    if(reduced.matches)return;
+    for(let i=0;i<n;i++)shells.push({t:.1+i*.34,x:st.x*.5+(i%2?1:-1)*(2.2+(i*7%4)*.9),y:9.4+(i*5%3)*1.7,z:-19-(i%3)*2,c:SALUTE[i%SALUTE.length]});
+  }
+  function explode(q){
+    const n=quality>=2?16:34;
+    for(let i=0;i<n;i++){
+      const p=pool[cursor++%capacity], u=1-2*(i+.5)/n, a=i*2.39996, r=Math.sqrt(1-u*u), v=4.6+(i%3)*.5;
+      p.x=q.x;p.y=q.y;p.z=q.z;
+      p.vx=Math.cos(a)*r*v;p.vy=u*v+1.1;p.vz=Math.sin(a)*r*v*.5;
+      p.gravity=3.4;p.size=.21;p.stretch=2.2;p.far=true;
+      p.life=p.duration=.95+(i%5)*.09;
+      p.color.setHex(q.c[i%4?0:1]);
+    }
+  }
   function reset(){
     for(const p of pool)p.life=0;
+    shells.length=0;
     particles.visible=ring.visible=wind.visible=false;
     rush=ringLife=clock=0;
   }
@@ -69,7 +88,7 @@ export function createRunFx(scene, camera) {
     if(reduced.matches)return;
     const count=quality>=2?14:30;
     for(let i=0;i<count;i++){
-      const p=pool[cursor++%capacity], side=i%2?1:-1;
+      const p=pool[cursor++%capacity], side=i%2?1:-1; p.far=false;
       const k=(i*.618034)%1;
       p.x=st.x+side*(2.55+k*.65);
       p.y=.3+k*.65;
@@ -89,6 +108,7 @@ export function createRunFx(scene, camera) {
     quality=level;
     clock+=dt;
     let count=0;
+    for(let i=shells.length-1;i>=0;i--)if((shells[i].t-=dt)<=0)explode(shells.splice(i,1)[0]);
     for(const p of pool){
       if(p.life<=0)continue;
       p.life-=dt;
@@ -96,7 +116,7 @@ export function createRunFx(scene, camera) {
       p.x+=p.vx*dt;
       p.vy-=dt*p.gravity;
       p.y+=p.vy*dt;
-      p.z+=(p.vz+speed*.42)*dt;
+      p.z+=(p.vz+(p.far?0:speed*.42))*dt;
       const r=p.size*Math.sqrt(p.life/p.duration);
       dummy.position.set(p.x,p.y,p.z);
       dummy.rotation.set(0,clock*5,-Math.atan2(p.vx,p.vy));
@@ -140,5 +160,5 @@ export function createRunFx(scene, camera) {
     }
     pos.needsUpdate=true;
   }
-  return {reset,burst,celebrate,update};
+  return {reset,burst,celebrate,fireworks,update};
 }

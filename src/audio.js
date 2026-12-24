@@ -367,6 +367,12 @@ export const audio = {
     const t = ctx.currentTime, tune = [NOTE.D4, NOTE.D4, NOTE.F4, NOTE.G4, NOTE.A4, NOTE.G4, NOTE.F4, NOTE.G4, NOTE.D4, NOTE.D4];
     tune.forEach((n, i) => { const at = t + i * .17; playBuf(pluckBuffer(hz(n), .7, .6), at, .3, sfxBus); playBuf(pluckBuffer(hz(NOTE.D3), .6, .5), at + .012, i % 2 ? .1 : .2, sfxBus); });
   },
+  // машина просвистела рядом
+  whoosh() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    noise(t, .26, { scrape: true, vol: .42, freq: 1700, to: 380, q: .7 });
+  },
   // асық об асық: сухие щелчки кости
   asyk(hits = 1) {
     if (!ctx || paused || !enabled) return;

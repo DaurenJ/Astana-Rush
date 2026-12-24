@@ -247,6 +247,9 @@ const KK = {
 };
 
 const EN = {
+  'Чуть не задел!': 'Close call!',
+  'Сальто!': 'Flip!',
+  'Трюк!': 'Bag trick!',
   'Асық! Собери три — и бросай': 'Asyk! Collect three, then throw',
   'Асық ату! Встань напротив круга': 'Asyk throw! Line up with the circle',
   'Асық! Бесеуі де! +{0} · +{1} с': 'Asyk! All five! +{0} · +{1} s',

@@ -226,3 +226,10 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #asyk i{width:20px;height:13px;border-radius:7px 7px 5px 5px;background:#08244499;border:2px solid #ffffff8c;box-sizing:border-box}
 #asyk i.on{background:#ffc928;border-color:#fff3c4}
 #game:is(.menu) #asyk,#game:has(#over:not([hidden])) #asyk{display:none}
+
+/* уворот и трюк: короткая надпись над курьером, без плашки */
+#thrill{position:absolute;left:50%;top:47%;transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:3;white-space:nowrap;font-weight:900;font-size:19px;color:#ffe15a;text-shadow:0 2px 0 #06223c,0 0 8px #06223ccc}
+#thrill.pop{animation:thrill .95s ease-out}
+@keyframes thrill{0%{opacity:0;transform:translate(-50%,16px) scale(.7)}16%{opacity:1;transform:translate(-50%,0) scale(1.12)}30%{transform:translate(-50%,-3px) scale(1)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
+#game.menu #thrill,#game:has(#over:not([hidden])) #thrill,#game:has(#revive:not([hidden])) #thrill{display:none}
+@media(prefers-reduced-motion:reduce){#thrill.pop{animation:none;opacity:1}}

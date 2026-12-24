@@ -568,6 +568,51 @@ const cue=hud.dvHint, cueArrow=cue.querySelector('b'), cueText=cue.querySelector
 const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
+// Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
+const thrill={left:0,chain:0,slowT:0,node:null,
+  slow(real){
+    if(this.slowT<=0 || state!=='run')return 1;
+    this.slowT-=real;
+    return .5;                                  // миг замедления при увороте
+  },
+  reset(){this.left=this.chain=this.slowT=0;this.node?.classList.remove('pop');},
+  pay(label,base){
+    this.chain=this.left>0?Math.min(5,this.chain+1):1;this.left=7;
+    const sum=base*this.chain;
+    finds+=sum;updateEarn(true);audio.coin(3+this.chain*2);
+    if(!this.node){this.node=document.createElement('div');this.node.id='thrill';this.node.setAttribute('aria-hidden','true');$('game').append(this.node);}
+    this.node.textContent=label+' +'+money(sum)+(this.chain>1?' ×'+this.chain:'');
+    replay(this.node,'pop');
+  }};
+const NEAR_TYPES=['car','bus','truck','limo','wcar','plow','sweeper','police','govcar'];
+function updateThrill(dt){
+  const st=player.st;
+  thrill.left=Math.max(0,thrill.left-dt);
+  if(state!=='run'){st.trickDone='';return;}
+  if(st.trickDone){
+    thrill.pay(t(st.trickDone==='bag'?'Трюк!':'Сальто!'),300);
+    st.trickDone='';
+  }
+  if(dv.phase!=='idle' || railUntil || ghostT>0)return;
+  for(const o of track.obstacles){
+    if(!NEAR_TYPES.includes(o.type) || o.nearPaid)continue;
+    const front=o.s-st.distance;
+    if(front>14 || front+o.p.len<-.6){if(front+o.p.len<-3)o.danger=0;continue;}
+    const gap=Math.abs(o.x-st.x)-o.p.w/2-.2;
+    const closing=Math.max(3,speed+(o.k?o.k*speed:o.v||0));
+    // был на пути машины меньше чем за треть секунды до удара…
+    if(gap<0 && front>0 && front<closing*.34 && st.y<o.p.y1-.35){o.danger=st.distance;continue;}
+    // …и всё-таки ушёл вбок
+    if(o.danger && gap>.05 && front<.4 && !st.air && st.stumbleT<=0){
+      o.nearPaid=true;
+      st.nearT=.42;st.nearSide=Math.sign(st.x-o.x)||1;
+      if(!corner.reduced.matches)thrill.slowT=.2;
+      audio.whoosh?.();
+      thrill.pay(t('Чуть не задел!'),500);
+      break;
+    }
+  }
+}
 // Асық ату: бросок сам, когда курьер подбежал к кругу; важно выбрать полосу.
 let asyks = 0;
 const ASYK_PAY = 5000, ASYK_TIME = 5, SARQYT_PAY = 5000;
@@ -1121,7 +1166,7 @@ function restart() {
 function resetRun() {
   if (shop.open || settings.open_) return;
   hud.over.hidden = true;
-  asyks=0; renderAsyks(); dv.sarqyt=false;
+  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset();
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;
@@ -1481,7 +1526,7 @@ function checkCarPass(o, st, pace, slow) {
 function step(real) {
   // бауырсақ: медленнее идут только часы (забег и срочный заказ); герой и машины — в обычном темпе,
   // иначе встречи с машинами сместятся и свободный проход может закрыться
-  const dt = real, clockDt = real * slowTime.tick(real, state === 'run');
+  const dt = real * thrill.slow(real), clockDt = real * slowTime.tick(real, state === 'run');
   if (slowTime.ended) audio.slowOff();
   const locked=state!=='run' || dv.phase==='hand' || (dv.phase==='corner' && dv.t<CORNER_TIME*.82);
   if(locked){input.clear();crossingRequest=null;}
@@ -1571,6 +1616,7 @@ function step(real) {
   const fromD=player.st.distance, fromX=player.st.x, fromY=player.st.y;
   player.st.underDeck=avenue.classic && !railUntil && !railGrace &&
     xStreet<-3 && xStreet>-10 && (landmarks.lrtAt(fromD)||landmarks.lrtAt(fromD-25));
+  player.st.storm=weather.blizzard;
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   ghost.tick(real,player.st,speed,state==='run' && !tut.active,dv.phase!=='hand' && dv.phase!=='corner' && perf.level<3);
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
@@ -1639,6 +1685,7 @@ function step(real) {
     if(falling){falling.warned=true;tip('case',t('💼 Чемодан с деньгами падает с крыши!'));}
   }
   updateAsyk();
+  updateThrill(dt);
   if (state === 'run') {
     const hb = player.hitbox();
     if(player.st.laneT===1 || player.st.lane!==player.st.prevLane)rebound=null;

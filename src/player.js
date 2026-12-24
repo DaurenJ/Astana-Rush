@@ -208,10 +208,12 @@ export function createPlayer(scene) {
     // кумыс: wings — осталось секунд; airJump — второй прыжок потрачен; gliding — летит на крыльях;
     // flap — событие взмаха для звука; wingsHold — крылья сложены (передача заказа, поворот)
     wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false,
+    trick: null, trickDone: '', nearT: 0, nearSide: 1, storm: 0,   // трюк в прыжке, уворот вплотную, сила бурана
   };
   const g = 8 * CFG.jumpHeight / (CFG.jumpTime * CFG.jumpTime);
   const v0 = 4 * CFG.jumpHeight / CFG.jumpTime;
 
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const motion={};
   function resetMotion(){
     selectRide(false);
@@ -220,6 +222,24 @@ export function createPlayer(scene) {
   }
   resetMotion();
 
+  // Трюк — только картинка: траектория прыжка и столкновения прежние. С крыши — сальто,
+  // на крыльях — подброс сумки. Успевает закончиться до приземления даже на соседнюю крышу.
+  let trickTurn=0;
+  function startTrick(){
+    st.trick=null;
+    if(st.railX!=null || st.scooter>0 || st.underDeck || reducedMotion.matches)return;
+    const high=st.ground>1.05, winged=st.wings>0 || st.energy>0;
+    if(!(high || winged) || Math.random()>(winged ? .4 : .7))return;
+    const kind=winged ? 'bag' : ['flip','back','bag'][trickTurn++%3];
+    st.trick={kind,t:0,dur:winged ? .8 : .5};
+  }
+  function tickTrick(dt){
+    if(!st.trick)return;
+    if(st.dead || st.stumbleT>0 || st.railX!=null){st.trick=null;return;}
+    // приземлился или бросился вниз раньше — быстро докручиваем
+    st.trick.t=Math.min(1,st.trick.t+dt/st.trick.dur*(!st.air||st.dropping ? 3.5 : 1));
+    if(st.trick.t>=1 && !st.air){st.trickDone=st.trick.kind;st.trick=null;}
+  }
   function act(a) {
     if (st.dead) return;
     if (a === 'left' || a === 'right') {
@@ -245,6 +265,7 @@ export function createPlayer(scene) {
         st.air = true; st.vy = v0 * (hi ? 1.58 : 1); st.dropping = false;   // высокий прыжок ≈ 5 м, как раньше
         gesture.variant=(gesture.variant+1)%3;
         motion.launch=st.vy;
+        startTrick();
         if (hi) st.superJump = true;
         st.airJump = false;
       } else if (st.wings > 0 && !st.airJump && st.railX == null) {
@@ -319,6 +340,8 @@ export function createPlayer(scene) {
         if (st.slideAfterLand) { st.slideT = CFG.slideTime; st.slideAfterLand = false; }
       }
     }
+    tickTrick(dt);
+    st.nearT=Math.max(0,st.nearT-dt);
     // подкат
     if (st.slideT > 0) st.slideT = Math.max(0, st.slideT - dt);
     if (st.giveT > 0) st.giveT = Math.max(0, st.giveT - dt);
@@ -618,7 +641,6 @@ export function createPlayer(scene) {
   const balanceAxis=new THREE.Vector3(), parentQ=new THREE.Quaternion(), deltaQ=new THREE.Quaternion();
   const foreL=new THREE.Quaternion(),foreR=new THREE.Quaternion();
   const leftBase=new THREE.Quaternion(), rightBase=new THREE.Quaternion();
-  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   function balanceArm(arm,base,angle){
     base.copy(arm.quaternion);
     arm.parent.getWorldQuaternion(parentQ);
@@ -635,7 +657,7 @@ export function createPlayer(scene) {
   }
   // Визуальные реакции не меняют положение игрока, опору и область столкновений.
   const gesture={};
-  const restGesture={bus:0,dodge:0,wind:0,strap:0,quiet:0,strapAge:2,
+  const restGesture={storm:0,shield:0,stormAge:0,bus:0,dodge:0,wind:0,strap:0,quiet:0,strapAge:2,
       variant:0,vault:0,hoodY:0,hoodZ:0,hand:1,windAge:0};
   function clearGesture(){Object.assign(gesture,restGesture);}
   clearGesture();
@@ -687,6 +709,12 @@ export function createPlayer(scene) {
     if(!calm)a.strapAge=Math.max(a.strapAge,1);
     const adjust=smooth(a.strapAge,0,.25)*(1-smooth(a.strapAge,.55,.88));
     a.strap+=(adjust-a.strap)*gain;
+    // Буран: идёт, наклонившись навстречу снегу, и время от времени закрывает лицо рукой.
+    const blow=st.air || roof ? 0 : st.storm;
+    a.storm+=(blow-a.storm)*(1-Math.exp(-dt*5));
+    a.stormAge=blow>.2 ? a.stormAge+dt : 0;
+    const cover=blow>.2 && !avoid && a.stormAge%5.2<3 ? 1 : 0;
+    a.shield+=(cover-a.shield)*(1-Math.exp(-dt*9));
     a.wind+=((gust && !st.air && !roof && !avoid && a.windAge<1.65?1:0)-a.wind)*gain;
   }
 
@@ -700,12 +728,19 @@ export function createPlayer(scene) {
     const a=gesture;
     const arc=st.air && !st.dropping ? st.wJump*(1-flight*flight)*(1-a.vault) : 0;
     const twist=(a.variant===1?1:a.variant===2?-1:0)*arc;
-    h.rotation.y+=twist*.21+a.dodge*.29;
-    r.Spine[0].rotateZ(a.dodge*.24);
+    // проскочил вплотную: плечо и корпус резко уходят от машины
+    const near=st.nearT>0 ? Math.sin(Math.PI*Math.min(1,(.42-st.nearT)/.42)) : 0, dodge=a.dodge+st.nearSide*near*1.15;
+    h.rotation.y+=twist*.21+dodge*.29;
+    r.Spine[0].rotateZ(dodge*.24);
+    if(a.storm>.01){
+      r.Spine[0].rotateX(.2*a.storm);r.Spine1[0].rotateX(.1*a.storm);
+      r.Spine[0].rotateZ(-.05*a.storm);
+      if(hero.head)hero.head.rotateX(.12*a.storm);
+    }
     r.Spine1[0].rotateY(twist*.16);
-    const spread=.23*st.wJump*(1-Math.abs(flight))+.11*motion.compression+.12*st.wSlide+.85*a.bus;
+    const spread=.5*near+.23*st.wJump*(1-Math.abs(flight))+.11*motion.compression+.12*st.wSlide+.85*a.bus;
     const side=.27*motion.steer+.09*motion.shoulder+twist*.32;
-    if(spread+Math.abs(side)+a.wind+a.strap+a.vault<.002)return;
+    if(spread+Math.abs(side)+a.wind+a.shield+a.strap+a.vault<.002)return;
     balanceArm(r.LeftArm[0],leftBase,-spread-Math.max(0,side));
     balanceArm(r.RightArm[0],rightBase,spread+Math.max(0,-side));
     foreL.copy(r.LeftForeArm[0].quaternion);foreR.copy(r.RightForeArm[0].quaternion);
@@ -723,14 +758,32 @@ export function createPlayer(scene) {
       }
       reachPoint.set(st.x+.21*a.hand,a.hoodY+.065,a.hoodZ);
       reachHand(r,a.hand,v);
-    }else if(!st.air && a.wind>.01 && hero.head){
+    }else if(!st.air && Math.max(a.wind,a.shield)>.01 && hero.head){
       hero.head.getWorldPosition(reachPoint);
       reachPoint.x+=.085;reachPoint.y+=.18;reachPoint.z-=.115;
-      reachHand(r,1,a.wind);
+      reachHand(r,1,Math.max(a.wind,a.shield));
     }else if(!st.air && a.strap>.01){
       r.RightArm[0].getWorldPosition(reachPoint);
       reachPoint.x-=.07;reachPoint.y-=.1+.06*Math.sin(a.strapAge*8);reachPoint.z-=.14;
       reachHand(r,1,a.strap);
+    }
+  }
+
+  // Сальто вокруг центра тела (≈1 м над стопами), колени подтянуты к груди.
+  const tuckFoot=new THREE.Vector3(), tuckPole=new THREE.Vector3(), tuckQ=new THREE.Quaternion();
+  function flipPose(r,h){
+    const u=st.trick.t, turn=smooth(u,0,1)*Math.PI*2*(st.trick.kind==='back' ? 1 : -1), C=1.02;
+    const tuck=smooth(u,.04,.28)*(1-smooth(u,.72,.97));
+    h.rotation.x+=turn;
+    h.position.y+=C-C*Math.cos(turn);h.position.z-=C*Math.sin(turn);
+    h.updateWorldMatrix(true,true);
+    if(tuck<.02)return;
+    h.getWorldQuaternion(tuckQ);
+    for(let i=0;i<2;i++){
+      const key=i?'Right':'Left';
+      h.localToWorld(tuckFoot.set(i?.13:-.13,.62,-.2));
+      tuckPole.set(i?.15:-.15,.35,-1).applyQuaternion(tuckQ);
+      twoBone(r[key+'UpLeg'],r[key+'Leg'],r[key+'Foot'],tuckFoot,tuckPole,tuck);
     }
   }
 
@@ -763,6 +816,7 @@ export function createPlayer(scene) {
       absorbLanding(hit);
       if(!reducedMotion.matches)gesturePose(r,h,flight);
     }
+    if(r && st.trick && st.trick.kind!=='bag')flipPose(r,h);
     if(!heroDress) return;
     const bag=heroDress.bag, scale=heroDress.scale;
     const phase=hero.actions.run ? hero.actions.run.time/hero.actions.run.getClip().duration*2*Math.PI : 0;
@@ -774,6 +828,12 @@ export function createPlayer(scene) {
     motion.bob+=(.016*lift-.021*air-.036*hit-motion.bob)*f;
     bag.position.set(-motion.sway*scale,(.02+motion.bob)*scale,-heroDress.back*.01*scale);
     bag.rotation.set(.065*air-.10*hit-.026*lift,Math.PI+motion.sway*2.4,-motion.sway*4.1);
+    if(st.trick?.kind==='bag'){
+      // сумка взлетает над головой, делает оборот и возвращается на спину
+      const u=st.trick.t, arc=Math.sin(Math.PI*u);
+      bag.position.y+=arc*.95*scale;bag.position.z-=arc*.12*scale;
+      bag.rotation.y+=smooth(u,.05,.95)*Math.PI*2;bag.rotation.z+=Math.sin(Math.PI*2*u)*.35;
+    }
     if(hero.current==='give') takeFromBack(bag,scale,elapsed);
   }
 
@@ -981,7 +1041,7 @@ export function createPlayer(scene) {
     takeaway?.removeFromParent();
     takeaway=null;
     Object.assign(st, { railX:null, lane: 0, x: 0, fromX: 0, laneT: 1, y: 0, vy: 0, air: false, edgeTime: 0, dropping: false,
-      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
+      slideAfterLand: false, slideT: 0, scooter: 0, energy: 0, superJump: false, wings: 0, airJump: false, gliding: false, flap: false, wingsHold: false, trick: null, trickDone: '', nearT: 0, storm: 0, dead: false, wJump: 0, wSlide: 0, distance: 0, ground: 0, giveT: 0, stumbleT: 0, celebrate: false, tired: false });
     resetMotion();
     st.phase=0;
     m.root.rotation.set(0,0,0);

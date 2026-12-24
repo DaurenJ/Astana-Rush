@@ -571,7 +571,9 @@ const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
 // Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
 // Ускорение по двойному нажатию: короткий спринт, потом отдых.
-const SPRINT_TIME=2.5, SPRINT_REST=8, SPRINT_BOOST=1.35;
+const SPRINT_TIME=2, SPRINT_REST=8;
+// Рывок: почти вдвое быстрее; на больших скоростях прибавка не больше 14 м/с, чтобы успеть среагировать.
+const sprintBoost=v=>Math.min(.85,14/Math.max(1,v));
 let sprintT=0, sprintRest=0, sprintK=0, restShow=0;
 function startSprint(){
   if(state!=='run' || dv.phase!=='idle' || player.st.scooter>0 || player.st.stumbleT>0 || sprintT>0)return;
@@ -1602,9 +1604,9 @@ function step(real) {
     scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
     if (dv.phase !== 'idle' || player.st.scooter > 0 || player.st.stumbleT > 0) sprintT = 0;
     sprintT = Math.max(0, sprintT - dt); sprintRest = Math.max(0, sprintRest - dt); restShow = Math.max(0, restShow - dt);
-    sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 7 : 3));
+    sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 14 : 5));
     if (player.st.distance > 90 && player.st.distance < 110) tip('sprint', t('👆👆 Нажми дважды — ускорение'));
-    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4), (SPRINT_BOOST - 1) * sprintK) * (1 - scooterK));
+    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4), sprintBoost(speedAt(player.st.distance)) * sprintK) * (1 - scooterK));
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
@@ -1881,7 +1883,7 @@ function step(real) {
   runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK) : 0,perf.level);
   updateTreeBillboards(camera);
   // при ускорении обзор чуть шире — видно скорость
-  const fov = baseFov + (corner.reduced.matches || state !== 'run' ? 0 : 6 * sprintK);
+  const fov = baseFov + (corner.reduced.matches || state !== 'run' ? 0 : 13 * sprintK);
   if (Math.abs(camera.fov - fov) > .02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);
   updateCarSprites(camera);

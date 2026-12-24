@@ -234,7 +234,7 @@ track.setWinterCheck(() => weather.winter);
 track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
 const player = createPlayer(scene);
 player.setOutfit(outfitById(progress.outfit));   // образ из гардероба (модель — когда загрузится)
-const input = createInput(root);
+const input = createInput(root, () => startSprint());
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const rail = new THREE.Group();
@@ -570,6 +570,16 @@ const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
 // Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
+// Ускорение по двойному нажатию: короткий спринт, потом отдых.
+const SPRINT_TIME=2.5, SPRINT_REST=8, SPRINT_BOOST=1.35;
+let sprintT=0, sprintRest=0, sprintK=0, restShow=0;
+function startSprint(){
+  if(state!=='run' || dv.phase!=='idle' || player.st.scooter>0 || player.st.stumbleT>0 || sprintT>0)return;
+  if(sprintRest>0){restShow=1.1;return;}
+  sprintT=SPRINT_TIME;sprintRest=SPRINT_TIME+SPRINT_REST;
+  audio.whoosh();runFx.burst(player.st,'energy');
+  if(!corner.reduced.matches)try{navigator.vibrate?.(18);}catch{/* необязательная вибрация */}
+}
 let dashT=0;                                     // рывок после переката
 function dance(kind,sec){ player.st.dance=kind; player.st.danceT=Math.max(player.st.danceT,sec); }
 const thrill={left:0,chain:0,slowT:0,node:null,
@@ -896,6 +906,8 @@ function powerHud() {
   const parts = [];
   if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push((player.st.wings > 0 ? '🦅 ' : '⚡ ') + Math.ceil(player.st.energy));
+  if (sprintT > 0) parts.push('💨 ' + Math.ceil(sprintT));
+  else if (restShow > 0) parts.push(t('💨 через {0} с', Math.ceil(sprintRest)));
   if (slowTime.left > 0) parts.push('⏳ ' + Math.ceil(slowTime.left));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   const powerText = parts.join('   ');
@@ -1170,7 +1182,7 @@ function restart() {
 function resetRun() {
   if (shop.open || settings.open_) return;
   hud.over.hidden = true;
-  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=0;
+  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintRest=sprintK=restShow=0;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;railBend=railCrash=null;bendHint=false;
@@ -1220,6 +1232,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleSound();
 });
 
+var baseFov;
 function resize() {
   const safe = telegram?.viewport();
   const vw = safe?.width ?? innerWidth, vh = safe?.height ?? innerHeight;
@@ -1234,7 +1247,7 @@ function resize() {
   camera.aspect = W / H;
   // держим одинаковую ширину обзора дороги на любом экране
   const v = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(CFG.hfov / 2)) / camera.aspect);
-  camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 82);
+  camera.fov = baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 82);
   camera.updateProjectionMatrix();
   if (wasSized) { perf.resetClock(); last = performance.now(); }
 }
@@ -1587,7 +1600,11 @@ function step(real) {
     // плавный старт: разгон за первые ~0.8 с
     // самокат: плавный разгон до ×SCOOTER_BOOST и обратно
     scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
-    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + .2 * Math.min(1, dashT / .4) * (1 - scooterK));
+    if (dv.phase !== 'idle' || player.st.scooter > 0 || player.st.stumbleT > 0) sprintT = 0;
+    sprintT = Math.max(0, sprintT - dt); sprintRest = Math.max(0, sprintRest - dt); restShow = Math.max(0, restShow - dt);
+    sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 7 : 3));
+    if (player.st.distance > 90 && player.st.distance < 110) tip('sprint', t('👆👆 Нажми дважды — ускорение'));
+    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4), (SPRINT_BOOST - 1) * sprintK) * (1 - scooterK));
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);
@@ -1861,8 +1878,11 @@ function step(real) {
   const moving = state === 'run' && dv.phase === 'idle';
   // болтают, только когда на экране нет ничего важного
   streetTalk.update(dt,moving && !tut.active && !quiz.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
-  runFx.update(dt,moving ? speed : 0,moving ? scooterK : 0,perf.level);
+  runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK) : 0,perf.level);
   updateTreeBillboards(camera);
+  // при ускорении обзор чуть шире — видно скорость
+  const fov = baseFov + (corner.reduced.matches || state !== 'run' ? 0 : 6 * sprintK);
+  if (Math.abs(camera.fov - fov) > .02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);
   updateCarSprites(camera);
 }

@@ -1,7 +1,7 @@
 // Один жест — одно действие. Горизонтальные команды не задерживают прыжки.
 import { CFG } from './config.js';
 
-export function createInput(el) {
+export function createInput(el, onDouble = () => {}) {
   const queue = [];
   const lateral = a => a === 'left' || a === 'right';
   let sx=0, sy=0, id=null, fired=false, jumpLeft=0;
@@ -31,6 +31,7 @@ export function createInput(el) {
     ArrowUp:'jump',KeyW:'jump',Space:'jump',ArrowDown:'slide',KeyS:'slide'
   };
   addEventListener('keydown',e=>{
+    if((e.code==='ShiftLeft'||e.code==='ShiftRight') && !e.repeat && !e.target.closest?.('input,textarea')){onDouble();return;}
     const a=keys[e.code];
     if(!a || e.target.closest?.('input,textarea,select,[contenteditable=true]') ||
        (e.code==='Space' && e.target.closest?.('button')))return;
@@ -38,10 +39,11 @@ export function createInput(el) {
     if(!e.repeat)push(a);
   });
 
-  let threshold=CFG.swipeMin;
+  // Двойное касание: два коротких нажатия почти в одном месте, без движения пальца.
+  let threshold=CFG.swipeMin, downT=0, tapT=-1e9, tapX=0, tapY=0;
   el.addEventListener('pointerdown',e=>{
     if(id!==null || !e.isPrimary || e.button!==0 || e.target.closest('button,input,textarea,select'))return;
-    id=e.pointerId; sx=e.clientX; sy=e.clientY; fired=false;
+    id=e.pointerId; sx=e.clientX; sy=e.clientY; fired=false; downT=e.timeStamp;
     threshold=Math.max(16,Math.min(CFG.swipeMin,el.clientWidth*.056));
     el.setPointerCapture?.(id);
     e.preventDefault();
@@ -61,6 +63,9 @@ export function createInput(el) {
     if(id!==e.pointerId)return;
     read(e,true);
     id=null;
+    if(fired || e.timeStamp-downT>350){tapT=-1e9;return;}
+    if(e.timeStamp-tapT<420 && Math.hypot(sx-tapX,sy-tapY)<90){tapT=-1e9;onDouble();}
+    else{tapT=e.timeStamp;tapX=sx;tapY=sy;}
   });
   const cancel=e=>{if(id===e.pointerId)id=null;};
   el.addEventListener('pointercancel',cancel);

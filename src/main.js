@@ -570,15 +570,14 @@ const cueMeters=cue.querySelector('strong'), cueBar=cue.querySelector('i');
 const clockBar=$('clockRail').firstElementChild;
 let displaySeconds=-1;
 // Азарт: проскочил в последний миг мимо машины или приземлил трюк — деньги и серия до ×5.
-// Ускорение по двойному нажатию: короткий спринт, потом отдых.
-const SPRINT_TIME=2, SPRINT_REST=8;
+// Ускорение по двойному нажатию: без перезарядки. Нажал ещё раз на бегу — отсчёт начинается заново.
+const SPRINT_TIME=2;
 // Рывок: почти вдвое быстрее; на больших скоростях прибавка не больше 14 м/с, чтобы успеть среагировать.
 const sprintBoost=v=>Math.min(.85,14/Math.max(1,v));
-let sprintT=0, sprintRest=0, sprintK=0, restShow=0;
+let sprintT=0, sprintK=0;
 function startSprint(){
-  if(state!=='run' || dv.phase!=='idle' || player.st.scooter>0 || player.st.stumbleT>0 || sprintT>0)return;
-  if(sprintRest>0){restShow=1.1;return;}
-  sprintT=SPRINT_TIME;sprintRest=SPRINT_TIME+SPRINT_REST;
+  if(state!=='run' || dv.phase!=='idle' || player.st.scooter>0 || player.st.stumbleT>0)return;
+  sprintT=SPRINT_TIME;
   audio.whoosh();runFx.burst(player.st,'energy');
   if(!corner.reduced.matches)try{navigator.vibrate?.(18);}catch{/* необязательная вибрация */}
 }
@@ -909,7 +908,6 @@ function powerHud() {
   if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
   if (player.st.energy > 0) parts.push((player.st.wings > 0 ? '🦅 ' : '⚡ ') + Math.ceil(player.st.energy));
   if (sprintT > 0) parts.push('💨 ' + Math.ceil(sprintT));
-  else if (restShow > 0) parts.push(t('💨 через {0} с', Math.ceil(sprintRest)));
   if (slowTime.left > 0) parts.push('⏳ ' + Math.ceil(slowTime.left));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
   const powerText = parts.join('   ');
@@ -1184,7 +1182,7 @@ function restart() {
 function resetRun() {
   if (shop.open || settings.open_) return;
   hud.over.hidden = true;
-  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintRest=sprintK=restShow=0;
+  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintK=0;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;railBend=railCrash=null;bendHint=false;
@@ -1603,8 +1601,9 @@ function step(real) {
     // самокат: плавный разгон до ×SCOOTER_BOOST и обратно
     scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
     if (dv.phase !== 'idle' || player.st.scooter > 0 || player.st.stumbleT > 0) sprintT = 0;
-    sprintT = Math.max(0, sprintT - dt); sprintRest = Math.max(0, sprintRest - dt); restShow = Math.max(0, restShow - dt);
+    sprintT = Math.max(0, sprintT - dt);
     sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 14 : 5));
+    player.st.sprint = sprintK;                    // поза «руки назад»
     if (player.st.distance > 90 && player.st.distance < 110) tip('sprint', t('👆👆 Нажми дважды — ускорение'));
     speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4), sprintBoost(speedAt(player.st.distance)) * sprintK) * (1 - scooterK));
     dashT = Math.max(0, dashT - dt);

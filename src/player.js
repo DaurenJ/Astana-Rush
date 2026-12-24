@@ -847,6 +847,20 @@ export function createPlayer(scene) {
     }
   }
 
+  // Ускорение: бег как в «Наруто» — корпус вперёд, прямые руки назад.
+  function sprintPose(r,h,w){
+    r.Spine[0].rotateX(.34*w);r.Spine1[0].rotateX(.14*w);
+    if(hero.head)hero.head.rotateX(-.34*w);
+    h.updateWorldMatrix(true,true);
+    h.getWorldQuaternion(tuckQ);
+    for(let i=0;i<2;i++){
+      const key=i?'Right':'Left', s=i?1:-1;
+      h.localToWorld(reachPoint.set(s*.62,1.22,1));
+      elbow.set(s*.6,1,0).applyQuaternion(tuckQ);
+      twoBone(r[key+'Arm'],r[key+'ForeArm'],r[key+'Hand'],reachPoint,elbow,w);
+    }
+  }
+
   function followMotion(dt,speed) {
     const h=hero.holder, r=hero.rig;
     const active=['run','walk','jump'].includes(hero.current) && hero.ride<.01;
@@ -875,6 +889,7 @@ export function createPlayer(scene) {
       }
       absorbLanding(hit);
       if(!reducedMotion.matches)gesturePose(r,h,flight);
+      if(run && st.sprint>.02)sprintPose(r,h,smooth(st.sprint,0,.8)*(1-gesture.dance)*(1-gesture.vault));
     }
     if(r && st.trick && st.trick.kind!=='bag')flipPose(r,h);
     if(r && st.rollT>0)rollPose(r,h);

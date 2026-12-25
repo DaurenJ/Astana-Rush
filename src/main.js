@@ -585,8 +585,10 @@ const SPRINT_TIME=2;
 // Рывок: почти вдвое быстрее; на больших скоростях прибавка не больше 14 м/с, чтобы успеть среагировать.
 const sprintBoost=v=>Math.min(.85,14/Math.max(1,v));
 let sprintT=0, sprintK=0;
+// Нельзя только пока курьер стоит у прилавка, сворачивает за угол или споткнулся.
+const canSprint=()=>dv.phase!=='hand' && dv.phase!=='corner' && player.st.stumbleT<=0;
 function startSprint(time=SPRINT_TIME){
-  if(state!=='run' || dv.phase!=='idle' || player.st.stumbleT>0)return;
+  if(state!=='run' || !canSprint())return;
   sprintT=Math.max(sprintT,time);
   audio.whoosh();runFx.burst(player.st,'energy');
   if(!corner.reduced.matches)try{navigator.vibrate?.(18);}catch{/* необязательная вибрация */}
@@ -1668,16 +1670,19 @@ function step(real) {
     // плавный старт: разгон за первые ~0.8 с
     // самокат: плавный разгон до ×SCOOTER_BOOST и обратно
     scooterK += ((player.st.scooter > 0 ? 1 : 0) - scooterK) * Math.min(1, dt * 3);
-    if (dv.phase !== 'idle' || player.st.stumbleT > 0) sprintT = 0;
+    if (!canSprint()) sprintT = 0;
     // держит палец — бежит с ускорением, пока не отпустит
-    if (input.holding && dv.phase === 'idle' && player.st.stumbleT <= 0) {
+    if (input.holding && canSprint()) {
       if (sprintT <= 0) startSprint(.3); else sprintT = Math.max(sprintT, .3);
     }
     sprintT = Math.max(0, sprintT - dt);
     sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 14 : 5));
     player.st.sprint = sprintK;                    // поза «руки назад»
-    if (player.st.distance > 90 && player.st.distance < 110) tip('sprint', t('👆 Держи палец — ускорение'));
-    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
+    if (tut.sprint(dt, player.st.distance, input.holding && sprintK > .5, canSprint())) audio.coin(10);
+    // последние метры до прилавка рывок плавно гаснет, чтобы не проскочить; по дороге мимо — не гаснет
+    const toCounter = dv.phase === 'approach' && player.st.lane === (dv.left ? avenue.leftWalk : WALK)
+      ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;
+    speed = speedAt(player.st.distance) * dv.slow * Math.min(1, 0.15 + runT / 0.8) * (1 + (SCOOTER_BOOST - 1) * scooterK) * (1 + Math.max(.2 * Math.min(1, dashT / .4) * (1 - scooterK), sprintBoost(speedAt(player.st.distance)) * sprintK * toCounter * (1 - .5 * scooterK)));   // на велосипеде и самокате рывок вдвое мягче: они и так быстрее
     dashT = Math.max(0, dashT - dt);
     if (player.st.scooter > 0) {
       player.st.scooter = Math.max(0, player.st.scooter - dt);

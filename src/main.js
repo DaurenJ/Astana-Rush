@@ -49,7 +49,6 @@ if (NEW_YEAR) document.getElementById('nyBadge').hidden = false;
 import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { createSlowTime } from './slowTime.js';
-import { createGhost } from './ghost.js';
 import { createNotices } from './notices.js';
 import { ASYK_NEED } from './asyk.js';
 import { createRevive } from './revive.js';
@@ -249,7 +248,7 @@ skipHiddenTransforms(rail);
 scene.add(rail);
 const lrt = createLRT(rail);
 const runFx = createRunFx(scene,camera);
-const ghost = createGhost(scene);               // призрак самого длинного забега
+try { localStorage.removeItem('astanaRush.ghost.v1'); } catch { /* */ }   // запись убранного призрака
 const slowTime = createSlowTime(root);          // бауырсақ замедляет время
 const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD ENERGY
 
@@ -350,7 +349,6 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
     setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
     // Фиксируем исходную позу до поворота героя и добавления рюкзака.
     const rest=cloneRig(g.scene);
-    ghost.setModel(rest, g.animations);
     player.setHero(g);
     loadDone();
     workerGltf.then(w => {
@@ -439,7 +437,7 @@ function newRunProgress() {
   finds=fines=solved=0;revived=false;reviveCost=0;reviveGhost=false;renderWord();cityHumor.reset();streetTalk.reset();
   speedView=bankView=landingDip=0;
   jamWarned=-1;announcedHardStage=0;announcedOncoming=false;announcedTaxi=false;
-  perf.beginRun();ghost.start();tally.start();
+  perf.beginRun();tally.start();
   hud.best.style.color='';
   hud.best.textContent=best+' '+t('м');
   runFx.reset();
@@ -1093,7 +1091,7 @@ function gameOver() {
   if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
   if(summary && extras.passport.fresh)summary.innerHTML+=(summary.innerHTML?'<br>':'')+t('Паспорт: новых мест {0} · всего {1} из {2}',extras.passport.fresh,extras.passport.count,extras.passport.total);
   const dist = Math.floor(player.st.distance);
-  ghost.finish(dist);tally.finish(dist);
+  tally.finish(dist);
   const record = dist > best;
   const gap=$('recordGap');
   const goal=best;
@@ -1738,7 +1736,6 @@ function step(real) {
     (xStreet<-3 && xStreet>-10 && (landmarks.lrtAt(fromD)||landmarks.lrtAt(fromD-25)) || !!landmarks.turnNear(fromD,32));
   player.st.storm=weather.blizzard;
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
-  ghost.tick(real,player.st,speed,state==='run' && !tut.active,dv.phase!=='hand' && dv.phase!=='corner' && perf.level<3);
   // пробежал свой рекорд — қара жорға
   if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);runFx.fireworks(player.st,6);}
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
@@ -2051,13 +2048,11 @@ function renderFrame(now) {
       hud.best.textContent=(remaining>0?'↗ '+remaining:'+'+(meters-best))+' '+t('м');
       hud.best.setAttribute('aria-label',remaining>0?t('До нового рекорда {0} м',remaining):t('Новый рекорд!'));
     } else if(state==='run'){
-      // отрыв от призрака: + впереди него, − позади
-      const gap=ghost.gap===null?null:Math.round(ghost.gap);
-      const text=gap===null ? best+' '+t('м') : '👻 '+(gap>=0?'+':'−')+Math.abs(gap)+' '+t('м');
+      const text=best+' '+t('м');
       if(hud.best.textContent!==text){
         hud.best.textContent=text;
-        hud.best.style.color=gap===null?'':gap>=0?'#65f3e0':'#ffde75';
-        hud.best.setAttribute('aria-label',gap===null?t('Рекорд {0} м',best):text);
+        hud.best.style.color='';
+        hud.best.setAttribute('aria-label',t('Рекорд {0} м',best));
       }
     }
   }
@@ -2100,7 +2095,7 @@ window.__game = debugMode ? {
   get snowballs(){return world.snowStats;},
   god: false,
   warm() { (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).all(); }, warmTick() { warmer?.tick('run', player.st.distance); },
-  slowTime, ghostRun: ghost, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
+  slowTime, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) drawScene(); },
 } : Object.freeze({
   get state(){return state;},

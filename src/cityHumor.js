@@ -87,108 +87,111 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
 
 // A single screen-space balloon follows an existing speaker. Independent
 // phrase selection keeps dialogue from changing the generated route.
+// Говорят как в жизни: казахский и русский в одной фразе; әже в сценке — чисто по-казахски.
 const chatter={
   // Третий элемент true — реплика по рации: 📻 в облачке и щелчок рации.
   rush:[
-    ['Срочно!', 'Urgent!'],
-    ['Планёрка через минуту!', 'Site meeting in a minute!'],
-    ['📻 Ты где?', '📻 Where are you?', true],
-    ['Прораб көрмесін!', 'Hope the boss doesn’t see me!'],
-    ['📻 Кран с Пиндодо пришёл. Игрушечный!', '📻 The Pinduoduo crane came. It’s a toy!', true],
+    ['Срочно керек!', 'Urgent!'],
+    ['Планёрка бір минуттан кейін!', 'Site meeting in a minute!'],
+    ['📻 Қайдасың, приём?', '📻 Where are you?', true],
+    ['Тихо, прораб көрмесін!', 'Hope the boss doesn’t see me!'],
+    ['📻 Пиндододан кран келді. Игрушечный!', '📻 The Pinduoduo crane came. It’s a toy!', true],
     ['📻 KFC', '📻 KFC', true],
-    ['Я на объект! А ты куда?', 'Off to the site! You?'],
+    ['Мен объектіге! А ты куда?', 'Off to the site! You?'],
     ['📻 Принято!', '📻 Copy that!', true],
-    ['Бетон келіп қалыпты!', 'Concrete is here already!']
+    ['Бетон келіп қалыпты, бегом!', 'Concrete is here already!']
   ],
   plans:[
     ['📻 Принято!', '📻 Copy that!', true],
-    ['Сдать вчера? Как обычно!', 'Due yesterday? As usual!'],
+    ['Кеше сдать керек пе? Как обычно!', 'Due yesterday? As usual!'],
     ['📻 KFC', '📻 KFC', true],
-    ['Сызба тағы өзгерді ме?', 'New drawings again?'],
-    ['Срочно!', 'Urgent!'],
-    ['Тут же стена была…', 'There was a wall here…'],
-    ['📻 Ты где?', '📻 Where are you?', true],
-    ['Астана ұйықтайды, мен жоқ!', 'Astana sleeps. I don’t!']
+    ['Чертёж тағы өзгерді ме?!', 'New drawings again?'],
+    ['Срочно керек!', 'Urgent!'],
+    ['Осы жерде стена была ғой…', 'There was a wall here…'],
+    ['📻 Қайдасың, приём?', '📻 Where are you?', true],
+    ['Астана ұйықтайды, а я — жоқ!', 'Astana sleeps. I don’t!']
   ],
   walk:[
-    ['Куда он так бежит?', 'Where’s he off to?'],
-    ['Пиндодо: ждал дрон, пришёл брелок!', 'Pinduoduo: ordered a drone, got a keychain!'],
+    ['Қара, куда он так бежит?', 'Where’s he off to?'],
+    ['Пиндодо: дрон күттім, пришёл брелок!', 'Pinduoduo: ordered a drone, got a keychain!'],
     ['Ауру ма өзі?!', 'Is he for real?!'],
-    ['Он что, пешком до EXPO?', 'All the way to EXPO?!'],
-    ['Пиндододан ба? Сілтемесін таста!', 'From Pinduoduo? Send me the link!'],
-    ['Жел қуып келе ме?', 'Is the wind chasing him?'],
-    ['Мой донер несёт!', 'That’s my doner!'],
-    ['Куртка с Пиндодо. Налезла на кота!', 'Pinduoduo jacket. Fits my cat!'],
-    ['Ой, мынау ұшты ғой!', 'Whoa, he’s flying!'],
-    ['Даже ветер отстал!', 'Even the wind gave up!'],
-    ['Карго қашан келеді?!', 'When is my cargo coming?!'],
-    ['Әй, бауырым, асықпа!', 'Easy there, bro!']
+    ['Мынау что, EXPO-ға пешком?', 'All the way to EXPO?!'],
+    ['Пиндододан ба? Ссылкасын скинь!', 'From Pinduoduo? Send me the link!'],
+    ['Оны ветер қуып келе ме?', 'Is the wind chasing him?'],
+    ['О, менің донерімді несёт!', 'That’s my doner!'],
+    ['Куртка Пиндододан. Мысыққа как раз!', 'Pinduoduo jacket. Fits my cat!'],
+    ['Ой, мынау вообще ұшты ғой!', 'Whoa, he’s flying!'],
+    ['Қарашы, даже жел отстал!', 'Even the wind gave up!'],
+    ['Карго қашан келеді вообще?!', 'When is my cargo coming?!'],
+    ['Братан, асықпа, успеешь!', 'Easy there, bro!'],
+    ['Давай, айналайын, жүгір!', 'Run, dear, run!'],
+    ['Короче, кеттік кофеге!', 'Anyway, let’s get coffee!']
   ],
   car:[
-    ['Шеф, до Хан Шатыра?', 'Need a lift?'],
-    ['Әй, жол бер!', 'Hey, make way!'],
-    ['Он меня обогнал?!', 'Did he just pass me?!'],
-    ['Чехлы с Пиндодо. Как кожа!', 'Pinduoduo seat covers. Almost leather!'],
+    ['Шеф, Хан Шатырға подвезти?', 'Need a lift?'],
+    ['Әй, жол бер, опаздываю!', 'Hey, make way!'],
+    ['Мынау мені обогнал ма?!', 'Did he just pass me?!'],
+    ['Чехлы Пиндододан. Тура кожа!', 'Pinduoduo seat covers. Almost leather!'],
     ['Бауырым, такси керек пе?', 'Need a taxi, bro?'],
-    ['Я тоже на заказ!', 'I’m on delivery too!'],
-    ['Жаяу тезірек қой!', 'Faster on foot!'],
-    ['Брат, по счётчику?', 'Want the meter on?'],
-    ['Мәссаған, жүйрік екен!', 'Wow, he’s quick!']
+    ['Мен тоже заказға барам!', 'I’m on delivery too!'],
+    ['Пробка ғой, жаяу быстрее!', 'Faster on foot!'],
+    ['Брат, счётчикпен барамыз ба?', 'Want the meter on?'],
+    ['Мәссаған, вот это скорость!', 'Wow, he’s quick!']
   ]
 };
 // Сценка раз за забег: девушка спрашивает слово, следующие прохожие гадают, әже отвечает верно.
 const FEMALE=['girl','woman','schoolgirl'];
 const scene=[
-  {who:FEMALE,line:['Как на казахском кочерга?','What’s “fire poker” in Kazakh?']},
-  {line:['Күптерме?','Kupterme?']},
-  {line:['Темір таяқ па?','Iron stick?']},
-  {line:['Білмеймін, әжемнен сұра!','No idea, ask my granny!'],not:['elder']},
+  {who:FEMALE,line:['Кочерга қазақша қалай будет?','What’s “fire poker” in Kazakh?']},
+  {line:['Күптерме, кажется?','Kupterme?']},
+  {line:['Может, темір таяқ?','Iron stick?']},
+  {line:['Без понятия, әжемнен сұра!','No idea, ask my granny!'],not:['elder']},
   {who:['elder'],line:['Көсеу ғой, айналайын!','It’s “köseu”, dear!'],spare:['Көсеу ғой!','It’s “köseu”!']}
 ];
 const replies={
   pizza:[
-    ['Опоздаешь — ты уволен!', 'Late again? You’re fired!'],
-    ['Пицца суымасын!', 'Keep that pizza hot!'],
-    ['Кусочек не трогай. Я считал!', 'Hands off! I counted the slices!']
+    ['Кешіксең — уволен!', 'Late again? You’re fired!'],
+    ['Пицца суымасын, давай бегом!', 'Keep that pizza hot!'],
+    ['Кусочекке тиіспе. Я считал!', 'Hands off! I counted the slices!']
   ],
   doner:[
-    ['Донер остынет — ты уволен!', 'Cold doner? You’re fired!'],
-    ['Ащы ма? Өзің жеп көрме!', 'Spicy? No taste tests!'],
-    ['Соус в пакете. Надеюсь…', 'Sauce is in the bag. I hope…']
+    ['Донер суыса — ты уволен!', 'Cold doner? You’re fired!'],
+    ['Острый ма? Өзің жеп көрме!', 'Spicy? No taste tests!'],
+    ['Соус пакетте. Надеюсь…', 'Sauce is in the bag. I hope…']
   ],
   seller:[
-    ['Опоздаешь — ты уволен!', 'Late again? You’re fired!'],
-    ['Желден де жылдам бол!', 'Outrun the wind!'],
-    ['Шеф сказал бегом. Буквально!', 'Boss said run. Literally!']
+    ['Кешіксең — уволен!', 'Late again? You’re fired!'],
+    ['Давай, желден де жылдам бол!', 'Outrun the wind!'],
+    ['Шеф айтты: бегом. Буквально!', 'Boss said run. Literally!']
   ],
   client:[
-    ['Ого, как быстро!', 'Wow, that was quick!'],
-    ['Так быстро? Точно не с Пиндодо!', 'So fast? Not from Pinduoduo, then!'],
-    ['Рақмет, бауырым!', 'Thanks, bro!'],
-    ['Думал, из Китая месяц ждать!', 'Thought I’d wait a month, like from China!'],
-    ['Я ещё тапки не надел!', 'I’m still barefoot!'],
-    ['Мәссаған, келіп қалдың ба?', 'You’re here already?!']
+    ['Ого, тез келдің, красавчик!', 'Wow, that was quick!'],
+    ['Так быстро? Пиндододан емес қой!', 'So fast? Not from Pinduoduo, then!'],
+    ['Рақмет, братан!', 'Thanks, bro!'],
+    ['Думал, Қытайдан бір ай күтем!', 'Thought I’d wait a month, like from China!'],
+    ['Ой, тапкимді ещё кимедім!', 'I’m still barefoot!'],
+    ['Мәссаған, уже келдің бе?', 'You’re here already?!']
   ],
   express:[
-    ['Ты что, на ракете?!', 'Did you take a rocket?!'],
-    ['Қытайдан да осылай келсе ғой!', 'If only China shipped this fast!'],
-    ['Желден де жылдамсың!', 'Faster than the wind!'],
-    ['Я только нажал «Заказать»!', 'I just hit “Order”!']
+    ['Сен что, ракетамен келдің бе?!', 'Did you take a rocket?!'],
+    ['Қытайдан да так быстро келсе ғой!', 'If only China shipped this fast!'],
+    ['Братан, желден де жылдамсың!', 'Faster than the wind!'],
+    ['Жаңа ғана нажал «Заказать»!', 'I just hit “Order”!']
   ],
   late:[
-    ['Вы что, с Китая доставляли?', 'Did you ship it from China?'],
-    ['Я уже второй чай допил!', 'Already finished my second tea!'],
-    ['Қытайдан жаяу келдің бе?', 'Did you walk here from China?'],
-    ['Карго с Пиндодо быстрее!', 'Pinduoduo cargo is faster!'],
-    ['Через Хоргос везли?', 'Did it go through Khorgos customs?'],
-    ['Қайда жүрсің, бауырым?', 'Where have you been, bro?'],
-    ['Ты через Алматы бежал?', 'Did you run via Almaty?']
+    ['Вы что, Қытайдан әкелдіңіз бе?', 'Did you ship it from China?'],
+    ['Екінші шайды уже допил!', 'Already finished my second tea!'],
+    ['Қытайдан пешком келдің бе?', 'Did you walk here from China?'],
+    ['Пиндодоның каргосы быстрее!', 'Pinduoduo cargo is faster!'],
+    ['Хоргос арқылы везли ма?', 'Did it go through Khorgos customs?'],
+    ['Қайда жүрсің, братан?', 'Where have you been, bro?'],
+    ['Ты Алматы арқылы келдің бе?', 'Did you run via Almaty?']
   ],
   miss:[
-    ['Эй, я здесь!', 'Hey, I’m here!'],
-    ['Заказ обратно в Китай поехал?', 'Is my order going back to China?'],
-    ['Әй, қайда кеттің?!', 'Hey, where are you going?!'],
-    ['А заказ сам дойдёт?', 'Is my order walking here?']
+    ['Әй, мен здесь!', 'Hey, I’m here!'],
+    ['Заказ обратно Қытайға кетті ме?', 'Is my order going back to China?'],
+    ['Әй, братан, қайда кеттің?!', 'Hey, where are you going?!'],
+    ['А заказ өзі дойдёт, иә?', 'Is my order walking here?']
   ]
 };
 export function createStreetTalk(node,point,english,onRadio){

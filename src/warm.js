@@ -15,7 +15,9 @@ function texturesOf(root) {
 
 export function createWarmer(renderer, scene, camera, landmarks, extra) {
   const objects = [], textures = [], sent = new WeakSet(), known = new WeakSet();
-  const places = landmarks.places().map((p) => ({ ...p, tex: texturesOf(p.obj), live: false }));
+  const wrap = (p) => ({ ...p, tex: texturesOf(p.obj), live: false });
+  const places = landmarks.places().map(wrap);
+  const common = new Set();
   let own = null, frame = 0, started = false;
 
   const enqueue = (o) => { if (!known.has(o)) { known.add(o); objects.push(o); } };
@@ -27,11 +29,21 @@ export function createWarmer(renderer, scene, camera, landmarks, extra) {
     for (const o of extra()) enqueue(o);
     for (const p of places) { known.add(p.obj); objects.push({ shaderOnly: p.obj }); }
     // текстуры, которые нужны только одному зданию: их можно выгружать
-    const count = new Map(), common = new Set();
     for (const c of scene.children) if (!owned.has(c)) for (const t of texturesOf(c)) common.add(t);
     for (const o of extra()) for (const t of texturesOf(o)) common.add(t);
+    ownTextures();
+  }
+  function ownTextures() {
+    const count = new Map();
     for (const p of places) for (const t of p.tex) count.set(t, (count.get(t) || 0) + 1);
     own = new Map(places.map((p) => [p, [...p.tex].filter((t) => count.get(t) === 1 && !common.has(t))]));
+  }
+  // города-гости достраиваются по ходу игры
+  function adopt() {
+    const all = landmarks.places();
+    if (all.length === places.length) return;
+    for (const a of all.slice(places.length)) { const p = wrap(a); places.push(p); known.add(p.obj); objects.push({ shaderOnly: p.obj }); }
+    ownTextures();
   }
   function sendTexture() {
     while (textures.length) {
@@ -51,6 +63,7 @@ export function createWarmer(renderer, scene, camera, landmarks, extra) {
     return true;
   }
   function follow(d) {
+    adopt();
     const need = landmarks.around(d - 260, d + 1000);
     for (const p of places) {
       const on = need.has(p.obj);

@@ -152,8 +152,8 @@ if(process.env.TELEGRAM_TEST){
 }
 if(process.env.NAME_TEST){
  assert(process.env.NORMAL,'use NORMAL=1');
- const html=await readFile(resolve(root,'index.html'),'utf8');
- assert.doesNotMatch(html,/id="(loadingTop|menuTop|pTop|oTop|oName|oRank)"/);
+ const {leaderboard}=await import('../src/leaderboard.js');
+ const nm=doc.getElementById('lbName'),btn=doc.getElementById('oName');
  const finish=id=>{
    for(const fn of doc.getElementById(id).handlers.click||[])fn();
    assert.equal(g.state,'run');
@@ -163,10 +163,20 @@ if(process.env.NAME_TEST){
    console.log('Finish',Math.floor(g.player.st.distance),'m');
  };
  finish('start');
- finish('again');
- assert(!nodes.has('lbName') && !nodes.has('oName'));
- assert(!storage.has('astanaRush.lb'));
- console.log('OK: no ranking controls, name prompt or score storage after two runs');
+ assert(!nm.hidden && !btn.hidden);
+ nm.querySelector('.skip').onclick();await Promise.resolve();
+ assert(nm.hidden && leaderboard.declined);
+ finish('again');assert(nm.hidden && !btn.hidden);
+ btn.onclick();assert(!nm.hidden);
+ nm.querySelector('input').value='   ';nm.querySelector('.close').onclick();assert(!nm.hidden);
+ nm.querySelector('input').value='Дәурен';nm.querySelector('.close').onclick();await Promise.resolve();
+ assert(nm.hidden && !leaderboard.declined && btn.textContent.includes('Дәурен'));
+ assert.equal(JSON.parse(storage.get('astanaRush.lb')).name,'Дәурен');
+ finish('again');assert(nm.hidden);btn.onclick();assert(!nm.hidden);
+ nm.querySelector('.skip').onclick();await Promise.resolve();assert(!leaderboard.declined);
+ btn.onclick();nm.querySelector('input').value='Алма';nm.querySelector('.close').onclick();await Promise.resolve();
+ assert.equal(leaderboard.name,'Алма');
+ console.log('OK: short runs, opt out, manual entry, validation, rename, offline save');
  process.exit(0);
 }
 if(process.env.NORMAL){

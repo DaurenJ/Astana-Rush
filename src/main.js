@@ -5,6 +5,7 @@ import { createInput } from './input.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
 import { updateActors } from './lod.js';
 import { createWarmer } from './warm.js';
+import { tally } from './tally.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
 import { createVehicleFx } from './vehicleFx.js';
@@ -40,6 +41,8 @@ import { lang, t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById, weatherOutfit } from './outfits.js';
 import { createSettings } from './settings.js';
 import { shareResult } from './share.js';
+import { leaderboard } from './leaderboard.js';
+import { createLeaderboardUI } from './lbui.js';
 import { NEW_YEAR } from './newyear.js';
 applyStatic();                                   // надписи страницы — на выбранном языке
 if (NEW_YEAR) document.getElementById('nyBadge').hidden = false;
@@ -114,40 +117,40 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 // кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
 // полоса на экране загрузки: считаем скачанные файлы
 THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgress?.(n / Math.max(total, 18));
+let heroLoad;                              // герой качается вместе с городом, ставится на место позже
+let showMenuDone; const menuShown = new Promise((r) => { showMenuDone = r; });
 let workerGltf = Promise.resolve(null);   // строитель у дорожных работ (см. ниже)
 {
   const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  heroLoad = ld.loadAsync('assets/hero.glb'); heroLoad.catch(() => {});   // ошибку разберёт блок героя
   const fleetReady=loadFleet(ld);
-  const [cars, people, trees, bait] = await Promise.allSettled([ld.loadAsync('assets/cars.glb'), ld.loadAsync('assets/people.glb'), ld.loadAsync('assets/trees.glb'), ld.loadAsync('assets/models/baiterek.glb')]);
-  if (bait.status === 'fulfilled') setLandmarkModels({ baiterek: bait.value.scene });   // Байтерек из Meshy
-  // Небольшие независимые наборы загружаются вместе с домами.
+  // Всё, без чего нет меню, качаем сразу и вместе: ждать группу за группой на телефоне дольше.
   const models = (names, set, prefix = '') => Promise.all(names.map(n =>
     ld.loadAsync('assets/models/' + prefix + n + '.glb')
       .then(g => set({ [n]: g.scene })).catch(e => console.warn(n, e))));
-  const cityReady = Promise.all([
-    models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
-    models(['loader','cone'], setWorkProps, 'k_'),
-    ld.loadAsync('assets/models/kiosk.glb').then(g => setKioskModel(g.scene)).catch(e => console.warn('kiosk', e))
-  ]);
-  // строитель у дорожных работ (Mixamo): движения берём у героя, когда он загрузится
-  workerGltf = ld.loadAsync('assets/people/worker.glb').catch((e) => { console.warn('worker', e); return null; });
-  // Загружаем деревья вместе с домами, не задерживая следующую группу.
+  const baseReady = Promise.allSettled(['cars', 'people', 'trees'].map(n => ld.loadAsync('assets/' + n + '.glb')));
   const treesReady = (async () => {
     const TN = ['spruce', 'pine', 'poplar', 'birch', 'elm', 'bare'];
     const got = await Promise.allSettled(TN.map((n) => ld.loadAsync('assets/models/t_' + n + '.glb')));
     if (got.every((r) => r.status === 'fulfilled')) setMeshyTrees(Object.fromEntries(TN.map((n, i) => [n, got[i].value.scene])));
   })();
-  await Promise.all([cityReady, treesReady]);
-  const landmarksReady = Promise.all(['akorda', 'hazrat', 'nuralem', 'kazakheli', 'pyramid'].map((n) =>
-    ld.loadAsync('assets/models/' + n + '.glb').then((g) => setLandmarkModels({ [n]: g.scene })).catch((e) => console.warn(n, e))));
-
-  // Упрощённые модели загружаются только при сбое основного набора.
-  const residents=await Promise.all(Object.keys(MESHY_PEOPLE).map(n=>
-    ld.loadAsync('assets/people/'+n+'.glb').then(g=>addMeshyPerson(n,g))
-      .catch(e=>{console.warn(n,e);return false;})));
-  if(residents.includes(false))await Promise.all(PEOPLE_FILES.map(n=>
-    ld.loadAsync('assets/people/'+n+'.glb').then(g=>addQuaterniusPerson(n,g)).catch(e=>console.warn(n,e))));
-  await Promise.all([fleetReady, landmarksReady]);
+  // Упрощённые модели людей загружаются только при сбое основного набора.
+  const residentsReady = (async () => {
+    const residents=await Promise.all(Object.keys(MESHY_PEOPLE).map(n=>
+      ld.loadAsync('assets/people/'+n+'.glb').then(g=>addMeshyPerson(n,g))
+        .catch(e=>{console.warn(n,e);return false;})));
+    if(residents.includes(false))await Promise.all(PEOPLE_FILES.map(n=>
+      ld.loadAsync('assets/people/'+n+'.glb').then(g=>addQuaterniusPerson(n,g)).catch(e=>console.warn(n,e))));
+  })();
+  await Promise.all([fleetReady, baseReady, treesReady, residentsReady,
+    models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
+    models(['loader','cone'], setWorkProps, 'k_'),
+    models(['baiterek', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'pyramid'], setLandmarkModels),   // достопримечательности из Meshy
+    ld.loadAsync('assets/models/kiosk.glb').then(g => setKioskModel(g.scene)).catch(e => console.warn('kiosk', e))
+  ]);
+  const [cars, people, trees] = await baseReady;
+  // Строитель у дорожных работ (Mixamo) в меню не виден: качаем после его показа. Движения берём у героя.
+  workerGltf = menuShown.then(() => ld.loadAsync('assets/people/worker.glb')).catch((e) => { console.warn('worker', e); return null; });
   if (cars.status === 'fulfilled') setCarModels(cars.value); else console.warn('cars.glb', cars.reason);
   if (people.status === 'fulfilled') setPeopleModel(people.value); else console.warn('people.glb', people.reason);
   if (trees.status === 'fulfilled') setTreeModels(trees.value); else console.warn('trees.glb', trees.reason);
@@ -343,7 +346,7 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
   const hl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // Декоративные модели не задерживают выход в меню.
   const police = hl.loadAsync('assets/models/police.glb').catch(() => null);
-  hl.loadAsync('assets/hero.glb').then(g => {
+  heroLoad.then(g => {
     setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
     // Фиксируем исходную позу до поворота героя и добавления рюкзака.
     const rest=cloneRig(g.scene);
@@ -436,7 +439,7 @@ function newRunProgress() {
   finds=fines=solved=0;revived=false;reviveCost=0;reviveGhost=false;renderWord();cityHumor.reset();streetTalk.reset();
   speedView=bankView=landingDip=0;
   jamWarned=-1;announcedHardStage=0;announcedOncoming=false;announcedTaxi=false;
-  perf.beginRun();ghost.start();
+  perf.beginRun();ghost.start();tally.start();
   hud.best.style.color='';
   hud.best.textContent=best+' '+t('м');
   runFx.reset();
@@ -450,6 +453,9 @@ const tut = createTutorial(root);   // подсказка управления �
 function startTutorial() { tut.start(); track.quiet = false; }
 setupInstall();
 // кнопки «как играть» больше нет: стрелки управления сами показываются в первых забегах
+const rankingEnabled = document.documentElement.dataset.leaderboard !== 'off';
+const lbui = rankingEnabled ? createLeaderboardUI(root) : { open_: false };
+if (rankingEnabled) for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 function updateMenuWallet() {
   const level = document.createElement('small');
@@ -472,7 +478,7 @@ function startGame() {
   try { beginRun(); if (state === 'run') telegram?.enterGame(); } catch (error) { boot.fail(error); }
 }
 function beginRun() {
-  if (shop.open || settings.open_) return;
+  if (shop.open || settings.open_ || lbui.open_) return;
   if (state !== 'menu') return;
   audio.unlock(); audio.click(); audio.music('run');
   selectRoad(0,randomRoad(true));
@@ -510,7 +516,7 @@ function quitToMenu() {
   returnToMenu();
 }
 function returnToMenu(){
-  if(state!=='over'||shop.open||settings.open_)return;
+  if(state!=='over'||shop.open||settings.open_||lbui.open_)return;
   restart();
   state = 'menu';
   telegram?.setPlaying(false);
@@ -524,6 +530,7 @@ $('toMenu').addEventListener('click',returnToMenu);
 hud.over.addEventListener('pointerdown',e=>e.stopPropagation());
 settings.mount($('pauseSet'));
 $('pHome').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); quitToMenu(); });
+if (rankingEnabled) $('pTop').addEventListener('click', (e) => { e.stopPropagation(); audio.click(); lbui.open(); });
 $('pauseBtn').addEventListener('click', () => setPause(true));
 $('resume').addEventListener('click', () => setPause(false));
 let timeLeft = CFG.timeStart, endReason = 'crash', wasOnTop = false;
@@ -1086,7 +1093,7 @@ function gameOver() {
   if(summary)summary.innerHTML=dv.count?th('Лучшая серия {0} · Срочные {1} · VIP {2}',dv.bestStreak,dv.expressDone,dv.vipDone):'';
   if(summary && extras.passport.fresh)summary.innerHTML+=(summary.innerHTML?'<br>':'')+t('Паспорт: новых мест {0} · всего {1} из {2}',extras.passport.fresh,extras.passport.count,extras.passport.total);
   const dist = Math.floor(player.st.distance);
-  ghost.finish(dist);
+  ghost.finish(dist);tally.finish(dist);
   const record = dist > best;
   const gap=$('recordGap');
   const goal=best;
@@ -1149,6 +1156,32 @@ function gameOver() {
   updateMenuWallet();
   lastResult = { dist, earned: money(dv.earned), deliv: dv.count, coins: track.coins, record };
   $('shareStatus').textContent='';
+  $('oRank').textContent = '';
+  const nameButton=$('oName');
+  nameButton.hidden=debugMode || !rankingEnabled;
+  if (rankingEnabled && !debugMode) {
+    leaderboard.record(dist, Math.max(0, dv.earned));
+    const epoch=runEpoch;
+    const current=()=>state==='over' && epoch===runEpoch;
+    const label=()=>{
+      nameButton.textContent=leaderboard.name && !leaderboard.declined
+        ? leaderboard.name+' · '+t('сменить имя') : t('Ввести имя');
+    };
+    const sendScore=()=>leaderboard.submit().then(rank=>{
+      if(rank && current())$('oRank').textContent=t('🏆 Ты {0}-й в таблице!',rank);
+    }).catch(()=>{});
+    nameButton.onclick=()=>{
+      if(!current() || lbui.open_)return;
+      lbui.askName().then(ok=>{
+        if(!current())return;
+        label();
+        if(ok)sendScore();
+      });
+    };
+    label();
+    if(leaderboard.wantsName())nameButton.onclick();
+    else if(!leaderboard.declined)sendScore();
+  }
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   if(record && dist>=100)confetti(root);
@@ -1198,7 +1231,7 @@ function restart() {
   try { resetRun(); } catch (error) { boot.fail(error); }
 }
 function resetRun() {
-  if (shop.open || settings.open_) return;
+  if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
   asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintK=0;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
@@ -1975,7 +2008,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // Перед каждым кадром собираем пачки одинаковых предметов и упрощаем дальних людей.
-let warmer = null;
+let warmer = null, idleFrames = 0;
 function drawScene() {
   world.syncBatches();
   updateActors();
@@ -2001,9 +2034,12 @@ function renderFrame(now) {
       ready = true;
       boot.stage = 'ready';
       window.__loadDone?.();
+      showMenuDone();
     }
   }
   if (ready && state === 'menu') track.warmTraffic();
+  // города для загадок достраиваем по одному, пока никто не бежит
+  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 24 === 0) landmarks.buildAhead();
   if (ready) (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).tick(state, player.st.distance);
   const meters = Math.floor(player.st.distance);
   if (meters !== shownDistance) {

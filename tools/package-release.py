@@ -8,7 +8,7 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="Destination ZIP file")
 args = parser.parse_args()
-files = [root / p for p in ("index.html","sw.js","manifest.webmanifest","og.jpg")]
+files = [root / p for p in ("index.html","stats.html","sw.js","manifest.webmanifest","og.jpg")]
 for folder in ("src", "assets", "lib", "icons"):
     files.extend(p for p in (root / folder).rglob("*") if p.is_file())
 # License files under assets and lib are part of the build.

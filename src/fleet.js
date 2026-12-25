@@ -2,6 +2,13 @@ import { skipHiddenTransforms } from './perf.js';
 // Mobile GLBs retain the separate wheel pivots. The far meshes are pre-merged.
 import * as THREE from 'three';
 import { gunzipSync } from 'three/addons/libs/fflate.module.js';
+// распаковка силами браузера, вне основного потока; старый браузер — прежним способом
+async function gunzip(data) {
+  if (typeof DecompressionStream === 'function') try {
+    return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  } catch { /* ниже запасной путь */ }
+  return gunzipSync(data);
+}
 import { equip } from './vehicleFx.js';
 import { skyReflection } from './lighting.js';
 
@@ -95,7 +102,7 @@ export async function loadFleet(loader,base=location.href) {
         const res=await fetch(url.href,{signal:abort.signal});
         if(!res.ok) throw Error('HTTP '+res.status);
         const data=new Uint8Array(await res.arrayBuffer());
-        const raw=data[0]===31?gunzipSync(data):data;
+        const raw=data[0]===31?await gunzip(data):data;
         const {scene}=await loader.parseAsync(raw.buffer,'');
         if(key==='distant') {
           for(const mesh of scene.children) {

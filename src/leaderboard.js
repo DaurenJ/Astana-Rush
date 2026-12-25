@@ -37,7 +37,9 @@ export function cleanName(raw) {
 }
 
 // ---------- вход без регистрации ----------
-async function token() {
+let signing = null;
+export function token() { return signing ||= signIn().finally(() => { signing = null; }); }
+async function signIn() {
   const now = Date.now();
   if (S.idToken && S.exp > now + 60e3) return S.idToken;
   let r;
@@ -64,7 +66,7 @@ async function token() {
 }
 
 const int = (v) => ({ integerValue: String(Math.max(0, Math.round(v))) });
-function docWrite(path, d) {
+export function docWrite(path, d) {
   return {
     update: { name: `${DOCS}/${path}`, fields: { name: { stringValue: d.name }, dist: int(d.dist), earn: int(d.earn) } },
     updateTransforms: [{ fieldPath: 't', setToServerValue: 'REQUEST_TIME' }],
@@ -115,6 +117,26 @@ export async function loadTop5(signal){
   return rows;
 }
 
+export async function commit(writes) {
+  const tk = await token();
+  return fetch(`${FS}:commit?key=${API_KEY}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ writes }),
+  });
+}
+// сколько документов в таблице и сумма поля (для страницы статистики)
+export async function totals(parent, field) {
+  const r = await fetch(`${FS}${parent}:runAggregationQuery?key=${API_KEY}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredAggregationQuery: {
+      structuredQuery: { from: [{ collectionId: 'scores' }] },
+      aggregations: [{ alias: 'n', count: {} }, { alias: 's', sum: { field: { fieldPath: field } } }],
+    } }),
+  });
+  if (!r.ok) throw new Error('totals ' + r.status);
+  const f = (await r.json())[0]?.result?.aggregateFields || {}, num = (v) => +(v?.integerValue ?? v?.doubleValue ?? 0);
+  return { n: num(f.n), sum: num(f.s) };
+}
+
 export const leaderboard = {
   get name() { return S.name || ''; },
   get declined() { return !!S.declined; },
@@ -141,13 +163,11 @@ export const leaderboard = {
     if (!needAll && !needWeek) return null;
     // сервер принимает не чаще раза в 20 с — иначе отправим после следующего забега
     if (S.lastSend && Date.now() - S.lastSend < 21000) return null;
-    const tk = await token();
+    await token();
     const writes = [];
     if (needAll) writes.push(docWrite(`scores/${S.uid}`, { name: S.name, ...S.best }));
     if (needWeek) writes.push(docWrite(`weekly/${w.id}/scores/${S.uid}`, { name: S.name, dist: w.dist, earn: w.earn }));
-    const r = await fetch(`${FS}:commit?key=${API_KEY}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ writes }),
-    });
+    const r = await commit(writes);
     S.lastSend = Date.now();
     if (!r.ok) { save(); throw new Error('commit ' + r.status); }
     if (needAll) { S.sent = { ...S.best }; S.nameChanged = false; }

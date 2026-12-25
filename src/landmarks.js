@@ -899,7 +899,8 @@ function northernLights(){
 // выше — антенна в красно-белую полосу. Стоит на зелёном холме, за ним снежные горы, сбоку канатка.
 const seasonal = [];                                  // материалы, которые зимой белеют
 let plaza = null;
-export function setLandmarksWinter(on) { plaza?.setWinter(on); for (const s of seasonal) s.m.userData.base.setHex(on ? s.snow : s.summer); }
+let winterOn = false;
+export function setLandmarksWinter(on) { winterOn = on; plaza?.setWinter(on); for (const s of seasonal) s.m.userData.base.setHex(on ? s.snow : s.summer); }
 function kokTobe() {
   const g = new THREE.Group();
   // плавный шум для рельефа — без Math.random, чтобы горы были одинаковыми
@@ -1129,8 +1130,9 @@ function trimToWalk(obj, minX) {
   });
 }
 
-function guestGround(x) {
-  const X0 = 9, X1 = 170, Z0 = -120, Z1 = 88;              // от тротуара вправо, вдоль дороги
+let groundMap = null;                                     // пятно газона одно на всех гостей
+function guestGroundMap() {
+  if (groundMap) return groundMap;
   const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), im = g.createImageData(W, H), sm = THREE.MathUtils.smoothstep;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -1139,8 +1141,12 @@ function guestGround(x) {
     im.data[k + 3] = 255 * sm(u, 0, .012) * (1 - sm(u, .55, 1)) * sm(v, 0, .3) * (1 - sm(v, .72, 1));
   }
   g.putImageData(im, 0, 0);
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const m = M({ map, color: 0x86b863, roughness: 1, transparent: true, depthWrite: false });
+  groundMap = new THREE.CanvasTexture(c); groundMap.colorSpace = THREE.SRGBColorSpace; groundMap.anisotropy = 4;
+  return groundMap;
+}
+function guestGround(x) {
+  const X0 = 9, X1 = 170, Z0 = -120, Z1 = 88;              // от тротуара вправо, вдоль дороги
+  const m = M({ map: guestGroundMap(), color: 0x86b863, roughness: 1, transparent: true, depthWrite: false });
   m.userData.led = true; m.userData.glow = .04;
   seasonal.push({ m, summer: 0x86b863, snow: 0xf0f5f9 });
   const o = mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0), m, (X0 + X1) / 2 - x, .23, (Z0 + Z1) / 2);
@@ -1228,8 +1234,12 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function createLandmarks(scene) {
   // один экземпляр каждого здания: в плане одно и то же здание не встречается ближе ~1 км
+  // Гости из других городов стоят дорого (почти всё время сборки), а в забеге нужны один-два:
+  // до меню строим первых, остальных — по одному, пока игрок в меню или на итогах (buildAhead).
   const objs = new Map();
-  for (const r of [...ALL, MEGA, KERUEN, GATE, ...QUIZ]) {
+  let nightOn = false;
+  function build(r) {
+    const seasonFrom = seasonal.length;
     const cool = [abuDhabiPlaza, northernLights, nurAlem, concertHall, pyramid].includes(r.make);
     const made = r.make();
     if (r.city) made.add(guestGround(r.x));
@@ -1244,7 +1254,13 @@ export function createLandmarks(scene) {
     // габариты на месте: вдоль дороги (от курьера) и расстояние от оси дороги до ближней стены
     const b = new THREE.Box3().setFromObject(obj);
     objs.set(r.make, { obj, mats: [...mats], from: -b.max.z, to: -b.min.z, near: r.x ? Math.max(0, r.x > 0 ? r.x + b.min.x : -(r.x + b.max.x)) : 0 });
+    // построен посреди игры — сразу в нужный сезон и время суток
+    if (winterOn) for (const s of seasonal.slice(seasonFrom)) s.m.userData.base.setHex(s.snow);
+    if (nightOn) nightLook(objs.get(r.make));
+    return objs.get(r.make);
   }
+  const built = (r) => objs.get(r.make) || build(r);
+  for (const r of [...ALL, MEGA, KERUEN, GATE]) build(r);
 
   const skylinePreview=new URLSearchParams(location.search).get('skyline')==='1';
   const megaPreview=new URLSearchParams(location.search).get('debug')==='1'&&new URLSearchParams(location.search).get('mega')==='1';
@@ -1253,7 +1269,7 @@ export function createLandmarks(scene) {
   plaza = createPlaza(scene);
   const extras = createCityExtras(scene);        // праздники, паспорт, флажки рекордов
   let plan = [], zones = [], planEnd = 0, ring = 0, lrt = [], lrtN = 0;
-  shuffle(QUIZ); let quizNext = 0;                             // города идут по очереди, в том числе между забегами
+  shuffle(QUIZ); let quizNext = 0; for (const r of QUIZ.slice(0, 2)) built(r);                             // города идут по очереди, в том числе между забегами
   function reset() {
     extras.reset();
     ring = 0; plan = []; zones = []; lrt = []; lrtN = new URLSearchParams(location.search).has('lrt') ? 11 : Math.floor(Math.random()*LRT_STATIONS.length);
@@ -1326,8 +1342,14 @@ export function createLandmarks(scene) {
       const s = gate + QUIZ_AHEAD;
       if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen || it.make === atlant
         ? it.s > gate - 165 && it.s < gate + 210 : Math.abs(it.s - s) < 105))) continue;
-      const guest = QUIZ[quizNext++ % QUIZ.length];
-      plan.push({ ...guest, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: guest.city, done: false, place: objs.get(guest.make).obj.userData.ru } });
+      // следующий по очереди ещё не построен — меняем местами с готовым, который ещё не показывали
+      const at = quizNext % QUIZ.length;
+      if (!objs.has(QUIZ[at].make)) {
+        const j = QUIZ.findIndex((r, i) => i > at && objs.has(r.make));
+        if (j > 0) [QUIZ[at], QUIZ[j]] = [QUIZ[j], QUIZ[at]];
+      }
+      const guest = QUIZ[at]; quizNext++;
+      plan.push({ ...guest, s, side: 1, district: zones.at(-1).district, quiz: { gate, city: guest.city, done: false, place: built(guest).obj.userData.ru } });
       plan.sort((a, b) => a.s - b.s);
       return;
     }
@@ -1708,12 +1730,15 @@ export function createLandmarks(scene) {
   }
 
   // ночь: дымка к ночному небу, здания подсвечены прожекторами снизу
-  let nightOn = false;
   function setNight(on, skyColor) {
     nightOn = !!on;
     SKY.set(skyColor);
     setBridgeNight(on); plaza.setNight(on);
-    for (const o of objs.values()) for (const m of o.mats) {
+    for (const o of objs.values()) nightLook(o);
+  }
+  function nightLook(o) {
+    const on = nightOn;
+    for (const m of o.mats) {
       if(m.userData.nightWindows){
         m.userData.baseE.setHex(on?0xfff4de:0x000000);
         continue;
@@ -1725,6 +1750,11 @@ export function createLandmarks(scene) {
   }
 
   return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+    // один недостроенный город за вызов; false — все готовы
+    buildAhead() {
+      for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }
+      return false;
+    },
     places: () => [...objs.values()].map((o) => ({ obj: o.obj })),
     around(lo, hi) { const set = new Set(); for (let i = firstAt(lo); i < plan.length && plan[i].s <= hi; i++) if (plan[i].make && objs.has(plan[i].make)) set.add(objs.get(plan[i].make).obj); return set; } };
 }

@@ -1,4 +1,4 @@
-// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал, Жезқазған, Талдықорған. Собраны по фотографиям.
+// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал, Жезқазған, Талдықорған, Қонаев. Собраны по фотографиям.
 // Местные оси как в guests.js: +z — навстречу курьеру, −x — к дороге. Инструменты приходят из guests.js.
 import * as THREE from 'three';
 import { khanGeo } from './khanStatue.js';
@@ -555,5 +555,49 @@ export function moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex
     root.userData = { h: 41, name: 'ТАЛДЫҚОРҒАН', ru: 'Монумент «Жетысу»' };
     return root;
   }
-  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay, oral, zhezkazgan, taldykorgan };
+  // ---------- Қонаев: стела на въезде ----------
+  // Два белых паруса-полумесяца разной высоты, между ними струны и решётчатая мачта. Вокруг закрученная
+  // белая стена на гранитном подиуме. Настоящая надпись выдала бы ответ — вместо неё красная волна.
+  function qonaev() {
+    const root = new THREE.Group(), r = kit(root), g = new THREE.Group(), { box, cyl, put } = kit(g);
+    g.rotation.y = -.42; g.position.y = .3; g.scale.setScalar(1.42); root.add(g);
+    const white = paint({ color: 0xf6f6f3, roughness: .45, side: THREE.DoubleSide }, .6), shade = paint({ color: 0xdfe3e4, roughness: .55 }, .5), red = paint({ color: 0xd8252c, roughness: .45 }, .7);
+    const granite = skin(canvasTex(256, 64, (x, w, h) => { x.fillStyle = '#a5735f'; x.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { x.fillStyle = ['#b98672', '#946452', '#c0917e'][i % 3]; x.fillRect((i * 97.3) % w, (i * 57.7) % h, 2, 2); } x.fillStyle = '#7d5546'; for (let i = 0; i < 4; i++) x.fillRect(i * 64, 0, 1.5, h); }, 9, 1), { roughness: .5 }, .3), top = paint({ color: 0xb98d7a, roughness: .7 }, .25);
+    const tube = (a, b, q, m = white) => { const u = new THREE.Vector3(...a), v = new THREE.Vector3(...b), o = put(new THREE.CylinderGeometry(q, q, u.distanceTo(v), 10), m); o.position.copy(u).add(v).multiplyScalar(.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.sub(u).normalize()); return o; };
+    for (const [R, y, h] of [[11, .75, 1.5], [10.45, 2.3, 1.6]]) { cyl(R, R, h, 64, granite, 0, y, 0); cyl(R + .1, R + .1, .14, 64, top, 0, y + h / 2, 0); }
+    // стена: две половины, каждая начинается высоко и плавно спускается
+    const wallH = (t) => 5.6 - 2.9 * t ** .8;
+    for (const k of [0, 1]) {
+      const pos = [], S = 48, R = 9.9; for (let i = 0; i < S; i++) { const p = [i, i + 1].map((j) => { const t = j / S, a = Math.PI * (1.03 + k) - t * Math.PI * .98; return [Math.cos(a) * R, Math.sin(a) * R, wallH(t)]; }); for (const q of [1, .965]) { const [A, B] = p; pos.push(A[0] * q, 3.1, A[1] * q, B[0] * q, 3.1, B[1] * q, A[0] * q, 3.1 + A[2], A[1] * q, B[0] * q, 3.1, B[1] * q, B[0] * q, 3.1 + B[2], B[1] * q, A[0] * q, 3.1 + A[2], A[1] * q); } const [A, B] = p, q = .965; pos.push(A[0], 3.1 + A[2], A[1], B[0], 3.1 + B[2], B[1], A[0] * q, 3.1 + A[2], A[1] * q, B[0], 3.1 + B[2], B[1], B[0] * q, 3.1 + B[2], B[1] * q, A[0] * q, 3.1 + A[2], A[1] * q); }
+      const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); b.computeVertexNormals(); put(b, white);
+    }
+    // красная волна на лицевой стене: два гребня и точки-брызги
+    const on = (a, y, R = 10.02) => new THREE.Vector3(Math.cos(a) * R, y, Math.sin(a) * R);
+    for (const [y, q, f] of [[5.35, .27, 0], [4.35, .2, 1.1]]) { const pts = []; for (let i = 0; i <= 44; i++) { const t = i / 44, a = Math.PI * .86 - t * Math.PI * .66; pts.push(on(a, y - t * .75 + Math.sin(t * 19 + f) * .48)); } put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 110, q, 7), red); }
+    // паруса: две параллельные пластины-полумесяца и перекладины между ними
+    const sail = (s, k) => {
+      const S = new THREE.Group(); S.position.y = 3; S.scale.set(s, k, 1); g.add(S); const c = kit(S);
+      const out = [[5.2, 0], [6.1, 5.5], [5.9, 11], [4.7, 17], [2.2, 24.2]], inn = [[2.5, 0], [2.75, 6], [2.75, 12], [2.4, 18], [1.55, 24.2]], cu = (p) => new THREE.CatmullRomCurve3(p.map(([x, y]) => new THREE.Vector3(x, y, 0))), O = cu(out), I = cu(inn);
+      const sh = new THREE.Shape(); O.getPoints(26).forEach((p, i) => i ? sh.lineTo(p.x, p.y) : sh.moveTo(p.x, p.y)); I.getPoints(26).reverse().forEach((p) => sh.lineTo(p.x, p.y)); sh.closePath();
+      for (const z of [-1, .84]) c.put(new THREE.ExtrudeGeometry(sh, { depth: .16, bevelEnabled: false }), white, 0, 0, z);
+      for (let i = 0; i <= 15; i++) { const t = i / 15; for (const C of [O, I]) { const p = C.getPoint(Math.min(.995, t)), d = C.getTangent(Math.min(.995, t)), o = c.box(.22, .3, 1.8, shade, p.x - (C === O ? .12 : -.12), p.y, 0); o.rotation.z = Math.atan2(d.y, d.x) - Math.PI / 2; } }
+    };
+    sail(-1, 1); sail(1, .82);
+    for (const s of [-1, 1]) for (const z of [-1, 1]) tube([s * 7.6, 3.1, z * 2.3], [s * 5.5, 11.5, z * .7], .3);
+    for (const [x, h] of [[-1.75, 26.5], [-1.2, 24], [-.75, 26]]) tube([x, 3, 0], [x, h, 0], .07); tube([1.5, 3, 0], [1.5, 21, 0], .07);
+    for (const [x, z] of [[-.6, -.6], [.6, -.6], [.6, .6], [-.6, .6]]) tube([.4 + x, 3, -3 + z], [.4 + x, 20.5, -3 + z], .12);
+    for (let y = 4.5; y < 21; y += 2.3) for (const [w, d, x, z] of [[1.3, .16, 0, .6], [1.3, .16, 0, -.6], [.16, 1.3, .6, 0], [.16, 1.3, -.6, 0]]) box(w, .16, d, white, .4 + x, y, -3 + z);
+    // кольцо: газон, белые клумбы-узоры в красной кайме, фонари-корзинки
+    r.cyl(19.2, 19.5, .34, 56, season(0xc9b49a, 0xe9eef2), 1, .12, 0); r.cyl(18.7, 18.7, .16, 56, ground(), 1, .3, 0);
+    const wf = season(0xf5f1ea, 0xf2f7fb), rf = season(0xc9202c, 0xe9eff4), iron = paint({ color: 0xe9e6df, roughness: .5 }, .55), glow = paint({ color: 0xfff4d6, emissive: 0xffd88c, emissiveIntensity: .8 }, .9);
+    for (let i = 0; i < 9; i++) { const a = .25 + i * .36, F = new THREE.Group(); F.position.set(1 + Math.cos(a) * 17.2, .42, Math.sin(a) * 17.2); F.rotation.y = -a; root.add(F); for (const [m, k, y] of [[rf, 1.22, 0], [wf, 1, .06]]) for (const [x, z, q] of [[-.7, 0, .95], [.35, .3, .7], [.95, -.25, .5]]) r.put(new THREE.CylinderGeometry(q * k * .72, q * k * .78, .14, 12), m, x, y, z, 0, F); }
+    for (const [x, z] of [[-13.5, 11], [12.5, 14.5]]) { r.cyl(.1, .16, 6.4, 8, iron, x, 3.3, z); for (let i = 0; i < 8; i++) { const o = r.put(new THREE.TorusGeometry(1.15, .035, 4, 12, Math.PI), iron, x, 6.9, z, i * Math.PI / 4); o.rotation.set(0, i * Math.PI / 4, -Math.PI / 2); o.rotation.order = 'YXZ'; o.scale.set(1.35, .72, 1); } const h = r.put(new THREE.TorusGeometry(.83, .05, 5, 20), iron, x, 6.9, z); h.rotation.x = Math.PI / 2; r.put(new THREE.SphereGeometry(.34, 10, 8), glow, x, 6.9, z); }
+    // позади — намёк на Капшагайское море: песок, вода, зонтики
+    const sand = season(0xe7d3a0, 0xf2f5f7), sea = paint({ color: 0x3fa3cf, roughness: .25 }, .35);
+    r.cyl(17, 17, .24, 40, sand, 27, .1, -15); { const o = r.cyl(17, 17, .2, 40, sea, 38, .16, -20); o.name = 'sea'; } for (const [x, z, c1] of [[19.5, -9.5, 0xe2434e], [25.5, -7.5, 0xf2b83a], [18, -16, 0x2f9fb5]]) { r.cyl(.07, .07, 3, 6, iron, x, 1.7, z); r.put(new THREE.ConeGeometry(1.9, .9, 10), paint({ color: c1, roughness: .7, flatShading: true }, .4), x, 3.3, z); r.box(1, .3, 2.2, wf, x + 1.7, .45, z + .4, .2); }
+    const leaf = leaves(), trunk = paint({ color: 0x6d5038, roughness: 1 }); for (const [x, z, h] of [[23.5, 8, 8], [26, 1, 7.5], [22, 14, 7]]) r.tree(leaf, trunk, x, z, h);
+    root.userData = { h: 39, name: 'ҚОНАЕВ', ru: 'Стела на въезде в город' };
+    return root;
+  }
+  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay, oral, zhezkazgan, taldykorgan, qonaev };
 }

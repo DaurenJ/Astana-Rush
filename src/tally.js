@@ -1,6 +1,6 @@
 // Счётчик игроков: сколько людей играло, сколько забегов и километров. Смотреть — stats.html.
 // Анонимно: случайный номер телефона (тот же «пропуск», что у таблицы рекордов), без имени и личных данных.
-// Документы: weekly/d-2026-12-25/scores/{uid} — день (по Астане), weekly/all/scores/{uid} — за всё время;
+// Документы: plays/d-2026-12-25/scores/{uid} — день (по Астане), plays/all/scores/{uid} — за всё время;
 // dist — забеги, earn — километры, name — «-». Один документ на телефон, поэтому число документов = число игроков.
 import { commit, docWrite, token, leaderboard } from './leaderboard.js';
 
@@ -21,7 +21,7 @@ function today() {
 export async function send() {
   await token();
   const row = (x) => ({ name: '-', dist: x.runs, earn: x.m / 1000 });
-  return commit([docWrite(`weekly/${T.day.id}/scores/${leaderboard.uid}`, row(T.day)), docWrite(`weekly/all/scores/${leaderboard.uid}`, row(T.all))]);
+  return commit([docWrite(`plays/${T.day.id}/scores/${leaderboard.uid}`, row(T.day)), docWrite(`plays/all/scores/${leaderboard.uid}`, row(T.all))]);
 }
 function plan(delay = 4000) {
   if (timer || refused) return;

@@ -18,7 +18,7 @@
   .d i{display:block;height:16px;border-radius:0 4px 4px 0;background:#ffc928;min-width:2px} .d.zero i{background:#24507a} .d span:last-child{text-align:right}
   #err{margin-top:20px;padding:12px 14px;border-radius:10px;background:#7a2430} #err[hidden]{display:none}
 </style>
-<script type="importmap">{"imports":{"./src/i18n.js":"./src/i18n.js?v=57.47","./src/leaderboard.js":"./src/leaderboard.js?v=57.47"}}</script>
+<script type="importmap">{"imports":{"./src/i18n.js":"./src/i18n.js?v=57.48","./src/leaderboard.js":"./src/leaderboard.js?v=57.48"}}</script>
 </head>
 <body>
 <main>
@@ -44,8 +44,8 @@
   async function show() {
     try {
       const now = Date.now(), ids = Array.from({ length: 14 }, (_, i) => day(now - i * DAY));
-      const [all, km, named, ...days] = await Promise.all([totals('/weekly/all', 'dist'), totals('/weekly/all', 'earn'), totals('', 'dist'),
-        ...ids.map((d) => totals('/weekly/d-' + d, 'dist'))]);
+      const [all, km, named, ...days] = await Promise.all([totals('/plays/all', 'dist'), totals('/plays/all', 'earn'), totals('', 'dist'),
+        ...ids.map((d) => totals('/plays/d-' + d, 'dist'))]);
       $('today').textContent = fmt(days[0].n); $('runsToday').textContent = fmt(days[0].sum);
       $('all').textContent = fmt(all.n); $('runs').textContent = fmt(all.sum); $('km').textContent = fmt(km.sum) + ' км';
       $('named').textContent = fmt(named.n);
@@ -53,12 +53,16 @@
       $('days').innerHTML = days.map((d, i) => `<div class="d${d.n ? '' : ' zero'}" title="Забегов: ${fmt(d.sum)}"><span>${ids[i].slice(8)}.${ids[i].slice(5, 7)}</span><i style="width:${d.n / top * 100}%"></i><span>${fmt(d.n)} ${plural(d.n, 'игрок', 'игрока', 'игроков')}</span></div>`).join('');
       $('when').textContent = 'Обновлено в ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ', обновляется каждую минуту';
       $('err').hidden = true;
-    } catch (e) { $('err').hidden = false; $('err').textContent = 'Не удалось получить данные: ' + e.message; $('when').textContent = ''; }
+    } catch (e) {
+      $('err').hidden = false; $('when').textContent = '';
+      $('err').textContent = /403/.test(e.message) ? 'База пока не разрешает счётчик: в Firebase нужно добавить правило для раздела plays. Забеги уже копятся на телефонах игроков и дойдут, когда правило появится.' : 'Не удалось получить данные: ' + e.message;
+      totals('', 'dist').then((x) => { $('named').textContent = fmt(x.n); }).catch(() => {});
+    }
   }
   // ?check=1 — проверка, принимает ли база такие записи (пишет один пустой день из прошлого, на счёт не влияет)
   if (new URLSearchParams(location.search).get('check') === '1') try {
     await token();
-    const r = await commit([docWrite(`weekly/d-2000-01-01/scores/${leaderboard.uid}`, { name: '-', dist: 1, earn: 0 })]);
+    const r = await commit([docWrite(`plays/d-2000-01-01/scores/${leaderboard.uid}`, { name: '-', dist: 1, earn: 0 })]);
     const p = document.createElement('p'); p.textContent = 'Проверка записи: ' + r.status + ' ' + (r.ok ? 'принято' : (await r.text()).slice(0, 300)); document.querySelector('main').append(p);
   } catch (e) { $('err').hidden = false; $('err').textContent = 'Проверка записи: ' + e.message; }
   await show(); setInterval(() => { if (!document.hidden) show(); }, 60000);

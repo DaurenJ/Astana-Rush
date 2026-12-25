@@ -202,4 +202,16 @@ python3 -m http.server 8000
 
 ## Сколько людей играет
 
-Страница `stats.html`: игроки и забеги за сегодня, за 14 дней и всего. Данные пишет `src/tally.js` (анонимно, без имён) в Firestore: `weekly/d-ГГГГ-ММ-ДД/scores/{uid}` и `weekly/all/scores/{uid}`.
+Страница `stats.html`: игроки и забеги за сегодня, за 14 дней и всего. Данные пишет `src/tally.js` (анонимно, без имён) в Firestore: `plays/d-ГГГГ-ММ-ДД/scores/{uid}` и `plays/all/scores/{uid}`. В правилах Firestore нужен блок:
+
+```
+match /plays/{period}/scores/{uid} {
+  allow read: if true;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['name', 'dist', 'earn', 't'])
+    && request.resource.data.name == '-'
+    && request.resource.data.dist is int && request.resource.data.dist >= 0
+    && request.resource.data.earn is int && request.resource.data.earn >= 0
+    && request.resource.data.t == request.time;
+}
+```

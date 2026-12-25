@@ -1,4 +1,4 @@
-// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл. Собраны по фотографиям.
+// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай. Собраны по фотографиям.
 // Местные оси как в guests.js: +z — навстречу курьеру, −x — к дороге. Инструменты приходят из guests.js.
 import * as THREE from 'three';
 import { khanGeo } from './khanStatue.js';
@@ -290,5 +290,98 @@ export function moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex
     root.userData = { h: 22, name: 'ПЕТРОПАВЛ', ru: 'Резиденция Абылай-хана' };
     return root;
   }
-  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl };
+  // ---------- Қостанай: башня с часами ----------
+  // Персиковые стены с белыми пилястрами, наверху четыре циферблата под волнистым карнизом, восьмигранный
+  // барабан и бордовый шатёр со шпилем. Стрелки показывают время, когда игрок открыл игру.
+  function kostanay() {
+    const root = new THREE.Group(), r = kit(root), g = new THREE.Group(), { box, cyl, lathe, put } = kit(g);
+    g.rotation.y = -.42; g.position.set(4, 0, -5); g.scale.setScalar(1.12); root.add(g);
+    const K = 40, WALL = '#ecb27c', WH = '#f7f4ee', BW = 17, BD = 15, H = 20.4, T = 9, TH = 8.4;
+    const wall = (W, top, draw) => canvasTex(Math.round(W * K), Math.round(top * K), (x, w, h) => {
+      x.fillStyle = WALL; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < w * h / 260; i++) { x.fillStyle = i % 2 ? 'rgba(255,240,210,.14)' : 'rgba(120,70,30,.09)'; x.fillRect((i * 97.3) % w, (i * 57.7 + i / 9) % h, 3, 2); }
+      x.scale(K, -K); x.translate(0, -top); draw(x);
+    });
+    // окно: белая рамка с подоконником и сандриком, тёплый свет ночью
+    const win = (x, X, y, w, h, hood = true) => {
+      x.fillStyle = WH; x.fillRect(X - w / 2 - .2, y - .15, w + .4, h + .35); if (hood) x.fillRect(X - w / 2 - .4, y + h + .2, w + .8, .22); x.fillRect(X - w / 2 - .35, y - .3, w + .7, .18);
+      x.fillStyle = '#ffe3a6'; x.fillRect(X - w / 2, y, w, h); x.fillStyle = 'rgba(52,72,88,.74)'; x.fillRect(X - w / 2, y, w, h); x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(X - w / 2, y + h * .45, w * .5, h * .5);
+      x.fillStyle = WH; x.fillRect(X - .05, y, .1, h); x.fillRect(X - w / 2, y + h * .66, w, .1);
+    };
+    const block = (W, xs) => skin(wall(W, H, (x) => {
+      x.fillStyle = '#8b5a4b'; x.fillRect(0, 0, W, .9);
+      for (const X of xs) {
+        x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(X - 1.45, 5, 2.9, 7); x.fillStyle = WALL; x.fillRect(X - 1.3, 5.15, 2.6, 6.7);      // филёнки
+        win(x, X, 9.2, 1.35, 2.1); win(x, X, 5.7, 1.35, 2.1); win(x, X, 14.6, 1.35, 2.5); x.fillStyle = WH; x.fillRect(X - .9, 13.75, 1.8, .16);
+        x.fillStyle = '#5d3a34'; x.fillRect(X - 1.5, .9, 3, 3.1); x.fillStyle = '#ffe6ae'; x.fillRect(X - 1.35, 1, 2.7, 2.85); x.fillStyle = 'rgba(60,92,112,.55)'; x.fillRect(X - 1.35, 1, 2.7, 2.85); x.fillStyle = WH; for (const q of [-.5, .4]) x.fillRect(X + q, 1, .1, 2.85); x.fillRect(X - 1.35, 3, 2.7, .1);
+      }
+    }), { roughness: .9 }, .5);
+    const tier = skin(wall(T, TH, (x) => { for (const X of [2.6, 4.5, 6.4]) { win(x, X, 2.5, .72, 2, true); x.fillStyle = WH; x.fillRect(X - .56, .3, .14, 2); x.fillRect(X + .42, .3, .14, 2); win(x, X, .2, .72, .9, false); } x.fillStyle = WH; x.fillRect(0, 5.75, 2.9, .28); x.fillRect(T - 2.9, 5.75, 2.9, .28); }), { roughness: .9 }, .5);
+    const now = new Date(), hh = now.getHours() % 12 + now.getMinutes() / 60, mm = now.getMinutes();
+    const dial = skin(canvasTex(256, 256, (x) => {
+      x.translate(128, 128); const disc = (q, c) => { x.fillStyle = c; x.beginPath(); x.arc(0, 0, q, 0, 7); x.fill(); };
+      disc(128, WH); disc(114, '#22262b'); disc(107, '#fffaf0'); x.fillStyle = '#1c2126'; x.font = '900 38px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (const [t, X, Y] of [['12', 0, -78], ['3', 80, 2], ['6', 0, 82], ['9', -80, 2]]) x.fillText(t, X, Y);
+      for (let i = 0; i < 60; i++) { x.save(); x.rotate(i * Math.PI / 30); if (i % 5 === 0 && i % 15) x.fillRect(-4, -100, 8, 22); else x.fillRect(-1.2, -103, 2.4, 8); x.restore(); }
+      const hand = (a, l, q) => { x.save(); x.rotate(a); x.beginPath(); x.moveTo(-q, 18); x.lineTo(-q * .8, -l * .8); x.lineTo(0, -l); x.lineTo(q * .8, -l * .8); x.lineTo(q, 18); x.fill(); x.restore(); };
+      hand(hh * Math.PI / 6, 56, 7.5); hand(mm * Math.PI / 30, 88, 5); disc(10, '#8a2f3f');
+    }), { roughness: .5 }, .95);
+    const white = paint({ color: 0xf6f3ec, roughness: .8 }, .42), peach = paint({ color: 0xe6aa73, roughness: .9 }, .35), wine = season(0x8c2f41, 0xf2f6f9, { roughness: .5, flatShading: true }), wineP = paint({ color: 0x8c2f41, roughness: .5, metalness: .15 }, .3), iron = paint({ color: 0x2a2224, roughness: .5, metalness: .4 }, .25), glow = paint({ color: 0xfff4d6, emissive: 0xffd88c, emissiveIntensity: .8 }, .9);
+    box(BW - .1, H, BD - .1, peach, 0, H / 2, 0); box(T - .1, TH + .4, T - .1, peach, 0, H + TH / 2, 0);
+    const fM = block(BW, [3.2, 8.5, 13.8]), sM = block(BD, [2.9, 7.5, 12.1]);
+    // волна карниза над часами: ровные плечи и плавный подъём к середине
+    const wave = (x) => { const t = Math.min(1, Math.max(0, (3.1 - Math.abs(x)) / 1.9)); return t * t * (3 - 2 * t) * 1.15; };
+    for (let k = 0; k < 4; k++) {
+      const F = new THREE.Group(); F.rotation.y = k * Math.PI / 2; g.add(F);
+      const W = k % 2 ? BD : BW, D = (k % 2 ? BW : BD) / 2, b = (w, h, d, m, x, y, z) => box(w, h, d, m, x, y, z, 0, F);
+      put(new THREE.PlaneGeometry(W, H), k % 2 ? sM : fM, 0, H / 2, D + .02, 0, F);
+      // пояса, пилястры парами по углам и между окнами
+      b(W + .9, .5, .9, white, 0, 4.5, D); b(W + .7, .55, .8, white, 0, 12.9, D); b(W + .5, .2, 1.1, white, 0, 13.3, D); b(W + 1, .55, 1, white, 0, H - .3, D); b(W + 1.7, .35, 1.6, white, 0, H + .15, D - .1); b(W + 1.8, .1, 1.7, wineP, 0, H + .38, D - .1);
+      const e = W / 2, q = W / 6;
+      for (const X of [-e + .55, e - .55, -q - .45, -q + .45, q - .45, q + .45]) { b(.62, 7.8, .42, white, X, 8.7, D + .15); b(.62, 6.3, .42, white, X, 16.6, D + .15); b(.84, .4, .62, white, X, 19.6, D + .15); b(.84, .36, .6, white, X, 12.4, D + .15); b(.8, .4, .6, white, X, 5, D + .15); b(.8, 3.4, .5, white, X, 2.6, D + .1); }
+      // шары на тумбах вдоль парапета
+      for (const X of [-q, 0, q]) { b(1.1, .7, 1.1, white, X, H + .75, D - .6); put(new THREE.SphereGeometry(.62, 10, 7), white, X, H + 1.65, D - .6, 0, F); }
+      // ярус с часами
+      const y0 = H + .3, z = T / 2; put(new THREE.PlaneGeometry(T, TH), tier, 0, y0 + TH / 2, z + .02, 0, F);
+      for (const s of [-1, 1]) { b(1, TH, .4, white, s * (z - .5), y0 + TH / 2, z + .1); b(1.3, .5, .7, white, s * (z - .5), y0 + .3, z + .12); }
+      const sh = new THREE.Shape(); sh.moveTo(-z, 0); sh.lineTo(z, 0); for (let i = 0; i <= 20; i++) { const X = z - i * T / 20; sh.lineTo(X, .3 + wave(X)); } sh.closePath();
+      put(new THREE.ExtrudeGeometry(sh, { depth: .7, bevelEnabled: false }), peach, 0, y0 + TH - .3, z - .68, 0, F);
+      for (let i = 0; i < 18; i++) { const x0 = -z + i * T / 18, x1 = x0 + T / 18, a = wave(x0), c = wave(x1); for (const [dy, hh2, d, m] of [[-.42, .26, .7, white], [-.08, .4, 1.15, white], [.18, .12, 1.3, wineP]]) { const o = b(Math.hypot(x1 - x0, c - a) + .07, hh2, d, m, (x0 + x1) / 2, y0 + TH + dy + (a + c) / 2, z); o.rotation.z = Math.atan2(c - a, x1 - x0); } }
+      put(new THREE.CircleGeometry(1.42, 36), dial, 0, y0 + TH - 1.32, z + .3, 0, F); const rim = put(new THREE.TorusGeometry(1.44, .14, 5, 26), white, 0, y0 + TH - 1.32, z + .28, 0, F); rim.scale.z = 1.4;
+      put(new THREE.SphereGeometry(.75, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), wineP, 0, y0 + TH + 1.1, z - 1, 0, F);
+      // вазы на углах яруса, обелиски на углах корпуса
+      const c = z - .2; b(1.5, .5, 1.5, white, c, y0 + TH + .3, c); lathe([[.42, 0], [.42, .15], [.25, .3], [.52, .75], [.5, 1.05], [.22, 1.5], [.2, 1.8], [.32, 1.95], [0, 2]], 9, white, c, y0 + TH + .5, c, F);
+      const ox = W / 2 - .5, oz = D - .5; b(1.3, 1.3, 1.3, white, ox, H + 1, oz); b(1.6, .2, 1.6, white, ox, H + 1.7, oz); put(new THREE.CylinderGeometry(.36, .58, 1.6, 12), white, ox, H + 2.6, oz, 0, F); put(new THREE.SphereGeometry(.36, 10, 6), white, ox, H + 3.4, oz, 0, F);
+    }
+    // барабан, шатёр и шпиль
+    const Y = H + .3 + TH, oct = (r1, r0, h, m, y) => cyl(r1, r0, h, 8, m, 0, y, 0, Math.PI / 8);
+    const drum = paint({ color: 0xe6b57f, roughness: .9, flatShading: true }, .4), wf = paint({ color: 0xf6f3ec, roughness: .8, flatShading: true }, .42);
+    box(T - .6, .3, T - .6, wine, 0, Y + .1, 0); oct(2.5, 2.5, 4.2, drum, Y + 2.1); oct(2.68, 2.6, .3, wf, Y + 3.2); oct(3, 2.6, .5, wf, Y + 4.3);
+    for (let k = 0; k < 4; k++) { const F = new THREE.Group(); F.rotation.y = k * Math.PI / 2; g.add(F); box(1.05, 1.9, .14, white, 0, Y + 1.7, 2.32, 0, F); box(.62, 1.45, .16, glow, 0, Y + 1.7, 2.34, 0, F); box(.07, 1.45, .2, white, 0, Y + 1.7, 2.34, 0, F); }
+    oct(1.35, 3.1, 1.75, wine, Y + 5.4); oct(.5, 1.35, 1.6, wine, Y + 7.05); oct(.42, .5, 1.2, wineP, Y + 8.4); oct(.1, .55, .5, wineP, Y + 9.2);
+    put(new THREE.SphereGeometry(.3, 12, 8), iron, 0, Y + 9.6, 0); cyl(.03, .13, 2.7, 6, iron, 0, Y + 11, 0); for (const [y, w] of [[10.5, .5], [11.1, .34]]) { box(w, .08, .08, iron, 0, Y + y, 0); box(.08, .08, w, iron, 0, Y + y, 0); }
+    // соседние дома, между которыми стоит башня: бежевые, под бордовыми крышами
+    const house = skin(canvasTex(640, 512, (x, w, h) => {
+      x.fillStyle = '#ecd3a4'; x.fillRect(0, 0, w, h); x.fillStyle = '#7e5548'; x.fillRect(0, h - 26, w, 26);
+      for (let q = 0; q < 4; q++) for (let c = 0; c < 6; c++) { const X = 26 + c * 104, Y0 = 34 + q * 118; x.fillStyle = '#fbf8f1'; x.fillRect(X - 5, Y0 - 5, 62, 78); x.fillStyle = '#ffe3a6'; x.fillRect(X, Y0, 52, 68); x.fillStyle = 'rgba(56,76,92,.72)'; x.fillRect(X, Y0, 52, 68); x.fillStyle = '#fbf8f1'; x.fillRect(X + 24, Y0, 4, 68); if (q < 3 && c % 3 === 1) { x.fillStyle = '#93404c'; x.fillRect(X - 14, Y0 + 40, 80, 36); x.fillStyle = '#fbf8f1'; x.fillRect(X - 14, Y0 + 38, 80, 4); } }
+    }), { roughness: .9 }, .5);
+    const flat = (X, Z, L, ry) => {
+      const G = new THREE.Group(); G.position.set(X, 0, Z); G.rotation.y = ry; g.add(G);
+      box(L, 13, 10, house, 0, 6.5, 0, 0, G); box(L + .8, .5, 10.9, white, 0, 13.1, 0, 0, G);
+      const rs = new THREE.Shape(); rs.moveTo(-5.7, 0); rs.lineTo(5.7, 0); rs.lineTo(0, 3.6); rs.closePath(); const o = put(new THREE.ExtrudeGeometry(rs, { depth: L + .9, bevelEnabled: false }), wine, 0, 13.3, 0, Math.PI / 2, G); o.position.x = -(L + .9) / 2;
+    };
+    flat(20.4, -1.5, 24, 0); flat(-1, -19.5, 24, Math.PI / 2);
+    // сквер: розово-серая плитка, ели, берёзы, фонари и скамейки
+    const tile = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#a8908a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) for (let j = 0; j < 16; j++) { x.fillStyle = i < 5 ? ['#c98f86', '#c08379', '#d09a90'][(i + j * 2) % 3] : ['#bdbcb6', '#b0afaa'][(i + j) % 2]; x.fillRect(i * 32 + (j % 2) * 8, j * 16, 31, 15); } }, 4, 4);
+    r.cyl(17.6, 17.9, .34, 48, season(0xc9aaa2, 0xe9eef2), 0, .13, 2); { const o = r.put(new THREE.CircleGeometry(17.2, 48), skin(tile, { roughness: .95 }, .15), 0, .33, 2); o.rotation.x = -Math.PI / 2; } r.cyl(38, 39, .26, 44, ground(), 24, .1, -10);
+    const fir = season(0x2f6048, 0xcfe0e6, { flatShading: true }), blue = season(0x5f8d92, 0xdce9ee, { flatShading: true }), trunk = paint({ color: 0x6d5038, roughness: 1 }), birch = paint({ color: 0xf0ece2, roughness: 1 }, .3), leaf = season(0x7fb045, 0xe2ecf0, { flatShading: true });
+    const spruce = (x, z, h, m) => { r.cyl(.16, .24, 1.4, 6, trunk, x, .7, z); for (let k = 0; k < 4; k++) r.put(new THREE.ConeGeometry(h * (.27 - k * .055), h * .34, 9), m, x, h * (.25 + k * .2), z, k + x); };
+    for (const [x, z, h, m] of [[-10.5, 8, 6.4, blue], [20, 13, 8.5, fir], [25.5, 11, 7, blue], [31, 14, 9.5, fir], [-10, -14, 8, fir], [-9, -21, 9.6, blue], [-9.5, -29, 9, fir]]) spruce(x, z, h, m);
+    for (const [x, z, h] of [[15.5, 12.5, 7.5], [36, 9, 9], [42, 4, 8]]) { r.cyl(.13, .2, h * .6, 6, birch, x, h * .3, z); for (const [a, b, c, q] of [[0, .74, 0, .27], [.13, .56, .1, .19], [-.13, .6, -.08, .18]]) r.put(new THREE.IcosahedronGeometry(1, 1), leaf, x + a * h, b * h, z + c * h, x).scale.set(q * h, q * h * 1.25, q * h); }
+    for (const [x, z] of [[-13, 3], [2, 17], [12.5, 10.5]]) { r.cyl(.1, .18, 4.8, 8, iron, x, 2.6, z); for (const [a, b, y] of [[.75, 0, 4.9], [-.75, 0, 4.9], [0, 0, 5.5]]) { r.put(new THREE.SphereGeometry(.36, 10, 8), glow, x + a, y, z + b); } r.box(1.5, .1, .1, iron, x, 4.6, z); }
+    for (const [x, z, a] of [[-5.5, 11.5, .5], [6.5, 13.5, -.3]]) { r.box(2.8, .16, .8, white, x, .85, z, a); r.box(2.8, .7, .12, white, x - Math.sin(a) * .42, 1.35, z - Math.cos(a) * .42, a); r.box(2.4, .5, .5, iron, x, .55, z, a); }
+    root.userData = { h: 46, name: 'ҚОСТАНАЙ', ru: 'Башня с часами' };
+    return root;
+  }
+  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay };
 }

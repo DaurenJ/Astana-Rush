@@ -1,4 +1,4 @@
-// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал. Собраны по фотографиям.
+// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал, Жезқазған. Собраны по фотографиям.
 // Местные оси как в guests.js: +z — навстречу курьеру, −x — к дороге. Инструменты приходят из guests.js.
 import * as THREE from 'three';
 import { khanGeo } from './khanStatue.js';
@@ -459,5 +459,57 @@ export function moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex
     root.userData = { h: 27, name: 'ОРАЛ', ru: 'Дом Карева' };
     return root;
   }
-  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay, oral };
+  // ---------- Жезқазған: монумент «Покорителям космоса» ----------
+  // Пучок бетонных колонн, на нём ракета; из подножия выходит лента, делает виток вокруг колонн
+  // и заканчивается взлетающим самолётом. Внизу красно-белый подиум на степном пригорке.
+  function zhezkazgan() {
+    const root = new THREE.Group(), r = kit(root), g = new THREE.Group(), { box, cyl, lathe, put } = kit(g);
+    g.rotation.y = -.35; g.position.y = 2; g.scale.setScalar(1.15); root.add(g);
+    const conc = canvasTex(256, 256, (x, w, h) => {
+      x.fillStyle = '#c9ccca'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(90,96,98,.1)'; x.fillRect((i * 97.3) % w, (i * 57.7 + i / 7) % h, 5, 9); }
+      x.fillStyle = 'rgba(80,86,90,.22)'; for (let i = 0; i < 4; i++) x.fillRect(i * 64, 0, 2, h);
+    });
+    const stone = skin(conc, { roughness: .75 }, .5), band = skin(conc, { roughness: .75, flatShading: true, side: THREE.DoubleSide }, .5);
+    const white = paint({ color: 0xf4f5f3, roughness: .4 }, .6), orange = paint({ color: 0xe8702a, roughness: .5 }, .6), steel = paint({ color: 0xbfc7cd, roughness: .32, metalness: .35 }, .5), steelD = paint({ color: 0xa9b3ba, roughness: .5 }, .45), dark = paint({ color: 0x23282d, roughness: .7 }, .1), red = paint({ color: 0xb8402c, roughness: .8 }, .35), cream = paint({ color: 0xf1ead9, roughness: .8 }, .4), glow = paint({ color: 0xfff4d6, emissive: 0xffd88c, emissiveIntensity: .8 }, .9);
+    // колонны разной высоты
+    for (const [x, z, q, h] of [[.25, 1.25, .82, 22], [-1.35, -1.2, .95, 17.3], [1.3, -1.1, .8, 15.3], [1.75, .75, .7, 10.4], [-1.15, 1.1, .68, 11.2], [-.1, 0, .95, 19]]) cyl(q, q, h, 14, stone, x, h / 2, z);
+    cyl(.34, .4, 5, 10, steel, 0, 22, .7);
+    // лента: сечение сужается к самолёту. Точка: x, y середины, z, высота, толщина
+    const N = [[-1.8, 3.6, -1.4, 7.2, 3], [-3.6, 5.6, -3.1, 4.6, 2.9], [-7.6, 7.3, -5, 2.8, 2.8], [-12.2, 8.2, -4.4, 2.6, 2.8], [-15.1, 9.1, -1, 2.8, 2.8], [-13.6, 10.1, 2.5, 2.9, 2.7], [-8.8, 11.1, 3.2, 2.6, 2.4], [-3, 12.2, 1.2, 2.2, 2], [3.4, 13.1, -.1, 1.6, 1.4], [10.4, 14.05, -.9, .8, .8]];
+    const line = new THREE.CatmullRomCurve3(N.map((p) => new THREE.Vector3(p[0], p[1], p[2]))), S = 44, pos = [], uv = [];
+    const ring = (i) => {
+      const u = i / S, f = u * (N.length - 1), a = Math.min(N.length - 2, Math.floor(f)), t = f - a, hh = (N[a][3] + (N[a + 1][3] - N[a][3]) * t) / 2, w = (N[a][4] + (N[a + 1][4] - N[a][4]) * t) / 2;
+      const p = line.getPoint(u), d = line.getTangent(u); d.y = 0; d.normalize(); const nx = -d.z, nz = d.x;
+      return [[w, hh], [w, -hh * .35], [w * .45, -hh], [-w * .45, -hh], [-w, -hh * .35], [-w, hh]].map(([o, y]) => [p.x + nx * o, p.y + y, p.z + nz * o]);
+    };
+    for (let i = 0; i < S; i++) { const A = ring(i), B = ring(i + 1); for (let k = 0; k < 6; k++) { const n = (k + 1) % 6; pos.push(...A[k], ...A[n], ...B[k], ...A[n], ...B[n], ...B[k]); const a = i * .12, b = a + .12; uv.push(a, 0, a, .4, b, 0, a, .4, b, .4, b, 0); } }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); lg.computeVertexNormals(); put(lg, band);
+    // ракета
+    const R = new THREE.Group(); R.position.set(0, 24.3, .7); R.scale.set(1.25, 1.05, 1.25); g.add(R); const rk = kit(R);
+    rk.lathe([[.42, 0], [.42, 6.1], [.5, 6.2], [.5, 7.9], [.62, 8.4], [.62, 9.6], [.34, 10.5], [.16, 10.7], [.16, 11.4], [.22, 11.5], [0, 12.2]], 14, white, 0, 0, 0); rk.cyl(.53, .53, 1, 14, orange, 0, 6.7, 0); rk.cyl(.34, .4, .3, 12, dark, 0, -.1, 0);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .5, o = rk.cyl(.1, .46, 4.8, 10, white, Math.cos(a) * .58, 2.4, Math.sin(a) * .58); o.rotation.set(Math.sin(a) * -.1, 0, Math.cos(a) * .1); rk.cyl(.3, .36, .3, 10, orange, Math.cos(a) * .82, -.05, Math.sin(a) * .82); }
+    // самолёт: стреловидные крылья, киль, подвесные баки
+    const J = new THREE.Group(); J.position.set(14.6, 14.75, -1.45); J.rotation.set(-.22, .1, .13, 'YZX'); g.add(J); const jk = kit(J);
+    { const o = jk.lathe([[.34, -5.4], [.62, -4], [.86, -1.2], [.9, 1.4], [.8, 3.6], [.58, 4.9], [.5, 5]], 16, steel, 0, 0, 0); o.rotation.z = -Math.PI / 2; const n = jk.cyl(.46, .46, .1, 14, dark, 4.99, 0, 0); n.rotation.z = Math.PI / 2; const c = jk.put(new THREE.SphereGeometry(.62, 12, 8), dark, 2, .72, 0); c.scale.set(1.9, .72, .72); }
+    const plate = (pts, d, m) => { const s = new THREE.Shape(); pts.forEach(([X, Y], i) => i ? s.lineTo(X, Y) : s.moveTo(X, Y)); s.closePath(); return jk.put(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }), m); };
+    for (const s of [-1, 1]) {
+      const w = plate([[2, .6 * s], [-1.6, 5.6 * s], [-3, 5.6 * s], [-1.5, .6 * s]], .2, steelD); w.rotation.x = Math.PI / 2; w.position.y = .05;
+      const t = plate([[-4.6, .1 * s], [-5.9, 1.9 * s], [-6.6, 1.9 * s], [-5.8, .1 * s]], .12, steelD); t.rotation.x = Math.PI / 2; t.position.y = 1.5;
+      const b = jk.lathe([[0, -1.6], [.27, -.8], [.3, .6], [0, 1.6]], 9, steel, -.4, -.5, 3.1 * s); b.rotation.z = -Math.PI / 2;
+    }
+    plate([[-3, .5], [-5.6, 2.9], [-6.7, 2.9], [-5.3, .2]], .18, steel).position.z = -.09;
+    // подиум в полоску, ступени
+    for (const [w, d, x, z] of [[19, 13, 0, 0], [9, 5, 5.5, 7.6]]) { box(w, 2, d, cream, x, -.95, z); for (const y of [-.35, -1.15]) box(w + .12, .42, d + .12, red, x, y, z); box(w + .3, .16, d + .3, cream, x, .08, z); }
+    for (let i = 0; i < 4; i++) box(5, .48, 1, cream, -4.5, -.25 - i * .48, 6.9 + i * .9);
+    // степь вокруг: площадка, трава кустиками, карагачи, фонари-воронки
+    r.cyl(18.6, 19.2, .3, 44, season(0xb9b2a6, 0xe9eef2), 1, .13, 1); r.cyl(40, 41, .24, 44, season(0xb59f63, 0xf2f7fb), 26, .08, -8);
+    const tuft = season(0x9a9a4a, 0xe2eaee, { flatShading: true }), leaf = leaves(), trunk = paint({ color: 0x6d5038, roughness: 1 }), pole = paint({ color: 0xe6e8e8, roughness: .5 }, .3);
+    for (let i = 0; i < 16; i++) { const a = -1.2 + i * .19, q = 20.5 + (i * 7 % 5) * 1.6; r.put(new THREE.ConeGeometry(.7, 1 + i % 3 * .3, 5), tuft, 3 + Math.cos(a) * q, .6, Math.sin(a) * q, i); }
+    for (const [x, z, h] of [[19, 11, 5.5], [24, 4, 6.5], [23, -9, 6], [12, -18, 7], [2, -20, 6]]) r.tree(leaf, trunk, x, z, h);
+    for (const [x, z] of [[-13.5, 7], [-4.5, 16.5], [9, 16.5], [-14, -7]]) { r.cyl(.09, .13, 5, 8, pole, x, 2.7, z); r.cyl(.6, .16, .6, 10, glow, x, 5.4, z); r.cyl(.1, .64, .22, 10, pole, x, 5.8, z); }
+    root.userData = { h: 45, name: 'ЖЕЗҚАЗҒАН', ru: 'Монумент «Покорителям космоса»' };
+    return root;
+  }
+  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay, oral, zhezkazgan };
 }

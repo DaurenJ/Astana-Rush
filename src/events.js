@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CFG, laneX, avenue, bayOffset } from './config.js';
 import { makeToy, TOY_HALF } from './toy.js';
+import { createChill } from './chill.js';
 import { makeSergek, makePigeon, makeAzhe } from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -284,7 +285,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
   }
   const feastAt = (s, pad = 0) => feast.on && Math.abs(s - feast.s) < TOY_HALF + 2 + pad;
   // не ставим дерево/остановку прямо на скамейку
-  function clearAt(side, s, kind) { return side > 0 && kind !== 'building' && feastAt(s, kind === 'stop' ? 14 : 2) || side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
+  const chill = createChill({ scene, landmarks, deliveryNear, feastAt });
+  function clearAt(side, s, kind) { return chill.clearAt(side, s, kind) || side > 0 && kind !== 'building' && feastAt(s, kind === 'stop' ? 14 : 2) || side > 0 && azhe.obj && (kind === 'tree' || kind === 'stop') && Math.abs(s - azhe.s) < 5; }
 
   // ---------- правительственный кортеж ----------
   const gov = { next: rnd(1600, 2400), cars: null };
@@ -361,6 +363,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     updatePlows(dt, c);
     updateGov(dt, c);
     updateAzhe(dt, c);
+    chill.update(dt, c);
     updateFeast(dt, c);
     return shake;
   }
@@ -373,11 +376,11 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
     plow.cars = null; plow.next = rnd(500, 800);
     gov.cars = null; gov.next = rnd(1600, 2400);
-    hideAzhe(); azhe.next = rnd(700, 1000);
+    hideAzhe(); azhe.next = rnd(700, 1000); chill.reset();
     feast.on = false; feast.next = rnd(620, 900); if (feast.obj) feast.obj.visible = false;
     for (const b of flock.birds) b.m.visible = false;
   }
   function clearConvoys() { wed.cars = plow.cars = gov.cars = null; }
-  return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe, feast }, feastAt };
+  return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe, feast, chill }, feastAt, get talking() { return chill.talking; } };
 }
 

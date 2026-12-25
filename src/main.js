@@ -1921,7 +1921,7 @@ function step(real) {
   updateCamera(real);
   const moving = state === 'run' && dv.phase === 'idle';
   // болтают, только когда на экране нет ничего важного
-  streetTalk.update(dt,moving && !tut.active && !quiz.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
+  streetTalk.update(dt,moving && !events.talking && !tut.active && !quiz.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
   runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK) : 0,perf.level);
   updateTreeBillboards(camera);
   // при ускорении обзор чуть шире — видно скорость

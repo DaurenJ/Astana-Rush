@@ -1674,6 +1674,12 @@ export function createLandmarks(scene) {
     return false;
   }
 
+  // ближайший Ботанический сад на трассе впереди или рядом
+  function gardenNear(d) {
+    for (let i = firstAt(d - 90); i < plan.length && plan[i].s <= d + 420; i++) if (plan[i].make === botanicalGarden) return plan[i].s;
+    return null;
+  }
+
   // рядом мост/река (там не ставим прилавок)
   function nearRiver(s) {
     ensure(s);
@@ -1716,7 +1722,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     places: () => [...objs.values()].map((o) => ({ obj: o.obj })),
     around(lo, hi) { const set = new Set(); for (let i = firstAt(lo); i < plan.length && plan[i].s <= hi; i++) if (plan[i].make && objs.has(plan[i].make)) set.add(objs.get(plan[i].make).obj); return set; } };
 }

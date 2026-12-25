@@ -1169,6 +1169,7 @@ const QUIZ = [
   { make: guests.kostanay, x: 28.6, along: true, city: 'kostanay' },
   { make: guests.oral, x: 34, along: true, city: 'oral' },
   { make: guests.zhezkazgan, x: 34, along: true, city: 'zhezkazgan' },
+  { make: guests.taldykorgan, x: 32, along: true, city: 'taldykorgan' },
   { make: hotelKazakhstan, x: 31, along: true, city: 'almaty' },
 ];
 // Маршруты по карте города. Здания идут в том порядке и примерно с той стороны, как в Астане:

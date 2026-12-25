@@ -1,4 +1,4 @@
-// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал, Жезқазған. Собраны по фотографиям.
+// Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал, Жезқазған, Талдықорған. Собраны по фотографиям.
 // Местные оси как в guests.js: +z — навстречу курьеру, −x — к дороге. Инструменты приходят из guests.js.
 import * as THREE from 'three';
 import { khanGeo } from './khanStatue.js';
@@ -511,5 +511,49 @@ export function moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex
     root.userData = { h: 45, name: 'ЖЕЗҚАЗҒАН', ru: 'Монумент «Покорителям космоса»' };
     return root;
   }
-  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay, oral, zhezkazgan };
+  // ---------- Талдықорған: монумент «Жетісу» ----------
+  // Семь белых опор — семь рек края. Они сходятся к талии, а наверху ветвятся и сплетаются в острые
+  // лепестки, как открытый шаңырақ. Между опорами золотой орнамент, внизу каменный холм и клумбы кольца.
+  function taldykorgan() {
+    const root = new THREE.Group(), r = kit(root), g = new THREE.Group(), { cyl, put } = kit(g);
+    g.position.y = .3; g.scale.setScalar(1.16); root.add(g);
+    const N = 7, A = Math.PI * 2 / N, OFF = .22;
+    const white = paint({ color: 0xf6f6f2, roughness: .45, flatShading: true, side: THREE.DoubleSide }, .62), steel = paint({ color: 0xaab2b8, roughness: .35, metalness: .4 }, .4);
+    // лента прямоугольного сечения: точка пути [угол, внешний радиус, высота, глубина внутрь, ширина]
+    const blade = (keys, S = 22) => {
+      const at = (t) => { const f = Math.min(keys.length - 1.0001, t * (keys.length - 1)), i = f | 0, k = f - i, P = keys[Math.max(0, i - 1)], B = keys[i], C = keys[i + 1], D = keys[Math.min(keys.length - 1, i + 2)]; return B.map((b, j) => .5 * (2 * b + (C[j] - P[j]) * k + (2 * P[j] - 5 * b + 4 * C[j] - D[j]) * k * k + (3 * b - P[j] - 3 * C[j] + D[j]) * k ** 3)); };
+      const ring = (t) => { const [a, R, y, d, w] = at(t), c = Math.cos(a), s = Math.sin(a), q = Math.max(.02, w) / 2, I = R - Math.max(.05, d); return [[R * c - s * q, y, R * s + c * q], [R * c + s * q, y, R * s - c * q], [I * c + s * q * .55, y, I * s - c * q * .55], [I * c - s * q * .55, y, I * s + c * q * .55]]; };
+      const pos = []; for (let i = 0; i < S; i++) { const P = ring(i / S), Q = ring((i + 1) / S); for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; pos.push(...P[k], ...Q[k], ...P[n], ...P[n], ...Q[k], ...Q[n]); } }
+      const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); b.computeVertexNormals(); put(b, white);
+    };
+    const gold = skin(canvasTex(128, 320, (x, w, h) => {
+      x.clearRect(0, 0, w, h); x.strokeStyle = '#d9a441'; x.lineCap = 'round';
+      for (let i = 0; i < 4; i++) { const y = 40 + i * 78; x.lineWidth = 11; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(64, y + 38); x.bezierCurveTo(64 + s * 4, y - 4, 64 + s * 52, y - 34, 64 + s * 50, y + 2); x.bezierCurveTo(64 + s * 48, y + 24, 64 + s * 22, y + 20, 64 + s * 28, y + 3); x.stroke(); x.lineWidth = 8; x.beginPath(); x.moveTo(64, y + 38); x.quadraticCurveTo(64 + s * 34, y + 34, 64 + s * 44, y + 52); x.stroke(); x.lineWidth = 11; } }
+      x.lineWidth = 9; x.beginPath(); x.moveTo(64, 12); x.lineTo(64, h - 12); x.stroke();
+    }), { alphaTest: .4, side: THREE.DoubleSide, roughness: .35, metalness: .3 }, .7);
+    for (let i = 0; i < N; i++) {
+      const a = i * A + OFF, h = A / 2;
+      blade([[a, 12.4, -.6, 4.4, 1.5], [a, 9.4, 4.4, 3.1, 1.25], [a, 6.6, 9.4, 2, 1], [a, 4.5, 14.2, 1.35, .82], [a, 3.1, 19, 1, .68], [a, 2.6, 23, .85, .6], [a, 2.7, 26, .75, .5]], 34);
+      for (const s of [-1, 1]) {
+        blade([[a, 2.68, 24.4, .8, .6], [a + s * h * .3, 2.88, 27.2, .8, .82], [a + s * h * .68, 3.25, 30.4, .75, .86], [a + s * h * .96, 4.3, 34.6, .16, .12]]);          // верхние лепестки
+        blade([[a, 2.6, 21.6, .6, .42], [a + s * h * .55, 2.65, 25, .55, .56], [a + s * h * 1.1, 2.75, 27.8, .5, .52], [a + s * h * 1.6, 3.1, 30.6, .35, .3]], 16);     // переплёт под ними
+        blade([[a, 2.75, 20.4, .5, .4], [a + s * h * .5, 2.78, 22.2, .5, .6], [a + s * h * .98, 4.1, 24.6, .1, .08]], 12);                                          // венчик на талии
+      }
+      const m = a + h, o = put(new THREE.PlaneGeometry(1.75, 5), gold, Math.cos(m) * 2.65, 18.2, Math.sin(m) * 2.65, Math.PI / 2 - m); o.name = 'gold';
+    }
+    cyl(.22, .3, 23, 10, steel, 0, 11.5, 0);
+    // каменный холм под опорами
+    const rock = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#8f7f70'; x.fillRect(0, 0, w, h); for (let i = 0; i < 230; i++) { const X = (i * 97.3) % w, Y = (i * 57.7 + i / 3) % h, q = 9 + i * 7 % 9; x.fillStyle = ['#a5937f', '#988674', '#b09e8a', '#8a7a6b'][i % 4]; x.beginPath(); x.ellipse(X, Y, q, q * .72, i, 0, 7); x.fill(); } }, 7, 2);
+    { const o = put(new THREE.SphereGeometry(1, 44, 10, 0, Math.PI * 2, 0, Math.PI / 2), skin(rock, { roughness: .95 }, .3), 0, -.1, 0); o.scale.set(11.8, 3.9, 11.8); }
+    // кольцо: газон, бордюр, красно-белые клумбы и расписные яблоки
+    r.cyl(18.4, 18.7, .5, 56, paint({ color: 0xc09a7c, roughness: .9 }, .2), 0, .2, 0); r.cyl(17.9, 17.9, .14, 56, ground(), 0, .5, 0);
+    const red = season(0xd3222e, 0xeef4f8), pale = season(0xf4f1ea, 0xf2f7fb), leaf = leaves(), trunk = paint({ color: 0x6d5038, roughness: 1 });
+    for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2 + .1, w = i % 2; const o = r.put(new THREE.IcosahedronGeometry(1, 1), w ? pale : red, Math.cos(a) * (w ? 15.4 : 16), .6, Math.sin(a) * (w ? 15.4 : 16), -a); o.scale.set(w ? .7 : 1, .32, w ? 1.1 : 1.9); }
+    const apple = skin(canvasTex(256, 128, (x, w, h) => { const q = x.createLinearGradient(0, 0, w, 0); q.addColorStop(0, '#e2434e'); q.addColorStop(.5, '#7fd0c8'); q.addColorStop(1, '#e2434e'); x.fillStyle = q; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineCap = 'round'; for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const X = 26 + i * 51; x.beginPath(); x.moveTo(X, 100); x.bezierCurveTo(X, 40, X + s * 24, 34, X + s * 22, 62); x.stroke(); } }), { roughness: .4 }, .45);
+    for (const a of [2.35, .75]) { const X = Math.cos(a) * 14.2, Z = Math.sin(a) * 14.2; r.box(2.2, .5, 1.2, paint({ color: 0x35a99c, roughness: .6 }, .35), X, .8, Z, .2); const o = r.put(new THREE.SphereGeometry(1, 20, 14), apple, X, 1.95, Z, a); o.scale.set(1.05, 1, 1.05); r.cyl(.05, .07, .6, 6, trunk, X, 3.1, Z); const l = r.put(new THREE.IcosahedronGeometry(1, 0), leaf, X + .35, 3.2, Z); l.scale.set(.4, .1, .2); }
+    for (const [x, z, h] of [[23, 9, 8], [26, 1, 9.5], [25, -8, 8.5], [20, -17, 9], [11, -23, 8], [1, -25, 9]]) r.tree(leaf, trunk, x, z, h);
+    root.userData = { h: 41, name: 'ТАЛДЫҚОРҒАН', ru: 'Монумент «Жетысу»' };
+    return root;
+  }
+  return { kyzylorda, ekibastuz, kokshetau, oskemen, petropavl, kostanay, oral, zhezkazgan, taldykorgan };
 }

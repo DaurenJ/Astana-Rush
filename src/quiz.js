@@ -15,7 +15,7 @@ const CITY = {
   baikonyr: ['Байқоңыр', 'Baikonur'], semey: ['Семей', 'Semey'], atyrau: ['Атырау', 'Atyrau'],
   aktobe: ['Ақтөбе', 'Aktobe'], pavlodar: ['Павлодар', 'Pavlodar'], oskemen: ['Өскемен', 'Oskemen'],
   kyzylorda: ['Қызылорда', 'Kyzylorda'], ekibastuz: ['Екібастұз', 'Ekibastuz'], kokshetau: ['Көкшетау', 'Kokshetau'],
-  petropavl: ['Петропавл', 'Petropavl'], kostanay: ['Қостанай', 'Kostanay'], oral: ['Орал', 'Oral'], zhezkazgan: ['Жезқазған', 'Zhezkazgan'],
+  petropavl: ['Петропавл', 'Petropavl'], kostanay: ['Қостанай', 'Kostanay'], oral: ['Орал', 'Oral'], zhezkazgan: ['Жезқазған', 'Zhezkazgan'], taldykorgan: ['Талдықорған', 'Taldykorgan'],
 };
 const cityName = (id) => CITY[id][en ? 1 : 0];
 const SHOW = 135;                                     // за сколько метров появляется вопрос

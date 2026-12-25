@@ -2,6 +2,7 @@
 // Собираются из простых форм по фотографиям. Местные оси: +z — навстречу курьеру, −x — к дороге.
 // kit — инструменты landmarks.js: материалы с дымкой, текстуры-канвасы и список «зимних» материалов.
 import * as THREE from 'three';
+import { moreGuests } from './guests2.js';
 import { minersGeo, coalGeo } from './minersStatue.js';
 
 export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
@@ -542,5 +543,6 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     root.userData = { h: 40, name: 'ТАРАЗ', ru: 'Мавзолей Айша-Биби' };
     return root;
   }
-  return { turkistan, aktau, karagandy, aktobe, pavlodar, baikonyr, semey, atyrau, taraz };
+  return { turkistan, aktau, karagandy, aktobe, pavlodar, baikonyr, semey, atyrau, taraz,
+    ...moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex, rod }) };
 }

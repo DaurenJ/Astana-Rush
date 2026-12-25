@@ -2,6 +2,7 @@
 // Собираются из простых форм по фотографиям. Местные оси: +z — навстречу курьеру, −x — к дороге.
 // kit — инструменты landmarks.js: материалы с дымкой, текстуры-канвасы и список «зимних» материалов.
 import * as THREE from 'three';
+import { minersGeo, coalGeo } from './minersStatue.js';
 
 export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -164,54 +165,37 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
   }
 
   // ---------- Қарағанды: монумент «Шахтёрская слава» ----------
-  // Два бронзовых горняка поднимают над головой пласт угля; постамент из гранитных блоков.
+  // Как на фото: слева горняк в кепке и распахнутой куртке, справа — с голым торсом, опирается на глыбу;
+  // над головами слоистый пласт угля. Фигуры — готовая лепка (minersStatue.js), постамент — гранитные блоки в два ряда.
   // Позади — копёр шахты и терриконы, чтобы сразу было видно шахтёрский край.
   function karagandy() {
     const g = new THREE.Group(), { put, box, cyl, tree } = kit(g);
-    const bronze = paint({ color: 0x7a6750, roughness: .42, metalness: .4, emissive: 0x15110c, emissiveIntensity: .4 }, .3), bronze2 = paint({ color: 0x8c7455, roughness: .4, metalness: .4 }, .32);
-    const coal = paint({ color: 0x23262b, roughness: .35, metalness: .35, flatShading: true }, .3);
-    const granite = skin(canvasTex(256, 128, (x, w, h) => {
-      x.fillStyle = '#8f9296'; x.fillRect(0, 0, w, h);
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) { x.fillStyle = ['#a5a8ab', '#94979b', '#b1b3b4', '#8a8d92'][(r * 3 + c * 5) % 4]; x.fillRect(c * 64 - (r % 2) * 32 + 2, r * 32 + 2, 60, 28); }
-    }, 2, 1), { roughness: .85 }, .25), step = paint({ color: 0xbfc0bf, roughness: .9 });
-    cyl(14, 14.3, .3, 48, ground(), 0, .1, 0); cyl(11, 11, .36, 48, season(0xc9c4ba, 0xe6eaee), 0, .16, 0);
-    box(19, .7, 11, step, 0, .6, 0); box(17, .7, 9.6, step, 0, 1.2, 0); box(14.5, 4.6, 7.4, granite, 0, 3.8, 0); box(15.2, .6, 8, step, 0, 6.3, 0);
-    // фигура горняка: части-капсулы по опорным точкам
-    const F = new THREE.Group(); F.position.set(0, 6.6, 0); F.scale.setScalar(1.5); g.add(F);
-    const add = (geo, m, x = 0, y = 0, z = 0) => put(geo, m, x, y, z, 0, F);
-    const bone = (a, b, r0, r1, m) => {
-      const A = V(...a), B = V(...b), d = B.clone().sub(A), o = add(new THREE.CylinderGeometry(r1, r0, d.length(), 10), m);
-      o.position.copy(A).lerp(B, .5); o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
-      add(new THREE.SphereGeometry(r0, 10, 8), m, ...a); add(new THREE.SphereGeometry(r1, 10, 8), m, ...b);
-    };
-    function miner(x, m, legs, hands, coat) {
-      const hip = 4.6, sh = 7.7;
-      for (const [i, f] of legs.entries()) {
-        const s = i ? 1 : -1, knee = [x + s * .55 + (f[0] - x) * .35, 2.5, f[1] + .55];
-        bone([x + s * .5, hip, 0], knee, .72, .58, m); bone(knee, [f[0], .55, f[1]], .6, .46, m);
-        const boot = add(new THREE.BoxGeometry(.95, .55, 1.7), m, f[0], .3, f[1] + .3); boot.rotation.y = s * .25;
+    const bronze = paint({ color: 0x6a645c, roughness: .46, metalness: .3, vertexColors: true, emissive: 0x15120e, emissiveIntensity: .5 }, .3);
+    const coal = paint({ color: 0x4d4a49, roughness: .5, metalness: .25, vertexColors: true }, .3);
+    const granite = skin(canvasTex(512, 256, (x, w, h) => {
+      x.fillStyle = '#6f7174'; x.fillRect(0, 0, w, h);
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) {
+        const X = c * 102.4 - (r % 2) * 51 + 2, Y = r * 128 + 2;
+        x.fillStyle = ['#a9aaa9', '#9b9c9d', '#b4b3b0', '#a09f9c'][(r * 3 + c * 5) % 4]; x.fillRect(X, Y, 98, 124);
+        x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(X, Y, 98, 4); x.fillStyle = 'rgba(0,0,0,.14)'; x.fillRect(X, Y + 119, 98, 5);
       }
-      const torso = add(new THREE.LatheGeometry([[0, 0], [1.02, 0], [.98, .7], [1.02, 1.5], [1.32, 2.7], [1.28, 3.25], [.5, 3.7], [.36, 4.1]].map(([r, y]) => new THREE.Vector2(r, y)), 18), m, x, hip - .35, 0); torso.scale.z = .72;
-      if (coat) {                                      // распахнутая куртка
-        const c = add(new THREE.CylinderGeometry(1.25, 1.75, 3, 14, 1, true, .55, Math.PI * 2 - 1.1), m, x, hip + .35, 0); c.scale.z = .8; c.material = m;
-        const back = add(new THREE.CylinderGeometry(1.18, 1.66, 3, 14, 1, true, .55, Math.PI * 2 - 1.1), coal, x, hip + .35, 0); back.scale.z = .78;
-      }
-      add(new THREE.SphereGeometry(.62, 14, 12), m, x, sh + .95, .1).scale.set(.88, 1.08, 1);
-      const helm = add(new THREE.SphereGeometry(.76, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m, x, sh + 1.12, .05); helm.scale.y = .85;
-      add(new THREE.CylinderGeometry(.92, .95, .12, 16), m, x, sh + 1.12, .12); add(new THREE.CylinderGeometry(.2, .2, .25, 8), m, x, sh + 1.42, .72).rotation.x = Math.PI / 2;
-      for (const [i, h] of hands.entries()) {
-        const s = i ? 1 : -1, S0 = [x + s * 1.2, sh - .35, 0], el = [(S0[0] + h[0]) / 2 + s * .5, (S0[1] + h[1]) / 2 - .05, (h[2] || 0) / 2 + .35];
-        bone(S0, el, .5, .4, m); bone(el, h, .4, .3, m); add(new THREE.SphereGeometry(.4, 8, 6), m, ...h);
-      }
+      for (let i = 0; i < 5200; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,.13)' : 'rgba(30,32,36,.13)'; x.fillRect((i * 97.3) % w, (i * 57.7) % h, 2, 2); }
+      for (let i = 0; i < 14; i++) { const q = x.createLinearGradient(0, 0, 0, 90); q.addColorStop(0, 'rgba(70,66,58,.2)'); q.addColorStop(1, 'rgba(70,66,58,0)'); x.fillStyle = q; x.fillRect((i * 83) % w, 0, 8 + i % 5 * 4, 90); }
+    }), { roughness: .8 }, .25), step = paint({ color: 0xbfc0bf, roughness: .9 }), slab = paint({ color: 0x3b3d40, roughness: .4, metalness: .2 }, .25);
+    cyl(14, 14.3, .3, 48, ground(), 0, .1, 0); cyl(13, 13, .36, 48, season(0xc9c4ba, 0xe6eaee), 0, .16, 0);
+    const S = new THREE.Group(); S.rotation.y = -.22; g.add(S);           // чуть развёрнут к дороге
+    box(21, .55, 12.5, step, 0, .5, 0, 0, S);
+    // клумба вокруг постамента
+    box(19.8, .5, 11.3, season(0x4b8a3c, 0xf2f7fb), 0, .85, 0, 0, S);
+    const petals = [season(0xffc928, 0xf4f8fb), season(0xfff6ea, 0xffffff), season(0xd8344a, 0xeef3f8)];
+    for (let i = 0; i < 92; i++) {
+      const f = i % 46, front = f < 30, side = f % 2 ? 1 : -1, k = i < 46 ? 0 : .55;
+      const X = front ? -9.4 + f * .648 : side * (9.45 - k * .7), Z = front ? 5.2 - k : 4.4 - ((f - 30) >> 1) * 1.1;
+      put(new THREE.IcosahedronGeometry(.23, 0), petals[i % 7 === 3 ? 2 : i % 3 ? 0 : 1], X + (i % 5) * .05, 1.2, Z, i, S);
     }
-    miner(-2.05, bronze, [[-3.9, .2], [-.7, -.2]], [[-3.1, 11.3, .3], [-.9, 11.2, .4]], true);
-    miner(1.75, bronze2, [[.6, .3], [3.1, -.2]], [[.5, 11.2, .5], [2.7, 11.3, .3]], false);
-    // пласт угля над головами
-    const seam = new THREE.DodecahedronGeometry(1, 1), sp = seam.attributes.position;
-    for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), k = 1 + .13 * Math.sin(x * 7 + y * 5) * Math.cos(z * 6 + x * 3); sp.setXYZ(i, Math.max(-.84, Math.min(.84, x)) * k, Math.max(-.62, Math.min(.62, y)) * k, z * k); }
-    seam.computeVertexNormals(); add(seam, coal, -.15, 12.35, .2).scale.set(4.7, 1.75, 1.9);
-    // груда угля справа
-    for (const [x, y, z, r] of [[4.6, .8, 0, 1.1], [5.3, .6, .9, .8], [4.3, 1.9, -.5, .8], [5.4, 1.7, -.4, .7]]) add(new THREE.DodecahedronGeometry(r), coal, x, y, z);
+    box(17.6, 4.8, 8.6, granite, 0, 3.4, 0, 0, S); box(16.4, .85, 7.6, slab, 0, 6.2, 0, 0, S);
+    const F = new THREE.Group(); F.position.set(0, 6.6, 0); F.scale.setScalar(1.88); S.add(F);
+    put(minersGeo(), bronze, 0, 0, 0, 0, F); put(coalGeo(), coal, 0, 0, 0, 0, F);
     // копёр
     const iron = paint({ color: 0x4d6476, roughness: .6, metalness: .3 }, .25), red = paint({ color: 0xd23a2c, roughness: .5 }, .4);
     const HF = new THREE.Group(); HF.position.set(14, 0, -24); HF.rotation.y = -.5; g.add(HF);

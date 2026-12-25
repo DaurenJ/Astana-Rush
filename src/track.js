@@ -24,6 +24,10 @@ const pick = (weights) => {
 };
 
 // Сложность и скорость от пройденного пути — плавно, без скачков
+// Живой старт: первая машина уже через 2 секунды, первые 300 м ряды чаще и полнее,
+// дальше поток чуть спокойнее, но плотнее прежнего. Проходы и проверки безопасности те же.
+const FIRST_ROW = 28;
+const lively = s => 1 - .4 * THREE.MathUtils.smoothstep(s, 300, 700);
 export const difficulty = s => THREE.MathUtils.smoothstep(s, 140, 4600);
 export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp)) + lateSpeedBoost(s);
 
@@ -194,7 +198,7 @@ export function createTrack(scene) {
   let quiet = false, magnetT = 0, magnetY = 1;
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, nextAsyk = 90, wantRing = false, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
-  let nextRover=170,nextJay=290,firstMerge=true,nextTaxi=0,nextSuitcase=0,dropAt=null,lastDrop=null;
+  let nextRover=230,nextJay=140,firstMerge=true,nextTaxi=85,nextSuitcase=0,dropAt=null,lastDrop=null;
   let roofSource=()=>null;
   const powerPool = { letter:[], note:[], suitcase:[], bike: [], scooter: [], baursak: [], energy: [], kumys: [], kozhe: [], cashback: [], outfit: [], gift: [], asyk: [], asykring: [] };
   let convoy = null;                                // окно, где едет свадебный кортеж (полосы 0 и 1 заняты)
@@ -218,20 +222,20 @@ export function createTrack(scene) {
   function changeRoad(d) {
     clearRows();
     nextFar=d+54;farOpen=-5;
-    nextRow = d + 50;
+    nextRow = d + (d < 1 ? FIRST_ROW : 50);
     nextWorks = Math.max(nextWorks, d + 120);
     nextJam = Math.max(nextJam, d + 210);
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();nextRover=170;nextJay=rnd(260,340);nextTaxi=0;nextSuitcase=rnd(1350,2600);lastDrop=null;
+    clearRows();nextRover=230;nextJay=rnd(120,165);nextTaxi=85;nextSuitcase=rnd(1350,2600);lastDrop=null;
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
-    nextFar=54;farOpen=-5;
+    nextFar=30;farOpen=-5;
     nextRail=0;lastGate=0;nextAsyk=90;wantRing=false;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextKumys = Math.random() < .5;
-    nextRow = 45; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(260, 420); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(160, 260);
+    nextRow = FIRST_ROW; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(140, 210); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(60, 95);
   }
 
   const isReserved = (lane, s) => reserved.some((r) => r.lane === lane && s >= r.from && s <= r.to);
@@ -569,7 +573,7 @@ export function createTrack(scene) {
       return;
     }
     const k=difficulty(s);
-    if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k+.15*latePressure(s)){
+    if(!inDelivery(s,CFG.deliveryClearBefore) && Math.random()<.43+.18*k+.15*latePressure(s)+.2*lively(s)){
       let kind=avenue.yard ? pick({bench:1,walker:2,planter:1,bins:1,hatch:1}) : pick(WALK_OBST);
       // Оставляем обход к дороге у прохожих и высоких препятствий.
       if(blocked && (kind==='walker'||kind==='meshbox'||kind==='scaffold'))kind='hatch';
@@ -833,7 +837,7 @@ export function createTrack(scene) {
       const ok = [0, 1, 2].filter((c) => lastPass.every((p) => Math.abs(c - p) <= 1) && !isReserved(c - 1, s) && !(busRight && c === 2));
       if (ok.length && !ok.includes(open)) open = ok[(Math.random() * ok.length) | 0];
     }
-    const emptyChance = Math.max(.015,0.19 - 0.12 * k - traffic*.06-.065*late);
+    const emptyChance = Math.max(.015,0.19 - 0.12 * k - traffic*.06-.065*late-.1*lively(s));
     for (let i = 0; i < 3; i++) {
       const lane = i - 1;
       if (isReserved(lane, s)) continue;               // здесь проедет встречная машина
@@ -855,7 +859,7 @@ export function createTrack(scene) {
     // тротуар: изредка штендер кафе или вазон с цветами (у прилавка — пусто)
     if (bayOffset(1,s)>0) {
       for(let i=-2;i<=2;i++)addCoin(2,s+i*2,.88);
-    } else if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k + .12*late) {
+    } else if (!inDelivery(s, CFG.deliveryClearBefore) && !isReserved(2, s) && Math.random() < 0.38 + 0.3 * k + .12*late + .2*lively(s)) {
       let t = pick(WALK_OBST);
       // прохожего обойти можно только по дороге — ставим, если правая полоса дороги свободна
       // прохожего и сетчатый бокс обойти можно только по дороге — ставим, если правая полоса дороги свободна
@@ -931,7 +935,7 @@ export function createTrack(scene) {
       const lane = i - 1;
       // Машины и автобусы едут. Скорость — доля от скорости игрока (o.k), поэтому
       // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
-      const moving = s>=95 && (t==='car'||t==='bus');
+      const moving = s>=55 && (t==='car'||t==='bus');
       if(moving){
         const front=Math.random()<(s>=10000?.88:.43+.19*k);
         const o=movingVehicle(t,lane,s,d,front,speed) ||
@@ -992,7 +996,7 @@ export function createTrack(scene) {
     while(nextFar<d+CFG.viewDistance){
       const s=nextFar,pace=Math.max(speedAt(s),speed);
       const late=latePressure(s);
-      nextFar+=Math.max(rnd(22,28)-2*late,pace*(1.11-.06*late));
+      nextFar+=Math.max(rnd(22,28)-4*lively(s)-2*late,pace*(1.11-.06*late));
       if(inDelivery(s,62) || inDelivery(s+10,62))continue;
       if(Math.random()<.68)farOpen=farOpen===-5?(Math.random()<.5?-6:-4):-5;
       let outside=false;
@@ -1048,31 +1052,22 @@ export function createTrack(scene) {
       if(alive && !gateSoon && tryJay(nextRow,d,pace,px)){
         nextRow+=Math.max(30,pace*1.35);continue;
       }
-      // If traffic already occupies the first crossing, let it clear before
-      // filling another row. Keep all safety checks for the actual crossing.
-      if(alive && nextRover===170 && nextRow>=170 && nextRow<215 && !inDelivery(nextRow,135) && !convoy && !roofRun && !works){
-        nextRow+=18;continue;
-      }
       if(avenue.park){
         parkRow(nextRow,d,pace);
-        nextRow+=Math.max(rnd(24,31)-4*difficulty(d)-2*late,pace*(1.12-.09*late));
+        nextRow+=Math.max(rnd(24,31)-3*lively(nextRow)-4*difficulty(d)-2*late,pace*(1.12-.09*late));
         continue;
-      }
-      // Leave a clear lead-in for the first weaving taxi on driving routes.
-      if(nextTaxi===0 && nextRow<81){
-        guideCoins(nextRow,0,d,pace);nextRow=87;continue;
       }
       if(alive && !gateSoon && tryTaxi(nextRow,d,pace)){
         nextRow+=Math.max(29,pace*1.22);continue;
       }
       if (avenue.yard) {
         yardRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(23,29)-3*difficulty(d)-2*late,pace*(1.13-.07*late));
+        nextRow += Math.max(rnd(23,29)-3*lively(nextRow)-3*difficulty(d)-2*late,pace*(1.13-.07*late));
         continue;
       }
       if (avenue.wide) {
         wideRow(nextRow, d, pace);
-        nextRow += Math.max(rnd(24,30)-4*difficulty(d)-2*late,pace*(1.15-.08*late));
+        nextRow += Math.max(rnd(24,30)-3*lively(nextRow)-4*difficulty(d)-2*late,pace*(1.15-.08*late));
         continue;
       }
       if (nextRow > lastGate) {
@@ -1091,7 +1086,7 @@ export function createTrack(scene) {
       }
       const longest = genRow(nextRow, d, pace);
       const k = difficulty(nextRow);
-      const gap = Math.max(THREE.MathUtils.lerp(24, 18, k) + rnd(0, 5), longest + 12-2*late, pace*(1.17-.09*late));
+      const gap = Math.max(THREE.MathUtils.lerp(24, 18, k) - 3*lively(nextRow) + rnd(0, 5), longest + 12-2*late, pace*(1.17-.09*late));
       if (Math.random() < 0.7) genChainCoins(nextRow + longest + 3, nextRow + gap - 4);
       nextRow += gap;
     }

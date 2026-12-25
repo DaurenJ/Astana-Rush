@@ -1021,7 +1021,7 @@ export function createWorld(scene) {
     for(const pair of snowPairs){clearSnow(pair);pair.center=NaN;}
   }
   const stops=props.filter(p=>p.kind==='stop');
-  const cast=['schoolgirl','woman','youth','schoolboy','man','girl','woman','elder'];
+  const cast=['schoolgirl','woman','youth','schoolboy','man','girl','woman','elder','man','youth','woman','girl'];   // последние четыре — только при хорошем качестве графики
   const walkSpacing=13, walkSpan=cast.length*walkSpacing;
   for(const [i,kind] of cast.entries()){
     const obj=makePed({kind,anim:'walk',t:Math.random()*2});
@@ -1090,14 +1090,14 @@ export function createWorld(scene) {
   function resetWalks(d){
     resetSnow();
     if(d===0)lastCourierSnow=-Infinity;
-    lastCenter=d+14+(cast.length-1)*walkSpacing;
+    lastCenter=d<1 ? 8+(cast.length-1)*7.5 : d+14+(cast.length-1)*walkSpacing;
     for(const p of walkers){
-      centers[p.slot]=d+p.offset;
+      centers[p.slot]=d<1 ? 8+p.slot*7.5 : d+p.offset;   // на старте людей больше и они ближе
       placeWalker(p,centers[p.slot]);
     }
   }
   function stroll(dt,quality,runnerX,cheering,boost,running){
-    const spacing=walkSpacing-2.5*boost;
+    const spacing=8.5-1.5*boost;
     const poseDelay=quality>=2 ? .05 : 0;
     for(const p of walkers){
       if(dNow>p.center+14){
@@ -1108,7 +1108,7 @@ export function createWorld(scene) {
         placeWalker(p,centers[p.slot]);
       }
       const ahead=p.center-dNow;
-      if(!p.allowed || ahead>(quality>=2?46:68)){
+      if(!p.allowed || ahead>(quality>=2?46:68) || (quality>=2 && p.slot>=8)){
         p.obj.visible=false;
         continue;
       }

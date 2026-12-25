@@ -325,7 +325,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       // у Байтерека — обязательно, по пути — изредка
       const bt = landmarks.plan.find((e) => e.make?.name === 'baiterek' && e.s - c.d > 60 && e.s - c.d < 150 && !flock.usedBaiterek.has(e.s));
       if (bt) { flock.usedBaiterek.add(bt.s); placeFlock(bt.s - 20, laneX(Math.random() < 0.5 ? 2 : 1)); }
-      else if (c.d > flock.next && c.calm) placeFlock(c.d + 120, laneX([2, 2, 1, 0][(Math.random() * 4) | 0]));
+      else if (c.d > flock.next && c.calm) placeFlock(c.d + (c.d < 10 ? 62 : 120), laneX([2, 2, 1, 0][(Math.random() * 4) | 0]));
       return;
     }
     flock.t += dt;
@@ -373,7 +373,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     for (const d of debris) d.m.visible = false;
     placeCam(rnd(450, 650));
     wed.cars = null; wed.next = rnd(1100, 1600);
-    flock.phase = 'off'; flock.next = rnd(500, 800); flock.usedBaiterek.clear();
+    flock.phase = 'off'; flock.next = 1; flock.usedBaiterek.clear();
     plow.cars = null; plow.next = rnd(500, 800);
     gov.cars = null; gov.next = rnd(1600, 2400);
     hideAzhe(); azhe.next = rnd(700, 1000); chill.reset();

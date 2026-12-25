@@ -4,7 +4,7 @@ const KEY = 'astanaRush.sound';
 let nextHorn = 0;
 function allowHorn(){
   if (!ctx || ctx.currentTime < nextHorn) return false;
-  nextHorn = ctx.currentTime + 16;
+  nextHorn = ctx.currentTime + 5;
   return true;
 }
 let ctx = null, master, sfxBus, comp;

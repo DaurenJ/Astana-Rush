@@ -209,9 +209,10 @@ export function createInspector(scene) {
     baton.quaternion.setFromUnitVectors(up,axis).premultiply(orientation);
   }
 
-  // Сначала инспектор выходит сбоку. После разворота он преследует игрока
-  // две секунды, а перед рывком фиксирует полосу и больше не меняет цель.
-  const WINDUP=1.52, FINISH=2.04;
+  // Сначала инспектор выходит сбоку, разворачивается и бежит следом с одной постоянной скоростью —
+  // чуть быстрее обычного бега курьера. Ускорился, сел на велосипед — оторвался; бежишь как бежал — догонит.
+  // Вплотную он фиксирует полосу и протягивает руку: ещё можно сменить полосу или прыгнуть.
+  const REACH=1.3, GRAB=.46, ESCAPE=7.5, TIRED=8, TURN=2.4;
   function update(dt,p){
     if(st.phase==='off')return null;
     if(!p.alive){hide();return null;}
@@ -236,7 +237,8 @@ export function createInspector(scene) {
       const turn=1-THREE.MathUtils.smoothstep(ahead,0,turnAt);
       face=THREE.MathUtils.lerp(Math.atan2(st.x-startX,2.1*dt),-side*Math.PI,turn);
       if(ahead<=0){
-        st.phase='chase';st.elapsed=0;
+        st.phase='chase';st.elapsed=0;st.gap=0;
+        st.pace=(p.pace||p.speed)*1.035+.2;             // дальше не меняется до конца погони
         st.followX=p.x;
         st.flank=st.x>=p.x?1:-1;
       }
@@ -248,28 +250,35 @@ export function createInspector(scene) {
         st.phase='missed';
       }else{
         st.followX+=(p.x-st.followX)*(1-Math.exp(-dt*4.7));
-        if(t>=WINDUP && st.lock===null){
-          st.lock=laneX(p.lane);
+        if(st.lock===null && t*st.pace>2*TURN && st.gap<=REACH){
+          st.lock=laneX(p.lane);st.grab=0;
           ev='dash';
         }
-        const dash=THREE.MathUtils.smoothstep(t,WINDUP,FINISH);
         const target=st.lock??(st.followX+st.flank*.67);
         const step=dt*(st.lock===null?4.3:5.2);
         st.x+=THREE.MathUtils.clamp(target-st.x,-step,step);
-        // Держимся за плечом курьера, не перекрывая обзор с камеры.
-        const gap=1.62*THREE.MathUtils.smoothstep(t,0,.38)-.34*t/FINISH-.64*dash;
+        // Отрыв — просто разница скоростей; после разворота он разгоняется и отстаёт на TURN метров.
+        const pace=st.pace*Math.min(1,t*st.pace/(2*TURN));
+        st.gap=Math.max(t>.5?.72:0,st.gap+(p.speed-pace)*dt);
+        const gap=st.gap;
         st.s=p.d-gap;
         ahead=-gap;
         face=-side*Math.PI-Math.atan2(st.x-startX,Math.max(.001,dt*p.speed));
-        if(t>=FINISH){
-          if(Math.abs(p.x-st.x)<.77 && p.y<1.05){
-            st.phase='ticket';st.caught=true;ev='caught';play('give',.075);
-          }else st.phase='missed';
+        if(st.gap>ESCAPE || t>TIRED){
+          st.phase='missed';ev='escaped';
+        }else if(st.lock!==null){
+          st.grab+=dt;
+          if(st.gap>REACH+.9)st.lock=null;               // рванул из-под руки — погоня продолжается
+          else if(st.grab>=GRAB){
+            if(Math.abs(p.x-st.x)<.77 && p.y<1.05){
+              st.phase='ticket';st.caught=true;ev='caught';play('give',.075);
+            }else st.phase='missed';
+          }
         }
       }
     }
     if(current==='run' && actions.run){
-      actions.run.timeScale=st.phase==='intercept'?1.03:st.lock===null?1.24:1.53;
+      actions.run.timeScale=st.phase==='intercept'?1.03:1.36;
     }
     if(st.phase==='missed'||st.phase==='ticket'){
       face=-side*Math.PI;

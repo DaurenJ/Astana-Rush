@@ -952,9 +952,10 @@ function updateInspector(dt) {
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
-  const ev = inspector.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
+  const ev = inspector.update(dt, { d, speed, pace: speedAt(d), x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
     clear:!railUntil && !railGrace && dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
-  if (ev === 'whistle') { audio.whistle(); warn(t('Погоня! Уходи на тротуар')); }
+  if (ev === 'whistle') { audio.whistle(); warn(t('Погоня! Ускоряйся или уходи на тротуар')); }
+  if (ev === 'escaped') warn(t('Оторвался от инспектора!'));
   if (ev === 'dash') tip('dash',t('Рывок! Смени полосу или прыгни'),3);
   if (ev === 'caught' && state === 'run') {
     const penalty=mistakePenalty(FINE,d,8);
@@ -1992,8 +1993,8 @@ function sounds(dt, wasAir) {
     if (ahead > 24) continue;
     // Одно решение на машину, независимо от частоты кадров.
     o.honked = true;
-    if (ahead > 6 && o.lane === st.lane && Math.abs(st.x-o.x)<.95 &&
-        st.y < o.p.y1 && dv.phase==='idle' && !tut.active && Math.random()<.45) {
+    if (ahead > 6 && Math.abs(st.x-o.x)<2.6 &&
+        st.y < o.p.y1 && dv.phase==='idle' && !tut.active && Math.random()<.85) {
       audio.horn(o.type !== 'car');
     }
   }

@@ -736,8 +736,33 @@ export function createPlayer(scene) {
     elbow.set(side,-.55,.22);
     twoBone(r[key+'Arm'],r[key+'ForeArm'],r[key+'Hand'],reachPoint,elbow,weight);
   }
+  // Прыжок: одна рука выносится вперёд и вверх с согнутым локтем, вторая уходит назад — как у барьериста.
+  // К приземлению обе опускаются к корпусу. Ведущая рука чередуется от прыжка к прыжку.
+  let leadArm=1, armsUp=false;
+  function jumpArms(r,h,flight,w){
+    const u=st.air ? clamp((1-flight)*.5,0,1) : 1;
+    const up=smooth(u,-.12,.16)*(1-smooth(u,.5,.98)), open=smooth(u,.45,.95);
+    h.updateWorldMatrix(true,true);
+    h.getWorldQuaternion(tuckQ);
+    for(let i=0;i<2;i++){
+      const key=i?'Right':'Left', s=i?1:-1;
+      if(s===leadArm){
+        reachPoint.set(s*(.36+.12*open),1.16+.66*up,-.36-.12*up+.14*open);
+        elbow.set(s*.75,-.25,-.35);
+      }else{
+        reachPoint.set(s*(.46+.06*open),1.02+.1*open,.4*(1-open)+.02);
+        elbow.set(s*.7,.15,.9);
+      }
+      h.localToWorld(reachPoint);
+      twoBone(r[key+'Arm'],r[key+'ForeArm'],r[key+'Hand'],reachPoint,elbow.applyQuaternion(tuckQ),w);
+    }
+    r.Spine1[0].rotateY(leadArm*.16*up*w);
+  }
   function gesturePose(r,h,flight){
     const a=gesture;
+    if(st.air!==armsUp){armsUp=st.air;if(st.air)leadArm=motion.steer>.2?1:motion.steer<-.2?-1:-leadArm;}
+    // На крыльях, в сальто и у капота руки заняты другим.
+    const leap=st.gliding || st.wings>0 || st.trick || st.rollT>0 ? 0 : st.wJump*(1-a.vault)*(1-a.bus)*(1-a.dance);
     const arc=st.air && !st.dropping ? st.wJump*(1-flight*flight)*(1-a.vault) : 0;
     const twist=(a.variant===1?1:a.variant===2?-1:0)*arc;
     // проскочил вплотную: плечо и корпус резко уходят от машины
@@ -750,13 +775,14 @@ export function createPlayer(scene) {
       if(hero.head)hero.head.rotateX(.12*a.storm);
     }
     r.Spine1[0].rotateY(twist*.16);
-    const spread=.5*near+.23*st.wJump*(1-Math.abs(flight))+.11*motion.compression+.12*st.wSlide+.85*a.bus;
+    const spread=.5*near+.23*(st.wJump-leap)*(1-Math.abs(flight))+.11*motion.compression+.12*st.wSlide+.85*a.bus;
     const side=.27*motion.steer+.09*motion.shoulder+twist*.32;
-    if(spread+Math.abs(side)+a.wind+a.shield+a.dance+a.strap+a.vault<.002)return;
+    if(spread+Math.abs(side)+a.wind+a.shield+a.dance+a.strap+a.vault+leap<.002)return;
     balanceArm(r.LeftArm[0],leftBase,-spread-Math.max(0,side));
     balanceArm(r.RightArm[0],rightBase,spread+Math.max(0,-side));
     foreL.copy(r.LeftForeArm[0].quaternion);foreR.copy(r.RightForeArm[0].quaternion);
     hero.balanced=true;
+    if(leap>.01)jumpArms(r,h,flight,leap);
     if(a.vault>.015 && st.air){
       // Подбираем ноги, наклоняемся над капотом, оставляя физическую траекторию прыжка.
       const v=a.vault;

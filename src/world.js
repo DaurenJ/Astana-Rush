@@ -8,6 +8,7 @@ import { lightFacades } from './facadeLights.js';
 
 import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
+import { createCrowd } from './crowd.js';
 import { bake } from './bake.js';
 import { CFG, avenue, BAY, bayWidth } from './config.js';
 import { featuredBlocks, makeTriumph, makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
@@ -1087,7 +1088,15 @@ export function createWorld(scene) {
   // Те же восемь групп. Паре назначаем одну точку за пределами видимости.
   const centers=new Float64Array(cast.length);
   let lastCenter=0;
+  // Толпа за спинами у обычных прохожих: занимает тротуар у домов, в игровую полосу не заходит.
+  const crowd=createCrowd(scene);
+  const crowdX=side=>side>0 ? (avenue.classic ? 6.95 : 6.35) :
+    avenue.classic ? -18.75 : avenue.yard ? avenue.yardLeft-2.85 : avenue.left-2.85;
+  crowdX.y=CFG.curbHeight;
+  const crowdBlocked=(side,s)=>clearFn(side,s,'stroll') || stops.some(stop=>stop.side===side &&
+    stop.obj.visible && Math.abs(dNow-stop.obj.position.z-s)<BAY.end+5);
   function resetWalks(d){
+    crowd.reset(d,crowdBlocked);
     resetSnow();
     if(d===0)lastCourierSnow=-Infinity;
     lastCenter=d<1 ? 8+(cast.length-1)*7.5 : d+14+(cast.length-1)*walkSpacing;
@@ -1288,6 +1297,7 @@ export function createWorld(scene) {
     }
     if (dz !== 0) { bendWalks(); plant(); }
     stroll(dt,quality,runnerX,cheering,boost,running);
+    crowd.update(dt,d,quality,crowdX,crowdBlocked,running);
     updateSnow(dt,runnerX,runnerY,running);
   }
   // новый забег или новая карта зон — пересчитать видимость всех объектов

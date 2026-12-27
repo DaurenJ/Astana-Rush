@@ -35,7 +35,7 @@ import { BAGS } from './courier.js';
 import { progress } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
-import { createPerf, skipHiddenTransforms } from './perf.js';
+import { createPerf, savedLevel, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
 import { lang, t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById, weatherOutfit } from './outfits.js';
@@ -71,7 +71,7 @@ try {
   // Telegram WebView: не расходуем дополнительные GPU samples на MSAA в авторежиме.
   // Явные ручные q=0/1 и auto=0 оставляют исходное сглаживание.
   const tgFast = telegram?.active && !/^[01]$/.test(q ?? '') && qualityParams.get('auto') !== '0';
-  renderer = new THREE.WebGLRenderer({ antialias: !low && !tgFast, powerPreference: low ? 'default' : 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: !low && !tgFast && (q !== null || savedLevel() < 2), powerPreference: low ? 'default' : 'high-performance' });
 } catch (error) {
   boot.fail(error, 1);
   throw error;
@@ -88,6 +88,8 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 });
 boot.stage = 'models';
 renderer.shadowMap.enabled = true;
+// Проверка ошибок шейдера заставляет ждать видеокарту на каждой сборке. Нужна только при отладке.
+renderer.debug.checkShaderErrors = debugMode;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.CustomToneMapping;   // ACES с возвращённой насыщенностью, см. lighting.js
 renderer.toneMappingExposure = 1.05;
@@ -484,6 +486,7 @@ function beginRun() {
   telegram?.setPlaying(true);
   newRunProgress();
   rollWeather();
+  warmer?.beforeRun();
   assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
   player.st.menu = false;                     // разворачивается спиной и бежит
   root.classList.remove('menu');
@@ -2000,10 +2003,18 @@ function sounds(dt, wasAir) {
   }
 }
 
+// Экраны 120–144 Гц: рисуем каждый второй кадр. Ровные 60 вместо скачущих 70–120,
+// вдвое меньше работы — телефон не греется и не сбрасывает частоту через пару минут.
+let prevRaf = 0, quick = 0, fastScreen = false;
+function tooSoon(now) {
+  const gap = now - prevRaf; prevRaf = now;
+  if (!fastScreen && gap > 5 && gap < 9.3 && ++quick >= 30) fastScreen = true;
+  return fastScreen && now - last < 12;
+}
 function frame(now) {
   if (boot.failed) return;
   try {
-    if (!paused && !boot.lost) renderFrame(now);
+    if (!paused && !boot.lost && !tooSoon(now)) renderFrame(now);
   } catch (error) {
     boot.fail(error);
     return;
@@ -2011,7 +2022,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // Перед каждым кадром собираем пачки одинаковых предметов и упрощаем дальних людей.
-let warmer = null, idleFrames = 0;
+let warmer = null, idleFrames = 0, quizReady = false;
 function drawScene() {
   world.syncBatches();
   updateActors();
@@ -2042,7 +2053,10 @@ function renderFrame(now) {
   }
   if (ready && state === 'menu') track.warmTraffic();
   // города для загадок достраиваем по одному, пока никто не бежит
-  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 24 === 0) landmarks.buildAhead();
+  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 8 === 0 && !landmarks.buildAhead() && !events.prewarm() && !quizReady) {
+    quizReady = true;
+    if (state === 'menu') quiz.prewarm();
+  }
   if (ready) (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).tick(state, player.st.distance);
   const meters = Math.floor(player.st.distance);
   if (meters !== shownDistance) {

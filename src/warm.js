@@ -38,6 +38,11 @@ export function createWarmer(renderer, scene, camera, landmarks, extra) {
     for (const p of places) for (const t of p.tex) count.set(t, (count.get(t) || 0) + 1);
     own = new Map(places.map((p) => [p, [...p.tex].filter((t) => count.get(t) === 1 && !common.has(t))]));
   }
+  // всё новое в сцене, что появилось после первого обхода
+  function scan() {
+    for (const c of scene.children) if (!c.isLight && !c.isCamera) enqueue(c);
+    for (const o of extra()) enqueue(o);
+  }
   // города-гости достраиваются по ходу игры
   function adopt() {
     const all = landmarks.places();
@@ -55,12 +60,21 @@ export function createWarmer(renderer, scene, camera, landmarks, extra) {
   }
   // одна небольшая порция; true — ещё есть что готовить
   function portion() {
-    if (sendTexture()) return true;
+    return compileNext() || sendTexture();
+  }
+  // Шейдеры первыми: их сборка — самый долгий рывок. compile() не ждёт видеокарту,
+  // телефон собирает программы в фоне, пока игрок в меню.
+  function compileNext() {
     const o = objects.shift();
     if (!o) return false;
     renderer.compile(o.shaderOnly || o, camera, scene);
     if (!o.shaderOnly) textures.push(...texturesOf(o));
     return true;
+  }
+  function compileFor(ms) {
+    const end = performance.now() + ms;
+    while (performance.now() < end) if (!compileNext()) return true;
+    return !objects.length;
   }
   function follow(d) {
     adopt();
@@ -77,11 +91,13 @@ export function createWarmer(renderer, scene, camera, landmarks, extra) {
     tick(state, d) {
       if (!started) start();
       frame++;
-      if (frame % 40 === 1) { follow(d); for (const o of extra()) enqueue(o); }
-      if (state === 'menu') portion();
+      if (frame % 40 === 1) { follow(d); if (state === 'run') { for (const o of extra()) enqueue(o); } else scan(); }
+      if (state !== 'run') { compileFor(5); sendTexture(); }
       else if (frame % 5 === 0) portion();
     },
-    all() { if (!started) start(); follow(0); for (const o of extra()) enqueue(o); while (portion()); },
+    // нажали «старт», не дождавшись прогрева: доделываем шейдеры сразу, а не рывками на бегу
+    beforeRun() { if (!started) start(); adopt(); scan(); compileFor(600); },
+    all() { if (!started) start(); follow(0); scan(); while (portion()); },
     get left() { return objects.length + textures.length; },
   };
 }

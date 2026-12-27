@@ -85,6 +85,16 @@ async function query(parent, field, limit = 50, signal) {
     return { uid: x.document.name.split('/').pop(), name: f.name?.stringValue || '?', dist: +(f.dist?.integerValue || 0), earn: +(f.earn?.integerValue || 0) };
   });
 }
+// Одно имя — одна строка: остаётся лучший результат. Строки уже отсортированы по убыванию.
+// Русские и латинские буквы-двойники (К/K, а/a, о/o…) и невидимые знаки не делают имя другим.
+const TWIN = { а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', і: 'i' };
+const nameKey = (n) => String(n || '').normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '').replace(/[авеёкмнорстухі]/g, (c) => TWIN[c]).replace(/\s+/g, ' ').trim();
+const FETCH = 300, SHOWN = 50;                   // берём с запасом: часть строк — повторы имён
+function uniqueNames(rows) {
+  const seen = new Set();
+  return rows.filter((r) => { const k = nameKey(r.name); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+const isMine = (r) => !!S.uid && (r.uid === S.uid || (!!S.name && !S.declined && nameKey(r.name) === nameKey(S.name)));
 async function rankOf(parent, field, value) {
   const r = await fetch(`${FS}${parent}:runAggregationQuery?key=${API_KEY}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -99,9 +109,9 @@ async function rankOf(parent, field, value) {
 }
 
 // Public, read-only preview for the boot screen. It neither signs in nor submits
-// scores, and asks Firestore for only five rows. A recent cache works offline.
+// scores, and asks Firestore for a few dozen rows (names repeat). A recent cache works offline.
 function previewRows(rows){
-  return (Array.isArray(rows)?rows:[]).filter(r=>Number.isFinite(r?.dist)&&r.dist>=0)
+  return uniqueNames((Array.isArray(rows)?rows:[]).filter(r=>Number.isFinite(r?.dist)&&r.dist>=0))
     .slice(0,5).map(r=>({name:cleanName(r.name).name||'?',dist:Math.floor(r.dist)}));
 }
 export function cachedTop5(){
@@ -112,7 +122,7 @@ export function cachedTop5(){
   return null;
 }
 export async function loadTop5(signal){
-  const rows=previewRows(await query('', 'dist',5,signal));
+  const rows=previewRows(await query('', 'dist',60,signal));
   try{localStorage.setItem(PREVIEW_KEY,JSON.stringify({at:Date.now(),rows}));}catch{}
   return rows;
 }
@@ -173,17 +183,24 @@ export const leaderboard = {
     if (needAll) { S.sent = { ...S.best }; S.nameChanged = false; }
     if (needWeek) S.weekSent = { ...w };
     save();
-    return rankOf('', 'dist', S.best.dist).catch(() => null);
+    // место — по таблице без повторов имён, как её видит игрок
+    try {
+      const i = uniqueNames(await query('', 'dist', FETCH)).findIndex(isMine);
+      return i >= 0 ? i + 1 : await rankOf('', 'dist', S.best.dist);
+    } catch { return null; }
   },
   // таблица: 'dist' | 'earn' | 'week'
   async top(kind) {
     const parent = kind === 'week' ? `/weekly/${weekId()}` : '';
     const field = kind === 'earn' ? 'earn' : 'dist';
-    const rows = await query(parent, field);
+    const all = uniqueNames(await query(parent, field, FETCH));
+    for (const r of all) r.mine = isMine(r);
+    const rows = all.slice(0, SHOWN), at = all.findIndex((r) => r.mine);
     let me = null;
     const mine = kind === 'week' ? (S.weekSent?.id === weekId() ? S.weekSent : null) : S.sent;
     const sentMine = kind === 'week' ? S.weekSent?.id === weekId() : !!S.sent;
-    if (S.uid && sentMine && mine && !rows.some((r) => r.uid === S.uid)) {
+    if (at >= SHOWN) me = { ...all[at], rank: at + 1 };
+    else if (at < 0 && S.uid && sentMine && mine) {
       me = { uid: S.uid, name: S.name, dist: mine.dist, earn: mine.earn, rank: await rankOf(parent, field, mine[field]).catch(() => null) };
     }
     return { rows, me, field, week: weekId() };

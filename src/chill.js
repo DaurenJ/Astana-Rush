@@ -46,11 +46,17 @@ export function createChill({ scene, landmarks, deliveryNear, feastAt }) {
   let guy = null, loading = false, spot = null, garden = null, time = 0;
   const free = (s) => !bayOffset(1, s) && !feastAt(s, 12) && !deliveryNear(s, 26, 26) && !landmarks.nearRiver(s) && !landmarks.quizBetween(s - 40, s + 60);
   function hide() { if (guy) guy.root.visible = false; bubble.visible = false; }
+  function preload() {
+    if (loading) return false;
+    loading = true;
+    load().then((m) => { guy = m; hide(); scene.add(m.root); }, (e) => console.warn('chill', e));
+    return true;
+  }
   function update(dt, c) {
     const g = landmarks.gardenNear(c.d);
     if (g !== garden) { garden = g; spot = null; if (g !== null) for (const o of [-10, 12, -32, 34, -54, 56]) if (g + o > c.d + 150 && free(g + o)) { spot ??= g + o; if (!landmarks.lrtAt(g + o)) { spot = g + o; break; } } }
     if (spot === null) { hide(); return; }
-    if (!guy) { if (!loading) { loading = true; load().then((m) => { guy = m; hide(); scene.add(m.root); }, (e) => console.warn('chill', e)); } return; }
+    if (!guy) { preload(); return; }
     const ahead = spot - c.d, x = CFG.roadHalf + 2.9;
     if (ahead > 150 || ahead < -12) { hide(); return; }
     time += dt;
@@ -63,5 +69,5 @@ export function createChill({ scene, landmarks, deliveryNear, feastAt }) {
     bubble.visible = c.state === 'run' && ahead < 58 && ahead > 8; bubble.scale.set(4.4 * k2, 4.4 / 3 * k2, 1); bubble.position.set(Math.min(x + .3, .6 + .62 * ahead), 2.3, -ahead);
     bubble.material.opacity = Math.min(1, (58 - ahead) / 5, (ahead - 8) / 2);
   }
-  return { update, reset() { garden = spot = null; hide(); }, clearAt: (side, s, kind) => side > 0 && spot !== null && kind !== 'building' && Math.abs(s - spot) < (kind === 'stop' ? 14 : 5), get spot() { return spot; }, get talking() { return bubble.visible; } };
+  return { preload, update, reset() { garden = spot = null; hide(); }, clearAt: (side, s, kind) => side > 0 && spot !== null && kind !== 'building' && Math.abs(s - spot) < (kind === 'stop' ? 14 : 5), get spot() { return spot; }, get talking() { return bubble.visible; } };
 }

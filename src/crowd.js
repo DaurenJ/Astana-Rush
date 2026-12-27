@@ -7,10 +7,10 @@ import { lowDetail } from './lod.js';
 const LOOKS = ['man', 'woman', 'youth', 'girl', 'elder', 'woman', 'man', 'youth', 'schoolgirl', 'man'];
 const FRAMES = 8, MAX = 56, STEP = 1.4;                  // STEP — метров за цикл походки
 const AMOUNT = [56, 44, 26, 12];                         // сколько людей при каждом качестве графики
-const REACH = 118;
+const REACH = 118, SHADE = 13;                           // SHADE — дальше тень всё равно не попадает в карту теней
 
 export function createCrowd(scene) {
-  const looks = [], people = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+  const distant = [], looks = [], people = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3();
   const rnd = (a, b) => a + Math.random() * (b - a);
   let job = 0, tick = 0, on = false, far = 0;
 
@@ -27,6 +27,9 @@ export function createCrowd(scene) {
         if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return;
         const mesh = new THREE.InstancedMesh(o.geometry, o.material, MAX);
         mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.name = 'Crowd';
+        // В карту теней идут только ближние: они стоят в начале пачки.
+        mesh.onBeforeShadow = () => { mesh.count = mesh.userData.near; };
+        mesh.onAfterShadow = () => { mesh.count = mesh.userData.all; };
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         L.parts.push({ src: o, mesh, frames: [] });
       });
@@ -82,6 +85,13 @@ export function createCrowd(scene) {
       if (moving) p.s += p.dir * p.v * dt;
       const ahead = p.s - d, L = looks[p.look];
       if (!p.ok || !L?.ready || ahead > REACH) continue;
+      if (ahead > SHADE) { distant.push(p); continue; }
+      put(p, L, ahead);
+    }
+    for (const L of looks) if (L) for (const p of L.parts) p.near = p.n;
+    for (const p of distant) put(p, looks[p.look], p.s - d);
+    distant.length = 0;
+    function put(p, L, ahead) {
       // лицом туда, куда идёт: модель смотрит на +z, вперёд по улице — это −z
       m4.makeRotationY(p.dir > 0 ? Math.PI : 0);
       m4.scale(v.setScalar(p.size)); m4.setPosition(xOf(p.side) + p.side * p.out, xOf.y, -ahead);
@@ -91,7 +101,8 @@ export function createCrowd(scene) {
       if (!L?.ready) continue;
       if (moving) L.phase = (L.phase + dt * 1.25 / STEP) % 1;
       for (const p of L.parts) {
-        p.mesh.count = p.n; p.mesh.visible = p.n > 0; p.mesh.castShadow = quality < 2;
+        p.mesh.count = p.mesh.userData.all = p.n; p.mesh.userData.near = p.near;
+        p.mesh.visible = p.n > 0; p.mesh.castShadow = quality < 2 && p.near > 0;
         if (!p.n) continue;
         p.mesh.geometry = p.frames[Math.floor(L.phase * FRAMES) % FRAMES];
         p.mesh.instanceMatrix.needsUpdate = true;

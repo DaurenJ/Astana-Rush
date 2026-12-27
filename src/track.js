@@ -149,14 +149,24 @@ export function createTrack(scene) {
   }
   // По одной модели в кадре меню. Не добавляем заготовки в сцену.
   // Размеры колонн соответствуют spawnConvoy в events.js.
-  const warmQueue=['truck/local','rover','truck','bus','bendy','hatch','plow','sweeper','plow','sweeper','plow','trench'];
+  const warmQueue=['truck/local','rover','truck','bus','bendy','hatch','plow','sweeper','plow','sweeper','plow','trench',
+    'truck','bendy','tow','walker','jay','meshbox','bins','stand','flowerbin','planter','hole','bench','barrier','cones','gantry','scaffold'];
   let warmIndex=0;
+  // и бонусы по одному каждого вида: велосипед и чемодан собираются дольше кадра
+  const warmPowers=[['bike',()=>makeRidePickup(true)],['scooter',()=>makeRidePickup(false)],['suitcase',makeSuitcase],
+    ['baursak',makeBaursakPickup],['energy',makeEnergyPickup],['kumys',makeKumysPickup],['kozhe',makeKozhePickup],
+    ['cashback',makeCashbackPickup],['outfit',makeOutfitPickup],['asyk',makeAsykPickup],['asykring',makeAsykRing],
+    ['letter',()=>makeToken(false)],['note',()=>makeToken(true)]];
   function warmTraffic(){
-    if(warmIndex>=warmQueue.length)return;
+    if(warmIndex>=warmQueue.length){
+      const next=warmPowers.shift();
+      if(next && !powerPool[next[0]].length)powerPool[next[0]].push(next[1]());
+      return;
+    }
     const key=warmQueue[warmIndex++];
     const local=key==='truck/local', type=local?'truck':key==='bendy'?'bus':key;
     const pool=pools[key] ||= [];
-    const target=key==='plow'?3:key==='sweeper'?2:1;
+    const target=key==='plow'?3:key==='sweeper'||key==='truck'||key==='bendy'?2:1;
     if(pool.length>=target)return;
     const obj=buildObstacle(type,local,null,key==='bendy'?'bendy':null);
     obj.traverse(child=>{
@@ -1506,7 +1516,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>Object.values(pools).flat(), setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

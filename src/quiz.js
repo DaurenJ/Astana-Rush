@@ -92,7 +92,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
     for (const x of [-2.7, 2.7]) put(new THREE.CylinderGeometry(.13, .17, 2.8, 8), wood, x, 1.4, 0);
   }
   function printSign(city, lines) {
-    const x = sc.getContext('2d'), fit = (s, px, y, color) => { do x.font = `900 ${px}px system-ui, sans-serif`; while (x.measureText(s).width > 950 && (px -= 3) > 28); x.fillStyle = color; x.fillText(s, 512, y); };
+    const x = sc.getContext('2d'), fit = (s, px, y, color) => { x.font = `900 ${px}px system-ui, sans-serif`; const wide = x.measureText(s).width; if (wide > 950) x.font = `900 ${Math.max(28, Math.floor(px * 950 / wide))}px system-ui, sans-serif`; x.fillStyle = color; x.fillText(s, 512, y); };
     x.fillStyle = '#0b3355'; x.fillRect(0, 0, 1024, 400); x.textAlign = 'center'; x.textBaseline = 'middle';
     const two = lines.length > 1;
     fit(city.toUpperCase(), 150, two ? 108 : 135, '#ffffff'); fit(lines[0], 76, two ? 242 : 288, '#ffe08a'); if (two) fit(lines[1], 58, 334, '#bfe0f2');
@@ -128,8 +128,9 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
     horn(x, w / 2, 62, 27);
     for (const d of [-1, 1]) for (let i = 0; i < 2; i++) horn(x, w / 2 + d * (190 + i * 100), 108, 14);
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    let size = 150;
-    do x.font = `900 ${size}px system-ui, sans-serif`; while (x.measureText(text).width > w - 60 && (size -= 4) > 50);
+    x.font = '900 150px system-ui, sans-serif';
+    const wide = x.measureText(text).width;
+    if (wide > w - 60) x.font = `900 ${Math.max(50, Math.floor(150 * (w - 60) / wide))}px system-ui, sans-serif`;
     x.fillText(text, w / 2, h * .715);
     a.map.needsUpdate = true;
   }
@@ -167,6 +168,8 @@ const result = onAnswer(pick < 0 ? 'skip' : pick === right ? 'right' : 'wrong', 
     for (const s of lines) { const e = document.createElement('em'); e.textContent = s; line.append(e); }
     printSign(cityName(cur.city), lines);
   }
+  // шрифт и холсты табличек готовим в меню
+  function prewarm() { for (const a of arches) print(a, 'Алматы'); printSign('Алматы', ['Алматы', 'Алматы']); }
   function reset() { cur = null; prev = -1; hold = 0; root.visible = sign.visible = false; ui.classList.remove('show'); }
   // lane — полоса курьера; away — бежит по эстакаде LRT и арки не касается
   function update(dt, { d, running, lane, away }) {
@@ -194,5 +197,5 @@ const result = onAnswer(pick < 0 ? 'skip' : pick === right ? 'right' : 'wrong', 
     }
     prev = running ? d : -1;
   }
-  return { update, reset, get active() { return !!cur && cur.gate - prev < SHOW; }, get right() { return right; } };
+  return { prewarm, update, reset, get active() { return !!cur && cur.gate - prev < SHOW; }, get right() { return right; } };
 }

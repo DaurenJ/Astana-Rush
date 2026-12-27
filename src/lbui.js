@@ -70,11 +70,11 @@ export function createLeaderboardUI(root, { onOpen } = {}) {
     try {
       const { rows: list, me, field } = await leaderboard.top(kind);
       if (want !== kind || req!==requestId) return;
-      const index=list.findIndex(r=>r.uid===leaderboard.uid);
+      const index=list.findIndex(r=>r.mine);
       const rank=index>=0?index+1:me?.rank;
       lb.querySelector('.personal').textContent=rank?'👤 #'+rank:'';
       if (!list.length) { rows.innerHTML = `<div class="msg">${t('Пока пусто — стань первым!')}</div>`; return; }
-      rows.innerHTML = list.map((r, i) => `<div class="r${i<3?' podium':''}${r.uid === leaderboard.uid ? ' me' : ''}"><span class="n">${medal(i)}</span><b>${esc(r.name)}</b><span>${fmt(r, field)}</span></div>`).join('')
+      rows.innerHTML = list.map((r, i) => `<div class="r${i<3?' podium':''}${r.mine ? ' me' : ''}"><span class="n">${medal(i)}</span><b>${esc(r.name)}</b><span>${fmt(r, field)}</span></div>`).join('')
         + (me ? `<div class="gap">…</div><div class="r me"><span class="n">${me.rank ?? '—'}</span><b>${esc(me.name)}</b><span>${fmt(me, field)}</span></div>` : '');
     } catch {
       if (want === kind && req===requestId) rows.innerHTML = `<div class="msg">${t('Нет связи — таблица недоступна. Проверь интернет.')}</div>`;

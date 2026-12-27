@@ -6,11 +6,25 @@
 const params = new URLSearchParams(location.search);
 
 export const LEVELS = [
-  { name: 'высокое', pr: 2, shadow: 1024, soft: true },
-  { name: 'среднее', pr: 1.5, shadow: 1024, soft: true },
-  { name: 'низкое', pr: 1.25, shadow: 512, soft: true },
-  { name: 'минимум', pr: 1, shadow: 0, soft: false },
+  { name: 'высокое', pr: 2, shadow: 1024 },
+  { name: 'среднее', pr: 1.5, shadow: 1024 },
+  { name: 'низкое', pr: 1.25, shadow: 512 },
+  { name: 'минимум', pr: 1, shadow: 0 },
 ];
+
+// Качество, на котором этот телефон бежал ровно в прошлый раз. Меню всегда чёткое, а забег
+// сразу начинается с него — без первых секунд рывков. Через 3 дня пробуем высокое заново.
+const SAVED='astanaRush.q.v1';
+export function savedLevel(){
+  try{
+    const s=JSON.parse(localStorage.getItem(SAVED)||'null');
+    if(s && Date.now()-s.at<3*864e5 && s.level>=0 && s.level<=3)return Math.min(2,s.level|0);
+  }catch{}
+  return 0;
+}
+function saveLevel(level){
+  try{localStorage.setItem(SAVED,JSON.stringify({level,at:Date.now()}));}catch{}
+}
 
 export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram = false }) {
   // ?q=0..3 фиксирует качество. ?auto=0 сохраняет максимум.
@@ -26,8 +40,12 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
     // setPixelRatio уже меняет размер буфера. Не сбрасываем canvas повторно.
     const ratio = Math.min(devicePixelRatio || 1, L.pr);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-    renderer.shadowMap.type = L.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    sun.castShadow = L.shadow > 0;            // без теней шейдеры пересоберутся сами
+    // Тип теней и castShadow не трогаем: их смена пересобирает ВСЕ шейдеры разом —
+    // на слабом телефоне это зависание на секунды посреди забега.
+    // На минимуме карта теней не рисуется, а матрица уводит точки за её пределы (z = 2),
+    // поэтому шейдер тень даже не читает.
+    renderer.shadowMap.autoUpdate = L.shadow > 0;
+    if (!L.shadow) sun.shadow.matrix.set(0,0,0,.5, 0,0,0,.5, 0,0,0,2, 0,0,0,1);
     if (!L.shadow || sun.shadow.mapSize.x !== L.shadow) {
       if (L.shadow) sun.shadow.mapSize.set(L.shadow, L.shadow);
       sun.shadow.map?.dispose(); sun.shadow.map = null;
@@ -51,6 +69,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
     if (level === next) return;
     level = next;
     apply();
+    if (running) saveLevel(level);
   }
   let running = false, stalls = 0, peak = 0;
   // Отдельно от графики: добавляем поток только после устойчивых замеров.
@@ -88,6 +107,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
       return true;
     },
     beginRun() {
+      if (!manual && loaded && savedLevel() > level) changeLevel(savedLevel());
       traffic=good=bad=0;
       frames = acc = slow = worst = late = stalls = peak = stable = qualityCooldown = 0;
     },
@@ -130,7 +150,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
         qualityCooldown = Math.max(0, qualityCooldown - acc);
         upgradeAge += acc;
         const uneven = late >= 2 || worst >= .09;
-        const severe = fps < 36 || worst >= .25;
+        const severe = fps < 40;                  // одиночный фриз — не повод терять чёткость
         const poor = fps < 52 || uneven;
         slow = poor ? slow + 1 : Math.max(0, slow - 1);
         // Даем потоку время уменьшиться до снижения чёткости, кроме тяжёлого фриза.
@@ -141,7 +161,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
           // позже. Не прыгаем между профилями каждые несколько секунд.
           if (upgradeAge < 12) recoveryWait = Math.min(90, recoveryWait * 2);
           upgradeAge = Infinity;
-          changeLevel(level + 1);
+          changeLevel(Math.min(3, level + (severe ? 2 : 1)));   // тяжело — сразу через ступень
           qualityCooldown = 1.7;
           traffic=good=bad=0;cooldown=12;
           slow = stable = 0;

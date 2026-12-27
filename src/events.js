@@ -283,6 +283,11 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     }
     if (ahead < -TOY_HALF - 8) { feast.on = false; feast.obj.visible = false; feast.next = c.d + rnd(1500, 2200); }
   }
+  // Той собирается из сотен деталей: строим его в меню, а не посреди забега.
+  function prewarm() {
+    if (!feast.obj) { feast.obj = makeToy(); feast.obj.visible = false; scene.add(feast.obj); return true; }
+    return chill.preload();
+  }
   const feastAt = (s, pad = 0) => feast.on && Math.abs(s - feast.s) < TOY_HALF + 2 + pad;
   // не ставим дерево/остановку прямо на скамейку
   const chill = createChill({ scene, landmarks, deliveryNear, feastAt });
@@ -381,6 +386,6 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     for (const b of flock.birds) b.m.visible = false;
   }
   function clearConvoys() { wed.cars = plow.cars = gov.cars = null; }
-  return { clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe, feast, chill }, feastAt, get talking() { return chill.talking; } };
+  return { prewarm, clearConvoys, update, reset, onScooter, clearAt, busy: () => !!(wed.cars || plow.cars || gov.cars), debug: { wind, cam, wed, flock, plow, gov, azhe, feast, chill }, feastAt, get talking() { return chill.talking; } };
 }
 

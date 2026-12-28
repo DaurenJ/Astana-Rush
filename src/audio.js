@@ -401,7 +401,7 @@ export const audio = {
   crossing() {
     if (!ctx || paused || !enabled) return;
     const t = ctx.currentTime;
-    for (let i = 0; i < 9; i++) tone(1950, t + i * .16, .06, { type: 'square', vol: .014, attack: .004 });
+    for (let i = 0; i < 9; i++) tone(1950, t + i * .16, .06, { type: 'square', vol: .035, attack: .004 });
   },
   // станция LRT: мягкий перезвон из трёх нот и шум дверей поезда
   station() {
@@ -414,15 +414,15 @@ export const audio = {
   busDoor() {
     if (!ctx || paused || !enabled) return;
     const t = ctx.currentTime;
-    noise(t, .42, { vol: .15, freq: 4200, to: 1800, q: .6 });
+    noise(t, .42, { vol: .26, freq: 4200, to: 1800, q: .6 });
     tone(140, t + .4, .09, { vol: .13, to: 80 }); noise(t + .4, .06, { vol: .08, freq: 900 });
   },
   // мост через Есиль: ветер и плеск воды
   river() {
     if (!ctx || paused || !enabled) return;
     const t = ctx.currentTime;
-    noise(t, .95, { scrape: true, vol: .15, freq: 340, to: 620, q: 1.1 }); noise(t + .7, .95, { scrape: true, vol: .13, freq: 520, to: 300, q: 1.2 });
-    for (let i = 0; i < 6; i++) noise(t + .2 + i * .27 + Math.random() * .1, .2, { scrape: true, vol: .07, freq: 900 + Math.random() * 700, to: 520, q: 1.4 });
+    noise(t, .95, { scrape: true, vol: .34, freq: 340, to: 620, q: 1.1 }); noise(t + .7, .95, { scrape: true, vol: .3, freq: 520, to: 300, q: 1.2 });
+    for (let i = 0; i < 6; i++) noise(t + .2 + i * .27 + Math.random() * .1, .2, { scrape: true, vol: .17, freq: 900 + Math.random() * 700, to: 520, q: 1.4 });
   },
   // скутер: подобрал — электрический разгон, кончился — затихание
   scooterOn() {

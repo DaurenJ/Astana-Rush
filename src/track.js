@@ -219,7 +219,7 @@ export function createTrack(scene) {
     for (const o of obstacles) give(o.type, o.obj);
     for (const c of coins) { coinPool.push(c.obj); }
     for (const p of powers) { scene.remove(p.obj); powerPool[p.type].push(p.obj); }
-    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9; servedLeft=-Infinity;
+    obstacles = []; coins = []; reserved = []; powers = []; convoy = null; roofRun = null; stopWin = null; lastStopBus = -1e9; servedLeft=-Infinity; busStops.length = 0;
     guideLane=null;firstMerge=true;
     jam = works = lastPass = null;
     lastRowS = -1e9;
@@ -703,6 +703,7 @@ export function createTrack(scene) {
       const stop=side>0?BAY.right:BAY.left;
       if(stop-d>CFG.viewDistance || stop<d+25 || stop===(side>0?lastStopBus:servedLeft))continue;
       if(side>0)lastStopBus=stop;
+      busStops.push(stop); if(busStops.length>8)busStops.shift();
       else servedLeft=stop;
       if(Math.random()>.62)continue;
       const bus=addObstacle('bus',side>0?1:-2,stop-(side>0?8:3),0,true);

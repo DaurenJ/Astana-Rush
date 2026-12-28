@@ -25,7 +25,8 @@ const css = `
 #lbName p { margin: 0 0 6px; color: #4a5d75; font-size: 14px; text-align: center; }
 #lbName .err { min-height: 18px; color: #e0453a; font-size: 13px; font-weight: 700; text-align: center; }
 #lbName .skip { display: block; margin: 6px auto 0; }
-#lb .tabs button { font-size: 12.5px; padding: 4px 1px; min-width: 0; }
+#lb .tabs { gap: 2px; }
+#lb .tabs button { flex: 1 1 auto; font-size: 12px; letter-spacing: -.02em; padding: 4px 3px; min-width: 0; white-space: nowrap; }
 #lb .r b small { display: block; font-size: 12px; font-weight: 600; color: #6b7a8c; }
 #lb .call { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 0; border-radius: 12px; background: #19a6dc; color: #fff; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; }
 #lb .call[hidden] { display: none; }

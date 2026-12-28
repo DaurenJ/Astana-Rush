@@ -1294,7 +1294,8 @@ export function createLandmarks(scene) {
       if (first && Math.random() < .6) pick = pick.slice((Math.random() * (pick.length - 1)) | 0);   // старт каждый раз с другого места
     }
     if (first && earlyBridge) pick = [];
-    let s = from + (first ? 160 : 240);
+    let s = from + (first ? 160 : 240), n = 0;
+    const longGap = (Math.random() * Math.max(1, pick.length - 1)) | 0;
     for (const r of pick) {
       plan.push({ ...r, s, side: Math.sign(r.x), district });
       if(r.make===nurAlem){
@@ -1303,7 +1304,8 @@ export function createLandmarks(scene) {
       if(r.make===baiterek){
         plan.push({...KERUEN,s:s+170,side:1,district});
       }
-      s += rnd(520, 640);
+      // чаще настоящая Астана: было 520–640; на левом берегу один длинный отрезок остаётся для LRT
+      s += route.bank === 'left' && n++ === longGap ? rnd(620, 700) : rnd(400, 480);
     }
     const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
     zones.push({ from, to: bridgeS, district });
@@ -1639,7 +1641,7 @@ export function createLandmarks(scene) {
       // дымка: чем дальше, тем ближе к цвету неба
       o.obj.userData.show?.(nightOn, performance.now() / 1000);
       const dist = Math.hypot(it.x, ahead);
-      const f = THREE.MathUtils.clamp((dist - 110) / 480, 0, 0.7);
+      const f = THREE.MathUtils.clamp((dist - 170) / 640, 0, 0.45);   // здание должно узнаваться издалека
       for (const m of o.mats) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.22);   // сильнее — здание выцветает добела

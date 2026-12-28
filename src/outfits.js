@@ -17,6 +17,7 @@ export const OUTFITS = [
   { id:'tulpar', name:'Тұлпар', goal:'4 доставки подряд', sweater:0x7125bc, collar:0xffaf4f, pants:0x281443, shoes:0xff7936, glasses:true, hat:'cap', hatColor:0xff7936 },
   { id:'passport', name:'Саяхатшы', goal:'21 штамп в паспорте', sweater:0x007763, collar:0xffcf62, pants:0x102746, shoes:0xffcf62, hat:'takiya', hatColor:0x007763, metal:true, glasses:true },
   { id:'capital', name:'Астана', goal:'Уровень 10', sweater:0x082955, collar:0xffd45f, pants:0x091830, shoes:0xffcc43, hat:'takiya', hatColor:0x009eae, metal:true },
+  { id:'nauryz', name:'Наурыз', goal:'7 продуктов наурыз-көже (14–25 марта)', sweater:0xf7f1e2, collar:0xc72c36, pants:0x1c7f8f, shoes:0x7b2f1e, hat:'takiya', hatColor:0xc72c36 },
 ];
 export const outfitById = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0];
 // Temporary pickup sets never change shop ownership. Alternate palettes on repeated pickups.

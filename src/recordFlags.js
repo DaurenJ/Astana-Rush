@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CFG, avenue, bayOffset } from './config.js';
 import { cachedTop5, leaderboard } from './leaderboard.js';
 import { lang } from './i18n.js';
+import { challenge } from './challenge.js';
 import { param, toast } from './extrasState.js';
 
 const en = lang === 'en';
@@ -30,16 +31,16 @@ export function createRecordFlags(scene) {
   function paint(slot, r) {
     slot.row = r;
     const x = slot.c.getContext('2d'), w = 384, h = 192;
-    x.fillStyle = r.me ? '#ffce3a' : '#0c76ad'; x.fillRect(0, 0, w, h);
+    x.fillStyle = r.me ? '#ffce3a' : r.rival ? '#c22d32' : '#0c76ad'; x.fillRect(0, 0, w, h);
     x.fillStyle = r.me ? '#c22d32' : '#ffce3a'; x.fillRect(0, 0, w, 14); x.fillRect(0, h - 14, w, 14);
     x.fillStyle = r.me ? '#102d4d' : '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
     const name = r.me ? (en ? 'YOUR BEST' : 'РЕКОРД') : r.name;
     let size = 58; do { x.font = `900 ${size}px system-ui,sans-serif`; size -= 3; } while (x.measureText(name).width > w - 34 && size > 24);
     x.fillText(name, w / 2, 70);
     x.font = '800 50px system-ui,sans-serif';
-    x.fillText((r.me ? '★ ' : r.rank + ' · ') + r.dist.toLocaleString('ru-RU').replace(/\s/g, ' ') + (en ? ' m' : ' м'), w / 2, 134);
+    x.fillText((r.me ? '★ ' : r.rival ? '⚔ ' : r.rank + ' · ') + r.dist.toLocaleString('ru-RU').replace(/\s/g, ' ') + (en ? ' m' : ' м'), w / 2, 134);
     slot.map.needsUpdate = true;
-    slot.line.material.color.setHex(r.me ? 0xffce3a : 0x4fd0ff);
+    slot.line.material.color.setHex(r.me ? 0xffce3a : r.rival ? 0xff5a4d : 0x4fd0ff);
   }
   // начало забега: перечитать рекорд и таблицу
   function reset() {
@@ -49,13 +50,16 @@ export function createRecordFlags(scene) {
     const rows = document.documentElement.dataset.leaderboard === 'off' ? [] : (extra || cachedTop5() || []).map((r, i) => ({ name: r.name, dist: r.dist, rank: r.rank || i + 1 }))
       .filter((r) => !(leaderboard.name && r.name === leaderboard.name));
     if (best >= 150) rows.push({ me: true, name: '', dist: best });
+    // вызов друга: его флажок важнее остальных
+    const rival = challenge.rival;
+    if (rival) { const same = rows.findIndex((r) => r.name === rival.name); if (same >= 0) rows.splice(same, 1); rows.push({ rival: true, ...rival }); }
     rows.sort((a, b) => a.dist - b.dist);
     list = [];
     for (const r of rows) {
-      if (!(r.dist >= 150)) continue;
+      if (!(r.dist >= 150) && !r.rival) continue;
       // почти одинаковые результаты не ставим друг на друга; свой флажок важнее
       const last = list.at(-1);
-      if (last && r.dist - last.dist < 30) { if (r.me) list[list.length - 1] = r; continue; }
+      if (last && r.dist - last.dist < 30) { if (r.rival || (r.me && !last.rival)) list[list.length - 1] = r; continue; }
       list.push({ ...r, done: false });
     }
     for (const s of slots) { s.row = null; s.g.visible = s.line.visible = false; }
@@ -78,7 +82,7 @@ export function createRecordFlags(scene) {
       p.needsUpdate = true;
       if (!r.done && running && d >= r.dist) {
         r.done = true;
-        toast(r.me ? (en ? 'New record zone!' : 'Рекордың артта! Дальше — новый рекорд') : en ? `You passed ${r.name}!` : `${r.name} артта қалды! Обогнал №${r.rank}`);
+        toast(r.rival ? (en ? `⚔️ You beat ${r.name}!` : `⚔️ ${r.name} артта қалды! Ты обогнал!`) : r.me ? (en ? 'New record zone!' : 'Рекордың артта! Дальше — новый рекорд') : en ? `You passed ${r.name}!` : `${r.name} артта қалды! Обогнал №${r.rank}`);
       }
     }
   }

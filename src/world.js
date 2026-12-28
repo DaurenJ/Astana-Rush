@@ -17,6 +17,7 @@ import { districtProps } from './districts.js';
 import { createBorders, createParkPath } from './park.js';
 import { makeTreeSlot } from './trees.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
+import { NAURYZ, makeNauryzGarland } from './festive.js';
 
 const NEAR = 18;                         // объекты живут от z = +NEAR (за камерой)
 const FAR = () => -CFG.viewDistance;     // до z = -viewDistance
@@ -587,8 +588,8 @@ export function createWorld(scene) {
     addMast(1,z-12,false,lampIndex++%2===0);
     addMast(-1,z,false,false);
   }
-  if (NEW_YEAR) {
-    const garland = bake(makeGarland());                         // одна форма на все гирлянды — рисуются пачкой
+  if (NEW_YEAR || NAURYZ) {
+    const garland = bake(NEW_YEAR ? makeGarland() : makeNauryzGarland(-(CFG.roadHalf + 0.5), CFG.roadHalf + CFG.sidewalk - 4.75));                         // одна форма на все гирлянды — рисуются пачкой
     garland.traverse((o) => { if (o.isMesh) o.geometry.userData.batch = true; });
     for (let z = NEAR; z > NEAR - span(48); z -= 48) { const g = garland.clone(); g.userData.noBake = true; addProp(g, z - 12, 48, 1, 'lamp'); batcher.add(g); }
   }

@@ -6,17 +6,9 @@ import * as THREE from 'three';
 import { CFG, avenue, laneX } from './config.js';
 import { lang, t } from './i18n.js';
 import { rnd } from './extrasState.js';
+import { CITY } from './cities.js';
 
 const en = lang === 'en';
-// id: [по-казахски, по-английски]
-const CITY = {
-  almaty: ['Алматы', 'Almaty'], shymkent: ['Шымкент', 'Shymkent'], karagandy: ['Қарағанды', 'Karaganda'],
-  taraz: ['Тараз', 'Taraz'], aktau: ['Ақтау', 'Aktau'], turkistan: ['Түркістан', 'Turkistan'],
-  baikonyr: ['Байқоңыр', 'Baikonur'], semey: ['Семей', 'Semey'], atyrau: ['Атырау', 'Atyrau'],
-  aktobe: ['Ақтөбе', 'Aktobe'], pavlodar: ['Павлодар', 'Pavlodar'], oskemen: ['Өскемен', 'Oskemen'],
-  kyzylorda: ['Қызылорда', 'Kyzylorda'], ekibastuz: ['Екібастұз', 'Ekibastuz'], kokshetau: ['Көкшетау', 'Kokshetau'],
-  petropavl: ['Петропавл', 'Petropavl'], kostanay: ['Қостанай', 'Kostanay'], oral: ['Орал', 'Oral'], zhezkazgan: ['Жезқазған', 'Zhezkazgan'], taldykorgan: ['Талдықорған', 'Taldykorgan'], qonaev: ['Қонаев', 'Qonaev'],
-};
 const cityName = (id) => CITY[id][en ? 1 : 0];
 const SHOW = 135;                                     // за сколько метров появляется вопрос
 

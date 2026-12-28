@@ -199,6 +199,34 @@ export function makeKozhePickup() {
   return g;
 }
 
+// ---------- қазан: семь продуктов наурыз-көже (подбор считает progress.addKozhe) ----------
+export function makeKazanPickup() {
+  const g = new THREE.Group(), spin = new THREE.Group();
+  const iron = std(0x2b2f36, { roughness: 0.45, metalness: 0.5 }), gold = std(0xf0c34e, { roughness: 0.3, metalness: 0.5 });
+  put(spin, new THREE.SphereGeometry(0.46, 18, 9, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), iron, 0, 0.12, 0);
+  put(spin, new THREE.TorusGeometry(0.46, 0.055, 8, 24), gold, 0, 0.12, 0, Math.PI / 2);
+  put(spin, cyl(0.42, 0.42, 0.04, 20), std(0xfff1cf), 0, 0.12, 0);
+  for (const s of [-1, 1]) put(spin, new THREE.TorusGeometry(0.11, 0.035, 6, 12), gold, s * 0.52, 0.08, 0);
+  [[0xe0322f, -0.14, 0.1], [0xf6b820, 0.16, 0.04], [0xf0567f, 0, -0.16]].forEach(([c, x, z]) => {
+    put(spin, cyl(0.025, 0.025, 0.4, 5), std(0x2f8a3c), x, 0.32, z); put(spin, cyl(0.12, 0.05, 0.22, 7), std(c, { roughness: 0.6 }), x, 0.6, z);
+  });
+  spin.scale.setScalar(1.15); g.add(spin);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: 0x57d68a }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+  g.userData.spin = spin;
+  return g;
+}
+// разноцветные флажки поперёк дороги
+export function makeNauryzGarland(x0, x1) {
+  const g = new THREE.Group(), N = 18, pts = [];
+  for (let i = 0; i <= N; i++) { const u = i / N; pts.push(new THREE.Vector3(x0 + (x1 - x0) * u, 6.1 - 3.6 * u * (1 - u), 0)); }
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.03, 4), std(0xfaf3e0)));
+  const tri = new THREE.Shape(); tri.moveTo(-0.24, 0); tri.lineTo(0.24, 0); tri.lineTo(0, -0.58); tri.closePath();
+  const geo = new THREE.ShapeGeometry(tri), mats = [0xe0322f, 0xf6b820, 0x17a9b8, 0x3fae5a].map((c) => std(c, { side: THREE.DoubleSide, emissive: c, emissiveIntensity: 0.18 }));
+  for (let i = 1; i < N; i++) put(g, geo, mats[i % 4], pts[i].x, pts[i].y, 0);
+  return g;
+}
+
 // ---------- салют ----------
 // Каждый залп — один вызов отрисовки; полёт искр считает шейдер, без работы на процессоре.
 const SHELLS = 6, SPARKS = 150;

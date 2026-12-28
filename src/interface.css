@@ -271,3 +271,14 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 /* Первый забег: слово, доставки и щит появляются, только когда впервые что-то значат. */
 #game.rookie #word:not(.begun),#game.rookie #guard.ready,#game.rookie #delivBox:not(.has) {visibility:hidden}
 html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;text-wrap:balance}
+
+/* вызов другу и битва городов */
+#game #menu #menuRival {margin:10px 0 0;padding:9px 12px;border-radius:14px;background:#b3262ee6;border:1px solid #ffb9a8a0;color:#fff;font-size:var(--body);font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+#game #menu #menuRival[hidden],#game #over #oCity[hidden] {display:none}
+#game #menu #menuRival .l2 {color:#ffe3d8;opacity:1;font-size:var(--caption)}
+#game #over #oRival {margin:6px 0;color:#ffc2b0;font-size:var(--body);font-weight:800}
+#game #over #oCity {display:block;width:100%;min-height:48px;margin:6px 0;padding:6px 8px;border:1px solid #ffd45f80;border-radius:13px;background:#3b3a22;color:#ffe08a;font:inherit;font-size:var(--body);font-weight:750;line-height:1.2;overflow-wrap:anywhere;cursor:pointer}
+#game #over .shareRow {display:grid;grid-template-columns:1.35fr 1fr;gap:6px;margin:5px 0 10px}
+#game #over .shareRow button {width:100%;min-width:0;margin:0;min-height:52px;padding:4px 6px;line-height:1.15}
+#game #over #oChallenge {border:0;border-radius:14px;background:#d63a35;color:#fff;font:inherit;font-size:var(--body);font-weight:850;cursor:pointer}
+#game #over #oChallenge .l2 {opacity:.95}

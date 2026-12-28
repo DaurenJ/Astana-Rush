@@ -6,7 +6,7 @@ import { CFG } from './config.js';
 function active() {
   const q = new URLSearchParams(location.search).get('ny');
   if (q === '1') return true;
-  if (q === '0') return false;
+  if (q === '0' || new URLSearchParams(location.search).get('nauryz') === '1') return false;
   const d = new Date(Date.now() + 5 * 3600e3);
   const m = d.getUTCMonth(), day = d.getUTCDate();
   return (m === 11 && day >= 15) || (m === 0 && day <= 10);

@@ -63,7 +63,8 @@ const unlocks = {
   passport:()=>passportComplete,
   esil:()=>C.deliveries>=5,
   tulpar:()=>C.chain>=4,
-  capital:()=>tier()>=10
+  capital:()=>tier()>=10,
+  nauryz:()=>S.nauryz===true
 };
 // Неделя совпадает с таблицей рекордов. Считаем только завершённые забеги.
 const weeklyGoals = [
@@ -205,6 +206,14 @@ export const progress = {
     return true;
   },
   wear(id) { if (!this.owns(id)) return false; S.outfit = id; save(); listeners.forEach((f) => f()); return true; },
+  // Наурыз: семь продуктов көже по порядку; полный казан — награда, первый — ещё и образ «Наурыз»
+  addKozhe() {
+    const names=['су','ет','тұз','май','бидай','тары','сүт'];
+    const n=count(S.kozhe)%7+1, full=n===7, first=full&&!S.nauryz, sum=full?20000:3000;
+    S.kozhe=n%7; if(full)S.nauryz=true;
+    save(); if(first)listeners.forEach(f=>f());
+    return {n,name:names[n-1],full,first,sum};
+  },
   // ---- задания ----
   get missions() { checkDay(); return S.missions.map((m) => { const p = POOL.find((q) => q.id === m.id); return { ...m, reward: p.reward, run: p.run, text: p.text(m.goal) }; }); },
   // начало забега: счётчики «за забег» с нуля

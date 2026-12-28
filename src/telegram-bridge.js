@@ -72,6 +72,7 @@
       active: true,
       get foreground() { return foreground; },
       get language() { return app.initDataUnsafe?.user?.language_code || ''; }, // UX only, not authentication.
+      get startParam() { return app.initDataUnsafe?.start_param || ''; },
       get fullscreenAvailable() { return supports('8.0', 'requestFullscreen'); },
       get fullscreen() { return !!app.isFullscreen; },
       setFullscreen(on) {
@@ -86,8 +87,8 @@
       },
       viewport, layout, setPlaying,
       onActivity(fn) { callbacks.add(fn); return () => callbacks.delete(fn); },
-      share(text) {
-        const url = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/AstanaRushBot') + '&text=' + encodeURIComponent(text);
+      share(text, link = 'https://t.me/AstanaRushBot') {
+        const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
         return call('openTelegramLink', url);
       },
     };

@@ -40,7 +40,10 @@ import { setupInstall } from './install.js';
 import { lang, t, th, applyStatic } from './i18n.js';
 import { OUTFITS, outfitById, weatherOutfit } from './outfits.js';
 import { createSettings } from './settings.js';
-import { shareResult } from './share.js';
+import { shareResult, shareChallenge } from './share.js';
+import { challenge } from './challenge.js';
+import { cities, teamName } from './cities.js';
+import { NAURYZ } from './festive.js';
 import { leaderboard } from './leaderboard.js';
 import { createLeaderboardUI } from './lbui.js';
 import { NEW_YEAR } from './newyear.js';
@@ -324,7 +327,7 @@ const courierLight = new THREE.PointLight(0xffe6c0, 0, 9, 1.4);
 scene.add(courierLight);
 function rollWeather() {
   const q = new URLSearchParams(location.search).get('w');   // ?w=snow / ?w=summer — для проверки
-  const on = q ? q === 'snow' : NEW_YEAR || Math.random() < WINTER_CHANCE;   // на Жаңа жыл — всегда зима
+  const on = q ? q === 'snow' : NEW_YEAR || (!NAURYZ && Math.random() < WINTER_CHANCE);   // на Жаңа жыл — всегда зима
   const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
   const night = periods.includes(fixedLight) ? fixedLight === 'night' : qn ? qn === '1' : Math.random() < (NEW_YEAR ? 0.45 : NIGHT_CHANCE);   // гирлянды ночью красивее
   const chance = Math.random();
@@ -332,7 +335,10 @@ function rollWeather() {
     : chance < 0.2 ? 'dawn' : chance < 0.5 ? 'sunset' : 'day';
   const rain=q ? q==='rain' : !on && Math.random()<.24;
   weather.set(on, night, rain);
-  if (NEW_YEAR) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
+  const rival = challenge.rival;
+  if (rival) runLater(() => showBonus(t('⚔️ Обгони: {0} · {1} м', rival.name, rival.dist)), 900);
+  else if (NAURYZ) runLater(() => showBonus(t('🌷 Наурыз! Собери 7 продуктов для көже')), 900);
+  else if (NEW_YEAR) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
 }
 const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
 weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain');
@@ -473,6 +479,13 @@ $('menuProfile')?.addEventListener('click',e=>{
 for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openShop(); });
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
+// вызов друга в меню: кого обгонять
+function updateRival() {
+  const r = challenge.rival, el = $('menuRival');
+  el.hidden = !r;
+  if (r) el.innerHTML = th('⚔️ {0} бросил тебе вызов: {1} м', r.name, r.dist.toLocaleString('ru-RU'));
+}
+updateRival();
 function startGame() {
   if (!ready || boot.failed || boot.lost) return;
   try { beginRun(); if (state === 'run') telegram?.enterGame(); } catch (error) { boot.fail(error); }
@@ -526,6 +539,7 @@ function returnToMenu(){
   audio.music('menu');
   tut.stop();
   $('menuBest').textContent = best.toLocaleString('ru-RU') + ' ' + t('м');
+  updateRival();
 }
 $('toMenu').addEventListener('click',returnToMenu);
 hud.over.addEventListener('pointerdown',e=>e.stopPropagation());
@@ -1098,6 +1112,9 @@ function gameOver() {
   if(summary && extras.passport.fresh)summary.innerHTML+=(summary.innerHTML?'<br>':'')+t('Паспорт: новых мест {0} · всего {1} из {2}',extras.passport.fresh,extras.passport.count,extras.passport.total);
   const dist = Math.floor(player.st.distance);
   tally.finish(dist);
+  const duel = challenge.finish(dist);
+  $('oRival').innerHTML = !duel ? '' : duel.won ? th('🏆 Ты обогнал: {0}!', duel.name) : th('⚔️ До {0} ещё {1} м', duel.name, duel.gap);
+  $('oChallenge').innerHTML = th(duel?.won ? 'Ответить на вызов' : 'Вызов другу');
   const record = dist > best;
   const gap=$('recordGap');
   const goal=best;
@@ -1162,7 +1179,7 @@ function gameOver() {
   $('shareStatus').textContent='';
   $('oRank').textContent = '';
   const nameButton=$('oName');
-  nameButton.hidden=debugMode || !rankingEnabled;
+  nameButton.hidden=$('oCity').hidden=debugMode || !rankingEnabled;
   if (rankingEnabled && !debugMode) {
     leaderboard.record(dist, Math.max(0, dv.earned));
     const epoch=runEpoch;
@@ -1183,6 +1200,19 @@ function gameOver() {
       });
     };
     label();
+    // битва городов: метры забега — в счёт города
+    const cityButton=$('oCity');
+    const showCity=()=>{
+      cityButton.innerHTML=cities.id ? th('🏙 {0} · твой вклад {1} м',teamName(cities.id),cities.mine.toLocaleString('ru-RU')) : th('🏙 Из какого ты города?');
+    };
+    const rankCity=()=>cities.id && cities.rank().then(n=>{
+      if(n && current())cityButton.innerHTML=th('🏙 {0} — {1}-е место · твой вклад {2} м',teamName(cities.id),n,cities.mine.toLocaleString('ru-RU'));
+    }).catch(()=>{});
+    const pickCity=()=>lbui.askCity().then(ok=>{ if(ok && current()){showCity();rankCity();} });
+    cityButton.onclick=()=>{ if(!current() || lbui.open_)return; if(cities.id)lbui.open('city'); else pickCity(); };
+    cities.add(dist).catch(()=>{}).then(()=>{ if(current())rankCity(); });
+    showCity();
+    if(!leaderboard.wantsName() && !cities.id && !cities.asked && dist>=200 && endReason!=='quit')pickCity();
     if(leaderboard.wantsName())nameButton.onclick();
     else if(!leaderboard.declined)sendScore();
   }
@@ -1272,6 +1302,12 @@ function resetRun() {
 }
 $('again').addEventListener('click', restart);
 let lastResult = null;
+$('oChallenge').addEventListener('click', async (e) => {
+  e.stopPropagation(); audio.click();
+  if (!(best > 0) || lbui.open_) return;
+  const r = await shareChallenge(leaderboard.declined ? '' : leaderboard.name, best);
+  if (state === 'over') $('shareStatus').textContent = r === 'copied' ? t('Ссылка скопирована — отправь другу') : r === 'failed' ? t('Не получилось поделиться') : '';
+});
 $('oShare').addEventListener('click', async (e) => {
   e.stopPropagation(); audio.click();
   if (!lastResult) return;
@@ -1911,7 +1947,13 @@ function step(real) {
         player.setOutfit(o,!corner.reduced.matches);
         audio.coin(12);
       }
-      if (pw === 'gift') {
+      if (pw === 'gift' && NAURYZ) {
+        const k = progress.addKozhe();
+        audio.coin(12); audio.delivery();
+        dv.earned += k.sum; updateEarn(true);
+        showBonus(k.first ? t('🌷 Көже готов! +{0} и костюм «Наурыз»', money(k.sum)) : k.full ? t('🌷 Көже готов! +{0}', money(k.sum)) : t('🥣 {0} {1}/7 · +{2}', k.name, k.n, money(k.sum)));
+      }
+      if (pw === 'gift' && !NAURYZ) {
         // новогодний подарок: деньги, время или бонус
         const r = Math.random();
         audio.coin(12); audio.delivery();

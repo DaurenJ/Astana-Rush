@@ -9,7 +9,7 @@ import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
 import { PROPS, MAKERS, makeCar, hasTrucks, makeCoinMesh, makeRidePickup, makeBaursakPickup, makeCashbackPickup, makeWorkZone } from './props.js';
-import { NAURYZ, makeKozhePickup } from './festive.js';
+import { NAURYZ, makeKozhePickup, makeKazanPickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
@@ -466,12 +466,12 @@ export function createTrack(scene) {
         powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0],s-6), s: s - 6, obj, taken: false });
       }
       nextOutfit = s + rnd(800, 1300);
-    } else if (NEW_YEAR && s >= nextGift && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
+    } else if ((NEW_YEAR || NAURYZ) && s >= nextGift && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // Жаңа жыл: подарок — чаще на тротуаре или в свободной полосе
       const free = [2, open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
         const lane = free[Math.random() < 0.5 ? 0 : Math.min(1, free.length - 1)];
-        const obj = powerPool.gift.pop() || makeGiftPickup();
+        const obj = powerPool.gift.pop() || (NEW_YEAR ? makeGiftPickup() : makeKazanPickup());
         scene.add(obj);
         powers.push({ type: 'gift', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       }

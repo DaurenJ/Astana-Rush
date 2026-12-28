@@ -3,7 +3,7 @@
 // на компьютере картинка скачивается, а текст со ссылкой копируется.
 import { t } from './i18n.js';
 
-const URL_GAME = 'https://daurenj.github.io/Astana-Rush/';
+import { URL_GAME, challenge } from './challenge.js';
 const art = new Image();
 art.src = 'icons/loading.jpg';                 // картинка курьера с Байтереком
 
@@ -67,3 +67,13 @@ export async function shareResult(res) {
   try { await navigator.clipboard.writeText(text); } catch { /* */ }
   return 'saved';
 }
+
+// Текст со ссылкой без картинки: так ссылка остаётся нажимаемой в любом мессенджере.
+async function shareLink(text, url) {
+  if (globalThis.__astanaTelegram?.share(text, url)) return 'shared';
+  try { if (navigator.share) { await navigator.share({ text, url }); return 'shared'; } }
+  catch (e) { if (e?.name === 'AbortError') return 'cancel'; }
+  try { await navigator.clipboard.writeText(text + ' ' + url); return 'copied'; } catch { return 'failed'; }
+}
+export const shareChallenge = (name, dist) => shareLink(t('Я пробежал {0} м в Astana Rush. Побей мой рекорд!', dist), challenge.link(name, dist));
+export const shareCity = (city) => shareLink(t('Помоги городу {0} победить в Astana Rush! Каждый метр в счёт города.', city), URL_GAME);

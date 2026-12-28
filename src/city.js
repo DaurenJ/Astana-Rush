@@ -260,6 +260,14 @@ const STORES = [
   ['АЗЫҚ-ТҮЛІК', '#42672c', '#feefb2', 'market'],
   ['АСХАНА', '#9f3625', '#fff1d5', 'bowl'],
   ['ОПТИКА', '#283a50', '#8aebeb', 'glasses'],
+  ['ШАЙХАНА', '#0f6b6b', '#ffe3a6', 'bowl'],
+  ['ДӘРІХАНА 24', '#b3262e', '#ffffff', 'plus'],
+  ['ДҮКЕН 24/7', '#1d4f9c', '#ffe27a', 'market'],
+  ['ТАТТІЛЕР', '#a8476c', '#ffe9ee', 'bread'],
+  ['ДОНЕР', '#c8531c', '#fff3d6', 'bowl'],
+  ['ТІС ДӘРІГЕРІ', '#1a86a8', '#f2fdff', 'plus'],
+  ['COFFEE GO', '#3a2a22', '#f4c98a', 'coffee'],
+  ['ЖЕТКІЗУ ПУНКТІ', '#5a2d91', '#ffffff', 'book'],
 ];
 function paintShop(c, [name, bg, ink, kind]) {
   const rect = (x,y,w,h,col) => { c.fillStyle=col; c.fillRect(x,y,w,h); };
@@ -356,7 +364,7 @@ function paintShop(c, [name, bg, ink, kind]) {
 let retail;
 function storePanel(g, id, width, height, x, y, z, side=0) {
   if(!retail){
-    const map=canvasTex('retail',1024,1024,c=>{
+    const map=canvasTex('retail',1024,2048,c=>{
       STORES.forEach((shop,i)=>{
         c.save(); c.translate((i%2)*512,Math.floor(i/2)*256); paintShop(c,shop); c.restore();
       });
@@ -367,7 +375,7 @@ function storePanel(g, id, width, height, x, y, z, side=0) {
   for(let i=0;i<uv.count;i++){
     const u=(id%2)*512+3+uv.getX(i)*(side?50:506);
     const v=Math.floor(id/2)*256+(side?3:56)+(1-uv.getY(i))*(side?49:196);
-    uv.setXY(i,u/1024,1-v/1024);
+    uv.setXY(i,u/1024,1-v/2048);
   }
   const panel=new THREE.Mesh(geo,retail);
   panel.position.set(x,y,z); panel.rotation.y=side*Math.PI/2;
@@ -605,6 +613,45 @@ function brick5() {
   g.userData.h = h + 3;
   return g;
 }
+// Девятиэтажка с муралом на торце: торец бегущий видит лучше всего.
+const MURALS = [
+  ['#1f8fb5', (c) => {                                          // степь, солнце и юрта
+    c.fillStyle = '#ffcf4a'; c.beginPath(); c.arc(128, 170, 62, 0, 7); c.fill(); c.strokeStyle = '#ffcf4a'; c.lineWidth = 9;
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; c.beginPath(); c.moveTo(128 + Math.cos(a) * 76, 170 + Math.sin(a) * 76); c.lineTo(128 + Math.cos(a) * 100, 170 + Math.sin(a) * 100); c.stroke(); }
+    c.fillStyle = '#57a65a'; c.beginPath(); c.moveTo(0, 370); c.quadraticCurveTo(80, 320, 160, 360); c.quadraticCurveTo(210, 380, 256, 340); c.lineTo(256, 512); c.lineTo(0, 512); c.fill();
+    c.fillStyle = '#fbf6e8'; c.fillRect(70, 380, 116, 60); c.beginPath(); c.moveTo(62, 382); c.quadraticCurveTo(128, 296, 194, 382); c.fill(); c.fillStyle = '#b3262e'; c.fillRect(70, 392, 116, 13); c.fillRect(116, 408, 26, 32);
+  }],
+  ['#f3e4c4', (c) => {                                          // орнамент во всю стену
+    const h = (x, y, k, col) => { c.save(); c.translate(x, y); c.scale(k, k); c.strokeStyle = col; c.lineWidth = 7; c.lineCap = 'round'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, 26); c.bezierCurveTo(0, -4, s * 8, -24, s * 25, -20); c.bezierCurveTo(s * 40, -15, s * 34, 7, s * 20, 3); c.stroke(); } c.restore(); };
+    for (let j = 0; j < 4; j++) { h(128, 72 + j * 122, 2.1, j % 2 ? '#c0392b' : '#127a8c'); c.fillStyle = '#e0a92e'; c.fillRect(20, 128 + j * 122, 216, 6); }
+  }],
+  ['#274a7a', (c) => {                                          // Байтерек и ночное небо
+    c.fillStyle = '#fff4cf'; for (let i = 0; i < 34; i++) c.fillRect((i * 73) % 250, (i * 47) % 260, 3, 3);
+    c.strokeStyle = '#f7f3e8'; c.lineWidth = 9; c.lineCap = 'round'; for (const s of [-34, -12, 12, 34]) { c.beginPath(); c.moveTo(128 + s * .5, 470); c.quadraticCurveTo(128 + s * .2, 330, 128 + s * 1.9, 190); c.stroke(); }
+    c.fillStyle = '#ffc62e'; c.beginPath(); c.arc(128, 182, 46, 0, 7); c.fill(); c.fillStyle = '#17705f'; c.fillRect(0, 468, 256, 44);
+  }],
+];
+function mural9() {
+  const g = panel9(), i = Math.floor(Math.random() * MURALS.length), [bg, draw] = MURALS[i];
+  const map = canvasTex('mural' + i, 256, 512, (c) => { c.fillStyle = bg; c.fillRect(0, 0, 256, 512); draw(c); });
+  const m = mat('mural' + i, { map, roughness: .9 });
+  const b = new THREE.Box3().setFromObject(g.children[0]), w = b.max.x, d = b.max.z - b.min.z, h = b.max.y;
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(d - .5, h - 1.4), m); p.position.set(s * (w + .06), h / 2 + .3, 0); p.rotation.y = s * Math.PI / 2; g.add(p); }
+  return g;
+}
+// Обычный новый ЖК: двухцветный фасад, лоджии, магазины внизу
+function zhk() {
+  const g = new THREE.Group(), w = rnd(32, 42), d = 15, floors = 9 + (Math.random() * 6 | 0), fh = 3, base = 4.3, H = floors * fh;
+  const [a, b] = pickOf([['#efe3cd', '#a4553a'], ['#e9e6df', '#6f7f8c'], ['#f1e7d3', '#c58b45'], ['#e6ddd0', '#7a4a3a']]);
+  g.add(box(w, H, d, facadeMat('zh', stoneWin(a, '#486478'), Math.round(w / 3), floors), 0, base + H / 2));
+  g.add(box(w + .4, base, d + .4, mat('zhb' + b, { color: b, roughness: .85 }), 0, base / 2));
+  const n = Math.max(2, Math.round(w / 12)), dark = facadeMat('zhd', stoneWin(b, '#5b7f93'), 2, floors + 1);
+  for (let i = 0; i < n; i++) g.add(box(5.4, H + 1.6, d + 1.3, dark, -w / 2 + (i + .5) * w / n, base + (H + 1.6) / 2));   // тёмные выступы делят дом на секции
+  g.add(box(w + .8, .6, d + .8, mat('zhr', { color: 0x5a6066, roughness: .9 }), 0, base + H + .3));
+  stores(g, w, d / 2 + .7, 3.65, 'left');
+  g.userData.h = base + H + 2;
+  return g;
+}
 // «сталинка» 4–5 этажей: тёплый цвет, карнизы, высокий первый этаж с магазинами
 function stalinka() {
   const g = new THREE.Group();
@@ -823,8 +870,8 @@ export function makeGracia(){
 }
 
 const ARCHETYPES = {
-  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [brick5, 1], [stalinka, 3], [modern, 1]],
-  left: [[lOrnament, 6], [lGlass, 5], [paris, 2], [english, 2], [modern, 2]],
+  right: [[rPanel, 6], [rBrick, 6], [panel9, 1], [mural9, 3], [brick5, 1], [stalinka, 3], [modern, 1]],
+  left: [[lOrnament, 6], [lGlass, 5], [paris, 2], [english, 2], [modern, 2], [zhk, 6]],
 };
 // district: 'left' — новая Астана (Мәңгілік Ел), 'right' — старый город
 export const featuredBlocks=[emerald,moscow,paris,english,modern];

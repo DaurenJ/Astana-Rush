@@ -1099,6 +1099,20 @@ function updateEarn(pop = false) {
   if (pop) { replay(hud.earnBox,'pop'); }
 }
 
+// короткие звуки места: светофор у «зебры», станция LRT, двери автобуса, ветер и вода на мосту
+const voice = { d: 0, river: false, quiet: 0 };
+function cityVoices(d) {
+  const from = voice.d; voice.d = d;
+  if (state !== 'run' || d <= from || d - from > 40) { if (d < from) voice.river = false; return; }
+  const near = landmarks.riverDist(d) < 70;
+  if (near && !voice.river) audio.river();
+  voice.river = near;
+  if (d < voice.quiet) { if (voice.quiet - d > 60) voice.quiet = 0; return; }
+  const passed = (s) => s > from && s <= d;
+  if (avenue.classic && landmarks.lrtSegments(d).some((l) => passed(l.station - 24))) { audio.station(); voice.quiet = d + 25; }
+  else if (track.busStops.some((s) => passed(s - 20))) { audio.busDoor(); voice.quiet = d + 25; }
+  else if (avenue.classic && passed(Math.round((d + 18 - 60) / CFG.crossEvery) * CFG.crossEvery + 60 - 18)) { audio.crossing(); voice.quiet = d + 25; }
+}
 function gameOver() {
   state = 'over';
   cityHumor.stop();streetTalk.stop();
@@ -1804,6 +1818,7 @@ function step(real) {
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
+  cityVoices(player.st.distance);
   quiz.update(dt, { d: player.st.distance, running: state === 'run', lane: player.st.lane, away: !!railUntil });
   updateInspector(dt);
   const wasBlowing = weather.blizzard > 0;

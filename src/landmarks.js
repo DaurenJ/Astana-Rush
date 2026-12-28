@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { createGuests } from './guests.js';
 import { createBuildings } from './buildings.js';
+import { createAstana2 } from './astana2.js';
 import { CFG, avenue } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -1155,6 +1156,7 @@ function guestGround(x) {
 }
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
 const { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
+const { astanaOpera, barysArena, astanaArena, nurlyZhol, ministries, grandMosque, emeraldTowers, oldStation, embankment } = createAstana2({ M, canvasTex, mesh, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
   { make: zherAna, x: 25, along: true, city: 'shymkent' },
@@ -1187,13 +1189,16 @@ const QUIZ = [
 // Здания на оси бульвара и площади чередуются по сторонам, чтобы город был вокруг, а не с одного бока.
 // x < 0 — слева: там за разделителем вторая дорога и тротуар до −21,5 м, поэтому здания стоят дальше.
 const ROUTES = {
-  bulvar: { bank: 'left', style: 'left', take: [5, 6], list: [
+  bulvar: { bank: 'left', style: 'left', take: [6, 7], list: [
     { make: khanShatyr, x: 40.5, open: true },
+    { make: astanaOpera, x: -51, open: true },
     { make: atlant, x: 28 },
     { make: kmgArch, x: -36.5, open: true },
+    { make: emeraldTowers, x: 29.5, open: true },
     { make: northernLights, x: -52.5, along: true },
     { make: abuDhabiPlaza, x: 41, along: true },
     { make: baiterek, x: -35.5, open: true },
+    { make: ministries, x: 33, open: true },
     { make: concertHall, x: 43, open: true },
     { make: akorda, x: -61, open: true },
   ] },
@@ -1204,18 +1209,27 @@ const ROUTES = {
     { make: hazretSultan, x: -44.5, open: true },
     { make: shabyt, x: 41, open: true },
   ] },
-  avenue: { bank: 'left', style: 'left', take: [3, 3], gate: true, list: [
+  avenue: { bank: 'left', style: 'left', take: [4, 4], gate: true, list: [
+    { make: grandMosque, x: 39, open: true },
     { make: nurAlem, x: -53, open: true },
     { make: botanicalGarden, x: -40, along: true },
+    { make: nurlyZhol, x: 36, open: true },
     { make: abuDhabiPlaza, x: 41, along: true },
   ] },
-  old: { bank: 'right', style: 'right', take: [3, 3], list: [
+  // Тұран: спортивный левый берег
+  turan: { bank: 'left', style: 'left', take: [2, 2], list: [
+    { make: barysArena, x: 46, open: true },
+    { make: astanaArena, x: -59, open: true },
+  ] },
+  old: { bank: 'right', style: 'right', take: [3, 4], list: [
+    { make: oldStation, x: 32, open: true },
     { make: tselinny, x: -53.5, open: true },
     { make: cathedral, x: 36, open: true },
+    { make: embankment, x: 29, open: true },
     { make: enu, x: -52.5, open: true },
   ] },
 };
-const RING = ['bulvar', 'square', 'avenue', 'old'];   // между соседями по кругу — мост через Есиль
+const RING = ['bulvar', 'square', 'avenue', 'old', 'turan', 'old'];   // между соседями по кругу — мост через Есиль
 const ALL = [...new Map(Object.values(ROUTES).flatMap((r) => r.list).map((r) => [r.make, r])).values()];
 const place = (make) => ALL.find((r) => r.make === make);
 const MEGA = {make:megaSilkWay,x:37};
@@ -1224,7 +1238,7 @@ const KERUEN = {make:keruen,x:38};
 const GATE = {make:triumphArch,x:GATE_X,along:true,gate:true,side:0};
 const GATE_CLEAR = 62;                               // до соседних зданий, м
 const BRIDGE = { river:true };
-const DISTRICT_NAME = { bulvar: 'бульвар Нұржол', square: 'площадь Независимости', avenue: 'проспект Мәңгілік Ел', old: 'правый берег · старый город' };
+const DISTRICT_NAME = { bulvar: 'бульвар Нұржол', square: 'площадь Независимости', avenue: 'проспект Мәңгілік Ел', turan: 'проспект Тұран', old: 'правый берег · старый город' };
 const RIVER_HALF = 95;
 const BANK_CLEARANCE = 5; // от кромки воды до ближайшей части здания
 import { STATIONS as LRT_STATIONS } from './lrt.js';
@@ -1706,6 +1720,12 @@ export function createLandmarks(scene) {
     return null;
   }
 
+  // расстояние до ближайшей реки — для звука
+  function riverDist(d) {
+    let m = Infinity;
+    for (let i = firstAt(d - 120); i < plan.length && plan[i].s < d + 120; i++) if (plan[i].river) m = Math.min(m, Math.abs(plan[i].s - d));
+    return m;
+  }
   // рядом мост/река (там не ставим прилавок)
   function nearRiver(s) {
     ensure(s);
@@ -1751,7 +1771,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     // один недостроенный город за вызов; false — все готовы
     buildAhead() {
       for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }

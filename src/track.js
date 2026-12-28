@@ -206,6 +206,7 @@ export function createTrack(scene) {
   let nextFar=54,farOpen=-5;
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
+  const busStops = [];                              // остановки, где стоит автобус — для звука дверей
   let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, nextAsyk = 90, wantRing = false, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
   let nextRover=230,nextJay=140,firstMerge=true,nextTaxi=85,nextSuitcase=0,dropAt=null,lastDrop=null;
@@ -902,7 +903,7 @@ export function createTrack(scene) {
     }
 
     if (stopBus) {
-      lastStopBus = stopS;
+      lastStopBus = stopS; busStops.push(stopS); if (busStops.length > 8) busStops.shift();
       stopWin = { from: stopS - 8 - 3, to: stopS - 8 + PROPS.bus.len + 3 };
       const at = stopS - 8;                            // передняя дверь — у навеса
       const from = at - 24;
@@ -1516,7 +1517,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { busStops, clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

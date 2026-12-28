@@ -396,6 +396,34 @@ export const audio = {
       for (let k = 0; k < len / 0.04; k++) tone(k % 2 ? 2650 : 3050, t + t0 + k * 0.04, 0.045, { type: 'sine', vol: 0.07, attack: 0.003 });
     }
   },
+  // ---------- город ----------
+  // светофор для пешеходов: частый писк, пока горит зелёный
+  crossing() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 9; i++) tone(1950, t + i * .16, .06, { type: 'square', vol: .014, attack: .004 });
+  },
+  // станция LRT: мягкий перезвон из трёх нот и шум дверей поезда
+  station() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    [659, 523, 784].forEach((f, i) => { tone(f, t + i * .24, .7, { vol: .1, attack: .01 }); tone(f * 2, t + i * .24, .4, { vol: .025, attack: .01 }); });
+    noise(t + .95, .5, { scrape: true, vol: .07, freq: 2600, to: 1500, q: .7 });
+  },
+  // двери автобуса: пневматика «пш-ш» и стук
+  busDoor() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    noise(t, .42, { vol: .15, freq: 4200, to: 1800, q: .6 });
+    tone(140, t + .4, .09, { vol: .13, to: 80 }); noise(t + .4, .06, { vol: .08, freq: 900 });
+  },
+  // мост через Есиль: ветер и плеск воды
+  river() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    noise(t, .95, { scrape: true, vol: .15, freq: 340, to: 620, q: 1.1 }); noise(t + .7, .95, { scrape: true, vol: .13, freq: 520, to: 300, q: 1.2 });
+    for (let i = 0; i < 6; i++) noise(t + .2 + i * .27 + Math.random() * .1, .2, { scrape: true, vol: .07, freq: 900 + Math.random() * 700, to: 520, q: 1.4 });
+  },
   // скутер: подобрал — электрический разгон, кончился — затихание
   scooterOn() {
     if (!ctx) return;

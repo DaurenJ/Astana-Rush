@@ -184,23 +184,6 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
     return root;
   }
 
-  // Основание шара «Нұр Әлем»: стеклянный пояс, козырёк и входы вместо голой стены.
-  function dressNurAlem(g) {
-    const k = kit(g), b = new THREE.Box3(), v = new THREE.Vector3(); let r = 0, top = 0;
-    g.updateMatrixWorld(true); b.setFromObject(g);
-    g.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.y < 1.2) r = Math.max(r, Math.hypot(v.x, v.z)); } });
-    if (!r) return g;
-    top = (b.max.y - b.min.y) * .19;
-    const glass = skin(glassTex(['#4f9fc8', '#3f8fba', '#68b3d6'], ['#235d85', '#2c6b94'], '#e6f2f8', .22), { roughness: .16, metalness: .35 }, .75), steel = paint({ color: 0xeef2f5, roughness: .4, metalness: .25 }, .4), dark = paint({ color: 0x1c3242, roughness: .3 }, .3), gold = paint({ color: 0xffd98a, emissive: 0xffb84a, emissiveIntensity: .5, roughness: .5 }, 1);
-    const band = new THREE.CylinderGeometry(r + .2, r + .2, top * .62, 64, 1, true), uv = band.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 16, uv.getY(i));
-    k.put(band, glass, 0, top * .42, 0); k.cyl(r + .5, r + .8, top * .1, 64, steel, 0, top * .06, 0);
-    k.cyl(r + 2.6, r + 1.2, .5, 64, steel, 0, top * .76, 0); k.put(new THREE.TorusGeometry(r + 2.55, .12, 5, 72), gold, 0, top * .76 - .1, 0).rotation.x = Math.PI / 2;
-    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; k.cyl(.16, .16, top * .74, 6, steel, Math.sin(a) * (r + 1.9), top * .37, Math.cos(a) * (r + 1.9)); }
-    const P = new THREE.Group(); P.rotation.y = .7; g.add(P);
-    k.box(13, top * .8, 4, steel, 0, top * .4, r + 1.6, 0, P); k.box(10.5, top * .5, .2, dark, 0, top * .27, r + 3.7, 0, P); for (let i = 0; i < 5; i++) k.box(.14, top * .5, .1, steel, -4 + i * 2, top * .27, r + 3.85, 0, P);
-    k.put(new THREE.PlaneGeometry(11.5, 1.7), skin(label(['НҰР ӘЛЕМ · EXPO'], '#0e2f49', '#ffffff', 1024, 150), {}, 1), 0, top * .66, r + 3.65, 0, P);
-    return g;
-  }
   // ---------- Концертный зал «Қазақстан» ----------
   // Бирюзовые изогнутые стены-«лепестки»: каждая со своим наклоном и срезом верхнего края,
   // слева узкая наклонная стена и низкая дуга вестибюля, справа низкая стена, огибающая угол.
@@ -476,5 +459,5 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
     return g;
   }
 
-  return { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem };
+  return { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu };
 }

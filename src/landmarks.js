@@ -14,6 +14,7 @@ import { bake } from './bake.js';
 import { createGuests } from './guests.js';
 import { createBuildings } from './buildings.js';
 import { createAstana2 } from './astana2.js';
+import { createNurAlem } from './expo.js';
 import { CFG, avenue } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -419,37 +420,7 @@ function botanicalGarden() {
 }
 
 // EXPO: стеклянный шар «Нұр Әлем» (в жизни 80 м в диаметре, 100 м высотой) и павильоны вокруг
-function nurAlem() {
-  if (MODELS.nuralem) { const g = dressNurAlem(fromModel(MODELS.nuralem, 50)); g.userData = { h: 50, name: 'НҰР ӘЛЕМ · EXPO', ru: 'Шар «Нур Алем», EXPO-2017' }; return g; }
-  const g = new THREE.Group();
-  const R = 21;
-  const grid = canvasTex(512, 256, (c, w, h) => {
-    const gr = c.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#cfe8f6'); gr.addColorStop(0.5, '#6aa9d6'); gr.addColorStop(1, '#2f6f9e');
-    c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    c.strokeStyle = 'rgba(235,245,252,0.75)'; c.lineWidth = 2;
-    for (let i = -16; i < 32; i++) {                                     // треугольная сетка
-      c.beginPath(); c.moveTo(i * 24, 0); c.lineTo(i * 24 + h * 0.6, h); c.stroke();
-      c.beginPath(); c.moveTo(i * 24, 0); c.lineTo(i * 24 - h * 0.6, h); c.stroke();
-    }
-    for (let j = 0; j <= h; j += 32) { c.beginPath(); c.moveTo(0, j); c.lineTo(w, j); c.stroke(); }
-  });
-  const sphere = mesh(new THREE.SphereGeometry(R, 48, 32), M({ map: grid, roughness: 0.12, metalness: 0.55 }), 0, R + 6, 0);
-  g.add(sphere);
-  g.add(mesh(new THREE.CylinderGeometry(R * 0.7, R * 0.85, 8, 40), M({ color: 0xdfe4e8, roughness: 0.6 }), 0, 4, 0));
-  // изогнутые серебристые павильоны вокруг
-  const pav = M({ color: 0xc9d1d8, roughness: 0.35, metalness: 0.5 });
-  const glassP = M({ color: 0x8ab8d6, roughness: 0.15, metalness: 0.4 });
-  for (let i = 0; i < 5; i++) {
-    const a0 = -0.9 + i * 0.5;
-    const ring = mesh(new THREE.CylinderGeometry(R + 18, R + 18, 10 + (i % 2) * 4, 40, 1, true, a0, 0.4), i % 2 ? glassP : pav, 0, 5 + (i % 2) * 2, 0);
-    ring.material.side = THREE.DoubleSide;
-    g.add(ring);
-  }
-  g.add(mesh(new THREE.CylinderGeometry(R + 30, R + 30, 0.25, 48), M({ color: 0xd7d3cb, roughness: 0.9 }), 0, 0.12, 0));
-  g.userData = { h: 2 * R + 6, name: 'НҰР ӘЛЕМ · EXPO', ru: 'Шар «Нур Алем», EXPO-2017' };
-  return g;
-}
+function nurAlem() { return createNurAlem({ M, canvasTex, mesh }); }
 
 // MEGA Silk Way — самостоятельная стилизованная геометрия по мотивам
 // реального ТРЦ: панорамное остекление, волнообразный козырёк и центральный вход.
@@ -1181,7 +1152,7 @@ function guestGround(x) {
   return o;
 }
 const guests = createGuests({ M, canvasTex, mesh, GOLD, seasonal });
-const { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu, dressNurAlem } = createBuildings({ M, canvasTex, mesh, seasonal });
+const { atlant, nationalMuseum, shabyt, kmgArch, hotelKazakhstan, concertHall, tselinny, cathedral, enu } = createBuildings({ M, canvasTex, mesh, seasonal });
 const { astanaOpera, barysArena, astanaArena, nurlyZhol, ministries, grandMosque, emeraldTowers, oldStation, embankment } = createAstana2({ M, canvasTex, mesh, seasonal });
 const QUIZ = [
   { make: kokTobe, x: 28, along: true, city: 'almaty' },
@@ -1357,7 +1328,8 @@ export function createLandmarks(scene) {
       let a = demo ? 120 : from + rnd(230, 420);
       for (let line = 0; line < (route.gate ? 1 : 2); line++) {
         let done = null;
-        for (let a2 = Math.round(a / SPAN) * SPAN; !done && a2 + 520 < bridgeS - RIVER_HALF - 20; a2 += SPAN) {
+        for (const strict of demo ? [false] : [true, false]) for (let a2 = Math.round(a / SPAN) * SPAN; !done && a2 + 520 < bridgeS - RIVER_HALF - 20; a2 += SPAN) {
+          if (strict && plan.some((it) => it.make === nurAlem && it.s > a2 - 20 && it.s < a2 + 580)) continue;   // шар ЭКСПО эстакадой не заслоняем
           const turn = a2 + 420, free = (side) => !plan.some((it) => {
             if (it.river || it.s < turn - 260 || it.s > turn + 260) return false;
             if (it.quiz && it.quiz.gate > turn - 40 && it.quiz.gate < turn + 75) return true;
@@ -1693,9 +1665,9 @@ export function createLandmarks(scene) {
       o.obj.visible = true;
       o.obj.position.set(it.x, 0, -ahead);
       // дымка: чем дальше, тем ближе к цвету неба
-      o.obj.userData.show?.(nightOn, performance.now() / 1000);
       const dist = Math.hypot(it.x, ahead);
       const f = THREE.MathUtils.clamp((dist - 170) / 640, 0, 0.45);   // здание должно узнаваться издалека
+      o.obj.userData.show?.(nightOn, performance.now() / 1000, f, SKY);
       for (const m of o.mats) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.22);   // сильнее — здание выцветает добела

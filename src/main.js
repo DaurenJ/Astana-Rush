@@ -162,7 +162,7 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   await Promise.all([loadPhotos(), fleetReady, baseReady, treesReady, residentsReady,
     models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
     models(['loader','cone'], setWorkProps, 'k_'),
-    models(['baiterek', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'pyramid'], setLandmarkModels),   // достопримечательности из Meshy
+    models(['baiterek', 'akorda', 'hazrat', 'kazakheli', 'pyramid'], setLandmarkModels),   // достопримечательности из Meshy
     ld.loadAsync('assets/models/kiosk.glb').then(g => setKioskModel(g.scene)).catch(e => console.warn('kiosk', e))
   ]);
   const [cars, people, trees] = await baseReady;

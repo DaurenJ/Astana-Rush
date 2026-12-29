@@ -1,3 +1,4 @@
+import { rookie } from './rookie.js';
 import { skipHiddenTransforms } from './perf.js';
 import { lightFacades } from './facadeLights.js';
 import { setSkylineHidden, skyReflection } from './lighting.js';
@@ -1359,6 +1360,7 @@ export function createLandmarks(scene) {
   }
   // одна загадка на район, как можно раньше: рядом нет других зданий, ТРЦ с доставкой и реки
   function planQuiz(from, bridgeS) {
+    if (rookie.level(from + 300) < 2) return;             // новичку пока без загадок
     for (let gate = from + 240; gate + QUIZ_AHEAD < bridgeS - 190; gate += 10) {
       const s = gate + QUIZ_AHEAD;
       if (plan.some((it) => !it.river && (it.make === megaSilkWay || it.make === keruen || it.make === atlant

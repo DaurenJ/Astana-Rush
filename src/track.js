@@ -14,6 +14,7 @@ import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
 import { makeNoteStack, makeLetterTile, suitcaseBody, pickupGlow } from './goods.js';
+import { rookie } from './rookie.js';
 import { makeAsykPickup, makeAsykRing } from './asyk.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
 
@@ -28,7 +29,8 @@ const pick = (weights) => {
 // Живой старт: первая машина уже через 2 секунды, первые 300 м ряды чаще и полнее,
 // дальше поток чуть спокойнее, но плотнее прежнего. Проходы и проверки безопасности те же.
 const FIRST_ROW = 28;
-const lively = s => 1 - .4 * THREE.MathUtils.smoothstep(s, 300, 700) + .4 * THREE.MathUtils.smoothstep(s, 1500, 5000);   // передышка после старта, дальше снова гуще
+const lively = s => rookie.runs < 2 && s < 1500 ? (rookie.runs ? .2 : -.7) :   // новичку просторнее
+  1 - .4 * THREE.MathUtils.smoothstep(s, 300, 700) + .4 * THREE.MathUtils.smoothstep(s, 1500, 5000);   // передышка после старта, дальше снова гуще
 export const difficulty = s => THREE.MathUtils.smoothstep(s, 140, 3600);
 export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp)) + lateSpeedBoost(s);
 
@@ -375,6 +377,7 @@ export function createTrack(scene) {
   // Один ряд препятствий на позиции s. Гарантия: хотя бы одна полоса без
   // машины/автобуса (её можно пройти, максимум прыжком или подкатом).
   function rewards(s, open) {
+    if (rookie.level(s) === 0) return;                    // самый первый забег: только монеты
     // самокат — перед рядом в свободной полосе (предыдущий ряд кончился ≥12 м назад)
     if (s >= nextPower && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       const lane = !isReserved(open - 1, s - 6) ? open - 1 : 2;
@@ -444,6 +447,7 @@ export function createTrack(scene) {
     if(inDelivery(at,CFG.deliveryClearBefore) || isReserved(lane,at) ||
        powers.some(p=>Math.abs(at-p.s)<9) ||
        obstacles.some(o=>o.lane===lane && !o.k && o.s<at+2 && o.s+o.p.len>at-2))return;
+    if(rookie.level(at)<2)return;
     if(at>=nextAsyk || wantRing){
       // асық; после третьего — круг для броска в свободной полосе
       const type=wantRing?'asykring':'asyk';

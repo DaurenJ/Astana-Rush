@@ -34,9 +34,10 @@ import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESH
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { convertClips, alignPeopleClips } from './retarget.js';
 import { BAGS } from './courier.js';
-import { progress } from './progress.js';
+import { progress, UPGRADES } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
+import { rookie } from './rookie.js';
 import { createPerf, savedLevel, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
 import { lang, t, th, applyStatic } from './i18n.js';
@@ -194,7 +195,7 @@ const fixedStopDemo=!!firstVenue||['crossing','rival','locker','bridge','skyline
 function deliveryS(k) {
   while (dvPlan.length <= k) {
     const prev=dvPlan.at(-1)??0;
-    let s = dvPlan.length ? prev + CFG.deliveryEvery : CFG.deliveryFirst;
+    let s = dvPlan.length ? prev + CFG.deliveryEvery : rookie.runs===0 && !fixedStopDemo ? 900 : CFG.deliveryFirst;
     s+=Math.round((Math.random()-.5)*(dvPlan.length?160:90));
     while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35) || landmarks.gateBetween(s - 45, s + 75) !== null || landmarks.quizBetween(s - 210, s + 165)) s += 60;
     // Если ТРЦ попадает в этот отрезок, следующая доставка — у его входа.
@@ -492,7 +493,7 @@ function updateMenuWallet() {
 $('menuProfile')?.addEventListener('click',e=>{
   e.stopPropagation();audio.unlock();audio.click();shop.openShop('profile');
 });
-for (const id of ['menuShop', 'oShop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openShop(); });
+for (const id of ['menuShop', 'oShop', 'oNext']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openShop(); });
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
 // вызов друга в меню: кого обгонять
@@ -512,6 +513,7 @@ function beginRun() {
   audio.unlock(); audio.click(); audio.music('run');
   selectRoad(0,randomRoad(true));
   state = 'run'; runT = 0;
+  setCalm(rookie.runs === 0 && !fixedStopDemo);
   telegram?.setPlaying(true);
   newRunProgress();
   rollWeather();
@@ -814,7 +816,7 @@ function updateDelivery(dt) {
       Math.max(95,Math.min(145,speed*(avenue.wide?5.2:4.4)));
     if(ahead<dv.notice){
       dv.phase='approach';
-      if(!direct && !(dv.k===0 && firstVenue))startRace(ahead);
+      if(!direct && !(dv.k===0 && firstVenue) && rookie.level(d)===2)startRace(ahead);
     }
   }
   if(dv.phase==='approach' && state==='run')advanceRace(ahead,onWalk);
@@ -833,10 +835,11 @@ function updateDelivery(dt) {
         player.give(left,direct ? delivery.takeOrder() : null);
       } else {                                 // пробежал мимо — штраф, заказ остаётся
         dv.phase = 'leave'; dv.switched = false; dv.passed=false;
-        const miss=mistakePenalty(CFG.missPenalty,d);
+        const lesson=rookie.runs<2 && dv.k===0;     // первый промах новичка — без штрафа
+        const miss=lesson?0:mistakePenalty(CFG.missPenalty,d);
         timeLeft = Math.max(0.5, timeLeft - miss);
-        missOrder();   // опоздание — клиент платит меньше
-        showBonus(t(locker ? '−{0} с · Мимо постамата!' : direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', miss), true);
+        if(!lesson)missOrder();   // опоздание — клиент платит меньше
+        showBonus(lesson ? t('Мимо! В следующий раз встань на тротуар') : t(locker ? '−{0} с · Мимо постамата!' : direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', miss), true);
         audio.bonk();
         updateEarn();
         delivery.miss();
@@ -981,7 +984,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
-  if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector) {
+  if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector && rookie.level(d) === 2) {
     const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30) && !landmarks.quizBetween(d - 20, d + 260);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
@@ -1011,7 +1014,7 @@ function updateBully(dt) {
   const clear = !railUntil && !railGrace && dv.phase === 'idle' && ghostT <= 0 && st.scooter <= 0 && st.energy <= 0 && !quiz.active &&
     !landmarks.nearRiver(d) && !landmarks.nearRiver(d + 60) && !deliveryNear(d + 60, 70, 20) && !landmarks.quizBetween(d - 20, d + 120) &&
     !(track.jam && d + 70 > track.jam.from && d < track.jam.to + 15);
-  if (state === 'run' && !bully.active && d > nextBully) {
+  if (state === 'run' && !bully.active && d > nextBully && (bullyDemo || rookie.level(d) === 2)) {
     const ok = clear && !tut.active && !inspector.active && !st.air && bully.spawn(st.lane);
     // чем дальше, тем чаще: сначала раз в 700 м, к 8 км — раз в 350
     nextBully = d + (ok ? (bullyDemo ? 120 : rnd(600, 800) - 340 * latePressure(d)) : 25);
@@ -1165,12 +1168,35 @@ function cityVoices(d) {
   else if (track.busStops.some((s) => passed(s - 20))) { audio.busDoor(); voice.quiet = d + 25; }
   else if (avenue.classic && passed(Math.round((d + 18 - 60) / CFG.crossEvery) * CFG.crossEvery + 60 - 18)) { audio.crossing(); voice.quiet = d + 25; }
 }
+// Во что врезался и как это обойти — одной строкой на экране конца
+const HIT_NAMES = { car: 'машина', police: 'полицейская машина', govcar: 'кортеж', wcar: 'свадебная машина', limo: 'лимузин', bus: 'автобус', truck: 'грузовик', tow: 'эвакуатор', plow: 'снегоуборщик',
+  sweeper: 'уборочная машина', barrier: 'ограждение', cones: 'конусы', boom: 'шлагбаум', gantry: 'дорожный щит', hole: 'яма', trench: 'траншея', walker: 'прохожий', jay: 'пешеход', scooter: 'самокатчик',
+  bench: 'скамейка', planter: 'клумба', flowerbin: 'вазон', stand: 'штендер', hatch: 'люк', scaffold: 'строительные леса', bins: 'мусорные баки', meshbox: 'сетчатый ящик', rover: 'робот' };
+function causeText() {
+  if (endReason === 'time') return th('Доставляй заказы: каждый даёт время');
+  if (endReason !== 'crash' || !killer) return '';
+  const p = killer.p || {}, name = HIT_NAMES[killer.type];
+  const how = p.y0 > .5 ? '↓ проскользни' : p.block || p.y1 > 1.3 ? '← → обойди' : '↑ перепрыгни';
+  return `<b>${th(name || 'препятствие')}</b><em>${th(how)}</em>`;
+}
+// Ближайшая покупка: сколько осталось. Нажатие открывает магазин.
+function showNextBuy() {
+  const list = Object.entries(UPGRADES).map(([id, u]) => ({ name: u.name, icon: u.icon, cost: progress.nextPrice(id) })).filter(x => x.cost !== null)
+    .concat(OUTFITS.filter(o => o.price && !progress.owns(o.id)).map(o => ({ name: o.name, icon: '👕', cost: o.price }))).sort((a, b) => a.cost - b.cost);
+  const x = list[0], box = $('oNext');
+  box.hidden = !x; if (!x) return;
+  const ready = progress.wallet >= x.cost;
+  box.classList.toggle('ready', ready);
+  box.firstElementChild.innerHTML = x.icon + ' ' + (ready ? th('Хватает на «{0}»! Открыть магазин', t(x.name)) : th('До «{0}» осталось {1}', t(x.name), money(x.cost - progress.wallet)));
+  box.querySelector('i b').style.width = Math.min(100, progress.wallet / x.cost * 100).toFixed(0) + '%';
+}
 function gameOver() {
   state = 'over';
   cityHumor.stop();streetTalk.stop();
   telegram?.setPlaying(false);
   clearRunTimers();notices.clear();
   $('oTitle').innerHTML = endReason === 'time' ? th('Уақыт бітті!') : th('Забег окончен');
+  $('oCause').innerHTML = causeText();
   $('oDeliv').textContent = dv.count;
   root.classList.remove('rookie');
   const summary=$('orderSummary');
@@ -1236,6 +1262,7 @@ function gameOver() {
   }
   stopCounts.push(countUp($('oGain'),totalCredit,v=>'+'+money(v),1100));
   $('oTotal').textContent=money(progress.wallet);
+  showNextBuy();
   $('oWallet').replaceChildren(details);
   $('oMore').open=false;
   $('oMissions').textContent = runMissions.length ? t('✅ Заданий выполнено: {0} (+{1})', runMissions.length, money(bonus)) : '';
@@ -1331,6 +1358,16 @@ function restart() {
   if (boot.failed || boot.lost) return;
   try { resetRun(); } catch (error) { boot.fail(error); }
 }
+// Первый забег: часы и заказ скрыты, пока до первого клиента далеко
+let calmRun = false, killer = null;
+function setCalm(on) { calmRun = on; root.classList.toggle('calmRun', on); }
+function lessonStep() {
+  if (calmRun && deliveryS(0) - player.st.distance < 260) { setCalm(false); timeLeft = CFG.timeStart; lastTick = -1; }
+  if (rookie.runs < 2 && dv.k === 0 && dv.phase === 'approach' && !dv.taught) {
+    dv.taught = true;
+    warn(t('Заказ! Встань на тротуар {0} — получишь деньги и время', dv.left ? '←' : '→'));
+  }
+}
 function resetRun() {
   if (shop.open || settings.open_ || lbui.open_) return;
   hud.over.hidden = true;
@@ -1341,6 +1378,7 @@ function resetRun() {
   rebound=null;
   player.reset();
   selectRoad(0,randomRoad(true));
+  rookie.begin(); killer = null; setCalm(rookie.runs === 0 && !fixedStopDemo);
   track.reset();
   landmarks.reset();                          // новый забег — новый порядок районов
   dvPlan.length = 0;
@@ -1349,7 +1387,7 @@ function resetRun() {
   state = 'run'; deadT = 0; runT = 0; speed = CFG.speedStart;
   timeLeft = CFG.timeStart; endReason = 'crash';
   audio.click(); audio.music('run');
-  Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0 });
+  Object.assign(dv, { left: false, switched: false, k: 0, phase: 'idle', t: 0, slow: 1, count: 0, bag: 0, mark: 0, earned: 0, taught: false });
   newRunProgress();
   tut.stop(); track.quiet = false;
   rivalRace=null;skipRestaurant=false;
@@ -1830,7 +1868,8 @@ function step(real) {
     }
     if (guard < 1) { guard = Math.min(1, guard + dt / guardRecoveryTime(GUARD_TIME,player.st.distance)); updateGuard(); }
     if (tut.active) { if (tut.update(dt, player.st)) audio.coin(10); }
-    else if(dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt;
+    else if(!calmRun && dv.phase!=='hand' && dv.phase!=='corner') timeLeft -= clockDt;
+    lessonStep();
     if (timeLeft <= 0) { timeLeft = 0; state = 'dead'; endReason = 'time'; deadT = 0; player.st.tired = true; audio.timeUp(); }
     // мало времени — тикает каждую секунду
     const sec = Math.ceil(timeLeft);
@@ -1972,7 +2011,7 @@ function step(real) {
       lastHit=null;
       showBonus(t('Врезался!') + (fine ? ' −' + money(fine) : '') + (penalty?' · '+t('−{0} с',penalty):'') + t(' · ещё раз — и всё'), true);
     } else if (lastHit) {
-      state = 'dead'; endReason = 'crash';
+      state = 'dead'; endReason = 'crash'; killer = { type: lastHit.type, p: lastHit.p, obj: lastHit.obj };
       deadT=0;
       input.clear(true);
       collisionFeedback(player.die(lastHit,speed),true);
@@ -2067,7 +2106,7 @@ function step(real) {
   // City moments only read existing game state; they never spawn geometry or change movement.
   const st=player.st,d=st.distance,works=track.works,jam=track.jam;
   cityHumor.update(dt,{running:state==='run',d,
-    canStart:!tut.active && !quiz.active && !notices.current && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
+    canStart:rookie.level(d)===2 && !tut.active && !quiz.active && !notices.current && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
     winter:weather.winter,rain:weather.rain,wind:events.debug.wind.phase==='gust',
     works:!!(works&&d>=works.from-65&&d<=works.to+5),jam:!!(jam&&d>=jam.from-65&&d<=jam.to+5),
     snowHits:world.snowHitCount,jumping:st.air&&st.vy>0&&!st.dropping,

@@ -220,7 +220,7 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #game:has(#quiz.show) #place,#game:has(#bonus.pop) #place,#game:has(#dvHint.show) #place,#game:has(#sms.show) #place {opacity:0;transition:opacity .08s}
 
 /* собранные асыки: три точки у левого края, исчезают после броска */
-#asyk{position:absolute;left:10px;top:calc(var(--bar-top) + 104px);display:none;flex-direction:column;gap:5px;pointer-events:none;z-index:3}
+#asyk{position:absolute;left:10px;top:calc(var(--bar-top) + 196px);display:none;flex-direction:column;gap:5px;pointer-events:none;z-index:3}
 #asyk.show{display:flex}
 #asyk i{width:20px;height:13px;border-radius:7px 7px 5px 5px;background:#08244499;border:2px solid #ffffff8c;box-sizing:border-box}
 #asyk i.on{background:#ffc928;border-color:#fff3c4}
@@ -325,3 +325,22 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
   #game #runBar .parcel {display:none}
   #game #runBar #order {font-size:clamp(10.5px,2.95cqw,14px);white-space:pre-line}
 }
+/* первый забег: пока нет заказа, часы и цена не отвлекают */
+#game.calmRun #runBar :is(#order,.parcel,#clockRail) {visibility:hidden}
+#game.calmRun #runBar #timer {visibility:hidden}
+/* название места меньше и выше: не закрывает дорогу */
+#game #place b {font-size:clamp(14px,4.2cqw,19px)} #game #place span {font-size:11px}
+#game #over #oCause {margin:4px 0 0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;color:#ffd9d2;font-size:var(--body);font-weight:750;line-height:1.2}
+#game #over #oCause:empty {display:none}
+#game #over #oCause :is(b,em) {font-style:normal;padding:6px 11px;border-radius:12px;background:#7a2430b0}
+#game #over #oCause em {background:#0f6d6ab8;color:#d8fff6}
+#game #over #oCause .l2 {display:block;font-size:var(--caption);font-weight:600;opacity:.82}
+#game #over #oNext {display:block;width:100%;margin:0 0 12px;padding:9px 12px;border:1px solid #ffd75c66;border-radius:14px;background:#101f33b0;color:#ffe9ad;font:inherit;font-size:var(--body);font-weight:750;line-height:1.2;cursor:pointer}
+#game #over #oNext[hidden] {display:none}
+#game #over #oNext .l2 {display:block;font-size:var(--caption);font-weight:600;opacity:.82}
+#game #over #oNext i {display:block;height:7px;margin-top:7px;border-radius:4px;background:#ffffff26;overflow:hidden}
+#game #over #oNext i b {display:block;height:100%;border-radius:4px;background:#ffc928}
+#game #over #oNext.ready {background:#ffc928;color:#0c3f4a}
+#game #over #oNext.ready i {display:none}
+#game.calmRun #runBar::before {margin-right:auto;width:44px}
+#game.calmRun #runBar .orderBox {visibility:hidden}

@@ -149,7 +149,7 @@ function hairLocks() {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-  const hairMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: T.DoubleSide });
+  const hairMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
   hairMat.onBeforeCompile = () => {};                  // без контрового света: на прядях он читался белыми полосками
   const m = new T.Mesh(g, hairMat);
   m.castShadow = true;
@@ -213,6 +213,8 @@ export function tailor(rig, spine) {
   }
   if (body) { own = body.material; mats.body = kit(body, body.material, 'body'); }
   const hair = rig.parts.hair?.mesh, collar = rig.parts.collar?.mesh;
+  // волосы без контрового света: на закате он красил макушку в золото
+  if (hair) for (const m of [].concat(hair.material)) if (!Object.hasOwn(m, 'onBeforeCompile')) m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= .8;\n#include <opaque_fragment>'); };
   let on = false, bare = true;
   function show() {
     const season = SEASONS[uSeason.value];

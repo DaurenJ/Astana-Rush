@@ -21,6 +21,7 @@ const COLORS = {
 };
 
 const ROLL_TIME = .62;
+let slideRun = 0;                        // сколько раз подряд был кувырок (+) или подкат (−)
 export const GIVE_TIME = 1.0, STUMBLE_TIME = 0.7, WALK_BELOW = 6.5; // с, с, м/с
 
 const mat = (c, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
@@ -285,6 +286,13 @@ export function createPlayer(scene) {
         st.slideAfterLand = true;
       } else if(st.slideT<=0) {
         st.slideT = CFG.slideTime;
+        // Иногда вместо подката — кувырок. Время и низкий хитбокс те же, меняется только движение.
+        // Подряд одно и то же — не больше двух раз.
+        if (st.scooter <= 0 && !reducedMotion.matches) {
+          const roll = slideRun >= 2 ? false : slideRun <= -2 ? true : Math.random() < .45;
+          slideRun = roll ? Math.max(1, slideRun + 1) : Math.min(-1, slideRun - 1);
+          if (roll) st.rollT = st.rollFull = CFG.slideTime - .04;
+        }
       }
     }
   }
@@ -342,7 +350,7 @@ export function createPlayer(scene) {
         st.y = st.ground; st.vy = 0; st.air = false; st.edgeTime=0; st.dropping = false; st.gliding = st.airJump = false;
         // спрыгнул с высоты и бросился вниз — перекат вместо подката (хитбокс тот же, низкий)
         if (st.slideAfterLand) {
-          if (st.peak - st.ground > 2.5 && st.scooter <= 0 && !reducedMotion.matches) { st.rollT = ROLL_TIME; st.trick = null; st.trickDone = 'roll'; }
+          if (st.peak - st.ground > 2.5 && st.scooter <= 0 && !reducedMotion.matches) { st.rollT = st.rollFull = ROLL_TIME; st.trick = null; st.trickDone = 'roll'; }
           st.slideT = st.rollT > 0 ? ROLL_TIME + .02 : CFG.slideTime; st.slideAfterLand = false;
         }
       }
@@ -836,7 +844,7 @@ export function createPlayer(scene) {
 
   // Перекат: тело сгруппировано и делает оборот у самой земли.
   function rollPose(r,h){
-    const u=1-st.rollT/ROLL_TIME, turn=-smooth(u,.02,.9)*Math.PI*2, C=.92;
+    const u=1-st.rollT/(st.rollFull||ROLL_TIME), turn=-smooth(u,.02,.9)*Math.PI*2, C=.92;
     const w=smooth(u,0,.16)*(1-smooth(u,.8,1)), low=C+(.58-C)*w;
     r.Spine[0].rotateX(.55*w);r.Spine1[0].rotateX(.4*w);
     if(hero.head)hero.head.rotateX(.45*w);

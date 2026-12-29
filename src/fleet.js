@@ -1,3 +1,4 @@
+import {taxiLook} from "./taxiLook.js";
 import { skipHiddenTransforms } from './perf.js';
 // Mobile GLBs retain the separate wheel pivots. The far meshes are pre-merged.
 import * as THREE from 'three';
@@ -51,7 +52,8 @@ const paint = new THREE.MeshStandardMaterial({
 // Почти чёрные части (шины, решётки) почти не блестят.
 function glossShader(shader) {
   Object.assign(shader.uniforms, skyReflection);
-  shader.fragmentShader = 'uniform vec3 uEnvTop, uEnvHorizon, uEnvGround; uniform float uEnvStrength;\n' +
+  shader.vertexShader='varying vec3 vCar;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCar=position;');
+  shader.fragmentShader = 'varying vec3 vCar; uniform vec3 uEnvTop, uEnvHorizon, uEnvGround; uniform float uEnvStrength;\n' +
     shader.fragmentShader.replace('#include <opaque_fragment>', `
       {
         vec3 viewDir = normalize(vViewPosition);
@@ -60,12 +62,27 @@ function glossShader(shader) {
         vec3 sky = mix(uEnvHorizon, uEnvTop, smoothstep(0.02, 0.7, ref.y));
         vec3 env = mix(uEnvGround, sky, smoothstep(-0.03, 0.03, ref.y));
         float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float k = uEnvStrength * (0.035 + 0.9 * fres) * smoothstep(0.003, 0.03, lum);
+        float k = uEnvStrength * (0.05 + 0.95 * fres) * smoothstep(0.003, 0.03, lum);
         outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
+        // кузов: низ уходит в сиреневую тень, плечевая линия ловит тёплый горизонт
+        vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b));
+        outgoingLight *= mix(vec3(.74,.68,.86), vec3(1.05,1.02,.98), smoothstep(.15,.95,vCar.y));
+        float line = smoothstep(-.02,.05,ref.y) * (1. - smoothstep(.07,.24,ref.y));
+        outgoingLight += uEnvHorizon * line * .2 * uEnvStrength * smoothstep(.01,.05,lum);
+        // стёкла: градиент неба и мазки закатных облаков
+        float glass = step(mx,.075) * step(c0.r*1.25,c0.b) * smoothstep(.86,.95,vCar.y);
+        if (glass > 0.) {
+          float h = ref.y;
+          vec3 gl = mix(vec3(.010,.015,.045), vec3(.045,.075,.17), smoothstep(-.1,.8,h)) + uEnvTop*.05;
+          float wave = (vCar.y-1.)*1.7 + .13*vCar.x + .05*sin(vCar.x*7.+vCar.z*3.) + h*.35;
+          float cloud = smoothstep(.30,.36,wave)*(1.-smoothstep(.40,.50,wave)) + .6*smoothstep(.60,.64,wave)*(1.-smoothstep(.67,.74,wave));
+          gl += uEnvHorizon * (cloud * .13 + fres * .4);
+          outgoingLight = mix(outgoingLight, gl, glass*.94);
+        }
       }
       #include <opaque_fragment>`);
 }
-const glossKey = () => 'skyGloss2';
+const glossKey = () => 'skyGloss5';
 // Тот же блеск для кузовов из props.js (автобусы, грузовики, спецтехника).
 export function skyGloss(material) {
   if (!material?.isMeshStandardMaterial || material.transparent) return material;
@@ -160,6 +177,7 @@ export function makeFleetCar(key) {
   const root=new THREE.Group(), near=asset.scene.clone();
   const body=near.getObjectByName(asset.bodyName);
   body.geometry=recolor(body.geometry,key,tint);
+  if(key==="taxi") taxiLook(body);
   const wheels=near.children.filter(o=>o!==body);
   const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),paint):null;
   root.scale.z=asset.scale;

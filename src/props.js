@@ -2,6 +2,7 @@
 // Позже любую можно заменить на скачанную модель: важно только сохранить
 // габариты из PROPS (по ним считаются столкновения).
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
+import { makeGazelle, makeHauler, plowBody } from './trucks.js';
 import { coinGeometry, coinMaterial, makeBaursakBowl } from './goods.js';
 import { trackActor } from './lod.js';
 import * as THREE from 'three';
@@ -603,9 +604,17 @@ function makeFireEngine(S){
   return g;
 }
 
-const TRUCKS = {garbage:makeRefuseTruck,ambulance:makeHighVan,fire:makeFireEngine,van:S=>makeHighVan(S,true)};
+const TRUCKS = {garbage:makeRefuseTruck,ambulance:makeHighVan,fire:makeFireEngine,van:S=>newTruck(makeGazelle,S,'van'),hauler:S=>newTruck(makeHauler,S,'hauler')};
+function newTruck(build,S,name){
+  const {g,axles,r,side,lampX,head,tail}=build(S,plateMat());
+  equip(g,S.L/2,axles,r,side,lampX,head,tail);
+  g.userData.truck=name;
+  g.userData.p={w:S.W,len:S.L,y0:0,y1:S.H,block:true,top:[[0,S.L,S.H]]};
+  return g;
+}
 const TRUCK_SPEC = {
-  garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 3 },
+  garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 1.4 },
+  hauler:    { L: 8.6, W: 2.4, H: 3.05, w: 1.6 },   // те же габариты, что у мусоровоза: поток не изменился
   fire:      { L: 9.0, W: 2.19, H: 3.1, w: 2 },
   ambulance: { L: 6.0, W: 2.2, H: 2.55, w: 2 },
   van:       { L: 6.0, W: 2.2, H: 2.52, w: 3 },
@@ -1811,24 +1820,16 @@ function makeRoadCleaner(sweeper) {
   const paint = sweeper ? mat('sweepWhite',{color:0xf3f7f6,roughness:.42}) : orange;
   const trim = sweeper ? mat('sweepTeal',{color:0x008e99,roughness:.45}) : grey;
   // кабина спереди (+Z), кузов-бункер сзади
+  if (!sweeper) plowBody(inner, h);
+  else {
   inner.add(box(2.4, 2.2, 2.2, paint, 0, 0.6 + 1.1, h - 1.1));
   inner.add(box(2.2, 0.9, 0.05, glass(), 0, 2.1, h + 0.0));
   inner.add(box(2.42, 0.6, 1.4, glass(), 0, 2.15, h - 1.0));
+  }
   inner.add(box(1.0, 0.45, 2.4, dark, 0, 0.55, 0));                         // рама
   const hopper = box(2.5, 1.9, L - 2.6, paint, 0, 0.9 + 0.95, -1.3);
-  inner.add(hopper);
-  inner.add(box(2.52, 0.12, L - 2.6, trim, 0, 2.86, -1.3));                  // край бункера
-  if (!sweeper) for (let z = -h + 0.6; z < h - 2.4; z += 1.2) inner.add(box(2.54, 1.9, 0.08, grey, 0, 1.85, z));   // рёбра
-  if (!sweeper) {
-    // отвал спереди: широкий, наискось, с полосами
-    const bladeTex = canvasTex(256, 64, (c, w, hh) => {
-      c.fillStyle = '#f07a12'; c.fillRect(0, 0, w, hh);
-      for (let x = -hh; x < w; x += 32) { c.fillStyle = '#111'; c.beginPath(); c.moveTo(x, hh); c.lineTo(x + 16, hh); c.lineTo(x + 16 + hh, 0); c.lineTo(x + hh, 0); c.fill(); }
-    });
-    const blade = box(3.2, 1.0, 0.15, new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.5 }), 0, 0.55, h + 0.7);
-    blade.rotation.y = 0.35;
-    inner.add(blade);
-  }
+  if (sweeper) { inner.add(hopper);
+  inner.add(box(2.52, 0.12, L - 2.6, trim, 0, 2.86, -1.3)); }                // край бункера
   // мигалки на крыше кабины
   const beaconM = new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7000, emissiveIntensity: 1 });
   const beacons = [box(0.3, 0.22, 0.3, beaconM, -0.8, 2.95, h - 1.1), box(0.3, 0.22, 0.3, beaconM, 0.8, 2.95, h - 1.1)];

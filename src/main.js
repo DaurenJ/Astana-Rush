@@ -1208,6 +1208,7 @@ function showNextBuy() {
 }
 function gameOver() {
   state = 'over';
+  tut.stop();   // подсказка с пальцем не должна висеть поверх экрана конца
   cityHumor.stop();streetTalk.stop();
   telegram?.setPlaying(false);
   clearRunTimers();notices.clear();

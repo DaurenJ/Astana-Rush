@@ -1,10 +1,11 @@
+import {jersey,tailor} from "./newRunner.js";
 // Персонаж: временная модель из простых форм + состояние (полоса, прыжок, подкат)
 // + анимации (бег, прыжок, подкат). Позже модель заменим на настоящую,
 // а логику движения оставим.
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { makeScooter, makeCityBike } from './props.js';
-import { dressCourier, makeBag, BAGS } from './courier.js';
+import { dressCourier, courierPack as makeBag, BAGS } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS } from './outfits.js';
 
 const COLORS = {
@@ -434,13 +435,15 @@ export function createPlayer(scene) {
   // временно занимает поза временной логики (подъём/наклон всей модели).
   let hero = null, heroDress = null;
   // одежда: образ можно сменить и до загрузки модели — применится, когда она появится
+  let garment = null;
   let outfitRig = null, outfit = OUTFITS[0];
   let blinkLeft=0;
   function setOutfit(o,blink=false) {
     blinkLeft=blink && hero ? .065 : 0;
     if(hero)hero.holder.visible=!blinkLeft;
     outfit = o;
-    applyOutfit(outfitRig, o);
+    if (garment) garment.visible = o.id === "courier";
+    applyOutfit(outfitRig, o.id === "courier" ? jersey : o);
   }
   function placeBag(bag, sc = heroDress?.scale ?? 100) {
     const u = sc / 100;            // кости Mixamo в сантиметрах, у моделей из Meshy — в метрах
@@ -561,7 +564,8 @@ export function createPlayer(scene) {
       placeBag(dress.bag, dress.scale);
     }
     outfitRig = model.userData.outfitRig ||= prepareOutfits(model);
-    applyOutfit(outfitRig, outfit);
+    garment = heroDress ? tailor(outfitRig,heroDress.spine) : null;
+    setOutfit(outfit);
     const holder = new THREE.Group();
     holder.add(model);
     rideFrame.add(holder);

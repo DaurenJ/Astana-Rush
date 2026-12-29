@@ -1,3 +1,4 @@
+import {taxiLook} from "./taxiLook.js";
 import { skipHiddenTransforms } from './perf.js';
 // Mobile GLBs retain the separate wheel pivots. The far meshes are pre-merged.
 import * as THREE from 'three';
@@ -160,6 +161,7 @@ export function makeFleetCar(key) {
   const root=new THREE.Group(), near=asset.scene.clone();
   const body=near.getObjectByName(asset.bodyName);
   body.geometry=recolor(body.geometry,key,tint);
+  if(key==="taxi") taxiLook(body);
   const wheels=near.children.filter(o=>o!==body);
   const far=distant.has(key)?new THREE.Mesh(recolor(distant.get(key),key,tint),paint):null;
   root.scale.z=asset.scale;

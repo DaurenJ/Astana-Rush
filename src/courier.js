@@ -48,6 +48,7 @@ function bagTexture(front, pal) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
   const g = c.getContext('2d');
+  if(pal.tower){symbol(g,front);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return texCache[key]=tex}
   g.fillStyle = pal.bag;
   g.fillRect(0, 0, 512, 512);
   // лёгкий объём: светлее сверху
@@ -165,7 +166,7 @@ export function dressCourier(model) {
   if (!spine) return null;
   for (const c of [...spine.children]) if (c.userData.courierBag) c.removeFromParent();
   model.updateMatrixWorld(true);
-  const bag = makeBag();
+  const bag = courierPack();
   bag.userData.courierBag = true;
   // кость в сантиметрах внутри уменьшенной модели — компенсируем масштаб
   const ws = new THREE.Vector3();
@@ -318,4 +319,29 @@ export function makeSnack(kind){
   model.position.y=coffee?.25:.29;
   order.add(model);
   return order;
+}
+const amberBag={bag:'#008997',gold:'#ffcd32',text:'#ffffff',tower:true};
+export function courierPack(){
+  const root=new THREE.Group(), fresh=makeBag(amberBag);
+  fresh.scale.set(1.13,.86,.88);
+  fresh.position.set(0,-.041,0);
+  root.userData.courierBag=true;
+  root.add(fresh);
+  return root;
+}
+function symbol(g,front){
+  const bg=g.createLinearGradient(0,0,0,512);
+  bg.addColorStop(0,'#006775');bg.addColorStop(.22,'#079daa');bg.addColorStop(1,'#006276');
+  g.fillStyle=bg;g.fillRect(0,0,512,512);
+  g.fillStyle='#112433';g.fillRect(0,0,512,17);
+  for(let x of [42,424]){g.fillRect(x,438,46,74);g.fillStyle='#96b9bc';g.fillRect(x,456,46,10);g.fillStyle='#112433'}
+  if(!front){g.fillStyle='#bce2e5';g.fillRect(0,376,512,17);return}
+  g.fillStyle=g.strokeStyle='#ffca1d';
+  g.beginPath();g.arc(256,136,79,0,Math.PI*2);g.fill();
+  g.lineWidth=22;
+  for(let dir of [-1,1]){
+    g.beginPath();g.moveTo(256+dir*134,146);g.bezierCurveTo(256+dir*39,246,256+dir*26,317,256+dir*60,411);g.stroke();
+    g.beginPath();g.moveTo(256+dir*56,218);g.quadraticCurveTo(256,272,256+dir*12,404);g.stroke();
+  }
+  g.fillRect(163,403,186,27);
 }

@@ -1492,6 +1492,7 @@ function updateCamera(dt) {
   corner.pass(corner.reduced.matches ? 0 : u,side,weather.night);
   // тень следует за персонажем
   lighting.follow(player.st.x);
+  lighting.scroll(player.st.distance);
 }
 
 let last = performance.now(), paused = document.hidden || telegram?.foreground === false, hintShown = true;
@@ -2207,7 +2208,7 @@ requestAnimationFrame(frame);
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
   avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
-  get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
+  lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, set guard(v) { guard = v; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)

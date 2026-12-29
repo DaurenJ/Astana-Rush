@@ -4,6 +4,7 @@ import { frame } from './extrasState.js';
 // Свет степного неба. Один купол с текстурой, без полноэкранных фильтров.
 // Цветокоррекция — только через свет, туман и экспозицию: ни одного лишнего прохода.
 import * as THREE from 'three';
+import { createBackdrop } from './backdrop.js';
 
 const palettes = {
   day:    ['#0f56b8','#2b8ae3','#74c2f7','#bfe5fb','#dff0fb'],
@@ -173,13 +174,14 @@ function landmarksAt(ctx, base, x0, gold, night, windows) {
   }
   ctx.fillStyle = fill;
 }
+const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' || mode === 'dawn' ? 0x4d4466 : mode === 'snow' ? 0x7d8ea3 : 0x5f7893;
 function paintSkyline(ctx, mode) {
   const night = mode === 'night' || mode === 'polar' || mode === 'rainnight';
   const wet = mode === 'rain' || mode === 'rainnight';
   const sky = palettes[mode];
   const horizonC = new THREE.Color(sky[4]);
   // воздушная перспектива: дальний слой почти растворён в дымке, ближний — темнее
-  const tint = new THREE.Color(night ? 0x060a18 : mode === 'sunset' || mode === 'dawn' ? 0x4d4466 : mode === 'snow' ? 0x7d8ea3 : 0x5f7893);
+  const tint = new THREE.Color(cityTint(mode));
   const layer = (k) => '#' + horizonC.clone().lerp(tint, k).getHexString();
   // золотой шар тоже в дымке: в дождь почти растворяется вместе со зданиями
   const gold = '#' + horizonC.clone().lerp(new THREE.Color(night ? 0xffd27a : 0xd9a640), wet ? (night ? 0.6 : 0.32) : 0.88).getHexString();
@@ -311,7 +313,7 @@ function makeContacts(scene) {
 }
 
 export function createLighting(scene,sun,hemi,renderer,range) {
-  const paint=makeSky(scene), contacts=makeContacts(scene);
+  const paint=makeSky(scene), contacts=makeContacts(scene), backdrop=createBackdrop(scene);
   const direction=new THREE.Vector3();
   scene.fog=new THREE.Fog(0xe4f2fc,range*0.45,range);
   sun.shadow.normalBias=0.025;
@@ -327,6 +329,7 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     scene.fog.color.set(horizonColor);
     scene.fog.near=range*L.fog;
     paint(mode,winter);
+    backdrop.tone(horizonColor,cityTint(mode),night,wet);
     hemi.color.set(L.sky);
     hemi.groundColor.set(L.ground);
     hemi.intensity=L.hemi;
@@ -355,5 +358,5 @@ export function createLighting(scene,sun,hemi,renderer,range) {
     sun.target.position.set(x,0,-3);
     sun.position.copy(sun.target.position).add(direction);
   }
-  return {set,follow,contacts};
+  return {set,follow,contacts,scroll:backdrop.scroll,backdrop};
 }

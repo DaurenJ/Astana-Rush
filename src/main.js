@@ -15,6 +15,7 @@ import { createTrack, speedAt } from './track.js';
 import { createLandmarks, setLandmarkModels, setLandmarksWinter } from './landmarks.js';
 import { createDelivery, setKioskModel } from './delivery.js';
 import { createInspector } from './inspector.js';
+import { createBully } from './bully.js';
 import { createLighting, rimLight } from './lighting.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
@@ -248,6 +249,7 @@ player.setOutfit(outfitById(progress.outfit));   // образ из гардер
 const input = createInput(root, () => startSprint());
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
+const bully = createBully(scene);
 const rail = new THREE.Group();
 skipHiddenTransforms(rail);
 scene.add(rail);
@@ -358,6 +360,7 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
     // Фиксируем исходную позу до поворота героя и добавления рюкзака.
     const rest=cloneRig(g.scene);
     player.setHero(g);
+    try { bully.setModel({scene:rest,animations:g.animations}); } catch (e) { console.warn('bully', e); }
     loadDone();
     workerGltf.then(w => {
       if (w) {
@@ -964,7 +967,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
-  if (state === 'run' && !tut.active && !inspector.active && d > nextInspector) {
+  if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector) {
     const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30) && !landmarks.quizBetween(d - 20, d + 260);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
@@ -982,6 +985,41 @@ function updateInspector(dt) {
     showBonus(t('−{0} с · Инспектор задержал!', penalty), true);
     shake = 0.5;
     ghostT = 0.6;
+  }
+}
+
+// ---------- курьер-соперник: догоняет и выталкивает из полосы ----------
+const bullyDemo = new URLSearchParams(location.search).has('bully');
+const BULLY_PRIZE = 500;                      // оттолкнул первым; за каждого следующего на 250 ₸ больше
+let nextBully = bullyDemo ? 40 : 450, bullyWins = 0;
+function updateBully(dt) {
+  const st = player.st, d = st.distance;
+  const clear = !railUntil && !railGrace && dv.phase === 'idle' && ghostT <= 0 && st.scooter <= 0 && st.energy <= 0 && !quiz.active &&
+    !landmarks.nearRiver(d) && !landmarks.nearRiver(d + 60) && !deliveryNear(d + 60, 70, 20) && !landmarks.quizBetween(d - 20, d + 120) &&
+    !(track.jam && d + 70 > track.jam.from && d < track.jam.to + 15);
+  if (state === 'run' && !bully.active && d > nextBully) {
+    const ok = clear && !tut.active && !inspector.active && !st.air && bully.spawn(st.lane);
+    // чем дальше, тем чаще: сначала раз в 700 м, к 8 км — раз в 350
+    nextBully = d + (ok ? (bullyDemo ? 120 : rnd(600, 800) - 340 * latePressure(d)) : 25);
+    if (ok) tip('bully', t('😤 Соперник толкается! Уйди, прыгни или толкни первым'), 3);
+  }
+  const ev = bully.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, moving: st.laneT < 1, alive: state === 'run', clear, obstacles: track.obstacles });
+  if (ev === 'windup') audio.whoosh();
+  if (ev === 'dodged') { audio.whoosh(); showBonus(t('😎 Увернулся!')); }
+  if (ev === 'countered') {
+    const prize = BULLY_PRIZE + 250 * Math.min(6, bullyWins++);
+    finds += prize; updateEarn(true);
+    audio.bonk(); audio.coin(6); shake = Math.max(shake, .3);
+    showBonus(t('💪 Оттолкнул соперника! +{0}', money(prize)));
+  }
+  if (ev === 'shove') {
+    const penalty = mistakePenalty(2, d, 5);
+    timeLeft = Math.max(.5, timeLeft - penalty);
+    crossingRequest = null;
+    player.forceLane(bully.st.to); player.stumble();
+    audio.bonk(); shake = .55; ghostT = .6;
+    if (!corner.reduced.matches && navigator.vibrate) try { navigator.vibrate(60); } catch { /* необязательная вибрация */ }
+    showBonus(t('−{0} с · Соперник вытолкнул!', penalty), true);
   }
 }
 
@@ -1262,6 +1300,7 @@ function continueRun(){
   player.revive();
   rebound=null;crossingRequest=null;
   inspector.hide(); nextInspector=Math.max(nextInspector,d+400);
+  bully.hide(); nextBully=Math.max(nextBully,d+250);
   // место для разбега: ближние машины и предметы убраны, первые секунды курьер неуязвим
   track.clearAhead(d-14,d+55);
   guard=1;updateGuard();
@@ -1302,6 +1341,7 @@ function resetRun() {
   rivalRace=null;skipRestaurant=false;
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
+  bully.hide(); nextBully = bullyDemo ? 40 : rnd(380, 520); bullyWins = 0;
   events.reset();
   quiz.reset(); turns.reset(); hud.turnSign.classList.remove('show');
   clearTimeout(smsTimer);
@@ -1475,7 +1515,7 @@ function selectRoad(d, mode) {
   st.fromX = st.x = laneX(st.lane);
   st.laneT = 1;
   camX = st.x * CFG.camFollowX;
-  inspector.hide();
+  inspector.hide(); bully.hide();
   events.clearConvoys();
   track.changeRoad(d);
   world.changeRoad(d);
@@ -1822,6 +1862,7 @@ function step(real) {
   cityVoices(player.st.distance);
   quiz.update(dt, { d: player.st.distance, running: state === 'run', lane: player.st.lane, away: !!railUntil });
   updateInspector(dt);
+  updateBully(dt);
   const wasBlowing = weather.blizzard > 0;
   weather.update(dt, speed, player.st.x,perf.level);
   const blowing = weather.blizzard > 0;
@@ -2164,7 +2205,7 @@ requestAnimationFrame(frame);
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
-  avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
+  avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, set guard(v) { guard = v; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

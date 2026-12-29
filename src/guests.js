@@ -1,6 +1,7 @@
 // Гости Астаны для загадки «Бұл қай қала?» (quiz.js): узнаваемые места других городов.
 // Собираются из простых форм по фотографиям. Местные оси: +z — навстречу курьеру, −x — к дороге.
 // kit — инструменты landmarks.js: материалы с дымкой, текстуры-канвасы и список «зимних» материалов.
+import { firCrown, firMat } from './flora.js';
 import * as THREE from 'three';
 import { moreGuests } from './guests2.js';
 import { minersGeo, coalGeo } from './minersStatue.js';
@@ -363,7 +364,7 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     }
     for (const [x, z, h] of [[-11, 11, 7.5], [10.5, 12.5, 8.5], [15.5, 9.5, 10], [21, 7, 9], [26, 3.5, 10.5], [31, 0, 8.5]]) {
       r.cyl(.24, .34, h * .3, 6, trunk, x, h * .15, z);
-      for (const [k, R] of [[.42, .27], [.62, .21], [.82, .14]]) r.put(new THREE.ConeGeometry(h * R, h * .36, 8), k > .7 ? firT : fir, x, h * k, z);
+      r.put(firCrown(h), firMat(false), x, 0, z);
     }
     for (const [x, z] of [[-13, 17], [-2, 23], [10, 23], [21, 16]]) { r.cyl(.1, .16, 4.4, 6, dark, x, 2.4, z); r.put(new THREE.SphereGeometry(.62, 12, 9), globe, x, 5, z); }
     root.userData = { h: 50, name: 'ПАВЛОДАР', ru: 'Часовая башня почтамта' };

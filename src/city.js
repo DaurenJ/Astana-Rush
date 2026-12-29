@@ -3,6 +3,7 @@ import { setFacadeNight } from './facadeLights.js';
 // стеклянные башни, золотая «зажигалка», дома с бирюзовыми куполами,
 // первые этажи с вывесками на казахском; флаги на фонарях, остановки.
 import * as THREE from 'three';
+import { tile } from './photo.js';
 import { makePed } from './people.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -41,11 +42,25 @@ function paneVariant(g, [x, y, w, h], v) {
   else if (v === 6) { g.fillStyle = 'rgba(196,120,96,0.8)'; g.fillRect(x, y, w * 0.36, h); }
   g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, y, w, 2);
 }
+// Глубина окна: тёмное стекло с отражением улицы, тень от откоса сверху и слева, отлив снизу
+function glassPane(g, [x, y, w, h]) {
+  const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, 'rgba(150,178,205,.42)'); q.addColorStop(.42, 'rgba(60,78,96,.35)'); q.addColorStop(.5, 'rgba(18,24,32,.62)'); q.addColorStop(1, 'rgba(24,30,38,.5)');
+  g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = q; g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(x, y, w, 2.5); g.fillRect(x, y, 1.6, h);
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x - 3, y + h + 1.2, w + 6, 1.3); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x - 3, y + h + 2.6, w + 6, 2);
+  g.restore();
+}
+// Стена до окон: зерно штукатурки и потёки; для кирпича — фотография кладки в тон стены
+function wallGrain(g, w, h, brick) {
+  if (brick) tile(g, 'brick', w, h, 32, 32, 'multiply', .8);
+  tile(g, 'asphalt', w, h, 64, 64, 'soft-light', brick ? .3 : .55);
+}
 const windowAtlas = (key, pane, draw) => {
-  const t = canvasTex(key, 256, 128, (g) => {
+  const t = canvasTex(key, 512, 256, (g) => {
+    g.scale(2, 2);
     for (let i = 0; i < 8; i++) {
       g.save(); g.translate((i % 4) * 64, (i >> 2) * 64);
-      draw(g, 64, 64); paneVariant(g, pane, VARIANTS[i]);
+      draw(g, 64, 64); glassPane(g, pane); paneVariant(g, pane, VARIANTS[i]);
       g.restore();
     }
   });
@@ -55,6 +70,7 @@ const windowAtlas = (key, pane, draw) => {
 // окна: одна клетка = 1 этаж × 1 окно
 const winTex = (frame, glass) => windowAtlas('win' + frame + glass, [12, 14, 40, 36], (g, w, h) => {
   g.fillStyle = frame; g.fillRect(0, 0, w, h);
+  wallGrain(g, w, h);
   g.fillStyle = glass; g.fillRect(12, 14, 40, 36);
   g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(12, 14, 40, 7);
 });
@@ -219,7 +235,7 @@ function signTex(text, bg) {
 // ---------- дома проспекта Мәңгілік Ел (по фото) ----------
 // фасад: окно в клетке с рамкой; arch — арочное окно (верхний этаж неоклассики)
 const stoneWin = (wall, glass, arch = false) => windowAtlas('sw' + wall + glass + arch, arch ? [21, 26, 22, 26] : [21, 12, 22, 40], (g, w, h) => {
-  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = wall; g.fillRect(0, 0, w, h); wallGrain(g, w, h);
   g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, 60, w, 4);                 // межэтажная тяга
   g.fillStyle = '#f7f3ea'; g.fillRect(17, 8, 30, 46);                        // наличник
   g.fillStyle = glass;
@@ -528,7 +544,7 @@ function modern(district='left'){
 // разношёрстные застеклённые балконы, кондиционеры, магазины на первых этажах.
 // панель: окно 3 м × этаж, швы между плитами
 const panelTex = (wall) => windowAtlas('pn' + wall, [19, 17, 26, 28], (g, w, h) => {
-  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = wall; g.fillRect(0, 0, w, h); wallGrain(g, w, h);
   g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(0, 62, w, 2); g.fillRect(62, 0, 2, h);   // швы
   g.fillStyle = '#e9e9e4'; g.fillRect(16, 14, 32, 34);
   g.fillStyle = '#5d6f7c'; g.fillRect(19, 17, 26, 28);
@@ -536,7 +552,7 @@ const panelTex = (wall) => windowAtlas('pn' + wall, [19, 17, 26, 28], (g, w, h) 
 });
 // кирпичная пятиэтажка
 const brickTex = (wall) => windowAtlas('br' + wall, [20, 15, 24, 32], (g, w, h) => {
-  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = wall; g.fillRect(0, 0, w, h); wallGrain(g, w, h, true);
   g.fillStyle = 'rgba(0,0,0,0.07)';
   for (let y = 0; y < h; y += 5) g.fillRect(0, y, w, 1);
   g.fillStyle = '#f2efe8'; g.fillRect(17, 12, 30, 38);
@@ -545,7 +561,7 @@ const brickTex = (wall) => windowAtlas('br' + wall, [20, 15, 24, 32], (g, w, h) 
 });
 // «сталинка»: высокие окна с наличниками
 const stalinTex = (wall) => windowAtlas('st' + wall, [18, 9, 28, 44], (g, w, h) => {
-  g.fillStyle = wall; g.fillRect(0, 0, w, h);
+  g.fillStyle = wall; g.fillRect(0, 0, w, h); wallGrain(g, w, h);
   g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(14, 4, 36, 52); g.fillRect(10, 2, 44, 5);
   g.fillStyle = '#5e6b74'; g.fillRect(18, 9, 28, 44);
   g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(31, 9, 2, 44); g.fillRect(18, 22, 28, 2);

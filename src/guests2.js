@@ -1,5 +1,6 @@
 // Гости Астаны, вторая очередь: Қызылорда, Екібастұз, Көкшетау, Өскемен, Петропавл, Қостанай, Орал, Жезқазған, Талдықорған, Қонаев. Собраны по фотографиям.
 // Местные оси как в guests.js: +z — навстречу курьеру, −x — к дороге. Инструменты приходят из guests.js.
+import { firCrown, firMat } from './flora.js';
 import * as THREE from 'three';
 import { khanGeo } from './khanStatue.js';
 
@@ -375,7 +376,7 @@ export function moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex
     const tile = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#a8908a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) for (let j = 0; j < 16; j++) { x.fillStyle = i < 5 ? ['#c98f86', '#c08379', '#d09a90'][(i + j * 2) % 3] : ['#bdbcb6', '#b0afaa'][(i + j) % 2]; x.fillRect(i * 32 + (j % 2) * 8, j * 16, 31, 15); } }, 4, 4);
     r.cyl(17.6, 17.9, .34, 48, season(0xc9aaa2, 0xe9eef2), 0, .13, 2); { const o = r.put(new THREE.CircleGeometry(17.2, 48), skin(tile, { roughness: .95 }, .15), 0, .33, 2); o.rotation.x = -Math.PI / 2; } r.cyl(38, 39, .26, 44, ground(), 24, .1, -10);
     const fir = season(0x2f6048, 0xcfe0e6, { flatShading: true }), blue = season(0x5f8d92, 0xdce9ee, { flatShading: true }), trunk = paint({ color: 0x6d5038, roughness: 1 }), birch = paint({ color: 0xf0ece2, roughness: 1 }, .3), leaf = season(0x7fb045, 0xe2ecf0, { flatShading: true });
-    const spruce = (x, z, h, m) => { r.cyl(.16, .24, 1.4, 6, trunk, x, .7, z); for (let k = 0; k < 4; k++) r.put(new THREE.ConeGeometry(h * (.27 - k * .055), h * .34, 9), m, x, h * (.25 + k * .2), z, k + x); };
+    const spruce = (x, z, h, m) => { r.cyl(.16, .24, 1.4, 6, trunk, x, .7, z); r.put(firCrown(h), firMat(m === blue), x, 0, z, x); };
     for (const [x, z, h, m] of [[-10.5, 8, 6.4, blue], [20, 13, 8.5, fir], [25.5, 11, 7, blue], [31, 14, 9.5, fir], [-10, -14, 8, fir], [-9, -21, 9.6, blue], [-9.5, -29, 9, fir]]) spruce(x, z, h, m);
     for (const [x, z, h] of [[15.5, 12.5, 7.5], [36, 9, 9], [42, 4, 8]]) { r.cyl(.13, .2, h * .6, 6, birch, x, h * .3, z); for (const [a, b, c, q] of [[0, .74, 0, .27], [.13, .56, .1, .19], [-.13, .6, -.08, .18]]) r.put(new THREE.IcosahedronGeometry(1, 1), leaf, x + a * h, b * h, z + c * h, x).scale.set(q * h, q * h * 1.25, q * h); }
     for (const [x, z] of [[-13, 3], [2, 17], [12.5, 10.5]]) { r.cyl(.1, .18, 4.8, 8, iron, x, 2.6, z); for (const [a, b, y] of [[.75, 0, 4.9], [-.75, 0, 4.9], [0, 0, 5.5]]) { r.put(new THREE.SphereGeometry(.36, 10, 8), glow, x + a, y, z + b); } r.box(1.5, .1, .1, iron, x, 4.6, z); }

@@ -2,7 +2,7 @@
 // одну общую сетку с цветом вершин. Геометрия не создаётся при смене кадра.
 import * as THREE from 'three';
 import { uploadInstances } from './perf.js';
-import { flowerBushes, bushTones, bushReach } from './flora.js';
+import { flowerBushes, bushTones, bushReach, groveFoliage } from './flora.js';
 
 const ink=0x253747, brass=0xd6a656, granite=0xb6aba0, snow=0xf5faff;
 const timber=[0x975331,0xba7140,0xc78955,0xab6237];
@@ -290,29 +290,15 @@ export function createBorders(scene,rows,gardens){
 function grove(winter){
   const key='grove-'+winter;
   if(cache.has(key))return cache.get(key);
-  const {add,finish}=build(),cone=new THREE.ConeGeometry(1,1,9);
+  const {add,finish}=build();
   for(const [x,z,h] of [[1,4,7.6],[6,-4,10],[3,-8,5],[10,6,8.9],[.4,-2,5.6],[13,-1,11]]){
     add(box,0x624633,x,h*.23,z,.28,h*.46,.28);
-    for(let k=0;k<4;k++){
-      const r=h*(.233-k*.034),y=h*(.36+.15*k);
-      add(cone,[0x1b483c,0x215b49,0x2b6c51,0x387b58][k],x,y,z,r,.39*h,r,0,k+.4*x);
-      if(winter)add(cone,0xe1edf5,x,y+h*.044,z,r*.92,.34*h,r*.92,0,k+.4*x);
-    }
   }
   // Лиственные (вяз, липа) между елями: круглая крона из трёх облаков.
   for(const [x,z,h] of [[7.5,2,6.4],[2.6,-5.6,5.2],[11.6,-6,7]]){
     add(box,0x6a5140,x,h*.25,z,.22,h*.5,.22);
-    for(const [dx,dy,dz,r] of [[0,.62,0,.3],[.18,.52,.12,.22],[-.17,.55,-.1,.23]]){
-      add(ball,winter?0x8a7d70:greens[(x|0)%4],x+dx*h,h*dy,z+dz*h,r*h,r*h*.86,r*h,0,x);
-      if(winter)add(ball,snow,x+dx*h,h*dy+r*h*.42,z+dz*h,r*h*.82,r*h*.32,r*h*.82,0,x);
-    }
   }
-  for(let i=0;i<12;i++){
-    const x=-1.4+Math.cos(i*2.5)*.55,z=-8+i*1.41;
-    add(ball,greens[i%4],x,.44,z,1.13,.66,1.16,0,i);
-    if(winter)add(ball,snow,x,.76,z,1,.43,1.07,0,i);
-  }
-  const geo=finish();cache.set(key,geo);cone.dispose();return geo;
+  const geo=finish();cache.set(key,geo);return geo;
 }
 
 function parkGate(){
@@ -372,7 +358,7 @@ export function createParkPath({center,len,canvasTex,grain,meadow,addProp,scroll
   scrollers.push({tex:path,tile:12},{tex:grass,tile:6},{tex:winterGrass,tile:6});
   const plants=[];
   for(const side of [-1,1])for(let j=0;j<Math.ceil(len/18);j++){
-    const trees=new THREE.Mesh(grove(false),surface);
+    const trees=new THREE.Mesh(grove(false),surface);trees.add(...groveFoliage());
     trees.name='Park grove';trees.userData.noBake=true;
     trees.position.set(center+side*(11.6+(j%3)*.9),.14,0);
     trees.rotation.y=side<0?Math.PI:0;

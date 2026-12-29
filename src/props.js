@@ -2,8 +2,9 @@
 // Позже любую можно заменить на скачанную модель: важно только сохранить
 // габариты из PROPS (по ним считаются столкновения).
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
+import { tile } from './photo.js';
 import { makeGazelle, makeHauler, plowBody } from './trucks.js';
-import { coinGeometry, coinMaterial, makeBaursakBowl } from './goods.js';
+import { makeBaursakBowl } from './goods.js';
 import { trackActor } from './lod.js';
 import * as THREE from 'three';
 import { equip, equipCar } from './vehicleFx.js';
@@ -640,7 +641,9 @@ function busShell() {
 }
 function busAtlas(id, mats) {
   return (BUS_TEX['atlas' + id] ||= (() => {
-    const paint = (pick, back) => canvasTex(1024, 1024, (c) => { c.fillStyle = back; c.fillRect(0, 0, 1024, 1024); ATLAS.forEach(([x, y, w, h], i) => { const im = pick(mats[i]); if (im && i !== 3) c.drawImage(im, x, y, w, h); }); });
+    const paint = (pick, back) => canvasTex(1024, 1024, (c) => { c.fillStyle = back; c.fillRect(0, 0, 1024, 1024); ATLAS.forEach(([x, y, w, h], i) => { const im = pick(mats[i]); if (im && i !== 3) c.drawImage(im, x, y, w, h); });
+      // крыша: не белый лист, а выгоревшая краска с пылью и потёками
+      if (back !== '#000') { c.save(); c.globalCompositeOperation = 'multiply'; c.fillStyle = '#b4b6b6'; c.fillRect(512, 512, 128, 512); c.restore(); c.save(); c.translate(512, 512); tile(c, 'asphalt', 128, 512, 128, 128, 'soft-light', .9); c.fillStyle = 'rgba(60,58,52,.16)'; for (let k = 0; k < 14; k++) c.fillRect((k * 37) % 128, (k * 91) % 480, 3 + k % 5, 30 + (k * 53) % 90); c.restore(); } });
     const m = new THREE.MeshStandardMaterial({ map: paint((q) => q.map.image, '#f5f1ea'), roughness: .45, metalness: .1 });
     m.emissiveMap = paint((q) => q.emissiveMap?.image, '#000'); m.emissive.set(0xffffff); m.emissiveIntensity = 1.4;
     return m;
@@ -653,7 +656,7 @@ function makeBus() {
   const tk = BUS_TEX[key] ||= {
     left: busSide(key, true, false),            // +X — слева по ходу, без дверей
     right: busSide(key, false, true),           // −X — справа по ходу, двери
-    top: new THREE.MeshStandardMaterial({ map: busRoof(key), roughness: 0.6 }),
+    top: new THREE.MeshStandardMaterial({ map: busRoof(key), roughness: 0.75, color: 0xb4b6b6 }),
   };
   const fb = BUS_TEX[key + ri] ||= { front: busFront(key, route), back: busBack(key, route) };
   const sm = t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.1 });
@@ -1217,6 +1220,53 @@ function makeHole() {
 let holeSign;
 
 // Чеканка рисуется один раз для всей трассы. Номинал на рисунке декоративный.
+function tengeFace(c) {
+  const gold=c.createLinearGradient(80,0,420,512);
+  const silver=c.createLinearGradient(160,120,330,390);
+  for(const [t,a,b] of [[0,'#ffdc74','#fffdf3'],[.24,'#fff2a4','#e1d7bd'],
+    [.48,'#d69a30','#fff9e7'],[.72,'#ffdc67','#c9bda4'],[1,'#a36816','#fdf3d8']]){
+    gold.addColorStop(t,a);silver.addColorStop(t,b);
+  }
+  const circle=r=>{c.beginPath();c.arc(256,256,r,0,2*Math.PI);};
+  c.fillStyle=gold;c.fillRect(0,0,512,512);
+  for(const [r,col,width] of [[251,'#fff2a3',7],[242,'#805017',5],[237,'#ffec93',4],
+    [176,'#fff5b8',7],[172,'#784113',6]]){
+    circle(r);c.strokeStyle=col;c.lineWidth=width;c.stroke();
+  }
+  c.save();circle(169);c.clip();
+  for(let y=80;y<430;y+=7){
+    c.fillStyle='#965c1d';c.fillRect(80,y,352,3);
+    c.fillStyle='#fff1ae';c.fillRect(80,y+3,352,2);
+  }
+  c.restore();
+  // Парные завитки по краю и восьмилучевая розетка.
+  const scroll=new Path2D('M156 66 Q130 116 104 132 C119 160 80 180 86 150 C97 163 105 139 89 144 Q54 171 68 211 L82 224 L64 238 Q41 267 66 295 C48 261 95 273 70 306 Q106 366 93 396 L44 307 L51 293 Q26 256 48 223 L41 210 Q44 159 80 125 L83 112 Z');
+  const base=new Path2D('M256 484 Q245 483 242 473 Q181 484 136 445 Q156 439 177 452 Q210 469 244 461 C221 438 212 472 201 451 C200 429 235 438 256 456');
+  function emboss(path){
+    c.lineJoin='round';c.lineWidth=6;c.strokeStyle='#865619';c.stroke(path);
+    c.save();c.translate(0,-3);c.strokeStyle='#fff5ac';c.lineWidth=3;c.stroke(path);
+    c.fillStyle=gold;c.fill(path);c.restore();
+  }
+  for(const sign of [1,-1]){
+    c.save();if(sign<0){c.translate(512,0);c.scale(-1,1);}
+    emboss(scroll);emboss(base);c.restore();
+  }
+  const star=new Path2D();
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8,r=i%2?18:25;
+    star.lineTo(256+r*Math.cos(a),52+r*Math.sin(a));
+  }
+  star.closePath();emboss(star);
+  c.textAlign='center';c.lineJoin='round';
+  for(const [word,size,y,width,line] of [['100',201,310,282,16],['TEŃGE',54,378,222,8]]){
+    c.font='900 '+size+'px Arial, sans-serif';
+    c.strokeStyle='#fff2a3';c.lineWidth=line+6;c.strokeText(word,256,y,width);
+    c.strokeStyle='#552e10';c.lineWidth=line;c.strokeText(word,256,y,width);
+    c.fillStyle='#ac8553';c.fillText(word,256,y+2,width);
+    c.fillStyle=silver;c.fillText(word,256,y-2,width);
+  }
+}
+
 // ---------- монета ₸ ----------
 let coinGeo = null, coinMats = null;
 // все монеты — один инстанс-меш (3 вызова отрисовки на все монеты вместо 3 на каждую)
@@ -1227,7 +1277,29 @@ export function makeCoinMesh(max) {
   return m;
 }
 export function makeCoin() {
-  if (!coinGeo) { coinGeo = coinGeometry(); coinMats = coinMaterial(); }
+  if (!coinGeo) {
+    coinGeo = new THREE.CylinderGeometry(.3,.3,.065,32);
+    coinGeo.rotateX(Math.PI/2);
+    // Разворачиваем оборотную сторону по горизонтали относительно камеры.
+    const {position,normal,uv}=coinGeo.attributes;
+    for(let i=0;i<position.count;i++){
+      const nz=normal.getZ(i);
+      if(Math.abs(nz)>.99)uv.setXY(i,.5+nz*position.getX(i)/.6,.5+position.getY(i)/.6);
+    }
+    const face=canvasTex(512,512,tengeFace);
+    const milling=canvasTex(512,32,(c,w,h)=>{
+      c.fillStyle='#d19023';c.fillRect(0,0,w,h);
+      for(let x=0;x<w;x+=8){
+        c.fillStyle='#ffeb87';c.fillRect(x,0,3,h);
+        c.fillStyle='#915314';c.fillRect(x+5,0,2,h);
+      }
+    });
+    const edge=new THREE.MeshStandardMaterial({map:milling,metalness:.7,roughness:.28,
+      emissiveMap:milling,emissive:0xffb93c,emissiveIntensity:.5});
+    const faceM=new THREE.MeshStandardMaterial({map:face,color:0xffd27a,metalness:.5,roughness:.3,
+      emissiveMap:face,emissive:0xffc860,emissiveIntensity:.62});
+    coinMats = [edge, faceM, faceM];
+  }
   const m = new THREE.Mesh(coinGeo, coinMats);
   m.castShadow = true;
   return m;

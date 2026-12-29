@@ -2,6 +2,7 @@
 // Мазок — плоская карточка с нарисованной веткой; нормали направлены от центра кроны,
 // поэтому свет ложится как на объём. Общая текстура, геометрия и материалы на весь город.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rng = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216;
 const uWind = { value: 0 };
@@ -67,6 +68,72 @@ const bark = () => (M.bark ||= (() => {
     diffuseColor.rgb = mix(diffuseColor.rgb*(.82+.3*fract(sin(dot(floor(gl_FragCoord.xy*.33),vec2(12.9,78.2)))*43758.5)*.5), vec3(.86,.92,1.), uSnow*smoothstep(-.05,.5,dot(normal,viewMatrix[1].xyz)));`); };
   return m;
 })());
+
+// ---------- хвойные: настоящие лапы с иглами вместо конусов ----------
+// Лапа растёт из ствола (левый край карточки) наружу, слегка обвисая.
+const boughTex = () => canvas(256, (g, S) => {
+  const r = rng(143), H = S / 2; g.lineCap = 'round';
+  const needles = (x0, y0, x1, y1, len, dens, dark) => {
+    const L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), n = L * dens | 0;
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
+      const u = i / n, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u, b = a + s * (.55 + r() * .45), l = len * (.7 + r() * .5) * (1 - u * .35), k = dark + r() * 95 | 0;
+      g.strokeStyle = `rgb(${k * .93 | 0},${k},${k * .92 | 0})`; g.lineWidth = 1.5 + r() * .9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); g.stroke();
+    }
+    g.strokeStyle = '#5d4b3c'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  };
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {
+    const u = .04 + i * .1, x = u * S, l = S * .43 * (1 - u * .82) * (.85 + r() * .3), a = .62 + r() * .22;
+    needles(x, H, x + Math.cos(a) * l, H + s * Math.sin(a) * l, 15, pass ? .42 : .55, pass ? 128 : 78);
+  }
+  needles(0, H, S * .96, H, 17, .6, 140);
+});
+let boughMap = null; const firMats = {};
+export function firMat(blue = false) {
+  return (firMats[blue] ||= (() => {
+    const m = leafy(new THREE.MeshStandardMaterial({ map: (boughMap ||= boughTex()), color: blue ? 0x8fb0ab : 0x6f9064, alphaTest: .36, side: THREE.DoubleSide, vertexColors: true, roughness: .95 }), .0025);
+    const inner = m.onBeforeCompile;
+    m.onBeforeCompile = (s) => { inner(s); s.uniforms.uSnow = trunkSnow;
+      s.fragmentShader = 'uniform float uSnow;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nfloat lit0 = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80,.84,.88), uSnow*smoothstep(.05,.16,lit0)*.82);'); };
+    m.customProgramCacheKey = () => 'fir';
+    return m;
+  })());
+}
+// Ель высотой 1: ярусы лап; far — та же форма реже
+function firCards(whorls, per, seed) {
+  const pos = [], nor = [], uv = [], col = [], idx = [], r = rng(seed), d = new THREE.Vector3(), w = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (let k = 0; k < whorls; k++) {
+    const t = k / (whorls - 1), y = .1 + .84 * t, R = .235 * Math.pow(1 - t, .82) + .022, m = Math.max(3, Math.round(per * (1 - t * .55)));
+    for (let i = 0; i < m; i++) {
+      const a = i / m * 6.283 + k * 2.4 + r() * .5, drop = -.42 + t * .75 + (r() - .5) * .2, len = R * (.86 + r() * .3) * 1.12, half = len * (.44 + r() * .1) * (whorls < 9 ? 1.5 : 1.05);
+      d.set(Math.cos(a), drop, Math.sin(a)).normalize(); w.crossVectors(d, up).normalize().applyAxisAngle(d, (r() - .5) * .9); n.set(Math.cos(a) * .8, .75, Math.sin(a) * .8).normalize();
+      const b = pos.length / 3, k0 = (.62 + .3 * t) * (.9 + r() * .2);
+      for (const [u, v] of [[0, -1], [1, -1], [1, 1], [0, 1]]) {
+        const sag = -u * u * len * .1;
+        pos.push(d.x * len * u + w.x * half * v, y + d.y * len * u + w.y * half * v + sag, d.z * len * u + w.z * half * v); nor.push(n.x, n.y, n.z); uv.push(u, v * .5 + .5);
+        const c = k0 * (u ? 1.18 : .5); col.push(c, c, c);
+      }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+  }
+  // макушка
+  for (const a of [0, 1.57]) { const b = pos.length / 3; for (const [u, v] of [[0, -1], [1, -1], [1, 1], [0, 1]]) { pos.push(Math.cos(a) * v * .028, .9 + u * .11, Math.sin(a) * v * .028); nor.push(0, 1, 0); uv.push(u, v * .5 + .5); col.push(1, 1, 1); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  g.userData.shared = true; g.userData.batch = true;
+  return g;
+}
+const firs = [];
+const firForm = (i) => (firs[i] ||= (() => { const g = firCards(17, 9, 61 + i); g.userData.low = firCards(8, 6, 61 + i); return g; })());
+let firTrunk = null;
+export function firTree(blue, h = 7) {
+  const g = new THREE.Group(), i = Math.random() * 3 | 0;
+  firTrunk ||= (() => { const t = new THREE.CylinderGeometry(.006, .022, .96, 6); t.translate(0, .48, 0); t.userData.shared = t.userData.batch = true; return t; })();
+  const a = new THREE.Mesh(firTrunk, bark()), b = new THREE.Mesh(firForm(i), firMat(blue));
+  a.scale.setScalar(h); b.scale.setScalar(h); a.castShadow = b.castShadow = true; g.add(a, b); g.userData.noBake = true;
+  return g;
+}
+// Для домов и достопримечательностей: крона высотой h одной сеткой (сольётся при запекании)
+let firSmall = null;
+export function firCrown(h) { firSmall ||= firCards(8, 6, 77); const g = firSmall.clone(); g.userData = {}; g.scale(h, h, h); return g; }
 
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), q0 = new THREE.Quaternion();
 // облако мазков вокруг набора шаров; shade: низ и сердцевина темнее, верх к солнцу светлее
@@ -177,4 +244,17 @@ export function groundLitter() {
   const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: .5, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const spring = petals();
   return { tex: t, extra: spring, mat: m, season(name) { m.map = name === 'spring' ? spring : t; m.visible = name === 'autumn' || name === 'spring'; m.color.setHex(name === 'autumn' ? 0xf0962a : 0xffc4d8); } };
+}
+
+// Роща за деревьями парка: ели, кроны и кусты — по одной сетке на материал
+let ballCards = null;
+export function groveFoliage() {
+  ballCards ||= cards([[0, 0, 0, .8]], 13, 1.0, 29, [0, -.2, 0], .85);
+  const ball = (x, y, z, r, a) => { const g = ballCards.clone(); g.userData = {}; g.rotateY(a); g.scale(r, r * .9, r); g.translate(x, y, z); return g; };
+  const fir = (list) => mergeGeometries(list.map(([x, z, h]) => { const g = firCrown(h); g.rotateY(x); g.translate(x, 0, z); return g; }));
+  const leaves = [];
+  for (const [x, z, h] of [[7.5, 2, 6.4], [2.6, -5.6, 5.2], [11.6, -6, 7]]) for (const [dx, dy, dz, r] of [[0, .66, 0, .3], [.18, .52, .12, .24], [-.17, .55, -.1, .25], [.05, .5, -.18, .2]]) leaves.push(ball(x + dx * h, h * dy, z + dz * h, r * h, x + dx * 9));
+  for (let i = 0; i < 12; i++) leaves.push(ball(-1.4 + Math.cos(i * 2.5) * .55, .5, -8 + i * 1.41, .95, i * 1.7));
+  const set = [[fir([[1, 4, 7.6], [3, -8, 5], [13, -1, 11]]), firMat(false)], [fir([[6, -4, 10], [10, 6, 8.9], [.4, -2, 5.6]]), firMat(true)], [mergeGeometries(leaves), leafMat('flLeaf', 0xffffff)]];
+  return set.map(([g, m]) => { g.userData.shared = true; const o = new THREE.Mesh(g, m); return o; });
 }

@@ -2,6 +2,7 @@
 // концертные залы «Қазақстан» и «Астана», Константино-Еленинский собор;
 // и гостиница «Казахстан» — она стоит в Алматы, поэтому живёт в загадке «Бұл қай қала?».
 // Местные оси обычных зданий: +z — к дороге, +x — навстречу курьеру.
+import { firCrown, firMat } from './flora.js';
 import * as THREE from 'three';
 
 export function createBuildings({ M, canvasTex, mesh, seasonal }) {
@@ -25,7 +26,7 @@ export function createBuildings({ M, canvasTex, mesh, seasonal }) {
       return put(geo, m, x, y, z, ry, to);
     };
     const cyl = (r1, r0, h, n, m, x, y, z, to) => put(new THREE.CylinderGeometry(r1, r0, h, n), m, x, y, z, 0, to);
-    const fir = (m, bark, x, z, h) => { cyl(.12, .16, h * .2, 5, bark, x, h * .1, z); for (let q = 0; q < 3; q++) put(new THREE.ConeGeometry(h * (.25 - q * .055), h * .36, 7), m, x, h * (.32 + q * .2), z, x + q); };
+    const fir = (m, bark, x, z, h) => { cyl(.12, .16, h * .2, 5, bark, x, h * .1, z); put(firCrown(h), firMat(x * 7 % 2 > 1), x, 0, z, x); };
     return { put, box, clad, wall, cyl, fir };
   };
   const glassTex = (a, b, line, lit = .12) => canvasTex(256, 256, (c, w, h) => {

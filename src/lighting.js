@@ -14,7 +14,7 @@ const palettes = {
   day:    ['#c2d4f5','#78a3db','#82a6d8','#a7b9d6','#b4c4dc'],
   snow:   ['#648bad','#83a2bc','#b3b8be','#b0babe','#c4ccd1'],
   dawn:   ['#769ac2','#79a3c9','#8d95ac','#a9a3b2','#b5aab4'],
-  sunset: ['#6a7487','#8a878d','#9a8c83','#b79c7c','#c0a585'],
+  sunset: ['#8397bb','#a79cb2','#df9e82','#e3ac88','#e6b48e'],
   // сезоны днём: весной — розоватая дымка, осенью — золотистый низ
   spring: ['#30719d','#4f99c4','#8db8cc','#a6b8bf','#b3c1c6'],
   autumn: ['#30719d','#4f99c4','#8db8cc','#aeb6b6','#bdbfbb'],
@@ -27,7 +27,7 @@ const palettes = {
 // Свет по режимам: небо, отражение от земли, солнце/луна, экспозиция, сила тени.
 // Ночь чуть темнее и холоднее, чтобы читались фонари; дождь — рассеянный свет.
 const LIGHT = {
-  day:      {sky:0xdfe8f5,ground:0x8c8880,hemi:.5,sun:0xfff3e2,power:3.5,exp:1.02,shade:1,   contact:.52,fog:.48,gloss:.55},
+  day:      {sky:0xdfe8f5,ground:0x8c8880,hemi:.5,sun:0xffefd6,power:3.3,exp:.98,shade:1,   contact:.52,fog:.48,gloss:.55},
   snow:     {sky:0xe2eaf2,ground:0xc4c9ce,hemi:.55,sun:0xffefd8,power:2.5,exp:1.02,shade:.95, contact:.5, fog:.42,gloss:.55},
   dawn:     {sky:0xe0e0ea,ground:0x8d8684,hemi:.6,sun:0xffd9b4,power:2.9,exp:1.12,shade:1,   contact:.5, fog:.46,gloss:.72},
   sunset:   {sky:0xd8d6dc,ground:0x8a7a6c,hemi:.6, sun:0xffb673,power:3.6,exp:1.16,shade:1,   contact:.52,fog:.46,gloss:.75},
@@ -45,7 +45,8 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   `vec3 CustomToneMapping( vec3 color ) {
     vec3 c = ACESFilmicToneMapping( color );
     float l = dot( c, vec3( .2126, .7152, .0722 ) );
-    c = max( mix( vec3( l ), c, 1.04 ), 0. );                             // цвет как на фотографии, без подкраски теней
+    c = max( mix( vec3( l ), c, 1.17 ), 0. );
+    c = mix( c, c * c * ( 3. - 2. * c ), .22 );                              // чуть глубже контраст                             // цвет как на фотографии, без подкраски теней
     return saturate( c );
   }`);
 // Фонари светят по-настоящему: один «источник» в шейдере считает сразу два бесконечных ряда опор.
@@ -211,7 +212,7 @@ function landmarksAt(ctx, base, x0, gold, night, windows) {
   }
   ctx.fillStyle = fill;
 }
-const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' ? 0x5c5650 : mode === 'dawn' ? 0x5d6472 : mode === 'snow' ? 0x7d8ea3 : mode === 'spring' || mode === 'autumn' ? 0x6d7a86 : 0x5a76a0;
+const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' ? 0x6a5560 : mode === 'dawn' ? 0x5d6472 : mode === 'snow' ? 0x7d8ea3 : mode === 'spring' || mode === 'autumn' ? 0x6d7a86 : 0x5a76a0;
 function paintSkyline(ctx, mode) {
   const night = mode === 'night' || mode === 'polar' || mode === 'rainnight';
   const wet = mode === 'rain' || mode === 'rainnight';

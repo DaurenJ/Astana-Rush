@@ -3,7 +3,7 @@
 // у бордюра — подстриженные кусты (спирея, кизильник).
 import * as THREE from 'three';
 import { bake, toFloat } from './bake.js';
-import { leafTree, setFloraSeason } from './flora.js';
+import { leafTree, setFloraSeason, firTree } from './flora.js';
 
 // модели из Blender (assets/trees.glb, tools/blender/trees.py): порода → варианты → части по материалам
 const GLB = {};
@@ -225,7 +225,7 @@ function mxTree(k, deciduous) {
   return g;
 }
 // лиственные с живой листвой (flora.js) и голубые ели — как на концептах
-const MX_SPECIES = [[() => mxTree('spruce'), 14], [() => leafTree('leaf', 0), 26], [() => leafTree('leaf', 1), 18], [() => leafTree('bloom', 1), 26], [() => leafTree('birch', 2), 16]];
+const MX_SPECIES = [[() => firTree(true, rnd(5.6, 7.8)), 9], [() => firTree(false, rnd(6.4, 9)), 7], [() => leafTree('leaf', 0), 26], [() => leafTree('leaf', 1), 18], [() => leafTree('bloom', 1), 26], [() => leafTree('birch', 2), 16]];
 
 const SPECIES = [[blueSpruce, 42], [pine, 20], [poplar, 10], [birch, 9], [willow, 6], [young, 5], [elm, 4], [linden, 2], [oleaster, 2]];
 

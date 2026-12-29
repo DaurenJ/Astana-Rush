@@ -1,3 +1,4 @@
+import { firCrown, firMat } from './flora.js';
 import { rookie } from './rookie.js';
 import { skipHiddenTransforms } from './perf.js';
 import { lightFacades } from './facadeLights.js';
@@ -171,7 +172,7 @@ function khanShatyr() {
   seasonal.push({ m: fir, summer: 0x2f6b45, snow: 0xb9cfd0 });
   for (let i = 0; i < 26; i++) {
     const s = i % 2 ? 1 : -1, a = s * (.42 + (i >> 1) * .2), r = 34.4 + (i * 7 % 3) * .7, y = 1.3 - (i * 7 % 3) * .45, k = .8 + (i * 5 % 4) * .13, X = Math.sin(a) * r, Z = Math.cos(a) * r;
-    add(new THREE.CylinderGeometry(.1, .13, .9, 5), bark, X, y + .4, Z); for (let q = 0; q < 3; q++) add(new THREE.ConeGeometry((1.15 - q * .27) * k, 1.35 * k, 7), fir, X, y + (1.25 + q * .78) * k, Z, i + q);
+    add(new THREE.CylinderGeometry(.1, .13, .9, 5), bark, X, y + .4, Z); add(firCrown(3.7 * k), firMat(false), X, y, Z, i);
   }
   const bloom = [led(M({ color: 0xf08a24, roughness: 1 }), .1), led(M({ color: 0xe0447f, roughness: 1 }), .1)];
   for (const m of bloom) seasonal.push({ m, summer: m.color.getHex(), snow: 0xf4f8fb });

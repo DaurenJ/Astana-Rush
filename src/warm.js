@@ -97,6 +97,13 @@ export function createWarmer(renderer, scene, camera, landmarks, extra) {
     },
     // нажали «старт», не дождавшись прогрева: доделываем шейдеры сразу, а не рывками на бегу
     beforeRun() { if (!started) start(); adopt(); scan(); compileFor(600); },
+    // под экраном загрузки: одна порция работы; false — всё готово
+    load() {
+      if (!started) { start(); follow(0); return true; }
+      if (compileNext() || sendTexture()) return true;
+      follow(0); scan(); adopt();
+      return objects.length + textures.length > 0;
+    },
     all() { if (!started) start(); follow(0); scan(); while (portion()); },
     get left() { return objects.length + textures.length; },
   };

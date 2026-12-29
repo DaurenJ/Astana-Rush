@@ -14,7 +14,7 @@ export const LEVELS = [
 
 // Качество, на котором этот телефон бежал ровно в прошлый раз. Меню всегда чёткое, а забег
 // сразу начинается с него — без первых секунд рывков. Через 3 дня пробуем высокое заново.
-const SAVED='astanaRush.q.v1';
+const SAVED='astanaRush.q.v2';   // v2: прежний выбор был испорчен рывками подготовки на старте
 export function savedLevel(){
   try{
     const s=JSON.parse(localStorage.getItem(SAVED)||'null');
@@ -72,6 +72,12 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
     if (running) saveLevel(level);
   }
   let running = false, stalls = 0, peak = 0;
+  // Меню рисует ту же улицу: по его скорости выбираем, с чего начать забег.
+  let menuFps = 0;
+  const startLevel = () => !menuFps ? 1 : menuFps < 42 ? 2 : menuFps < 54 ? 1 : 0;
+  // Проверка пользы: если мельче картинка, а кадров не прибавилось, дело не в пикселях —
+  // возвращаем чёткость, мыльная картинка ничего не даёт.
+  let trial = null, keepSharp = 0;
   // Отдельно от графики: добавляем поток только после устойчивых замеров.
   let traffic=0, good=0, bad=0, cooldown=0;
   function sampleTraffic(){
@@ -107,9 +113,12 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
       return true;
     },
     beginRun() {
-      if (!manual && loaded && savedLevel() > level) changeLevel(savedLevel());
+      const first = Math.max(savedLevel(), startLevel());
+      if (!manual && loaded && first > level) changeLevel(first);
+      trial = null; keepSharp = 0;
       traffic=good=bad=0;
-      frames = acc = slow = worst = late = stalls = peak = stable = qualityCooldown = 0;
+      frames = acc = slow = worst = late = stalls = peak = stable = 0;
+      qualityCooldown = 2.5;                       // первые секунды забега не показательны
     },
     resetClock() {
       frames = acc = slow = worst = late = stable = 0;
@@ -141,6 +150,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
 
       fps = frames / acc;
       const hadTraffic=traffic>0;
+      if (!active && loaded) menuFps = menuFps ? menuFps * .5 + fps * .5 : fps;
       if(active)sampleTraffic();
       const shedTraffic=hadTraffic&&traffic===0;
       // Реагируем на 2 плохих окна даже при высоком среднем FPS: редкий
@@ -150,13 +160,25 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
         qualityCooldown = Math.max(0, qualityCooldown - acc);
         upgradeAge += acc;
         const uneven = late >= 2 || worst >= .09;
-        const severe = fps < 40;                  // одиночный фриз — не повод терять чёткость
+        const severe = fps < 40 && slow >= 1;     // одиночный фриз — не повод терять чёткость
+        keepSharp = Math.max(0, keepSharp - acc);
+        if (trial && qualityCooldown === 0) {
+          trial.sum += fps; trial.n++;
+          if (trial.n >= 3) {
+            const gain = trial.sum / trial.n / trial.fps, back = trial.level;
+            trial = null;
+            if (gain < 1.08 && fps >= 30 && back < level) {
+              changeLevel(back); keepSharp = 40; qualityCooldown = 1.7; slow = stable = 0;
+            }
+          }
+        }
         const poor = fps < 52 || uneven;
         slow = poor ? slow + 1 : Math.max(0, slow - 1);
         // Даем потоку время уменьшиться до снижения чёткости, кроме тяжёлого фриза.
         if (shedTraffic && !severe) {qualityCooldown=Math.max(qualityCooldown,2.6);slow=0;}
         stable = fps >= 58 && worst < .03 && late === 0 ? stable + acc : 0;
-        if (qualityCooldown === 0 && (slow >= 2 || severe) && level < 3) {
+        if (qualityCooldown === 0 && (slow >= 2 || severe) && level < 3 && !trial && !(keepSharp > 0 && fps >= 30)) {
+          trial = { level, fps, sum: 0, n: 0 };
           // Если улучшение не выдержало реальной нагрузки, следующая проба
           // позже. Не прыгаем между профилями каждые несколько секунд.
           if (upgradeAge < 12) recoveryWait = Math.min(90, recoveryWait * 2);

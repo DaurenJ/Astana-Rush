@@ -126,7 +126,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 // ---------- игра ----------
 // кузова машин из Blender — до создания мира (иначе первые машины будут старыми коробками)
 // полоса на экране загрузки: считаем скачанные файлы
-THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgress?.(n / Math.max(total, 18));
+THREE.DefaultLoadingManager.onProgress = (url, n, total) => window.__loadProgress?.(.6 * n / Math.max(total, 18));
 let heroLoad;                              // герой качается вместе с городом, ставится на место позже
 let showMenuDone; const menuShown = new Promise((r) => { showMenuDone = r; });
 let workerGltf = Promise.resolve(null);   // строитель у дорожных работ (см. ниже)
@@ -416,7 +416,7 @@ const hud = { dist: $('dist'), coins: $('coins'), best: $('best'), hint: $('hint
 const BEST_KEY = 'astanaRush.best';
 let best = 0;
 try { best = +localStorage.getItem(BEST_KEY) || 0; } catch { /* приватный режим */ }
-hud.best.textContent = best + ' ' + t('м');
+hud.best.textContent=String(best);
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 
 // состояние: 'menu' — стартовый экран, 'run' — бежим, 'dead' — падаем/остановился, 'over' — итоги
@@ -475,7 +475,7 @@ function newRunProgress() {
   jamWarned=-1;announcedHardStage=0;announcedOncoming=false;announcedTaxi=false;
   perf.beginRun();tally.start();
   hud.best.style.color='';
-  hud.best.textContent=best+' '+t('м');
+  hud.best.textContent=String(best);
   runFx.reset();
   applyUpgrades(); progress.runStart();
   if (player.outfit.id !== progress.outfit) { player.setOutfit(outfitById(progress.outfit)); }
@@ -1332,7 +1332,7 @@ function gameOver() {
   story.report({ deliveries: dv.count, meters: dist, earned: gain });
   saveSoon(); keepStorage();
   hintShown = false; hud.hint.classList.add('hide');
-  hud.best.textContent = best + ' ' + t('м');
+  hud.best.textContent=String(best);
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
 }
 
@@ -2202,13 +2202,59 @@ function frame(now) {
 }
 // Перед каждым кадром собираем пачки одинаковых предметов и упрощаем дальних людей.
 let warmer = null, idleFrames = 0, quizReady = false;
+// Подготовка под экраном загрузки: раньше она шла уже за открытым меню и давала 4 кадра в секунду.
+// Порцию даём, только когда видеокарта закончила прошлую (метка fence), иначе работа копится и всё замирает.
+const PREP_MAX = 12000;                          // дольше не держим: остаток доделается в меню
+let prep = null;
+function gpuBusy() {
+  if (!prep.fence) return false;
+  const gl = renderer.getContext(), s = gl.clientWaitSync(prep.fence, 0, 0);
+  if (s === gl.TIMEOUT_EXPIRED) return true;
+  gl.deleteSync(prep.fence); prep.fence = null;
+  return false;
+}
+function gpuMark() {
+  const gl = renderer.getContext();
+  prep.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+}
+function prepareStep() {                         // true — можно показывать меню
+  const now = performance.now(), late = now - prep.from > PREP_MAX;
+  if (gpuBusy() && !late) return false;
+  if (prep.last) return true;
+  let more = true;
+  const end = now + 24;
+  while (more && !late && performance.now() < end) {
+    if (prep.stage === 0) { if (!track.warmTraffic()) prep.stage = 1; }
+    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm()) { quizReady = true; quiz.prewarm(); prep.stage = 2; } }
+    else if (prep.stage === 2) { warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock); prep.done++; if (!warmer.load()) prep.stage = 3; }
+    // первое обращение к программе ждёт её сборки — ждём здесь, а не посреди забега
+    else { const next = renderer.info.programs[prep.ask++]; if (next) next.getUniforms(); else more = false; }
+  }
+  const part = prep.stage < 2 ? .1 * prep.stage : .2 + .8 * prep.done / Math.max(1, prep.done + (warmer?.left || 0));
+  window.__loadProgress?.(.6 + .4 * Math.min(1, part));
+  if (!more || late) { drawScene(); prep.last = true; }   // последний кадр — уже со всем готовым
+  gpuMark();
+  return false;
+}
 function drawScene() {
   world.syncBatches();
   updateActors();
   renderer.render(scene, camera);
 }
+function openMenu() {
+  ready = true;
+  saveSoon();                                     // то, что уже есть на телефоне, сразу уходит в облако
+  { const link = saves.incoming(); if (link) settings.restoreFrom(link); }
+  boot.stage = 'ready';
+  window.__loadDone?.();
+}
 function renderFrame(now) {
   const raw = (now - last) / 1000;
+  if (prep && !ready) {
+    last = now;
+    if (!boot.lost && prepareStep()) { prep = null; perf.resetClock(); openMenu(); }
+    return;
+  }
   // DOM-меню работает независимо, за ним на паузе статичная сцена.
   if (gamePaused && raw < .2) return;
   const dt = Math.max(0, Math.min(0.05, raw));
@@ -2224,12 +2270,9 @@ function renderFrame(now) {
       // Показываем меню только после успешного кадра в высоком качестве.
       boot.stage = 'graphics';
     } else {
-      ready = true;
-      saveSoon();                                     // то, что уже есть на телефоне, сразу уходит в облако
-      { const link = saves.incoming(); if (link) settings.restoreFrom(link); }
-      boot.stage = 'ready';
-      window.__loadDone?.();
-      showMenuDone();
+      boot.stage = 'prepare';
+      showMenuDone();                               // остальное можно докачивать уже сейчас
+      prep = { stage: 0, done: 0, ask: 0, from: performance.now(), fence: null, last: false };
     }
   }
   if (ready && state === 'menu') track.warmTraffic();
@@ -2246,10 +2289,10 @@ function renderFrame(now) {
     if(state==='run' && best>0 && meters>=best-99){
       const remaining=best+1-meters;
       hud.best.style.color=remaining>0?'#ffde75':'#65f3e0';
-      hud.best.textContent=(remaining>0?'↗ '+remaining:'+'+(meters-best))+' '+t('м');
+      hud.best.textContent=remaining>0?'↗ '+remaining:'+'+(meters-best);
       hud.best.setAttribute('aria-label',remaining>0?t('До нового рекорда {0} м',remaining):t('Новый рекорд!'));
     } else if(state==='run'){
-      const text=best+' '+t('м');
+      const text=String(best);
       if(hud.best.textContent!==text){
         hud.best.textContent=text;
         hud.best.style.color='';

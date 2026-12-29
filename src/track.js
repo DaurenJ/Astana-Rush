@@ -124,19 +124,20 @@ export function createTrack(scene) {
     if(warmIndex>=warmQueue.length){
       const next=warmPowers.shift();
       if(next && !powerPool[next[0]].length)powerPool[next[0]].push(next[1]());
-      return;
+      return !!next;                              // false — все заготовки собраны
     }
     const key=warmQueue[warmIndex++];
     const local=key==='truck/local', type=local?'truck':key==='bendy'?'bus':key;
     const pool=pools[key] ||= [];
     const target=key==='plow'?3:key==='sweeper'||key==='truck'||key==='bendy'?2:1;
-    if(pool.length>=target)return;
+    if(pool.length>=target)return true;
     const obj=buildObstacle(type,local,null,key==='bendy'?'bendy':null);
     obj.traverse(child=>{
       const geo=child.geometry;
       if(geo && !geo.boundingSphere && !child.isSkinnedMesh)geo.computeBoundingSphere();
     });
     pool.push(obj);
+    return true;
   }
   const take = (type,localTruck=false,forcedModel=null) => {
     const model=type==='car'?(forcedModel||nextCar()):specialCars.has(type)?type:null;

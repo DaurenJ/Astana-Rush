@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { makeScooter, makeCityBike } from './props.js';
 import { dressCourier, courierPack as makeBag, BAGS } from './courier.js';
-import { prepareOutfits, applyOutfit, OUTFITS } from './outfits.js';
+import { prepareOutfits, applyOutfit, OUTFITS, makeScarf } from './outfits.js';
 
 const COLORS = {
   hoodie: 0x18a7d8,   // голубая худи (цвет флага)
@@ -446,6 +446,9 @@ export function createPlayer(scene) {
     applyOutfit(outfitRig, o.id === "courier" ? jersey : o);
     garment?.wear(o.id, !!o.hat);
   }
+  // шарф от апам (глава 2): поверх любого образа
+  let scarf = null, scarfKind = '';
+  function setScarf(kind) { scarfKind = kind || ''; scarf?.root.removeFromParent(); scarf = scarfKind && outfitRig?.neck ? makeScarf(scarfKind, outfitRig) : null; }
   function placeBag(bag, sc = heroDress?.scale ?? 100) {
     const u = sc / 100;            // кости Mixamo в сантиметрах, у моделей из Meshy — в метрах
     bag.position.set(0, 2 * u, -(heroDress?.back ?? 20) * u);   // позади спины, на уровне лопаток
@@ -566,6 +569,7 @@ export function createPlayer(scene) {
       placeBag(dress.bag, dress.scale);
     }
     outfitRig = model.userData.outfitRig ||= prepareOutfits(model);
+    setScarf(scarfKind);
     garment = !heroDress ? null : gltf.real ? realGarment(outfitRig) : tailor(outfitRig,heroDress.spine);
     garment?.season(wearSeason);
     setOutfit(outfit);
@@ -926,6 +930,7 @@ export function createPlayer(scene) {
     }
     if(r && st.trick && st.trick.kind!=='bag')flipPose(r,h);
     if(r && st.rollT>0)rollPose(r,h);
+    scarf?.update(dt, run ? Math.min(1,speed/16) : 0, st.x);
     if(!heroDress) return;
     const bag=heroDress.bag, scale=heroDress.scale;
     const phase=hero.actions.run ? hero.actions.run.time/hero.actions.run.getClip().duration*2*Math.PI : 0;
@@ -1198,7 +1203,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, revive, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, revive, setScarf, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

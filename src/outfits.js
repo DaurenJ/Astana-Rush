@@ -172,6 +172,58 @@ export function applyOutfit(rig, o) {
   }
 }
 
+// Вязаный шарф: петля вокруг шеи и два конца, которые развеваются за плечом поверх сумки.
+function knitTexture(kind) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d'), oyu = kind === 'oyu';
+  g.fillStyle = oyu ? '#b51f2e' : '#eadfc6'; g.fillRect(0, 0, 64, 256);
+  g.strokeStyle = oyu ? '#ffffff1c' : '#6b4a2a26'; g.lineWidth = 1.4; for (let y = 0; y < 256; y += 6) for (let x = 0; x < 64; x += 8) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4, y + 4); g.lineTo(x + 8, y); g.stroke(); }
+  if (oyu) {                                       // қошқар мүйіз — бараньи рога, белым с золотой каймой
+    for (const y of [40, 126, 212]) {
+      g.strokeStyle = '#fff4dc'; g.lineWidth = 6; g.lineCap = 'round';
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(32, y + 24); g.bezierCurveTo(32, y - 6, 32 + s * 26, y - 26, 32 + s * 24, y - 2); g.bezierCurveTo(32 + s * 22, y + 12, 32 + s * 9, y + 6, 32 + s * 13, y - 4); g.stroke(); }
+    }
+    g.fillStyle = '#f2b52b'; g.fillRect(0, 0, 4, 256); g.fillRect(60, 0, 4, 256);
+  } else { g.fillStyle = '#b5482f'; for (const y of [12, 34, 120, 200, 222]) g.fillRect(0, y, 64, 10); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+export function makeScarf(kind, rig) {
+  const map = knitTexture(kind), m = new THREE.MeshStandardMaterial({ map, roughness: .95, side: THREE.DoubleSide });
+  const root = new THREE.Group(); root.scale.setScalar(rig.k); rig.neck.add(root);
+  const wrap = map.clone(); wrap.wrapS = wrap.wrapT = THREE.RepeatWrapping; wrap.rotation = Math.PI / 2; wrap.repeat.set(1, 1);
+  const loop = new THREE.Mesh(new THREE.TorusGeometry(.088, .036, 8, 22), new THREE.MeshStandardMaterial({ map: wrap, roughness: .95 }));
+  loop.rotation.x = Math.PI / 2 - .16; loop.scale.set(1, 1.08, 1.25); loop.position.set(0, .012, -.008); loop.castShadow = true; root.add(loop);
+  // конец шарфа — полоса, вершины считаем сами: один вызов отрисовки на конец
+  const N = 14, W = .135, ends = [[.78, 0], [.6, 1.9]].map(([len, ph]) => {
+    const geo = new THREE.PlaneGeometry(W, len, 1, N); const o = new THREE.Mesh(geo, m); o.frustumCulled = false; o.castShadow = true;
+    root.add(o); return { geo, len, ph };
+  });
+  const X = new Float32Array(N + 1), Y = new Float32Array(N + 1), Z = new Float32Array(N + 1);
+  let time = 0, wind = 0, lastX = 0, side = 0;
+  return { root, update(dt, run, x) {
+    time += dt * (2 + run * 7); wind += (run - wind) * Math.min(1, dt * 4);
+    side += (THREE.MathUtils.clamp((x - lastX) / Math.max(dt, .004) * .05, -.5, .5) - side) * Math.min(1, dt * 7); lastX = x;
+    for (const e of ends) {
+      const p = e.geo.attributes.position, step = e.len / N;
+      X[0] = .05; Y[0] = .03; Z[0] = e.ph ? -.045 : -.075;
+      for (let i = 1; i <= N; i++) {
+        const u = i / N, over = Math.min(1, u * e.len / .3);
+        // сначала через плечо в сторону, потом: стоит — свисает вдоль сумки, бежит — летит вбок и назад
+        const wave = Math.sin(time - u * 5 + e.ph) * (.12 + wind * .5) * u;
+        const down = over < 1 ? -.25 + over * .5 : (1 - wind) * 1.45 + wind * (.35 + e.ph * .16) + side * 1.2;
+        const a = down + wave, back = over < 1 ? .35 : wind * .75;
+        const flat = Math.cos(Math.atan(back));
+        X[i] = X[i - 1] + Math.cos(a) * flat * step; Y[i] = Y[i - 1] - Math.sin(a) * flat * step; Z[i] = Z[i - 1] - Math.sin(Math.atan(back)) * step;
+      }
+      for (let i = 0; i <= N; i++) {                // ширина — поперёк хода, лицом к камере
+        const j = Math.max(1, i), tx = X[j] - X[j - 1], ty = Y[j] - Y[j - 1], l = Math.hypot(tx, ty) || 1;
+        const nx = -ty / l * W / 2, ny = tx / l * W / 2;
+        p.setXYZ(i * 2, X[i] + nx, Y[i] + ny, Z[i]); p.setXYZ(i * 2 + 1, X[i] - nx, Y[i] - ny, Z[i]);
+      }
+      p.needsUpdate = true; e.geo.computeVertexNormals();
+    }
+  } };
+}
+
 // значок на дороге — футболка, как в GTA Vice City
 export function makeOutfitPickup() {
   const g = new THREE.Group();

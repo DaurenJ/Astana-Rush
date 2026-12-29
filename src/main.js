@@ -463,11 +463,14 @@ function updateSoundUI() {
 const toggleSound = () => { audio.unlock(); audio.setEnabled(!audio.enabled); updateSoundUI(); };
 for (const b of document.querySelectorAll('.soundBtn')) b.addEventListener('click', toggleSound);
 updateSoundUI();
-const settings = createSettings(root, { audio, perf, onSound: toggleSound });
+const settings = createSettings(root, { scarf: { get has() { return !!story.scarf; }, get on() { return scarfOn(); }, set: wearScarf }, audio, perf, onSound: toggleSound });
 for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); settings.open(); });
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
+// задание из истории видно и во время забега
+const storyLive = (dt = 0) => story.live({ dt, d: player.st.distance, deliveries: dv.count, earned: runTotal(), place: placeLabel?.name, bump: player.st.stumbleT > 0 });
 function newRunProgress() {
+  story.begin();
   clearRunTimers();
   missionT=0;
   finds=fines=solved=0;revived=false;reviveCost=0;reviveGhost=false;renderWord();cityHumor.reset();streetTalk.reset();
@@ -492,7 +495,13 @@ const lbui = rankingEnabled ? createLeaderboardUI(root) : { open_: false };
 if (rankingEnabled) for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
 // История: карточка в меню и на экране конца; первый старт начинается с разговора
-const story = createStory(root, { sound: () => { audio.unlock(); audio.click(); }, coin: () => audio.coin(12), onMoney: () => { updateMenuWallet(); if (state === 'over') { $('oTotal').textContent = money(progress.wallet); showNextBuy(); } } });
+const SCARF_OFF = 'astanaRush.scarfOff';
+function scarfOn() { try { return localStorage.getItem(SCARF_OFF) !== '1'; } catch { return true; } }
+function wearScarf(on) { try { localStorage.setItem(SCARF_OFF, on ? '0' : '1'); } catch { /* */ } player.setScarf(on ? story.scarf : ''); }
+const story = createStory(root, { sound: () => { audio.unlock(); audio.click(); }, coin: () => audio.coin(12), onMoney: () => { updateMenuWallet(); if (state === 'over') { $('oTotal').textContent = money(progress.wallet); showNextBuy(); } },
+  onScarf: () => { wearScarf(true); saveSoon(); },
+  onGoal: (name) => { audio.delivery(); notices.push(name + ' · ' + t('задание выполнено'), { now: true }); } });
+player.setScarf(scarfOn() ? story.scarf : '');
 for (const id of ['menuStory', 'oStory']) story.card($(id));
 function updateMenuWallet() {
   const level = document.createElement('small');
@@ -1329,6 +1338,7 @@ function gameOver() {
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   if(record && dist>=100)confetti(root);
+  storyLive();
   story.report({ deliveries: dv.count, meters: dist, earned: gain });
   saveSoon(); keepStorage();
   hintShown = false; hud.hint.classList.add('hide');
@@ -1939,6 +1949,7 @@ function step(real) {
   world.update(dt,speed,player.st.distance,perf.level,player.st.x,cheering,perf.traffic,player.st.y,state==='run');
   placeLabel = landmarks.update(player.st.distance);
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
+  if (state === 'run') storyLive(dt);
   cityVoices(player.st.distance);
   quiz.update(dt, { d: player.st.distance, running: state === 'run', lane: player.st.lane, away: !!railUntil });
   updateInspector(dt);

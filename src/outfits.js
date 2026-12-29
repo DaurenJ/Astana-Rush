@@ -138,7 +138,7 @@ export function applyOutfit(rig, o) {
     const c = o[k];
     if (c === undefined) { p.mesh.material = p.orig; continue; }
     const m = p.orig.clone();
-    m.map = null;                         // ровный цвет, складки — от карты нормалей
+    if (!/^cloth_/.test(p.orig.name)) m.map = null;   // ровный цвет, складки — от карты нормалей; у реальной ткани рисунок без цвета
     m.color = new THREE.Color(c);
     m.roughness = o.metal ? 0.35 : 0.85;
     m.metalness = o.metal && k !== 'hair' ? 0.7 : 0;

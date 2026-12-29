@@ -42,6 +42,20 @@ export function setHeroClips(hero) {
     if (c.give) q.clips.Walk_Carry = c.give;
   }
 }
+// реалистичные жители (assets/real, Microsoft Rocketbox, MIT): скелет уже в осях героя, движения берут у него
+export const REAL_PEOPLE = {
+  man: ['Business_Male_02', 'Male_Adult_07', 'Male_Adult_02', 'Male_Adult_14', 'Business_Male_06', 'Male_Adult_20'],
+  woman: ['Female_Adult_03', 'Business_Female_03', 'Female_Adult_02', 'Female_Adult_05'],
+  youth: ['Male_Adult_09', 'Female_Adult_12'], girl: ['Female_Adult_12', 'Female_Adult_05'],
+  elder: ['Female_Adult_06', 'Male_Adult_14'], schoolboy: ['Male_Child_01'], schoolgirl: ['Female_Child_01'], seller: ['Chef_Female_01'],
+};
+const R_KIND = {};
+export function addRealPerson(name, gltf, hero) {
+  const c = Object.fromEntries(convertClips(hero.animations, hero.scene, gltf.scene, ['idle', 'give', 'wave', 'walk']).map((x) => [x.name, x]));
+  gltf.scene.traverse((o) => { if (o.isMesh) { o.geometry.userData.shared = true; o.material.envMapIntensity = .5; } });
+  Q[name] = { scene: gltf.scene, clips: { Walk: c.walk, Idle: c.idle, SitDown: c.idle, Wave: c.wave, Walk_Carry: c.give }, k: 1, y0: 0, meshy: true, real: true };
+  for (const k in REAL_PEOPLE) if (REAL_PEOPLE[k].includes(name)) (R_KIND[k] ||= []).push(name);
+}
 const Q_KIND = {
   man: ['Casual_Male', 'Casual2_Male', 'Casual3_Male', 'Casual_Bald'],
   woman: ['Casual_Female', 'Casual2_Female', 'Casual3_Female'],
@@ -194,14 +208,14 @@ function schoolKit(spine,kind){
   tie.position.set(0,-.076,.135);kit.add(tie);
   spine.add(bake(kit,{collapse:true}));
 }
-function dress(g,root,kind,anim) {
+function dress(g,root,kind,anim,real) {
   const neck=root.getObjectByName('mixamorigNeck');
   const wrist=root.getObjectByName('mixamorigLeftHand');
   let scarf, bag;
   const student=pupil(kind)||kind==='girl'||kind==='youth';
   const spine=root.getObjectByName('mixamorigSpine2');
   if(pupil(kind) && spine)schoolKit(spine,kind);
-  else if(student && spine && anim!=='offer'){
+  else if(student && spine && anim!=='offer' && !real){
     const pack=new THREE.Group();
     const body=new THREE.Mesh(packBody,roleMat('schoolBag',pick([0x264678,0x3d315e,0x187365,0xb53c40])));
     body.scale.z=.62;
@@ -219,6 +233,7 @@ function dress(g,root,kind,anim) {
     scarf.scale.set(1,.91,1.26);
     scarf.position.set(0,.012,.015);
     scarf.visible=winter;
+    if(real)scarf.scale.multiplyScalar(.78);
     neck.add(scarf);
   }
   // Зимой горожане в вязаной шапке (әже — в платке) (в цвет шарфа, иногда тёмной). Видна только зимой.
@@ -230,6 +245,7 @@ function dress(g,root,kind,anim) {
     hat.position.z=hatZ; hat.rotation.x=-.12;   // чуть на затылок: лоб открыт
     // у подростков объёмная причёска — шапка крупнее, чтобы волосы не торчали сквозь неё
     if(schoolBase(kind)==='youth'){ hat.scale.set(1.16,1.12,1.2); hat.position.y=-.012; hat.position.z=hatZ+.012; }
+    if(real){hat.scale.set(.74,.7,.74);hat.position.y=.012;hat.position.z=.012;}
     hat.visible=winter;
     head.add(hat);
   }
@@ -257,7 +273,7 @@ function dress(g,root,kind,anim) {
 
 // Переключаем позы уже созданных людей, даже если герой загрузился после остановок.
 function animateCitizen(g,root,q,kind,anim,t,mixer,initial) {
-  const dressPose=dress(g,root,kind,anim);
+  const dressPose=dress(g,root,kind,anim,q.real);
   const head=root.getObjectByName('mixamorigHead');
   const hand=root.getObjectByName('mixamorigRightHand');
   const stepLength=pupil(kind)?1.4*g.userData.ped.heightFactor:1.4;
@@ -376,14 +392,14 @@ function makeQ(kind, anim, t) {
   const base=kind==='girl'?'woman':schoolBase(kind);
   const meshy = (M_KIND[base] || []).filter((n) => Q[n]);
   const other = (Q_KIND[base] || Q_KIND.man).filter((n) => Q[n]);
-  const names = meshy.length ? meshy : other;
+  const names = R_KIND[kind] || (meshy.length ? meshy : other);
   if (!names.length) return null;
   const q = Q[names[(Math.random() * names.length) | 0]];
   if (!q.clips.Walk || !q.clips.Idle) return null;
   const root = skClone(q.scene);
   const recol = {};
   const VARIANTS = { man:[0,1,2,3,4,5], woman:[0,1,2,3,4,6], youth:[0,1,2,4,5], elder:[0,1,2,3,4] };
-  const variant = pupil(kind) ? SCHOOL[base]+1 : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : pick(VARIANTS[base]||[0])) : 0;
+  const variant = q.real ? 0 : pupil(kind) ? SCHOOL[base]+1 : q.meshy && dyes[base] ? (kind==='girl' ? 3+Math.floor(Math.random()*2) : pick(VARIANTS[base]||[0])) : 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
@@ -396,9 +412,9 @@ function makeQ(kind, anim, t) {
     if (c !== undefined) o.material = roleMat('q' + nm, c);
   });
   const sizes={schoolboy:.754,schoolgirl:.735,elder:.9,girl:.86,youth:.89,woman:.94,man:.99};
-  const kk=q.k*(kind==='seller'?1.22:(sizes[kind]||.96)+Math.random()*.055);
+  const kk=q.real ? .96+Math.random()*.07 : q.k*(kind==='seller'?1.22:(sizes[kind]||.96)+Math.random()*.055);
   root.scale.setScalar(kk);
-  if(pupil(kind)){
+  if(pupil(kind) && !q.real){
     const head=root.getObjectByName('mixamorigHead');
     if(head)head.scale.multiplyScalar(1.12);
   }

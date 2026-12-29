@@ -30,7 +30,7 @@ const leafTex = () => canvas(256, (g, S) => {
 const flowerTex = () => canvas(256, (g, S) => {
   const r = rng(37), C = S / 2;
   for (let i = 0; i < 110; i++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * C * .8; g.fillStyle = ['#3f6b2c', '#5b8a33', '#7fa83d', '#2f5528'][r() * 4 | 0];
+    const a = r() * 6.283, d = Math.sqrt(r()) * C * .8; g.fillStyle = ['#2f4a26', '#3f5c2b', '#516d33', '#263e21'][r() * 4 | 0];
     leafShape(g, C + Math.cos(a) * d, C + Math.sin(a) * d + 8, a + (r() - .5) * 2, 24 + r() * 12, 7);
   }
   const fl = (x, y, R, c, hi) => {
@@ -50,7 +50,7 @@ function leafy(mat, sway) {
     s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       { float w = sin(uWind*1.7 + position.x*2.1 + position.z*1.7 + position.y) ; transformed.x += w*${sway.toFixed(3)}*position.y; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb*vec3(.42,.37,.20);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb*vec3(.15,.15,.07);\n#include <opaque_fragment>');
   };
   mat.customProgramCacheKey = () => 'leafy' + sway;
   return mat;
@@ -145,9 +145,9 @@ export function flowerBushes(scene, max) {
 }
 // Цвета по временам года: листва, цветущие деревья, берёзы; кусты у дороги.
 const TONE = {
-  spring: { flLeaf: 0xc3dc55, flBloom: 0xff9cc2, flBirch: 0xcfe36c, bush: [0xff8fb8, 0xffd1e2, 0xff6fa0, 0xfff1f4] },
-  summer: { flLeaf: 0xa2cc35, flBloom: 0xb9d440, flBirch: 0xb4d650, bush: [0xff6f9f, 0xffb84a, 0xffe9ef, 0xf0528a] },
-  autumn: { flLeaf: 0xf09a26, flBloom: 0xdf4a24, flBirch: 0xf8c22e, bush: [0xe8742c, 0xc83a4e, 0xf6b63c, 0xa8448c] },
+  spring: { flLeaf: 0x9db45c, flBloom: 0xeab4c6, flBirch: 0xa9bd68, bush: [0xdf8aa8, 0xe8c9d4, 0xd46a90, 0xeee6e8] },
+  summer: { flLeaf: 0x82994a, flBloom: 0x8da352, flBirch: 0x93a65a, bush: [0xd9668c, 0xdca350, 0xe9dcdf, 0xc24d74] },
+  autumn: { flLeaf: 0xcf9038, flBloom: 0xb35530, flBirch: 0xd6ac42, bush: [0xe8742c, 0xc83a4e, 0xf6b63c, 0xa8448c] },
   winter: { flLeaf: 0xffffff, flBloom: 0xffffff, flBirch: 0xffffff, bush: [0xffffff, 0xf1f6ff, 0xe6effc, 0xffffff] },
 };
 // Адаптивное качество: на слабых телефонах цветущие кусты только рядом, на минимуме — без них.

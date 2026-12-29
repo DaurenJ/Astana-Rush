@@ -1,3 +1,4 @@
+import { photo, tile } from './photo.js';
 import { skipHiddenTransforms, uploadInstances } from './perf.js';
 import { createBatcher } from './batcher.js';
 import { lightFacades } from './facadeLights.js';
@@ -99,6 +100,7 @@ function wearPaint(g,x,y,w,h,r){
 // Бесшовный рисунок газона с полосами покоса и короткими травинками.
 function meadow(g,w,h){
   g.fillStyle='#76a64c';g.fillRect(0,0,w,h);
+  if(tile(g,'grass',w,h,w/2)){g.fillStyle='#4f7a2c4d';g.fillRect(0,0,w,h);return;}
   for(let i=0;i<4;i++){
     g.fillStyle=i%2?'#284c2814':'#e3e99316';
     g.fillRect(i*w/4,0,w/4,h);
@@ -122,8 +124,10 @@ function roadTexture(wide=false,yard=false) {
   const lanes=yard?[0,1]:wide?[-1.5,-0.5,0.5,1.5]:[-1,0,1];
   return canvasTex(512,1024,(g,w,h)=>{
     const px=w/width;
-    g.fillStyle=yard?'#6a6673':'#575364';
+    g.fillStyle=yard?'#6a6b6d':'#585a5d';
     g.fillRect(0,0,w,h);
+    // настоящий асфальт: плитка 3 × 3 м, чуть приглушённая
+    if(tile(g,'asphalt',w,h,px*3,h/4)){g.save();g.translate(w,h);g.scale(-1,-1);tile(g,'asphalt',w,h,px*4,h/3,'source-over',.6);g.restore();g.fillStyle=yard?'#77797b55':'#4c4f5366';g.fillRect(0,0,w,h);}
     const laneCenters=lanes.map(k=>(yard?(k+0.5)*2.5:k*(wide?avenue.width:CFG.laneWidth)+width/2)*px);
     asphaltDetail(g,w,h,px,laneCenters,yard?71:wide?29:13);
     const wr=seeded(97);
@@ -177,19 +181,21 @@ function roadTexture(wide=false,yard=false) {
 
 const WALK_TILE=4;
 function walkTexture() {
-  return canvasTex(256,256,(g,w,h)=>{
+  return canvasTex(512,512,(g,w,h)=>{
+    g.scale(2,2);w=h=256;
     const r=seeded(23);
     g.fillStyle='#7d7972'; g.fillRect(0,0,w,h);
     for(let j=0;j<16;j++) for(let i=-1;i<8;i++) {
       const x=i*32+(j%2)*16,y=j*16;
       // каждая плитка немного своего тона, изредка — потемневшая от времени
       const v=181+((i*23+j*31+64)%27)+(r()*10|0)-(r()<0.07?18:0);
-      g.fillStyle=j===4||j===11?'#b58770':'rgb('+v+','+(v-7)+','+(v-19)+')';
+      g.fillStyle=j===4||j===11?'#a48b7e':'rgb('+(v-8)+','+(v-11)+','+(v-16)+')';
       g.fillRect(x+0.5,y+0.5,31,15);
       // фаска: свет сверху и слева, тень снизу и справа
       g.fillStyle='#ffffff4a'; g.fillRect(x+1,y+1,30,1); g.fillRect(x+1,y+1,1,14);
       g.fillStyle='#2b241c33'; g.fillRect(x+1,y+14.5,30,1); g.fillRect(x+30.5,y+1,1,14);
     }
+    tile(g,'asphalt',w,h,w/2,h/2,'soft-light',.85);
     // редкие пятна и потёртости
     for(let i=0;i<7;i++) blotchY(g,h,w*r(),h*r(),10+r()*22,r()<0.6?'#3a33291a':'#ffffff14');
     grain(g,w,h,13);
@@ -380,7 +386,7 @@ export function createWorld(scene) {
   const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
   // газон за тротуаром и земля до горизонта
-  const turf=canvasTex(256,256,meadow,300,300);
+  const turf=canvasTex(512,512,meadow,300,300);
   const whiteTurf=canvasTex(256,256,(g,w,h)=>{
     g.fillStyle='#d1dae0';g.fillRect(0,0,w,h);
     grain(g,w,h,24);

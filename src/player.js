@@ -1,4 +1,4 @@
-import {jersey,tailor} from "./newRunner.js";
+import {jersey,tailor,realGarment} from "./newRunner.js";
 // Персонаж: временная модель из простых форм + состояние (полоса, прыжок, подкат)
 // + анимации (бег, прыжок, подкат). Позже модель заменим на настоящую,
 // а логику движения оставим.
@@ -553,6 +553,7 @@ export function createPlayer(scene) {
     model.rotation.y = Math.PI;               // модель смотрит на +Z, а бежим в -Z
     model.traverse((o) => {
       if (!o.isMesh) return;
+      if (gltf.real && /Body$/.test(o.name)) o.material.onBeforeCompile = () => {};   // лицо и волосы без контрового света
       o.castShadow = true;
       o.frustumCulled = false;                 // у анимированных мешей рамка не обновляется
       for (const mt of [].concat(o.material)) if (mt.transparent) { mt.alphaTest = 0.4; mt.depthWrite = true; }
@@ -565,7 +566,7 @@ export function createPlayer(scene) {
       placeBag(dress.bag, dress.scale);
     }
     outfitRig = model.userData.outfitRig ||= prepareOutfits(model);
-    garment = heroDress ? tailor(outfitRig,heroDress.spine) : null;
+    garment = !heroDress ? null : gltf.real ? realGarment(outfitRig) : tailor(outfitRig,heroDress.spine);
     garment?.season(wearSeason);
     setOutfit(outfit);
     const holder = new THREE.Group();

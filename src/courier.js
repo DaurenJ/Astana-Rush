@@ -155,7 +155,7 @@ export function dressCourier(model) {
   let spine = null;
   model.traverse((o) => {
     if (o.isBone && !spine && /Spine2$/.test(o.name)) spine = o;
-    if (o.isMesh && /Sweater/i.test(o.name)) {
+    if (o.isMesh && /Sweater/i.test(o.name) && !/^cloth_/.test(o.material.name)) {
       // свитер — ровный цвет формы, складки остаются за счёт карты нормалей
       const m = o.material.clone();
       m.map = null;

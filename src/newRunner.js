@@ -235,3 +235,12 @@ export function tailor(rig, spine) {
     season(name) { const i = SEASONS.indexOf(name); if (i >= 0) uSeason.value = i; show(); },
   };
 }
+
+// Реалистичный курьер (assets/real/hero.glb): ткань с настоящими складками, зимой — вязаная шапка.
+export function realGarment(rig) {
+  const hat = beanie(); hat.scale.multiplyScalar(rig.k * .92); hat.position.set(0, .085 * rig.k, .012 * rig.k); hat.userData.keep = true; hat.visible = false;
+  rig.head?.add(hat);
+  let winter = false, own = true;
+  const show = () => { hat.visible = winter && own; };
+  return { wear(id, hasHat) { own = !hasHat; show(); }, season(name) { winter = name === 'winter'; show(); } };
+}

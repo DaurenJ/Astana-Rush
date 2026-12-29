@@ -30,7 +30,7 @@ import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, makeSiteEngi
 import { loadCarSprites, updateCarSprites } from './carsprites.js';
 import { createRunFx } from './runFx.js';
 import { createEnergyFx } from './energy.js';
-import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips } from './people.js';
+import { setPeopleModel, addQuaterniusPerson, PEOPLE_FILES, addMeshyPerson, MESHY_PEOPLE, setHeroClips, addRealPerson, REAL_PEOPLE } from './people.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { convertClips, alignPeopleClips } from './retarget.js';
 import { BAGS } from './courier.js';
@@ -38,6 +38,7 @@ import { progress, UPGRADES } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { rookie } from './rookie.js';
+import { loadPhotos } from './photo.js';
 import { saves, saveSoon, keepStorage } from './save.js';
 import { createPerf, savedLevel, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
@@ -144,13 +145,19 @@ let workerGltf = Promise.resolve(null);   // строитель у дорожн�
   })();
   // Упрощённые модели людей загружаются только при сбое основного набора.
   const residentsReady = (async () => {
+    // реалистичные жители на движениях героя; сбой — прежний набор
+    try{
+      const g=await heroLoad, source={scene:g.scene,animations:g.animations};
+      const got=await Promise.allSettled([...new Set(Object.values(REAL_PEOPLE).flat())].map(n=>ld.loadAsync('assets/real/'+n+'.glb').then(r=>addRealPerson(n,r,source))));
+      if(got.every(r=>r.status==='fulfilled'))return;
+    }catch(e){console.warn('real people',e);}
     const residents=await Promise.all(Object.keys(MESHY_PEOPLE).map(n=>
       ld.loadAsync('assets/people/'+n+'.glb').then(g=>addMeshyPerson(n,g))
         .catch(e=>{console.warn(n,e);return false;})));
     if(residents.includes(false))await Promise.all(PEOPLE_FILES.map(n=>
       ld.loadAsync('assets/people/'+n+'.glb').then(g=>addQuaterniusPerson(n,g)).catch(e=>console.warn(n,e))));
   })();
-  await Promise.all([fleetReady, baseReady, treesReady, residentsReady,
+  await Promise.all([loadPhotos(), fleetReady, baseReady, treesReady, residentsReady,
     models(['lornament','lglass','rpanel','rbrick'], setCityModels, 'b_'),
     models(['loader','cone'], setWorkProps, 'k_'),
     models(['baiterek', 'akorda', 'hazrat', 'nuralem', 'kazakheli', 'pyramid'], setLandmarkModels),   // достопримечательности из Meshy
@@ -253,7 +260,8 @@ const input = createInput(root, () => startSprint());
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const bully = createBully(scene);
-const tazy = createTazy(scene);
+// тазы ждёт настоящей модели: рисованная рядом с реальными людьми выглядела игрушкой (?tazy=1 — вернуть)
+const tazy = new URLSearchParams(location.search).get('tazy') === '1' ? createTazy(scene) : { update() {} };
 const rail = new THREE.Group();
 skipHiddenTransforms(rail);
 scene.add(rail);
@@ -369,14 +377,16 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
 {
   const hl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // Декоративные модели не задерживают выход в меню.
-  const police = hl.loadAsync('assets/models/police.glb').catch(() => null);
+  const police = hl.loadAsync('assets/real/Police_Male_03.glb').catch(() => null);
   heroLoad.then(g => {
     setHeroClips(g);                                    // продавщицам — стойка и «отдать заказ»
     // Фиксируем исходную позу до поворота героя и добавления рюкзака.
     const rest=cloneRig(g.scene);
-    player.setHero(g);
-    try { bully.setModel({scene:rest,animations:g.animations}); } catch (e) { console.warn('bully', e); }
-    loadDone();
+    // реалистичный курьер на движениях прежнего; не загрузился — остаётся прежний
+    const source={scene:rest,animations:g.animations}, real=n=>hl.loadAsync('assets/real/'+n+'.glb');
+    const use=(r,names)=>({scene:r.scene,animations:convertClips(g.animations,rest,r.scene,names),real:true});
+    real('hero').then(r=>player.setHero(use(r)),e=>{console.warn('real hero',e);player.setHero(g);}).then(loadDone);
+    real('Male_Adult_09').then(r=>bully.setModel(use(r)),()=>bully.setModel(source)).catch(e=>console.warn('bully',e));
     workerGltf.then(w => {
       if (w) {
         const clips=convertClips(g.animations,rest,w.scene,['idle','wave','run','give']);
@@ -388,7 +398,6 @@ function loadDone() { heroReady = true; boot.stage = 'first frame'; }
     police.then(p => {
       if(p){
         const clips=convertClips(g.animations,rest,p.scene,['idle','wave','run','give']);
-        alignPeopleClips(rest,p.scene,clips);
         inspector.setModel({scene:p.scene,animations:clips},true);
       } else inspector.setModel({scene:rest,animations:g.animations});
     }).catch(e => console.warn('police', e));

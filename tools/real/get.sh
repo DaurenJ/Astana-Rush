@@ -1,0 +1,3 @@
+# get.sh Group Name...
+R=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master
+for n in "$@"; do (cd rb; git ls-tree -r --name-only HEAD | grep "^Assets/.*/$n/" | grep -v "_facial\|specular\|/$n.png") ; done | xargs -P 10 -I{} sh -c 'f=src/{}; mkdir -p $(dirname $f); [ -s $f ] || curl -s -m 200 -o $f '$R'/{}'

@@ -6,33 +6,36 @@ import { frame } from './extrasState.js';
 import * as THREE from 'three';
 import { createBackdrop } from './backdrop.js';
 import { useRim } from './newRunner.js';
+import { skyPhoto } from './photo.js';
+// какое фото неба к какому режиму
+const PHOTO = { day: 'day', spring: 'cloud', autumn: 'cloud', sunset: 'sunset', dawn: 'dawn', snow: 'snow', rain: 'rain' };
 
 const palettes = {
-  day:    ['#0f56b8','#2b8ae3','#74c2f7','#bfe5fb','#dff0fb'],
-  snow:   ['#2468bd','#5195da','#98c8ee','#d2e8f7','#f0f6fb'],
-  dawn:   ['#4a64a8','#8c8fcb','#d5b3d2','#ffcdb8','#ffe9d2'],
-  sunset: ['#2f58a6','#6f7dbe','#cf93ac','#ffb27c','#ffdca6'],
+  day:    ['#c2d4f5','#78a3db','#82a6d8','#a7b9d6','#b4c4dc'],
+  snow:   ['#648bad','#83a2bc','#b3b8be','#b0babe','#c4ccd1'],
+  dawn:   ['#769ac2','#79a3c9','#8d95ac','#a9a3b2','#b5aab4'],
+  sunset: ['#6a7487','#8a878d','#9a8c83','#b79c7c','#c0a585'],
   // сезоны днём: весной — розоватая дымка, осенью — золотистый низ
-  spring: ['#3f7fd0','#7fb0e6','#bccdee','#f0d3e2','#fdeae4'],
-  autumn: ['#2f6fb9','#6d9fd3','#b9c6d6','#f3d2a8','#fde7c6'],
-  night:  ['#0a1a45','#16306b','#30518f','#6b679f','#b08a94'],
-  polar:  ['#14264f','#28406c','#486089','#74789a','#aa979f'],
+  spring: ['#30719d','#4f99c4','#8db8cc','#a6b8bf','#b3c1c6'],
+  autumn: ['#30719d','#4f99c4','#8db8cc','#aeb6b6','#bdbfbb'],
+  night:  ['#060a16','#0b1226','#182238','#38384a','#5e5452'],
+  polar:  ['#0d1626','#182439','#2c394e','#4c5362','#726d6e'],
   // дождь: низкая серая облачность; ночью — подсветка города снизу
-  rain:   ['#4f5e73','#6a7b91','#8d9db0','#adb9c6','#bfc9d3'],
+  rain:   ['#a5a6a7','#bbbbbd','#a4a5a6','#8c8e91','#94979b'],
   rainnight:['#101a30','#1d2942','#32405a','#4d566e','#706a78']
 };
 // Свет по режимам: небо, отражение от земли, солнце/луна, экспозиция, сила тени.
 // Ночь чуть темнее и холоднее, чтобы читались фонари; дождь — рассеянный свет.
 const LIGHT = {
-  day:      {sky:0xd6e4ff,ground:0x8f86a0,hemi:1.12,sun:0xffeecb,power:2.6,exp:1.04,shade:1,   contact:.52,fog:.48,gloss:.55},
-  snow:     {sky:0xdce9ff,ground:0xc9d3e6,hemi:1.22,sun:0xffe6bf,power:2.25,exp:1.06,shade:.95, contact:.5, fog:.42,gloss:.55},
-  dawn:     {sky:0xefdcff,ground:0xa88cae,hemi:1.42,sun:0xffcf9c,power:2.6,exp:1.08,shade:1,   contact:.5, fog:.46,gloss:.72},
-  sunset:   {sky:0xdccbff,ground:0x9d7fae,hemi:1.4, sun:0xffa75a,power:3.05,exp:1.08,shade:1,   contact:.52,fog:.46,gloss:.75},
-  spring:   {sky:0xe4e2ff,ground:0xa392a6,hemi:1.2, sun:0xffe9cf,power:2.5,exp:1.05,shade:1,   contact:.52,fog:.44,gloss:.6},
-  autumn:   {sky:0xdfe2ff,ground:0xa08c92,hemi:1.14,sun:0xffdca6,power:2.65,exp:1.05,shade:1,  contact:.54,fog:.44,gloss:.6},
-  night:    {sky:0xa3b4ec,ground:0x8f7480,hemi:1.08,sun:0xb4caff,power:.8, exp:1.2, shade:.6,  contact:.44,fog:.4,gloss:.42},
-  polar:    {sky:0xa4b6e6,ground:0x868aa8,hemi:1.02,sun:0xbccdff,power:.7, exp:1.16,shade:.55, contact:.42,fog:.36,gloss:.4},
-  rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xe9ecef,power:1.05,exp:1.1,  shade:.38, contact:.64,fog:.3,gloss:.72},
+  day:      {sky:0xdfe8f5,ground:0x8c8880,hemi:.5,sun:0xfff3e2,power:3.5,exp:1.02,shade:1,   contact:.52,fog:.48,gloss:.55},
+  snow:     {sky:0xe2eaf2,ground:0xc4c9ce,hemi:.55,sun:0xffefd8,power:2.5,exp:1.02,shade:.95, contact:.5, fog:.42,gloss:.55},
+  dawn:     {sky:0xe0e0ea,ground:0x8d8684,hemi:.6,sun:0xffd9b4,power:2.9,exp:1.12,shade:1,   contact:.5, fog:.46,gloss:.72},
+  sunset:   {sky:0xd8d6dc,ground:0x8a7a6c,hemi:.6, sun:0xffb673,power:3.6,exp:1.16,shade:1,   contact:.52,fog:.46,gloss:.75},
+  spring:   {sky:0xdfe8ee,ground:0x8c8a82,hemi:.5, sun:0xfff0de,power:3.2,exp:1.04,shade:1,   contact:.52,fog:.44,gloss:.6},
+  autumn:   {sky:0xdfe5ea,ground:0x8f867a,hemi:.5, sun:0xffe6c4,power:3.2,exp:1.04,shade:1,  contact:.54,fog:.44,gloss:.6},
+  night:    {sky:0x9aa8c4,ground:0x857668,hemi:.8,sun:0xb4caff,power:.8, exp:1.2, shade:.6,  contact:.44,fog:.4,gloss:.42},
+  polar:    {sky:0xa2adc4,ground:0x8a8a90,hemi:.82,sun:0xbccdff,power:.7, exp:1.16,shade:.55, contact:.42,fog:.36,gloss:.4},
+  rain:     {sky:0xd2d6da,ground:0x74767a,hemi:.75,sun:0xeceeef,power:1.0,exp:1.08,  shade:.38, contact:.64,fog:.3,gloss:.72},
   rainnight:{sky:0x9dadd8,ground:0x84767e,hemi:1.12,sun:0xa9bdec,power:.6, exp:1.18,shade:.4,  contact:.5, fog:.32}
 };
 // Цвет: киношная кривая ACES гасит насыщенность, поэтому возвращаем её здесь же.
@@ -42,8 +45,7 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   `vec3 CustomToneMapping( vec3 color ) {
     vec3 c = ACESFilmicToneMapping( color );
     float l = dot( c, vec3( .2126, .7152, .0722 ) );
-    c = max( mix( vec3( l ), c, 1.12 + .2 * smoothstep( .02, .3, l ) ), 0. );
-    c *= mix( vec3( 1.03, .955, 1.13 ), vec3( 1.035, 1.006, .955 ), smoothstep( .02, .5, l ) );   // тени сиреневые, свет тёплый — как на концептах
+    c = max( mix( vec3( l ), c, 1.04 ), 0. );                             // цвет как на фотографии, без подкраски теней
     return saturate( c );
   }`);
 // Фонари светят по-настоящему: один «источник» в шейдере считает сразу два бесконечных ряда опор.
@@ -209,7 +211,7 @@ function landmarksAt(ctx, base, x0, gold, night, windows) {
   }
   ctx.fillStyle = fill;
 }
-const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' || mode === 'dawn' ? 0x5b4a86 : mode === 'snow' ? 0x7d8ea3 : mode === 'spring' ? 0x7480a4 : mode === 'autumn' ? 0x76708c : 0x5a76a0;
+const cityTint = mode => /night|polar/.test(mode) ? 0x060a18 : mode === 'sunset' ? 0x5c5650 : mode === 'dawn' ? 0x5d6472 : mode === 'snow' ? 0x7d8ea3 : mode === 'spring' || mode === 'autumn' ? 0x6d7a86 : 0x5a76a0;
 function paintSkyline(ctx, mode) {
   const night = mode === 'night' || mode === 'polar' || mode === 'rainnight';
   const wet = mode === 'rain' || mode === 'rainnight';
@@ -239,7 +241,7 @@ function paintSkyline(ctx, mode) {
   ctx.fillStyle = haze; ctx.fillRect(0, base - 16, W, 17);
 }
 
-function makeSky(scene) {
+function makeSky(scene,onSky) {
   const canvas=document.createElement('canvas');
   canvas.width=W; canvas.height=H;
   const ctx=canvas.getContext('2d');
@@ -261,12 +263,15 @@ function makeSky(scene) {
   const lc=layer.getContext('2d'), pixels=lc.createImageData(1024,192);
   let previous='';
   let current=null;
+  const shots={};
   // Сборка неба из готового слоя облаков: дёшево, вызывается и при смене силуэта.
   function compose(mode) {
     const colors=palettes[mode];
     const gradient=ctx.createLinearGradient(0,0,0,horizon);
     [0,0.52,0.79,0.95,1].forEach((p,i)=>gradient.addColorStop(p,colors[i]));
     ctx.fillStyle=gradient; ctx.fillRect(0,0,W,H);
+    const shot=shots[mode];
+    if(shot){ ctx.drawImage(shot,0,0,W,H); paintSkyline(ctx,mode); texture.needsUpdate=true; onSky?.(canvas,mode); return; }
     const dusk=mode==='sunset', warm=dusk||mode==='dawn';
     const x=W*(dusk?0.789:0.711), y=horizon-(dusk?36:62);
     if(warm) {
@@ -279,13 +284,16 @@ function makeSky(scene) {
     ctx.drawImage(layer,0,horizon-384,W,384);
     paintSkyline(ctx,mode);
     texture.needsUpdate=true;
+    onSky?.(canvas,mode);
   }
   repaint=()=>{ if(current) compose(current); };
+  const want=(mode)=>{ if(PHOTO[mode]&&!shots[mode])skyPhoto(PHOTO[mode]).then(im=>{ if(!im)return; shots[mode]=im; if(current===mode)compose(mode); }); };
   return function paint(mode,winter) {
     const key=mode+String(winter);
     if(previous===key) return;
     previous=key;
     current=mode;
+    want(mode);
     const dusk=mode==='sunset', warm=dusk||mode==='dawn';
     const dark=mode==='night'||mode==='polar'||mode==='rainnight';
     const wet=mode==='rain'||mode==='rainnight';
@@ -348,7 +356,20 @@ function makeContacts(scene) {
 }
 
 export function createLighting(scene,sun,hemi,renderer,range) {
-  const paint=makeSky(scene), contacts=makeContacts(scene), backdrop=createBackdrop(scene);
+  // Небо освещает всё вокруг: из него собирается карта окружения для бликов и мягкого света
+  const pmrem=new THREE.PMREMGenerator(renderer), eq=document.createElement('canvas'); eq.width=256; eq.height=128;
+  const ex=eq.getContext('2d'), eqTex=new THREE.CanvasTexture(eq); eqTex.colorSpace=THREE.SRGBColorSpace; eqTex.mapping=THREE.EquirectangularReflectionMapping;
+  let envMap=null;
+  function light(canvas,mode) {
+    ex.fillStyle=palettes[mode][0]; ex.fillRect(0,0,256,14);
+    ex.drawImage(canvas,0,0,W,horizon,0,13,256,52);
+    const g=ex.createLinearGradient(0,64,0,128); g.addColorStop(0,palettes[mode][3]); g.addColorStop(.14,/night|polar/.test(mode)?'#1b1b1e':mode==='snow'?'#a9aeb3':'#6c6a66'); g.addColorStop(1,/night|polar/.test(mode)?'#141416':mode==='snow'?'#8f9499':'#4b4a48');
+    ex.fillStyle=g; ex.fillRect(0,64,256,64);
+    eqTex.needsUpdate=true;
+    const next=pmrem.fromEquirectangular(eqTex); scene.environment=next.texture; envMap?.dispose(); envMap=next;
+    scene.environmentIntensity=/night|polar/.test(mode)?1.3:mode==='sunset'||mode==='dawn'?1.25:1.05;
+  }
+  const paint=makeSky(scene,light), contacts=makeContacts(scene), backdrop=createBackdrop(scene);
   towerAhead=backdrop.tower;
   const direction=new THREE.Vector3();
   scene.fog=new THREE.Fog(0xe4f2fc,range*0.45,range);

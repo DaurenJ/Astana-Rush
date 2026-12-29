@@ -1,0 +1,94 @@
+<!doctype html><meta charset=utf8><body style="margin:0"><script type=importmap>{"imports":{"three":"./game/lib/three.module.min.js","three/addons/":"./game/lib/jsm/"}}</script>
+<script type=module>
+import * as T from 'three';
+import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';import {MeshoptSimplifier} from 'three/addons/libs/meshopt_simplifier.module.js';import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+await MeshoptSimplifier.ready;
+const MAP={Pelvis:'Hips',Spine:'Spine',Spine1:'Spine1',Spine2:'Spine2',Neck:'Neck',Head:'Head'};
+for(const [s,S] of [['L','Left'],['R','Right']])Object.assign(MAP,{[s+'_Clavicle']:S+'Shoulder',[s+'_UpperArm']:S+'Arm',[s+'_Forearm']:S+'ForeArm',[s+'_Hand']:S+'Hand',[s+'_Thigh']:S+'UpLeg',[s+'_Calf']:S+'Leg',[s+'_Foot']:S+'Foot',[s+'_Toe0']:S+'ToeBase'});
+const PAR={Hips:null,Spine:'Hips',Spine1:'Spine',Spine2:'Spine1',Neck:'Spine2',Head:'Neck'};
+for(const S of ['Left','Right'])Object.assign(PAR,{[S+'Shoulder']:'Spine2',[S+'Arm']:S+'Shoulder',[S+'ForeArm']:S+'Arm',[S+'Hand']:S+'ForeArm',[S+'UpLeg']:'Hips',[S+'Leg']:S+'UpLeg',[S+'Foot']:S+'Leg',[S+'ToeBase']:S+'Foot'});
+const ld=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const hg=await ld.loadAsync('./game/assets/hero.glb');hg.scene.updateMatrixWorld(true);
+// поза привязки героя
+const H={};hg.scene.traverse(b=>{if(b.isBone){const k=b.name.replace(/^mixamorig\d*/,'');H[k]??={p:b.getWorldPosition(new T.Vector3()),q:b.getWorldQuaternion(new T.Quaternion())}}});
+window.H=H;
+const img=async(u,w,h)=>{const r=await fetch(u);const i=await createImageBitmap(await r.blob());return i};
+window.convert=async(o)=>{
+  const g=await new FBXLoader().loadAsync(o.fbx);g.updateMatrixWorld(true);
+  let mesh;g.traverse(x=>{if(x.isSkinnedMesh&&(!mesh||x.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=x});
+  const B={};g.traverse(b=>{if(b.isBone){const k=b.name.replace(/^Bip\d+_?/,'');B[k]??=b}});
+  const world=b=>b.getWorldPosition(new T.Vector3());
+  const turn=(b,q)=>{const pw=b.parent.getWorldQuaternion(new T.Quaternion()),bw=b.getWorldQuaternion(new T.Quaternion());b.quaternion.copy(pw.invert().multiply(q).multiply(bw));b.updateMatrixWorld(true)};
+  const point=(b,c,from,to)=>{const d=world(B[c]).sub(world(B[b])).normalize(),t=H[to].p.clone().sub(H[from].p).normalize();turn(B[b],new T.Quaternion().setFromUnitVectors(d,t))};
+  for(const [s,S] of [['L','Left'],['R','Right']]){
+    point(s+'_UpperArm',s+'_Forearm',S+'Arm',S+'ForeArm');point(s+'_Forearm',s+'_Hand',S+'ForeArm',S+'Hand');
+    if(H[S+'HandMiddle1'])point(s+'_Hand',s+'_Finger2',S+'Hand',S+'HandMiddle1');
+    point(s+'_Thigh',s+'_Calf',S+'UpLeg',S+'Leg');point(s+'_Calf',s+'_Foot',S+'Leg',S+'Foot');point(s+'_Foot',s+'_Toe0',S+'Foot',S+'ToeBase');
+    // чуть согнутые пальцы
+    const ax=new T.Vector3(0,0,s==='L'?-1:1);
+    for(const f of [1,2,3,4])for(const j of ['','1','2']){const b=B[s+'_Finger'+f+j];if(b)turn(b,new T.Quaternion().setFromAxisAngle(ax,.32))}
+  }
+  // вершины в новой позе
+  const geo=mesh.geometry,n=geo.attributes.position.count,P=new Float32Array(n*3),N=new Float32Array(n*3),v=new T.Vector3(),SI=geo.attributes.skinIndex,SW=geo.attributes.skinWeight;
+  mesh.skeleton.update();const bm=mesh.skeleton.bones.map((b,i)=>new T.Matrix4().multiplyMatrices(b.matrixWorld,mesh.skeleton.boneInverses[i]));
+  const names=Object.keys(PAR),idx=b=>{for(let x=b;x;x=x.parent){const k=MAP[x.name.replace(/^Bip\d+_?/,'')];if(k)return names.indexOf(k)}return 0};
+  const to=mesh.skeleton.bones.map(idx),I=new Uint16Array(n*4),W=new Float32Array(n*4),m=new T.Matrix4(),nm=new T.Matrix3();
+  for(let i=0;i<n;i++){
+    const e=new Array(16).fill(0),acc={};let sum=0;
+    for(let k=0;k<4;k++){const w=SW.getComponent(i,k);if(!w)continue;const b=SI.getComponent(i,k);sum+=w;for(let j=0;j<16;j++)e[j]+=bm[b].elements[j]*w;acc[to[b]]=(acc[to[b]]||0)+w}
+    m.fromArray(e.map(x=>x/sum));m.elements[15]=1;m.multiply(mesh.bindMatrix);
+    v.fromBufferAttribute(geo.attributes.position,i).applyMatrix4(m).multiplyScalar(.01).toArray(P,i*3);
+    nm.getNormalMatrix(m);v.fromBufferAttribute(geo.attributes.normal,i).applyMatrix3(nm).normalize().toArray(N,i*3);
+    Object.entries(acc).sort((a,b)=>b[1]-a[1]).slice(0,4).forEach(([b,w],k)=>{I[i*4+k]=+b;W[i*4+k]=w/sum});
+  }
+  // материалы: атлас тело | лицо | волосы
+  const mats=[].concat(mesh.material),uv=geo.attributes.uv,U=new Float32Array(n*2),S=o.size,cells=[[0,0],[1,0],[0,1]];
+  const kind=m=>/opacity/.test(m.name)?2:/head/.test(m.name)?1:0;
+  const fold=x=>{x=x-Math.floor(x);return Math.min(.998,Math.max(.002,x))};
+  for(const gr of geo.groups){const c=cells[kind(mats[gr.materialIndex])];for(let i=gr.start;i<gr.start+gr.count;i++){U[i*2]=(c[0]+fold(uv.getX(i)))/2;U[i*2+1]=(c[1]+(1-fold(uv.getY(i))))/2}}
+  let out=new T.BufferGeometry();out.setAttribute('position',new T.BufferAttribute(P,3));out.setAttribute('normal',new T.BufferAttribute(N,3));out.setAttribute('uv',new T.BufferAttribute(U,2));out.setAttribute('skinIndex',new T.BufferAttribute(I,4));out.setAttribute('skinWeight',new T.BufferAttribute(W,4));
+  out=mergeVertices(out,1e-4);
+  const tri=out.index.count/3;
+  if(o.tris&&tri>o.tris){
+    // упрощаем с учётом швов развёртки
+    const ind=new Uint32Array(out.index.array),pos=out.attributes.position.array;
+    const [r,err]=MeshoptSimplifier.simplify(ind,pos,3,o.tris*3,.03);
+    out.setIndex(new T.BufferAttribute(r,1));
+    const used=new Map(),ni=[];for(const x of r){if(!used.has(x))used.set(x,used.size);ni.push(used.get(x))}
+    const g2=new T.BufferGeometry();for(const k in out.attributes){const a=out.attributes[k],A=new a.array.constructor(used.size*a.itemSize);for(const [f,t] of used)for(let j=0;j<a.itemSize;j++)A[t*a.itemSize+j]=a.array[f*a.itemSize+j];g2.setAttribute(k,new T.BufferAttribute(A,a.itemSize))}
+    g2.setIndex(ni);out=g2;
+  }
+  // скелет: места суставов человека, оси героя
+  const bones={},wp={};for(const [r,k] of Object.entries(MAP))wp[k]=world(B[r]).multiplyScalar(.01);
+  const list=names.map(k=>{const b=new T.Bone();b.name=(o.prefix||'mixamorig')+k;bones[k]=b;const p=PAR[k];
+    if(p){bones[p].add(b);const iq=H[p].q.clone().invert();b.quaternion.copy(iq).multiply(H[k].q);b.position.copy(wp[k]).sub(wp[p]).applyQuaternion(iq)}else{b.quaternion.copy(H[k].q);b.position.copy(wp[k])}return b});
+  const tex=async(u,cs)=>{const c=document.createElement('canvas');c.width=c.height=S*2;const x=c.getContext('2d');for(let i=0;i<3;i++)if(u[i]){const im=await img(u[i]);x.drawImage(im,cells[i][0]*S,cells[i][1]*S,S,S)}const t=new T.CanvasTexture(c);t.flipY=false;if(cs)t.colorSpace=T.SRGBColorSpace;t.userData.mimeType='image/webp';return t};
+  const mat=new T.MeshStandardMaterial({map:await tex(o.color,true),roughness:.82,metalness:0,alphaTest:.45,side:T.DoubleSide});
+  if(o.normal)mat.normalMap=await tex(o.normal,false);
+  const root=new T.Group();root.name=o.name;root.add(list[0]);root.updateMatrixWorld(true);const skel=new T.Skeleton(list);
+  const add=(g,m,name)=>{const sk=new T.SkinnedMesh(g,m);sk.name=name;root.add(sk);sk.bind(skel)};
+  if(!o.split)add(out,mat,o.name);
+  else{
+    const cv=mat.map.image,px=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data,at=(u,v)=>{const i=(Math.min(cv.height-1,v*cv.height|0)*cv.width+Math.min(cv.width-1,u*cv.width|0))*4;return [px[i],px[i+1],px[i+2]]};
+    const A=out.attributes,ix=out.index.array,parts={Body:[],Sweater:[],Pants:[],Shoes:[]};
+    const hand=names.indexOf('LeftHand'),hand2=names.indexOf('RightHand');
+    for(let i=0;i<ix.length;i+=3){const t=[ix[i],ix[i+1],ix[i+2]],av=(a,k)=>(a.getComponent(t[0],k)+a.getComponent(t[1],k)+a.getComponent(t[2],k))/3;const u=av(A.uv,0),v_=av(A.uv,1),x=Math.abs(av(A.position,0)),y=av(A.position,1);
+      let k='Body';if(u<.5&&v_<.5){const c=at(u,v_),b=A.skinIndex.getX(t[0]);
+        if(b===hand||b===hand2&&x>.6)k=x>.6&&!(c[0]>c[1]*1.9)?'Body':'Sweater';else if(y<.115)k='Shoes';else if(y<.8)k='Pants';else if(y>1.02)k='Sweater';else k=c[0]>c[1]*1.5?'Sweater':'Pants'}
+      parts[k].push(...t)}
+    // ткань без цвета: складки, швы и полосы остаются, цвет задаёт гардероб
+    const gray=(mean)=>{const c=document.createElement('canvas');c.width=c.height=cv.width/2;const x=c.getContext('2d');x.drawImage(cv,0,0,cv.width/2,cv.height/2,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height),q=d.data;for(let i=0;i<q.length;i+=4){const l=.3*q[i]+.59*q[i+1]+.11*q[i+2];q[i]=q[i+1]=q[i+2]=Math.min(255,l/mean*150);q[i+3]=255}x.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.flipY=false;t.colorSpace=T.SRGBColorSpace;return t};
+    const mean=list_=>{let s_=0,n_=0;for(let i=0;i<list_.length;i+=3){const c=at(A.uv.getX(list_[i]),A.uv.getY(list_[i]));s_+=.3*c[0]+.59*c[1]+.11*c[2];n_++}return s_/n_};
+    for(const [k,l] of Object.entries(parts)){const map=new Map(),ni=l.map(x=>{if(!map.has(x))map.set(x,map.size);return map.get(x)}),g2=new T.BufferGeometry();
+      for(const a in A){const s0=A[a],B2=new s0.array.constructor(map.size*s0.itemSize);for(const [f,t] of map)for(let j=0;j<s0.itemSize;j++)B2[t*s0.itemSize+j]=s0.array[f*s0.itemSize+j];if(a==='uv'&&k!=='Body')for(let j=0;j<B2.length;j++)B2[j]*=2;g2.setAttribute(a,new T.BufferAttribute(B2,s0.itemSize))}
+      g2.setIndex(ni);let m=mat;if(k!=='Body'){m=new T.MeshStandardMaterial({map:gray(mean(l)),roughness:.86,name:'cloth_'+k});if(o.normal){const c=document.createElement('canvas');c.width=c.height=S;const im=await img(o.normal[0]);c.getContext('2d').drawImage(im,0,0,S,S);const t=new T.CanvasTexture(c);t.flipY=false;m.normalMap=t}}
+      add(g2,m,'Real_'+k);console.log(k,ni.length/3)}
+  }
+  window.last=root;
+  const buf=await new GLTFExporter().parseAsync(root,{binary:true,onlyVisible:false});
+  let s='';const u8=new Uint8Array(buf);for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode(...u8.subarray(i,i+32768));
+  return {b64:btoa(s),tri,after:out.index.count/3,verts:out.attributes.position.count,h:new T.Box3().setFromBufferAttribute(out.attributes.position).max.y};
+};
+window.ok=1;
+</script>

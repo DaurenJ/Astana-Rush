@@ -54,7 +54,12 @@ function glossShader(shader) {
   Object.assign(shader.uniforms, skyReflection);
   shader.vertexShader='varying vec3 vCar;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCar=position;');
   shader.fragmentShader = 'varying vec3 vCar; uniform vec3 uEnvTop, uEnvHorizon, uEnvGround; uniform float uEnvStrength;\n' +
-    shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      // стёкла — тёмные и гладкие, лак — полуглянец: в них отражается фото неба
+      { vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b));
+        float pane = step(mx,.075) * step(c0.r*1.25,c0.b) * smoothstep(.86,.95,vCar.y);
+        roughnessFactor = mix(max(.2, roughnessFactor*.55), .04, pane);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.006,.008,.010), pane); }`).replace('#include <opaque_fragment>', `
       {
         vec3 viewDir = normalize(vViewPosition);
         vec3 ref = inverseTransformDirection(reflect(-viewDir, normal), viewMatrix);
@@ -62,27 +67,12 @@ function glossShader(shader) {
         vec3 sky = mix(uEnvHorizon, uEnvTop, smoothstep(0.02, 0.7, ref.y));
         vec3 env = mix(uEnvGround, sky, smoothstep(-0.03, 0.03, ref.y));
         float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-        float k = uEnvStrength * (0.05 + 0.95 * fres) * smoothstep(0.003, 0.03, lum);
+        float k = .45 * uEnvStrength * (0.03 + 0.7 * fres) * smoothstep(0.003, 0.03, lum);
         outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
-        // кузов: низ уходит в сиреневую тень, плечевая линия ловит тёплый горизонт
-        vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b));
-        outgoingLight *= mix(vec3(.74,.68,.86), vec3(1.05,1.02,.98), smoothstep(.15,.95,vCar.y));
-        float line = smoothstep(-.02,.05,ref.y) * (1. - smoothstep(.07,.24,ref.y));
-        outgoingLight += uEnvHorizon * line * .2 * uEnvStrength * smoothstep(.01,.05,lum);
-        // стёкла: градиент неба и мазки закатных облаков
-        float glass = step(mx,.075) * step(c0.r*1.25,c0.b) * smoothstep(.86,.95,vCar.y);
-        if (glass > 0.) {
-          float h = ref.y;
-          vec3 gl = mix(vec3(.010,.015,.045), vec3(.045,.075,.17), smoothstep(-.1,.8,h)) + uEnvTop*.05;
-          float wave = (vCar.y-1.)*1.7 + .13*vCar.x + .05*sin(vCar.x*7.+vCar.z*3.) + h*.35;
-          float cloud = smoothstep(.30,.36,wave)*(1.-smoothstep(.40,.50,wave)) + .6*smoothstep(.60,.64,wave)*(1.-smoothstep(.67,.74,wave));
-          gl += uEnvHorizon * (cloud * .13 + fres * .4);
-          outgoingLight = mix(outgoingLight, gl, glass*.94);
-        }
       }
       #include <opaque_fragment>`);
 }
-const glossKey = () => 'skyGloss5';
+const glossKey = () => 'skyGloss6';
 // Тот же блеск для кузовов из props.js (автобусы, грузовики, спецтехника).
 export function skyGloss(material) {
   if (!material?.isMeshStandardMaterial || material.transparent) return material;

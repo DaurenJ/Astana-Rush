@@ -4,7 +4,7 @@ import { lang } from './i18n.js';
 // столкновения, сбор монет. Положение вдоль дороги — «s» в метрах от старта
 // (как пройденная дистанция игрока). Ближний край препятствия — s, дальний — s + len.
 import * as THREE from 'three';
-import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost } from './config.js';
+import { CFG, laneX, avenue, BAY, bayOffset, latePressure, lateSpeedBoost, ONCOMING } from './config.js';
 import { bake, disposeGeometries } from './bake.js';
 import { makeFleetCar, nextCar } from './fleet.js';
 import { roll } from './vehicleFx.js';
@@ -27,8 +27,8 @@ const pick = (weights) => {
 // Живой старт: первая машина уже через 2 секунды, первые 300 м ряды чаще и полнее,
 // дальше поток чуть спокойнее, но плотнее прежнего. Проходы и проверки безопасности те же.
 const FIRST_ROW = 28;
-const lively = s => 1 - .4 * THREE.MathUtils.smoothstep(s, 300, 700);
-export const difficulty = s => THREE.MathUtils.smoothstep(s, 140, 4600);
+const lively = s => 1 - .4 * THREE.MathUtils.smoothstep(s, 300, 700) + .4 * THREE.MathUtils.smoothstep(s, 1500, 5000);   // передышка после старта, дальше снова гуще
+export const difficulty = s => THREE.MathUtils.smoothstep(s, 140, 3600);
 export const speedAt = (s) => CFG.speedStart + (CFG.speedMax - CFG.speedStart) * (1 - Math.exp(-s / CFG.speedRamp)) + lateSpeedBoost(s);
 
 const BLOCKERS = { car: 3, bus: 2 };
@@ -309,7 +309,7 @@ export function createTrack(scene) {
     const o=addObstacle(type,lane,start,k>0?k*pace:0,false,model);
     o.k=k;o.lateTraffic=true;
     if(k>0){
-      if(meet>=10000){o.lateOncoming=true;o.meet=meet;}
+      if(meet>=ONCOMING){o.lateOncoming=true;o.meet=meet;}
       // Existing guide/roof coins must not lead straight through the new car.
       dropCoins(lane,meet-2,start+o.p.len+3);
       // On the classic main carriageway the events/roadworks use reservations.
@@ -326,7 +326,7 @@ export function createTrack(scene) {
     // перед аркой встречных нет: они проехали бы сквозь препятствия под сводом
     const gate=front && avenue.classic ? gateBetween(meet-5,meet+140) : null;
     if(gate!==null && gate>lastGate)front=false;
-    if(front && meet>=10000 && type==='bus')type='car';
+    if(front && meet>=ONCOMING && type==='bus')type='car';
     // гармошка — навстречу где угодно, попутно только на проспекте: там ряд ждёт, пока она проедет
     const model=type==='car'?nextCar():type==='bus'&&(front||avenue.classic)&&Math.random()<(avenue.classic?.5:.3)?'bendy':null;
     const fast=isCobalt(model), heavy=type==='bus';
@@ -390,7 +390,7 @@ export function createTrack(scene) {
     if(lane<0)return 1;
     // One of the two normally forward lanes changes direction on long runs.
     // The segment changes naturally, but only if the corridor is clear.
-    return s>=10000&&lane===Math.floor((s-10000)/900)%2 ? 1:-1;
+    return s>=ONCOMING&&lane===Math.floor((s-ONCOMING)/900)%2 ? 1:-1;
   }
 
   // монеты в полосе, по которой проедет машина, убираем
@@ -686,7 +686,7 @@ export function createTrack(scene) {
     const first=obstacles.length,open=nextGuide(0,1),blocked=1-open;
     if(taxiReserved(blocked,s)||isReserved(blocked,s)){
       // A weaving taxi or rare pickup already uses this corridor.
-    }else if(s>=10000){
+    }else if(s>=ONCOMING){
       if(!movingVehicle('car',blocked,s,d,true,pace))lateVehicle('cones',blocked,s,d,0,pace);
     }else if(blocked===0 || Math.random()<.84+.16*traffic){
       movingVehicle('car',blocked,s,d,blocked===0,pace);
@@ -796,7 +796,7 @@ export function createTrack(scene) {
     for(let i=first;i<obstacles.length;i++){
       const car=obstacles[i];
       const source=car.lane<0 ? -3-car.lane : 1-car.lane;
-      if(s>=10000 && (car.lateOncoming || Math.sign(wideFlow(source,s))!==Math.sign(car.k)))continue;
+      if(s>=ONCOMING && (car.lateOncoming || Math.sign(wideFlow(source,s))!==Math.sign(car.k)))continue;
       planMerge(car,d,s,source);
     }
     tailgate(first,d,pace);
@@ -965,14 +965,14 @@ export function createTrack(scene) {
       // встреча всегда ровно на этом ряду, даже если игрок ускорился или притормозил.
       const moving = s>=55 && (t==='car'||t==='bus');
       if(moving){
-        const front=Math.random()<(s>=10000?.88:.62+.12*k);
+        const front=Math.random()<(s>=ONCOMING?.88:.62+.12*k);
         const o=movingVehicle(t,lane,s,d,front,speed) ||
           (!front?movingVehicle(t,lane,s,d,true,speed):null);
         if(!o || o.k>0)continue;
         dropCoins(lane,o.s-1,s+o.p.len);
         if (t === 'car' && Math.random() < 0.3) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
       } else {
-        if((s>=10000||protectedMotion()) && !lateCorridorClear(lane,s,0,PROPS[t].len,d,speed))continue;
+        if((s>=ONCOMING||protectedMotion()) && !lateCorridorClear(lane,s,0,PROPS[t].len,d,speed))continue;
         addObstacle(t, lane, s);
         // монеты на крыше — повод запрыгнуть
         if (t === 'car' && Math.random() < 0.45) for (let u = 0.7; u < 4.2; u += 1.1) addCoin(lane, s + u, 2.35);
@@ -1032,9 +1032,9 @@ export function createTrack(scene) {
       const first=obstacles.length;
       for(let lane=-6;lane<=-4;lane++){
         if(lane===farOpen || Math.random()<Math.max(.015,.03-.07*traffic-.04*late))continue;
-        const car=movingVehicle('car',lane,s,d,s>=10000,pace);
+        const car=movingVehicle('car',lane,s,d,s>=ONCOMING,pace);
         if(!car)continue;
-        if(s<10000 && isCobalt(car.obj.userData.model))
+        if(s<ONCOMING && isCobalt(car.obj.userData.model))
           planMerge(car,d,s,lane===-5?farOpen===-6?-6:-4:-5);
         if(lane===-6)outside=true;
       }

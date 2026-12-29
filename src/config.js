@@ -18,7 +18,7 @@ export const CFG = {
   // бег: скорость плавно растёт от speedStart к speedMax
   speedStart: 12,          // м/с на старте
   speedMax: 24,            // м/с — предел
-  speedRamp: 3900,         // за сколько метров набирается ~2/3 прироста
+  speedRamp: 2900,         // за сколько метров набирается ~2/3 прироста
 
   // движения
   laneTime: 0.145,          // за сколько секунд перебегает на соседнюю полосу
@@ -55,14 +55,18 @@ export const CFG = {
   edgeGrace: 0.10,        // допуск после схода с крыши
 };
 
-// Late-game marathon: nothing changes before 6 km. Difficulty grows until
-// 12 km, then stays bounded so the route never becomes unplayable.
+// Сложность растёт постепенно: первые 700 м — знакомство, к 8 км — предел.
+// Предел прежний (раньше его достигали к 12 км), поэтому выход из ряда остаётся всегда.
+export const HARD_FROM=700, HARD_FULL=8000;
 export function latePressure(d){
-  return d<6000?0:.35+.65*Math.min(1,(d-6000)/6000);
+  return Math.max(0,Math.min(1,(d-HARD_FROM)/(HARD_FULL-HARD_FROM)));
 }
-export const hardStage=d=>d<6000?0:d<9000?1:d<12000?2:3;
+// ступени, о которых игра сообщает игроку
+export const HARD_STAGES=[1500,3000,5000,8000];
+export const hardStage=d=>HARD_STAGES.filter(s=>d>=s).length;
+export const ONCOMING=7000;                 // отсюда навстречу едет почти каждая машина
 export const lateSpeedBoost=d=>{
-  const u=Math.max(0,Math.min(1,(d-6000)/6000));
+  const u=Math.max(0,Math.min(1,(d-3500)/5000));
   return 3.5*u*u*(3-2*u);
 };
 export const guardRecoveryTime=(base,d)=>base+Math.round(18*latePressure(d));

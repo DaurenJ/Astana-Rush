@@ -1,6 +1,6 @@
 // Astana Rush — этап 1: дорога, персонаж, бег, полосы, прыжок, подкат, камера.
 import * as THREE from 'three';
-import { CFG, avenue, laneX, bayOffset, hardStage, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
+import { CFG, avenue, laneX, bayOffset, hardStage, latePressure, ONCOMING, guardRecoveryTime, mistakePenalty, coinTimeAt } from './config.js';
 import { createInput } from './input.js';
 import { createCoinFly, countUp, confetti } from './juice.js';
 import { updateActors } from './lod.js';
@@ -784,7 +784,7 @@ function advanceRace(ahead,onWalk){
 }
 function deliverySeconds(d){
   const travel=CFG.deliveryEvery/speedAt(d+CFG.deliveryEvery/2);
-  return Math.min(CFG.deliveryTime,Math.round(.8*travel));
+  return Math.min(CFG.deliveryTime,Math.round((.8-.12*latePressure(d))*travel));
 }
 function updateDelivery(dt) {
   const d = player.st.distance, s = deliveryS(dv.k), ahead = s - d;
@@ -1803,12 +1803,13 @@ function step(real) {
     audio.delivery();runFx.celebrate?.(player.st);
   }
   if(state==='run'){
-    if(player.st.distance>=10000&&!announcedOncoming){
-      announcedOncoming=true;warn(t('⚠️ 10 км · Встречный поток!'));
+    if(player.st.distance>=ONCOMING&&!announcedOncoming){
+      announcedOncoming=true;warn(t('⚠️ 7 км · Встречный поток!'));
     }
     const stage=hardStage(player.st.distance);
     if(stage>announcedHardStage){
       announcedHardStage=stage;
+      showBonus(t('🔥 Темп растёт! Уровень {0}',stage+1));
     }
   }
   sounds(dt, wasAir);

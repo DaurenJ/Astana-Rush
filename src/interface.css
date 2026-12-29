@@ -282,3 +282,40 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 #game #over .shareRow :is(#oShare,#oChallenge) {width:100%;min-width:0;margin:0;min-height:52px;padding:4px 6px;line-height:1.15}
 #game #over #oChallenge {border:0;border-radius:14px;background:#d63a35;color:#fff;font:inherit;font-size:var(--body);font-weight:850;cursor:pointer}
 #game #over #oChallenge .l2 {opacity:.95}
+
+/* ---------- три карточки сверху (лист 13): пауза и заказ · таймер · путь и деньги ---------- */
+#game #runBar {
+  left:8px;right:8px;min-height:0;padding:0;gap:8px;overflow:visible;background:none;border:0;box-shadow:none;
+  grid-template-columns:44px minmax(0,1fr) auto minmax(0,.62fr) minmax(0,.62fr);
+  grid-template-rows:27px 25px;column-gap:0;row-gap:0;
+}
+#game #runBar::before,#game #runBar::after {content:"";grid-row:1/3;align-self:stretch;background:#101f33e0;border-radius:11px;box-shadow:0 3px 10px #0a122640}
+#game #runBar::before {grid-column:1/3;margin-right:7px}
+#game #runBar::after {grid-column:4/6;margin-left:7px}
+#game #runBar > * {z-index:1}
+#game #runBar #pauseBtn {grid-area:1/1/3/2;width:44px;height:52px;background:none;color:#fff;border-radius:11px}
+#game #runBar .orderBox {grid-area:1/2/3/3;min-width:0;display:flex;align-items:center;gap:6px;margin-right:11px;padding-left:8px;border-left:1px solid #ffffff4a;height:32px;align-self:center}
+#game #runBar .parcel {width:25px;height:25px;flex:none}
+#game #runBar #order {margin:0;text-align:left;white-space:normal;color:#fff;font-size:clamp(10.5px,3.1cqw,14px);font-weight:750;line-height:1.14;overflow-wrap:anywhere;max-height:2.4em;overflow:hidden}
+#game #runBar #timer {
+  grid-area:1/3/3/4;display:grid;place-items:center;min-width:clamp(84px,25cqw,124px);padding:0 8px 2px;border-radius:11px;
+  background:#101f33e0;box-shadow:0 3px 10px #0a122640;color:#7df5c1;font-style:italic;font-weight:900;font-size:clamp(25px,8cqw,38px);line-height:1;letter-spacing:.01em
+}
+#game #runBar #timer.low {background:#5b1420ea;color:#ffb0a2}
+#game #runBar .distance {grid-area:1/4/2/6;display:flex;align-items:baseline;justify-content:flex-end;gap:7px;padding:4px 10px 0 15px;min-width:0}
+#game #runBar #dist {font-style:italic;font-weight:850;font-size:clamp(14px,4.5cqw,21px);line-height:1.1}
+#game #runBar .bestLine {order:-1;margin:0;font-size:clamp(9px,2.6cqw,11.5px);opacity:.92;min-width:0;overflow:hidden}
+#game #runBar #earnBox {grid-area:2/4/3/6;padding:0 10px 3px 15px;align-self:center}
+#game #runBar .coin {order:2;width:auto;height:auto;background:none;border:0;box-shadow:none;color:#ffd34e;font-size:clamp(14px,4.3cqw,20px);font-weight:850;font-style:normal}
+#game #runBar #earn {font-style:italic;color:#fff;font-size:clamp(14px,4.4cqw,21px);line-height:1.1}
+#game #runBar #clockRail {left:calc(50% - 42px);right:auto;width:84px;bottom:5px;border-radius:3px;overflow:hidden;height:3px}
+@container (max-width:355px) {
+  #game #runBar .bestLine svg {display:none}
+  #game #runBar .parcel {width:20px;height:20px}
+  #runBar #earn::after {content:""} #runBar .coin {display:inline}
+}
+/* кнопки в духе листа 13: тёплая жёлтая и глубокая бирюзовая с нижней гранью */
+#game :is(#start,#resume,#again) {background:linear-gradient(#ffd23c,#ffb70f);color:#0c3f4a;font-style:italic;font-weight:900;border-radius:999px;box-shadow:inset 0 2px #fff0a8,0 4px #c77d0b,0 10px 22px #0a122655}
+#game :is(#menu,#over) .menuBtns button {background:linear-gradient(#0d7f86,#0a6470);border:1px solid #7fe3df55;box-shadow:inset 0 1px #ffffff40,0 3px #063f4a}
+#game #menu .stats {background:#101f33e0;border-color:#ffffff30}
+#game #dvHint,#game #bonus {background:#101f33ee}

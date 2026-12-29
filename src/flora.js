@@ -160,7 +160,7 @@ export function setFloraSeason(season) {
 // Опавшие листья осенью и лепестки весной: один слой поверх дороги и тротуара.
 function petals() {
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), r = rng(23);
-  for (let i = 0; i < 230; i++) { const k = 205 + r() * 50 | 0; g.fillStyle = `rgb(255,${k - 14},${k})`; g.beginPath(); g.ellipse(8 + r() * 496, 8 + r() * 496, 3.4 + r() * 2.4, 2.2 + r(), r() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 230; i++) { const k = 205 + r() * 50 | 0; g.fillStyle = `rgb(255,${k - 14},${k})`; g.beginPath(); g.ellipse(8 + r() * 496, 8 + r() * 496, 2.5 + r() * 1.6, 1.6 + r() * .7, r() * 3, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 export function groundLitter() {

@@ -13,6 +13,7 @@ import { NAURYZ, makeKozhePickup, makeKazanPickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
+import { makeNoteStack, makeLetterTile, suitcaseBody } from './goods.js';
 import { makeAsykPickup, makeAsykRing } from './asyk.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
 
@@ -39,68 +40,13 @@ const WALK_OBST = { stand: 0.8, planter: 0.6, bench: 0.8, hatch: 0.7, scaffold: 
 // Одинаковое написание в обоих языках. Индекс нужен и для повторных букв.
 // Слово по буквам — на языке игрока: иностранцу кириллица ничего не скажет.
 const WORDS=lang==='en' ? ['TAXI','PIZZA','ROBOT','METRO','SPORT','LEMON','MUSIC','BREAD','MOVIE','BANANA'] : ['ТОРТ','ТАКСИ','БАНАН','КИНО','РОБОТ','ПИЦЦА','СПОРТ','МЕТРО','МУЗЕЙ','ЛИМОН'];
-function makeToken(note){
-  const canvas=document.createElement('canvas');
-  canvas.width=note?384:192;canvas.height=192;
-  const ctx=canvas.getContext('2d'),map=new THREE.CanvasTexture(canvas);
-  map.colorSpace=THREE.SRGBColorSpace;
-  const root=new THREE.Group();
-  const face=new THREE.Mesh(new THREE.PlaneGeometry(note?1.42:1.08,note ? .71:1.08),
-    new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.25,side:THREE.DoubleSide}));
-  root.add(face);
-  root.userData.spin=face;
-  root.userData.print=value=>{
-    const c=ctx;
-    c.clearRect(0,0,canvas.width,192);
-    c.textAlign='center';c.textBaseline='middle';
-    if(note){
-      const color=value===500?'#234e9e':value===1000?'#9e4322':'#007565';
-      c.fillStyle='#fff4c9';c.fillRect(0,0,384,192);
-      c.fillStyle=color;c.fillRect(7,7,370,178);
-      c.strokeStyle='#f7e6a5';c.lineWidth=3;c.strokeRect(15,15,354,162);
-      c.fillStyle='#ffffff3d';
-      for(let i=0;i<22;i++){
-        c.beginPath();c.arc(94,93,14+i*2.6,0,Math.PI*2);c.lineWidth=1;c.strokeStyle='#ffffff4d';c.stroke();
-      }
-      c.fillStyle='#ffd768';c.beginPath();c.arc(86,66,26,0,Math.PI*2);c.fill();
-      c.beginPath();c.moveTo(50,85);c.quadraticCurveTo(86,105,68,149);
-      c.lineTo(104,149);c.quadraticCurveTo(86,105,122,85);c.closePath();c.fill();
-      c.font='bold 21px sans-serif';c.fillText('ҚАЗАҚСТАН',245,42);
-      c.fillStyle='#fff';c.font='900 61px sans-serif';c.fillText(value+' ₸',244,100,227);
-      c.font='bold 18px sans-serif';c.fillText('ASTANA RUSH',245,154);
-    }else{
-      for(const [r,color] of [[94,'#092641'],[87,'#f6fffb'],[80,'#27edcf'],[68,'#104368']]){
-        c.beginPath();c.arc(96,96,r,0,Math.PI*2);c.fillStyle=color;c.fill();
-      }
-      c.fillStyle='#fff';c.font='900 106px sans-serif';c.fillText(value,96,101);
-    }
-    map.needsUpdate=true;
-  };
-  return root;
-}
+const makeToken=note=>note?makeNoteStack():makeLetterTile();
 
 // A rare lightweight 3D pickup, stored in the same pool as other bonuses.
 function makeSuitcase(){
   const root=new THREE.Group(),spin=new THREE.Group(),lid=new THREE.Group();
   root.add(spin);spin.add(lid);lid.position.set(0,.38,-.37);
-  const shell=new THREE.MeshStandardMaterial({color:0x182e3c,roughness:.56,metalness:.18});
-  const metal=new THREE.MeshStandardMaterial({color:0xe6b34d,roughness:.4,metalness:.5});
-  const cash=new THREE.MeshStandardMaterial({color:0x56bd84,roughness:.8,emissive:0x103525});
-  const strap=new THREE.MeshStandardMaterial({color:0xf6e6b9,roughness:.83});
-  const box=(parent,w,h,l,x,y,z,mat)=>{
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
-  };
-  box(spin,1.37,.38,.77,0,.19,0,shell);
-  box(lid,1.37,.12,.77,0,.06,.37,shell);
-  for(const x of [-.51,.51]){
-    box(spin,.11,.42,.79,x,.21,0,metal);
-    box(lid,.11,.14,.79,x,.06,.37,metal);
-  }
-  box(spin,.36,.1,.09,0,.19,.46,metal);
-  for(const x of [-.39,0,.39]){
-    box(spin,.31,.15,.52,x,.41,0,cash);
-    box(spin,.095,.16,.53,x,.41,0,strap);
-  }
+  suitcaseBody(spin,lid);
   const halo=new THREE.Mesh(new THREE.RingGeometry(.77,.88,24),new THREE.MeshBasicMaterial({color:0xffd65b,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));
   halo.rotation.x=-Math.PI/2;halo.position.y=.065;halo.visible=false;root.add(halo);
   root.userData.spin=spin;root.userData.lid=lid;root.userData.halo=halo;

@@ -1,6 +1,7 @@
 // NOMAD ENERGY / ҚЫМЫЗ — предметы высокого прыжка, общий эффект вокруг курьера.
 // Здесь только вид: предмет на дороге, «выпил» банку, электрические искры вокруг героя,
 // вспышка при подборе и молния при высоком прыжке. Сама механика — в player.js (st.energy) и main.js.
+import { makeCan, makeKumysBowl } from './goods.js';
 import * as THREE from 'three';
 import { frame } from './extrasState.js';
 
@@ -83,8 +84,8 @@ const CYAN = 0x4fe3ff, GOLD = 0xffd23f;
 export function makeEnergyPickup() {
   const g = new THREE.Group(), spin = new THREE.Group();
   const halo = new THREE.Sprite(add(glowTex, CYAN, 0.55)); halo.scale.setScalar(2.1);
-  const can = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(), transparent: true, alphaTest: 0.05 }));
-  can.scale.set(1.08, 1.3, 1);
+  const can = makeCan();
+  can.scale.setScalar(1.25); can.rotation.z = -.16;
   spin.add(halo, can);
   g.add(spin);
   g.userData.spin = spin;
@@ -95,8 +96,8 @@ export function makeEnergyPickup() {
 export function makeKumysPickup() {
   const g = new THREE.Group(), spin = new THREE.Group();
   const halo = new THREE.Sprite(add(glowTex, GOLD, .48)); halo.scale.setScalar(2.0);
-  const cup = new THREE.Sprite(new THREE.SpriteMaterial({map:kumysTex(),transparent:true,alphaTest:.05}));
-  cup.scale.set(1.65,1.65,1);
+  const cup = makeKumysBowl();
+  cup.scale.setScalar(1.3); cup.position.y = -.25; cup.rotation.x = .34;
   spin.add(halo,cup);g.add(spin);g.userData.spin=spin;
   return g;
 }

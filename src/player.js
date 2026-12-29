@@ -523,6 +523,8 @@ export function createPlayer(scene) {
   };
   const footBefore=new THREE.Quaternion(), footDelta=new THREE.Quaternion();
   const ankle=new THREE.Vector3();
+  // crouch 0…1 — пригибается к рулю: спина ложится, колени сгибаются, голова смотрит вперёд
+  let duck = 0;
   function ridePose(hero, w, crouch) {
     const r = hero.rig;
     if (!r) return;
@@ -531,8 +533,9 @@ export function createPlayer(scene) {
     const toW = (p) => root.localToWorld(new THREE.Vector3(...p));
     const axisX = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
     // корпус вперёд к рулю (при подкате — ниже)
-    applyWorld(r.Spine, new THREE.Quaternion().setFromAxisAngle(axisX, -(crouch ? 0.42 : 0.28)), w);
-    applyWorld(r.Spine1, new THREE.Quaternion().setFromAxisAngle(axisX, -0.08), w);
+    applyWorld(r.Spine, new THREE.Quaternion().setFromAxisAngle(axisX, -(.28 + (st.cycling ? .5 : .4) * crouch)), w);
+    applyWorld(r.Spine1, new THREE.Quaternion().setFromAxisAngle(axisX, -(.08 + (st.cycling ? .3 : .16) * crouch)), w);
+    if (hero.head && crouch > .01) applyWorld([hero.head], new THREE.Quaternion().setFromAxisAngle(axisX, (st.cycling ? .62 : .42) * crouch), w);
     // руки на руль: локти вниз и в стороны
     twoBone(r.LeftArm, r.LeftForeArm, r.LeftHand, leftGrip.getWorldPosition(handL), toW([-1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
     twoBone(r.RightArm, r.RightForeArm, r.RightHand, rightGrip.getWorldPosition(handR), toW([1.2, 0.3, 0.6]).sub(toW([0, 1.2, 0])), w);
@@ -1063,9 +1066,10 @@ export function createPlayer(scene) {
     hero.ride += ((riding ? 1 : 0) - hero.ride) * Math.min(1, dt * 10);
     if (hero.ride > 0.01) {
       h.rotation.x=0;
-      h.position.z=st.cycling ? hero.ride*.095 : 0;
-      h.position.y=hero.ride*(st.cycling ? -.035 : st.slideT>0 ? -.12 : .08);
-      ridePose(hero, hero.ride, st.slideT > 0);
+      duck += ((st.slideT > .12 && !st.air ? 1 : 0) - duck) * (1 - Math.exp(-dt * 13));   // плавно вниз и плавно обратно
+      h.position.z=hero.ride*(st.cycling ? .095 + .09 * duck : .13 * duck);
+      h.position.y=hero.ride*(st.cycling ? -.035 - .03 * duck : .08 - .25 * duck);
+      ridePose(hero, hero.ride, duck);
     }else h.position.z = hero.actions.slide ? 0 : st.wSlide * 0.3;
     followMotion(dt,speed);
     contactPose(h);

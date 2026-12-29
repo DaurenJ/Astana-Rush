@@ -24,6 +24,9 @@ export function addMeshyPerson(name, gltf) {
   const h = box.max.y - box.min.y;
   const walk = gltf.animations[0];
   if(!walk) return false;
+  // взрослые пропорции: у исходных моделей кукольно крупная голова
+  const headBone=gltf.scene.getObjectByName('mixamorigHead');
+  if(headBone)headBone.scale.multiplyScalar(name==='m_azhe' ? .88 : .82);
   Q[name] = { scene: gltf.scene, clips: { Walk: walk, Walk_Carry: walk, Idle: walk, SitDown: walk }, k: 1.74 / (h || 1.74), y0: -box.min.y, meshy: true };
   for (const k of MESHY_PEOPLE[name] || []) (M_KIND[k] ||= []).push(name);
   return true;
@@ -65,7 +68,7 @@ const SELLER_KEEP = { Shirt: 0xe8e8e6, Pants: 0x7d7c5e };
 const dyes = {
   man: [[24,99,99],[127,54,40]],
   youth: [[185,78,21],[65,54,157],[32,52,93],[52,52,58],[126,34,44]],
-  woman: [[59,106,121],[140,61,79],[80,69,145],[36,114,105],[36,53,91],[60,62,68]],
+  woman: [[176,120,66],[150,70,86],[168,132,190],[30,122,126],[36,53,91],[60,62,68]],
   // пальто әже: бордовое, тёмно-зелёное, коричневое, тёмно-синее (платок не трогаем)
   elder: [[78,30,40],[34,58,48],[96,66,46],[34,42,72]],
 };
@@ -397,7 +400,7 @@ function makeQ(kind, anim, t) {
   root.scale.setScalar(kk);
   if(pupil(kind)){
     const head=root.getObjectByName('mixamorigHead');
-    if(head)head.scale.multiplyScalar(1.075);
+    if(head)head.scale.multiplyScalar(1.12);
   }
   root.position.y = q.y0 * kk;
   const mixer = new THREE.AnimationMixer(root);

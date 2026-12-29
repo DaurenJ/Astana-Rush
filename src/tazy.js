@@ -105,14 +105,14 @@ export function createTazy(scene) {
     if (s.hidden) { s.hidden = 0; s.z = 2.2; }
     // сторона, где впереди свободно: машина в соседней полосе — перебегает или прячется за курьером
     const wide = x => avenue.classic || avenue.wide ? x : Math.max(laneX(-1) - .6, Math.min(laneX(2) + .6, x));
-    const busy = (x) => { for (const o of p.obstacles) { const r = o.s - p.d, v = p.speed * (1 + (o.k || 0)); if (r + o.p.len > -1.2 && r < Math.max(4, v * .55) && o.p.y0 < 1 && o.p.y1 > 1.2 && Math.abs(o.x - x) < o.p.w / 2 + .32) return true; } return false; };
-    let want = wide(p.x + s.side * 1.12), back = .15;
-    if (p.running && busy(want)) { const other = wide(p.x - s.side * 1.12); if (!busy(other)) { s.side *= -1; want = other; } else { want = p.x + s.side * .25; back = 1.55; } }
+    const busy = (x) => { for (const o of p.obstacles) { const r = o.s - p.d, v = p.speed * (1 + (o.k || 0)); if (r + o.p.len > -1.2 && r < Math.max(4, v * .55) && o.p.y0 < 1 && o.p.y1 > 1.2 && Math.abs(o.x - x) < o.p.w / 2 + .15) return true; } return false; };
+    let want = wide(p.x + s.side * 1.2), back = .15;
+    if (p.running && busy(want)) { const other = wide(p.x - s.side * 1.2); if (!busy(other)) { s.side *= -1; want = other; } else { want = p.x + s.side * .78; back = .75; } }
     s.x += THREE.MathUtils.clamp(want - s.x, -7 * dt, 7 * dt); s.z += (back - s.z) * (1 - Math.exp(-dt * 5));
     // земля под лапами: бордюр, крыши и невысокие препятствия — прыжок с запасом
     let floor = s.x > laneX(1) + 1.3 || avenue.yard && s.x < laneX(0) - 1.3 ? .15 : 0;
-    if (p.ground > .5 && Math.abs(s.x - p.x) < 1.5) floor = Math.max(floor, Math.abs(s.x - p.x) < .7 ? p.ground : 0);
-    for (const o of p.obstacles) { const r = o.s - (p.d - s.z); if (o.p.y0 > 1 || r > p.speed * .2 + .5 || r + o.p.len < -.35 || Math.abs(o.x - s.x) > o.p.w / 2 + .2) continue; floor = Math.max(floor, o.p.top ? Math.max(...o.p.top.map(q => q[2])) : Math.min(1.2, o.p.y1 + .06)); }
+    if (p.ground > .5 && Math.abs(s.x - p.x) < 1.5) floor = Math.max(floor, Math.abs(s.x - p.x) < 1 ? p.ground : 0);
+    for (const o of p.obstacles) { const r = o.s - (p.d - s.z); if (o.p.y0 > 1 || r > p.speed * .2 + .5 || r + o.p.len < -.35 || Math.abs(o.x - s.x) > o.p.w / 2 + .1) continue; const t = o.p.top ? Math.max(...o.p.top.map(q => q[2])) : Math.min(1.2, o.p.y1 + .06); if (t > 1.3 && p.ground < t - .6) continue; floor = Math.max(floor, t); }
     if (s.y < floor) { s.y = Math.min(floor, s.y + Math.max(4, (floor - s.y) * 12) * dt); s.vy = 0; } else if (s.y > floor) { s.vy -= 22 * dt; s.y = Math.max(floor, s.y + s.vy * dt); if (s.y === floor) s.vy = 0; }
     s.gait += ((p.running ? 1 : 0) - s.gait) * (1 - Math.exp(-dt * 6));
     s.phase = (s.phase + dt * s.gait * Math.min(3.1, 1.5 + p.speed * .055)) % 1;

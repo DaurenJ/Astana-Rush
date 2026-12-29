@@ -51,7 +51,14 @@ export const swatch = (o) => [o.sweater ?? 0x1b9fd6, o.pants ?? 0x2d3a4f, o.shoe
 function makeHat(kind, color, metal, furColor = 0x8c6a4c) {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ color, roughness: metal ? 0.3 : 0.75, metalness: metal ? 0.8 : 0 });
-  if (kind === 'hood') {
+  if (kind === 'helmet') {
+    // мотошлем: гладкая скорлупа, прозрачный визор, тёмный кант
+    m.roughness=.28;
+    const shell=new THREE.Mesh(new THREE.SphereGeometry(.142,24,16,0,Math.PI*2,0,Math.PI*.66),m);shell.scale.set(.96,1.02,1.12);shell.position.set(0,-.03,-.004);
+    const edge=new THREE.Mesh(new THREE.TorusGeometry(.122,.011,6,28),new THREE.MeshStandardMaterial({color:0x1c1a24,roughness:.7}));edge.rotation.x=Math.PI/2;edge.scale.y=1.12;edge.position.set(0,-.097,-.004);
+    const visor=new THREE.Mesh(new THREE.SphereGeometry(.15,20,8,Math.PI*.18,Math.PI*.64,Math.PI*.33,Math.PI*.24),new THREE.MeshStandardMaterial({color:0x2a3a55,roughness:.12,metalness:.3,transparent:true,opacity:.6,side:THREE.DoubleSide}));visor.scale.set(.96,1.02,1.12);visor.position.set(0,-.03,0);
+    g.add(shell,edge,visor);
+  } else if (kind === 'hood') {
     // Open towards +Z (the face), with a rounded shoulder flap and a short peak.
     m.side=THREE.DoubleSide;m.roughness=.42;
     const shell=new THREE.Mesh(new THREE.SphereGeometry(1,20,12,2.35,Math.PI*2-1.56,0,2.28),m);

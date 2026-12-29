@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { avenue, laneX } from './config.js';
-import { dressCourier, makeBag, BAGS } from './courier.js';
+import { dressCourier, makeBag, RIVAL_BAG } from './courier.js';
 import { prepareOutfits, applyOutfit } from './outfits.js';
 import { skipHiddenTransforms } from './perf.js';
 
-const LOOK = { id:'rival', sweater:0x24262e, collar:0xff3b30, pants:0x3a3f4b, shoes:0xff3b30, hat:'cap', hatColor:0xff3b30 };
+const LOOK = { id:'rival', sweater:0xd3262b, collar:0xa81a20, pants:0x34333f, shoes:0xf4ece0, hat:'helmet', hatColor:0xd3262b };
 const BEHIND = 10, WINDUP = .62, WAIT = 9, SIDE = 1.3, AHEAD = .9, HIT_Y = .9;
 export const SAFE_TIME = 1;                       // столько секунд бега новая полоса должна быть свободна
 
@@ -55,7 +55,7 @@ export function createBully(scene) {
     const dress = dressCourier(model);
     if (dress) {                                     // сумка другого сервиса — красная
       dress.bag.removeFromParent();
-      const bag = makeBag(BAGS[1]);
+      const bag = makeBag(RIVAL_BAG);
       bag.scale.setScalar(dress.scale);
       bag.position.set(0, .02 * dress.scale, -.2 * dress.scale);
       bag.rotation.y = Math.PI;

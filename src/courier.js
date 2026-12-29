@@ -48,6 +48,7 @@ function bagTexture(front, pal) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
   const g = c.getContext('2d');
+  if(pal.arrow){arrows(g,front);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return texCache[key]=tex}
   if(pal.tower){symbol(g,front);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return texCache[key]=tex}
   g.fillStyle = pal.bag;
   g.fillRect(0, 0, 512, 512);
@@ -328,6 +329,16 @@ export function courierPack(){
   root.userData.courierBag=true;
   root.add(fresh);
   return root;
+}
+// Сумка соперника: красная, с белыми стрелками
+export const RIVAL_BAG={bag:'#c4232a',gold:'#ffffff',text:'#ffffff',arrow:true};
+function arrows(g,front){
+  const bg=g.createLinearGradient(0,0,0,512);bg.addColorStop(0,'#a51b22');bg.addColorStop(.25,'#d8323a');bg.addColorStop(1,'#981820');
+  g.fillStyle=bg;g.fillRect(0,0,512,512);g.fillStyle='#17141f';g.fillRect(0,0,512,20);
+  for(const x of [42,424]){g.fillRect(x,430,46,82);g.fillStyle='#d9c4c6';g.fillRect(x,454,46,10);g.fillStyle='#17141f'}
+  if(!front){g.fillStyle='#f0dfe0';g.fillRect(0,376,512,14);return}
+  g.strokeStyle='#fff';g.lineWidth=44;g.lineJoin='miter';
+  for(const x of [150,262]){g.beginPath();g.moveTo(x,160);g.lineTo(x+92,252);g.lineTo(x,344);g.stroke()}
 }
 function symbol(g,front){
   const bg=g.createLinearGradient(0,0,0,512);

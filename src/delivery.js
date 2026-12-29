@@ -7,7 +7,8 @@ import { CFG, avenue, laneX as centerX } from './config.js';
 import { bake } from './bake.js';
 import { createVenues } from './venues.js';
 export { setKioskModel } from './venues.js';
-import { makeTakeaway, makeSnack, makeBag, BAGS } from './courier.js';
+import { makeTakeaway, makeSnack, makeBag, BAGS, RIVAL_BAG } from './courier.js';
+import { slab } from './goods.js';
 import { makePed } from './people.js';
 import { createParcelLocker } from './parcelLocker.js';
 
@@ -82,8 +83,8 @@ function signTexture(color) {
 
 // Соперник движется рядом с игровой полосой и не участвует в столкновениях.
 function makeRival(){
-  const g=new THREE.Group(),dark=mat(0x202534),red=mat(0xe13a28),metal=mat(0x93aabd);
-  const light=mat(0xfff5ce),jacket=mat(0x482578),pants=mat(0x243244);
+  const g=new THREE.Group(),dark=mat(0x202534),red=mat(0xd02a2c),metal=mat(0x93aabd);
+  const light=mat(0xfff5ce),jacket=mat(0xc4232a),pants=mat(0x34333f);
   function oval(m,x,y,z,w,h,d){
     const o=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),m);
     o.position.set(x,y,z);o.scale.set(w,h,d);g.add(o);return o;
@@ -128,7 +129,7 @@ function makeRival(){
   oval(red,0,1.53,-.074,.193,.217,.207);
   oval(dark,0,1.526,-.164,.197,.127,.167);
   oval(light,0,1.54,-.056,.042,.214,.2);
-  const bag=makeBag(BAGS[3]);
+  const bag=makeBag(RIVAL_BAG);
   bag.position.set(0,1.091,.328);bag.rotation.x=-.14;g.add(bag);
   const rack=new THREE.Mesh(new THREE.BoxGeometry(.43,.043,.394),dark);
   rack.position.set(0,.78,.748);g.add(rack);
@@ -139,39 +140,45 @@ function makeRival(){
 
 export function makeRover(){
   const g=new THREE.Group(),wheels=[];
-  const shell=mat(0xf6f7ed),dark=mat(0x152635),aqua=mat(0x00b7c1),gold=mat(0xffb72a);
-  const led=new THREE.MeshStandardMaterial({color:0x46ffff,emissive:0x1ac9e6});
+  // лист 09: белый скруглённый корпус, тёмный «визор» с глазами, оранжевые полосы, лидар и флажок
+  const shell=mat(0xf4f0f2),dark=mat(0x23232e),aqua=mat(0x15a3ad),orange=mat(0xff7a1f),grey=mat(0x4a4a58);
+  const led=new THREE.MeshStandardMaterial({color:0x9ff4ff,emissive:0x35dcf2,emissiveIntensity:1.3});
+  const tail=new THREE.MeshStandardMaterial({color:0xff4a3a,emissive:0xff1c10,emissiveIntensity:1});
   function box(m,x,y,z,w,h,d,parent=g){
     const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
     o.position.set(x,y,z);parent.add(o);return o;
   }
-  box(dark,0,.211,0,.51,.155,.798);
-  box(aqua,0,.31,0,.637,.126,.871);
+  // корпус лежит вдоль Z: скруглённый контур сбоку, фаски по краям
+  function hull(m,w,h,l,x,y,z,r,b,parent=g){const o=new THREE.Mesh(slab(l,h,w,r,b),m);o.rotation.y=Math.PI/2;o.position.set(x,y,z);parent.add(o);return o;}
+  hull(dark,.56,.17,.86,0,.23,0,.06,.02);
+  hull(shell,.66,.34,.90,0,.47,0,.1,.05);
   for(const s of [-1,1]){
-    box(shell,s*.299,.5,0,.061,.36,.842);
-    box(shell,0,.5,s*.408,.591,.36,.068);
-    box(dark,0,.539,s*.446,.49,.169,.023);
-    for(const x of [-.106,.106])box(led,x,.548,s*.46,.045,.078,.012);
+    const front=s<0;
+    hull(dark,.52,.19,.05,0,.52,s*.45,.02,.012);
+    for(const x of [-.13,.13])box(front?led:tail,x,.53,s*.482,front?.09:.17,front?.035:.03,.012);
+    for(const x of [-.24,.24])box(led,x,.315,s*.452,.1,.03,.02);
+    // косые полосы на борту
+    for(let i=0;i<4;i++){const o=box(orange,s*.333,.44,.02+i*.085,.008,.19,.038);o.rotation.x=.5;}
     for(const z of [-.308,0,.308]){
       const wheel=new THREE.Group();
-      wheel.position.set(s*.318,.136,z);
-      for(const [r,w,m] of [[.136,.087,dark],[.083,.093,shell],[.052,.096,aqua]]){
-        const disk=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,16),m);
+      wheel.position.set(s*.33,.136,z);
+      for(const [r,w,m] of [[.136,.11,dark],[.088,.118,orange],[.074,.124,grey],[.03,.13,dark]]){
+        const disk=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,18),m);
         disk.rotation.z=Math.PI/2;wheel.add(disk);
       }
-      box(dark,s*.05,0,0,.012,.02,.095,wheel);
+      for(let k=0;k<9;k++){const lug=box(dark,0,Math.cos(k/9*6.283)*.136,Math.sin(k/9*6.283)*.136,.105,.022,.03,wheel);lug.rotation.x=k/9*6.283;}
       bake(wheel,{collapse:true});wheel.userData.keep=true;g.add(wheel);wheels.push(wheel);
     }
   }
-  // Мачта с флажком заметна над припаркованными автомобилями.
-  box(dark,-.315,1.017,.368,.022,1.016,.022);
-  box(gold,-.226,1.416,.368,.204,.127,.016);
-  box(led,-.315,1.535,.368,.048,.046,.048);
+  // мачта с флажком заметна над припаркованными автомобилями
+  box(dark,-.27,1.05,.36,.016,.95,.016);
+  const flag=new THREE.Shape();flag.moveTo(0,0);flag.lineTo(.3,-.09);flag.lineTo(0,-.19);flag.closePath();
+  const cloth=new THREE.Mesh(new THREE.ExtrudeGeometry(flag,{depth:.012,bevelEnabled:false}),orange);cloth.position.set(-.265,1.52,.354);g.add(cloth);
   const lid=new THREE.Group();
-  lid.position.set(0,.689,-.44);
-  box(aqua,0,0,.44,.672,.061,.888,lid);
-  box(shell,0,.039,.44,.617,.027,.81,lid);
-  box(dark,0,.067,.72,.17,.024,.042,lid);
+  lid.position.set(0,.66,-.44);
+  hull(shell,.67,.075,.90,0,.02,.44,.035,.03,lid);
+  box(grey,0,.062,.72,.17,.014,.042,lid);
+  for(const [r,h,y,m] of [[.075,.05,.085,grey],[.07,.035,.127,led],[.078,.022,.155,shell]]){const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,18),m);o.position.set(0,y,.2);lid.add(o);}
   bake(lid,{collapse:true});lid.userData.keep=true;g.add(lid);
   bake(g,{collapse:true});
   g.userData={wheels,lid};

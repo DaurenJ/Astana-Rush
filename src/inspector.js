@@ -69,6 +69,11 @@ function uniform(model,head) {
   const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
   const patch=new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0x898989});
   part(vest,new THREE.PlaneGeometry(.217,.055),patch,0,1.163,.187);
+  { const back=part(vest,new THREE.PlaneGeometry(.27,.07),patch,0,1.33,-.152);back.rotation.y=Math.PI; }
+  // рация на плече и витой провод к поясу
+  box(vest,.05,.085,.045,dark,.125,1.40,-.105);
+  { const pts=[];for(let i=0;i<=40;i++){const u=i/40;pts.push(new THREE.Vector3(.13+.035*u+.008*Math.sin(i*2.2),1.36-u*.36,-.135-.02*Math.sin(u*3)+.008*Math.cos(i*2.2)));}
+    vest.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),60,.006,5),dark)); }
   mount(vest,chest);
 }
 
@@ -94,6 +99,18 @@ function makeBaton(hand){
   return grip;
 }
 
+// Форма по листу 04: жилет перекрашен в тёмно-синюю куртку, светоотражающие полосы остаются.
+function navyKit(m) {
+  if (!m.map?.image || m.userData.navy) return;
+  try {
+    const src = m.map.image, c = document.createElement('canvas'), S = c.width = c.height = Math.min(1024, src.width); const g = c.getContext('2d'); g.drawImage(src, 0, 0, S, S);
+    const im = g.getImageData(0, 0, S, S), a = im.data;
+    for (let i = 0; i < a.length; i += 4) { const r = a[i], G = a[i + 1], b = a[i + 2]; if (G > 70 && G > b * 1.45 && r > b * 1.25 && G > r * .86) { const k = (r + G) / 330; a[i] = 34 * k; a[i + 1] = 44 * k; a[i + 2] = 78 * k; } }
+    g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = m.map.colorSpace; t.flipY = m.map.flipY; t.wrapS = m.map.wrapS; t.wrapT = m.map.wrapT; t.anisotropy = 4; m.map = t; m.userData.navy = true;
+  } catch { /* чтение текстуры недоступно — остаётся исходный жилет */ }
+}
+
 function dressInspector(model, meshy = false) {
   let head = null, hand = null;
   model.traverse((o) => {
@@ -110,6 +127,7 @@ function dressInspector(model, meshy = false) {
       return c;
     });
     if (o.material.length === 1) o.material = o.material[0];
+    if (meshy) for (const m of [].concat(o.material)) navyKit(m);
     if (/Hair/.test(o.name)) o.visible = false;      // под фуражкой
   });
   model.updateMatrixWorld(true);

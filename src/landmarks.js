@@ -1403,6 +1403,19 @@ export function createLandmarks(scene) {
     for (let i = firstAt(lo + QUIZ_AHEAD); i < plan.length && plan[i].s <= hi + QUIZ_AHEAD; i++) if (plan[i].quiz) return plan[i].quiz;
     return null;
   }
+  // вокзал у железнодорожного переезда: уже стоит перед ним или ставим сами, если рядом пусто
+  const STATIONS = [nurlyZhol, oldStation];
+  function stationBefore(S, lo, hi) { ensure(S); return plan.some((it) => STATIONS.includes(it.make) && it.s < S - lo && it.s > S - hi && it.s + (objs.get(it.make)?.to ?? 30) < S - 13); }
+  function addStation(S, from) {
+    ensure(S + 300);
+    const make = districtAt(S) === 'right' ? oldStation : nurlyZhol, o = objs.get(make); if (!o) return false;
+    const s = S - 16 - o.to;
+    if (s + o.from < from || plan.some((it) => it.make === make && Math.abs(it.s - s) < 520)) return false;
+    if (plan.some((it) => { const b = objs.get(it.make); return it.river ? Math.abs(it.s - s) < 190 : Math.abs(it.s - s) < 40 || (it.side > 0 || !it.side || it.quiz) && it.s + (b?.from ?? -40) < s + o.to + 14 && it.s + (b?.to ?? 40) > s + o.from - 14; })) return false;
+    if (lrtAt(s) || turnNear(s, 130)) return false;
+    plan.push({ ...place(make), s, side: 1, district: districtAt(S) }); plan.sort((a, b) => a.s - b.s);
+    return true;
+  }
   // свободное место для арки: не под эстакадой, не у реки и не вплотную к зданиям
   function planGate(from, bridgeS, first) {
     const spots = [];
@@ -1798,7 +1811,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { stationBefore, addStation, update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     // один недостроенный город за вызов; false — все готовы
     buildAhead() {
       for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }

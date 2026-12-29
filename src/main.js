@@ -9,6 +9,7 @@ import { tally } from './tally.js';
 import { createPlayer } from './player.js';
 import { loadFleet } from './fleet.js';
 import { createVehicleFx } from './vehicleFx.js';
+import { createRailway } from './railway.js';
 import { createCorner } from './districts.js';
 import { createWorld } from './world.js';
 import { createTrack, speedAt } from './track.js';
@@ -231,7 +232,7 @@ function deliveryNear(s, before, after) {
 }
 // у прилавков справа не ставим деревья, остановки и фонари (столб прошёл бы сквозь павильон)
 const nearShop = (s) => deliveryNear(s, 9, 9);
-let turns = null, eventsRef = null;
+let turns = null, eventsRef = null, railway = null;
 const clearZones = (side, s, kind, footprint) =>
   (kind==='median' && (landmarks.lrtAt(s) || landmarks.lrtAt(s-25)))
   || (kind==='stroll' && (deliveryNear(s,12,16) || eventsRef?.clearAt(side,s,'tree')))
@@ -243,7 +244,7 @@ const clearZones = (side, s, kind, footprint) =>
   || Math.abs(s-Math.round((s-60)/CFG.crossEvery)*CFG.crossEvery-60)<13))
   || (avenue.yard && (kind === 'cross' || kind === 'mlamp' || kind === 'stop' || (kind === 'tree' && nearShop(s))))
   || (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree' && nearShop(s)))) || landmarks.clear(side, s, kind, footprint) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
-  || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false)
+  || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false) || !!railway?.clearAt(side, s, kind, footprint)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
@@ -254,7 +255,7 @@ track.setRoofSource(world.roofSource);
 track.setDropSource(landmarks.dropAt);
 track.setToyCheck((s) => events.feastAt(s, 10));
 track.setWinterCheck(() => weather.winter);
-track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
+track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!railway?.near(s, b, a) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
 const player = createPlayer(scene);
 player.setOutfit(outfitById(progress.outfit));   // образ из гардероба (модель — когда загрузится)
 const input = createInput(root, () => startSprint());
@@ -275,7 +276,7 @@ const energyFx = createEnergyFx(scene);   // искры и вспышки NOMAD 
 // астанинские события: ветер с SMS ДЧС, камеры «Сергек», свадебный кортеж, голуби
 let smsTimer = 0;
 const events = createEvents({
-  scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter,
+  scene, track, player, audio, landmarks, deliveryNear: (s, b, a) => deliveryNear(s, b, a) || !!railway?.near(s, b + 30, a + 20), isWinter: () => weather.winter,
   ui: {
     bonus: (t, bad) => showBonus(t, bad), warn,
     baursak: () => collectBaursak(true),
@@ -292,6 +293,14 @@ const events = createEvents({
   },
 });
 eventsRef = events;
+// железнодорожный переезд у вокзала
+railway = createRailway({
+  scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter, isNight: () => weather.night,
+  ui: {
+    tip: (text) => tip('rail', text),
+    passed: (early) => { const sum = early ? 800 : 500; finds += sum; timeLeft += 3; updateEarn(true); audio.coin(8); showBonus(t(early ? '🚂 Успел до шлагбаума! +{0}' : '🚂 Проскочил! +{0}', money(sum)) + ' · +3 ' + t('с')); },
+  },
+});
 lrt.setSegments(landmarks.lrtSegments);
 // погода: примерно каждый третий забег — астанинская зима со снегопадом
 // повороты на перекрёстках
@@ -1195,7 +1204,7 @@ function cityVoices(d) {
 }
 // Во что врезался и как это обойти — одной строкой на экране конца
 const HIT_NAMES = { car: 'машина', police: 'полицейская машина', govcar: 'кортеж', wcar: 'свадебная машина', limo: 'лимузин', bus: 'автобус', truck: 'грузовик', tow: 'эвакуатор', plow: 'снегоуборщик',
-  sweeper: 'уборочная машина', barrier: 'ограждение', cones: 'конусы', boom: 'шлагбаум', gantry: 'дорожный щит', hole: 'яма', trench: 'траншея', walker: 'прохожий', jay: 'пешеход', scooter: 'самокатчик',
+  sweeper: 'уборочная машина', barrier: 'ограждение', cones: 'конусы', boom: 'шлагбаум', railgate: 'шлагбаум', gantry: 'дорожный щит', hole: 'яма', trench: 'траншея', walker: 'прохожий', jay: 'пешеход', scooter: 'самокатчик',
   bench: 'скамейка', planter: 'клумба', flowerbin: 'вазон', stand: 'штендер', hatch: 'люк', scaffold: 'строительные леса', bins: 'мусорные баки', meshbox: 'сетчатый ящик', rover: 'робот' };
 function causeText() {
   if (endReason === 'time') return th('Доставляй заказы: каждый даёт время');
@@ -1426,7 +1435,7 @@ function resetRun() {
   dvHint('');
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   bully.hide(); nextBully = bullyDemo ? 40 : rnd(380, 520); bullyWins = 0;
-  events.reset();
+  events.reset(); railway.reset();
   quiz.reset(); turns.reset(); hud.turnSign.classList.remove('show');
   clearTimeout(smsTimer);
   hud.sms.classList.remove('show');
@@ -1975,7 +1984,7 @@ function step(real) {
   {
     const d = player.st.distance;
     const calm = !blowing && !landmarks.quizBetween(d - 30, d + 200) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !landmarks.quizBetween(d - 30, d + 390) && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !railway.cur && !landmarks.quizBetween(d - 30, d + 390) && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
@@ -1984,6 +1993,7 @@ function step(real) {
       tip('jam',t('Кептеліс! Час пик — беги по крышам 🚗🚗🚗')+' '+route);
     }
   }
+  shake = Math.max(shake, railway.update(dt, { d: player.st.distance, speed, state, busy: events.busy() || !!railUntil || dv.phase !== 'idle' }));
   track.update(dt, player.st.distance, speed, state === 'run', dv.slow, player.st.x,perf.traffic,weather.blizzard);
 
   if(state==='run'){
@@ -2236,7 +2246,7 @@ function prepareStep() {                         // true — можно пока
   const end = now + 24;
   while (more && !late && performance.now() < end) {
     if (prep.stage === 0) { if (!track.warmTraffic()) prep.stage = 1; }
-    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm()) { quizReady = true; quiz.prewarm(); prep.stage = 2; } }
+    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm() && !railway.prewarm()) { quizReady = true; quiz.prewarm(); prep.stage = 2; } }
     else if (prep.stage === 2) { warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock); prep.done++; if (!warmer.load()) prep.stage = 3; }
     // первое обращение к программе ждёт её сборки — ждём здесь, а не посреди забега
     else { const next = renderer.info.programs[prep.ask++]; if (next) next.getUniforms(); else more = false; }
@@ -2288,7 +2298,7 @@ function renderFrame(now) {
   }
   if (ready && state === 'menu') track.warmTraffic();
   // города для загадок достраиваем по одному, пока никто не бежит
-  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 8 === 0 && !landmarks.buildAhead() && !events.prewarm() && !quizReady) {
+  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 8 === 0 && !landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !quizReady) {
     quizReady = true;
     if (state === 'menu') quiz.prewarm();
   }
@@ -2342,7 +2352,7 @@ requestAnimationFrame(frame);
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
   avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
-  tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
+  get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, set guard(v) { guard = v; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)

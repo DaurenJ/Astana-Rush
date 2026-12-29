@@ -390,6 +390,23 @@ export const audio = {
     }
   },
   // ---------- город ----------
+  // железнодорожный переезд: звонок, гудок тепловоза, стук колёс
+  railBell(vol = 1) {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    tone(1180, t, .3, { type: 'sine', vol: .07 * vol, attack: .002 }); tone(2790, t, .16, { type: 'sine', vol: .03 * vol, attack: .002 });
+  },
+  trainHorn() {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    for (const [at, len] of [[0, .5], [.62, .95]]) for (const f of [277, 330, 415]) tone(f, t + at, len, { type: 'sawtooth', vol: .035, attack: .04 });
+  },
+  trainRoll(dur = 3) {
+    if (!ctx || paused || !enabled) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < dur; i++) noise(t + i * .9, 1, { scrape: true, vol: .3, freq: 190, to: 240, q: .8 });
+    for (let i = 0; i < dur / .42; i++) for (const o of [0, .11]) { noise(t + i * .42 + o, .07, { vol: .24, freq: 520, to: 200 }); tone(92, t + i * .42 + o, .06, { vol: .1, to: 60 }); }
+  },
   // светофор для пешеходов: частый писк, пока горит зелёный
   crossing() {
     if (!ctx || paused || !enabled) return;

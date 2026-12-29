@@ -16,6 +16,7 @@ import { createLandmarks, setLandmarkModels, setLandmarksWinter } from './landma
 import { createDelivery, setKioskModel } from './delivery.js';
 import { createInspector } from './inspector.js';
 import { createBully } from './bully.js';
+import { createTazy } from './tazy.js';
 import { createLighting, rimLight } from './lighting.js';
 import { createWeather } from './weather.js';
 import { createLRT } from './lrt.js';
@@ -250,6 +251,7 @@ const input = createInput(root, () => startSprint());
 const delivery = createDelivery(scene);
 const inspector = createInspector(scene);
 const bully = createBully(scene);
+const tazy = createTazy(scene);
 const rail = new THREE.Group();
 skipHiddenTransforms(rail);
 scene.add(rail);
@@ -1505,6 +1507,9 @@ function updateCamera(dt) {
   // тень следует за персонажем
   lighting.follow(player.st.x);
   lighting.scroll(player.st.distance);
+  const ts=player.st;
+  tazy.update(dt,{d:ts.distance,x:ts.x,y:ts.y,ground:ts.ground,speed,running:state==='run'&&speed>2,obstacles:track.obstacles,
+    hide:!!railUntil||railGrace>0||dv.phase==='corner'||(state==='menu'&&!menuK)||(state==='over')});
 }
 
 let last = performance.now(), paused = document.hidden || telegram?.foreground === false, hintShown = true;
@@ -2220,7 +2225,7 @@ requestAnimationFrame(frame);
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
   avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
-  lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
+  tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, set guard(v) { guard = v; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },
   // перенестись на дистанцию d (для проверки достопримечательностей)

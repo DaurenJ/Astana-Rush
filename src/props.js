@@ -2,6 +2,7 @@
 // Позже любую можно заменить на скачанную модель: важно только сохранить
 // габариты из PROPS (по ним считаются столкновения).
 // Машины строятся «мордой» к +Z (на игрока); попутные разворачиваются.
+import { makeGazelle, makeHauler, plowBody } from './trucks.js';
 import { coinGeometry, coinMaterial, makeBaursakBowl } from './goods.js';
 import { trackActor } from './lod.js';
 import * as THREE from 'three';
@@ -112,11 +113,13 @@ function wheels(g, xs, zs, r, y = r) {
 // IVECO (белый с зелёной полосой), Yutong голубой с казахским орнаментом.
 const BUS_ROUTES = [['12', 'EXPO'], ['47', 'ХАН ШАТЫР'], ['51', 'ВОКЗАЛ'], ['503', 'АРНАУ ТК']];
 const LIVERIES = {
-  qaz:   { w: 0.45, body: '#2b2f34', skirt: '#b7bcc2', band: '#14181c', belt: '#1fa64a', roof: '#1fa64a', top: '#eef0f2',
+  city:  { w: 0.55, body: '#f5f1ea', skirt: '#1f8f4d', band: '#1b2233', belt: null, roof: '#f5f1ea', top: '#f5f1ea',
+           brand: 'ASTANA', logo: '', logoCol: '#0d6f7c', front: '#f5f1ea', wave: '#1f8f4d' },
+  qaz:   { w: 0.18, body: '#2b2f34', skirt: '#b7bcc2', band: '#14181c', belt: '#1fa64a', roof: '#1fa64a', top: '#eef0f2',
            brand: 'YUTONG', logo: 'QAZTEHNA', logoCol: '#ffffff', front: '#c4c8cd' },
-  iveco: { w: 0.30, body: '#f3f5f6', skirt: '#f3f5f6', band: '#1a2229', belt: '#22a447', roof: '#22a447', top: '#f3f5f6',
+  iveco: { w: 0.07, body: '#f3f5f6', skirt: '#f3f5f6', band: '#1a2229', belt: '#22a447', roof: '#22a447', top: '#f3f5f6',
            brand: 'IVECO', logo: '', logoCol: '#22a447', front: '#f3f5f6' },
-  blue:  { w: 0.25, body: '#3ba7de', skirt: '#eef3f6', band: '#173049', belt: null, roof: '#3ba7de', top: '#3ba7de',
+  blue:  { w: 0.20, body: '#3ba7de', skirt: '#eef3f6', band: '#173049', belt: null, roof: '#3ba7de', top: '#3ba7de',
            brand: 'YUTONG', logo: 'QAZTEHNA', logoCol: '#ffffff', front: '#eef3f6', ornament: true },
 };
 const BUS_L = 11, BUS_W = 2.5, BUS_Y0 = 0.32, BUS_Y1 = 3.2;   // кузов по высоте
@@ -174,6 +177,13 @@ function busSide(key, frontLeft, doors, logoAt = 3.4) {
       c.fillStyle = L.belt; c.beginPath();
       c.moveTo(X(0), Y(2.92)); c.lineTo(X(3.2), Y(2.92)); c.lineTo(X(1.2), Y(2.6)); c.lineTo(X(0), Y(2.6)); c.fill();
     }
+    if (L.wave) {                                                         // волна и знак «ASTANA» со шпилями
+      c.fillStyle=L.wave;c.beginPath();c.moveTo(X(0),h);c.lineTo(X(0),Y(.86));c.bezierCurveTo(X(2),Y(1.02),X(4),Y(.70),X(6.2),Y(.82));
+      c.bezierCurveTo(X(8),Y(.92),X(9.2),Y(1.2),X(BUS_L),Y(1.14));c.lineTo(X(BUS_L),h);c.fill();
+      c.fillStyle='#0d6f7c';const bx=X(3.4)-62,by=Y(.86);
+      [18,30,46,62,48,32,20].forEach((v,i)=>{c.beginPath();c.moveTo(bx-28+i*8,by);c.lineTo(bx-28+i*8,by-v*.62);c.lineTo(bx-25+i*8,by-v*.62-6);c.lineTo(bx-22+i*8,by-v*.62);c.lineTo(bx-22+i*8,by);c.fill();});
+      c.font='800 31px system-ui,sans-serif';c.textAlign='left';c.textBaseline='alphabetic';c.fillText('ASTANA',bx+34,by-2);
+    }
     if (L.ornament) {                                                     // казахский орнамент: ромбы
       for (let i = 0; i < 9; i++) {
         const m = 4.2 + i * 0.75, yc = 0.75 + (i % 2) * 0.22, r = 0.26 + (i % 3) * 0.05;
@@ -200,7 +210,7 @@ function busSide(key, frontLeft, doors, logoAt = 3.4) {
     // надписи (без зеркалирования)
     c.textBaseline = 'middle';
     if (L.logo) { c.fillStyle = L.logoCol; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText(L.logo, X(logoAt), Y(3.06) + (key === 'blue' ? 0 : 0)); }
-    c.fillStyle = key === 'iveco' ? '#222' : '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
+    c.fillStyle = key === 'iveco' || key==='city' ? '#dfe6ee' : '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
     c.fillText('A ' + (100 + ((Math.random() * 899) | 0)), X(2.3), Y(2.72));
   });
 }
@@ -226,6 +236,7 @@ function busFront(key, route) {
     if (key === 'iveco') { c.fillStyle = L.belt; c.beginPath(); c.moveTo(0, Y(0.98)); c.lineTo(w, Y(0.98)); c.lineTo(w, Y(0.82)); c.quadraticCurveTo(w / 2, Y(0.6), 0, Y(0.82)); c.fill(); }
     if (key === 'qaz') { c.fillStyle = L.belt; c.beginPath(); c.moveTo(w - 30, Y(0.98)); c.lineTo(w - 4, Y(0.98)); c.lineTo(w - 4, Y(0.4)); c.fill(); }
     if (key === 'blue') { c.fillStyle = '#3ba7de'; c.fillRect(0, Y(2.95), 10, Y(0.98) - Y(2.95)); c.fillRect(w - 10, Y(2.95), 10, Y(0.98) - Y(2.95)); }
+    if (L.wave) { c.fillStyle='#10151a';c.beginPath();c.moveTo(10,Y(1));c.quadraticCurveTo(w/2,Y(.62),w-10,Y(1));c.fill();c.fillStyle=L.wave;c.fillRect(0,Y(.62),w,h); }
     c.fillStyle = '#1c1f23'; c.fillRect(64, Y(0.62), w - 128, Y(0.4) - Y(0.62));     // решётка / номер
     c.fillStyle = '#f4f4f4'; c.fillRect(96, Y(0.6), w - 192, Y(0.44) - Y(0.6));
     c.fillStyle = key === 'iveco' ? '#555' : '#e8eaec'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center';
@@ -247,8 +258,14 @@ function busBack(key, route) {
     c.fillStyle = '#ffae22'; c.font = 'bold 20px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(route[0], w / 2, Y(2.71));
     if (L.belt) { c.fillStyle = L.belt; c.fillRect(0, Y(1.22), w, Y(1.02) - Y(1.22)); }
+    if (L.wave) {                                                           // чистый борт с городским знаком
+      c.fillStyle=L.wave;c.beginPath();c.moveTo(0,h);c.lineTo(0,Y(1));c.quadraticCurveTo(w/2,Y(.72),w,Y(1));c.lineTo(w,h);c.fill();
+      c.fillStyle='#0d6f7c';[16,26,40,54,42,28,18].forEach((v,i)=>{const x=w/2-28+i*8,y=Y(1.42);c.beginPath();c.moveTo(x,y);c.lineTo(x,y-v*.6);c.lineTo(x+3,y-v*.6-6);c.lineTo(x+6,y-v*.6);c.lineTo(x+6,y);c.fill();});
+      c.font='800 25px system-ui,sans-serif';c.fillText('ASTANA',w/2,Y(1.27));
+    } else {
     c.fillStyle = '#1c1f23'; c.fillRect(48, Y(1.85), w - 96, Y(1.3) - Y(1.85));        // решётка мотора
     for (let i = 0; i < 6; i++) { c.fillStyle = '#33383e'; c.fillRect(54, Y(1.8) + i * 7, w - 108, 3); }
+    }
     c.fillStyle = '#f4f4f4'; c.fillRect(92, Y(0.66), w - 184, Y(0.5) - Y(0.66));
     c.fillStyle = key === 'iveco' ? '#555' : '#e8eaec'; c.font = 'bold 14px sans-serif';
     c.fillText(L.brand, w / 2, Y(0.95));
@@ -383,10 +400,10 @@ function makeRefuseTruck(S) {
 // Общий кузов высокого фургона. Отдельное оснащение для доставки и скорой.
 function makeHighVan(S,delivery=false){
   const g=new THREE.Group();
-  const paint=delivery?mat('vanWhite',{color:0xf6f7fa}):mat('medYellow',{color:0xffe529,roughness:.38});
+  const paint=delivery?mat('vanWhite',{color:0xf6f7fa}):mat('medWhite',{color:0xf6f2f5,roughness:.38});
   const trim=mat('medTrim',{color:0x20242d,roughness:.6});
   const red=mat('medRed',{color:0xde1531});
-  const plum=mat('medPlum',{color:0x851449});
+  const plum=mat('medPlum',{color:0xd3202c});
   const blue=mat('medBlue',{color:0x1344ae,emissive:0x165fff,emissiveIntensity:.85});
   const amber=mat('medAmber',{color:0xff8510});
   const plate=plateMat(), axles=[-1.68,1.95];
@@ -603,9 +620,17 @@ function makeFireEngine(S){
   return g;
 }
 
-const TRUCKS = {garbage:makeRefuseTruck,ambulance:makeHighVan,fire:makeFireEngine,van:S=>makeHighVan(S,true)};
+const TRUCKS = {garbage:makeRefuseTruck,ambulance:makeHighVan,fire:makeFireEngine,van:S=>newTruck(makeGazelle,S,'van'),hauler:S=>newTruck(makeHauler,S,'hauler')};
+function newTruck(build,S,name){
+  const {g,axles,r,side,lampX,head,tail}=build(S,plateMat());
+  equip(g,S.L/2,axles,r,side,lampX,head,tail);
+  g.userData.truck=name;
+  g.userData.p={w:S.W,len:S.L,y0:0,y1:S.H,block:true,top:[[0,S.L,S.H]]};
+  return g;
+}
 const TRUCK_SPEC = {
-  garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 3 },
+  garbage:   { L: 8.6, W: 2.4, H: 3.05, w: 1.4 },
+  hauler:    { L: 8.6, W: 2.4, H: 3.05, w: 1.6 },   // те же габариты, что у мусоровоза: поток не изменился
   fire:      { L: 9.0, W: 2.19, H: 3.1, w: 2 },
   ambulance: { L: 6.0, W: 2.2, H: 2.55, w: 2 },
   van:       { L: 6.0, W: 2.2, H: 2.52, w: 3 },
@@ -618,6 +643,21 @@ function makeTruck(localOnly=false) {
   return TRUCKS[key](TRUCK_SPEC[key]);
 }
 
+// Кузов со скруглёнными рёбрами. Группы материалов и раскладка рисунка как у обычной коробки.
+function softBox(w,h,d,r){
+  const g=new THREE.BoxGeometry(w,h,d,6,6,8),{position:p,normal:n}=g.attributes,a=new THREE.Vector3(),b=new THREE.Vector3(),half=[w/2,h/2,d/2],seg=[6,6,8];
+  for(let i=0;i<p.count;i++){
+    a.fromBufferAttribute(p,i);
+    // крайние ряды сетки сдвигаем к ребру, чтобы скругление было узким, а рисунок не тянулся
+    const v=a.toArray().map((x,k)=>{const u=Math.round((x+half[k])/(2*half[k])*seg[k]),m=seg[k];return u===0?-half[k]:u===m?half[k]:u===1?-half[k]+r*.35:u===2?-half[k]+r:u===m-1?half[k]-r*.35:u===m-2?half[k]-r:x;});
+    const t=v.map((x,k)=>(x+half[k])/(2*half[k]));
+    const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i);
+    if(Math.abs(nx)>.5)g.attributes.uv.setXY(i,nx>0?1-t[2]:t[2],t[1]);else if(Math.abs(ny)>.5)g.attributes.uv.setXY(i,t[0],ny>0?1-t[2]:t[2]);else g.attributes.uv.setXY(i,nz>0?t[0]:1-t[0],t[1]);
+    a.fromArray(v);b.set(...v.map((x,k)=>Math.max(-half[k]+r,Math.min(half[k]-r,x))));a.sub(b);
+    if(a.lengthSq()>1e-9){a.normalize();n.setXYZ(i,a.x,a.y,a.z);b.addScaledVector(a,r);p.setXYZ(i,b.x,b.y,b.z);}else p.setXYZ(i,...v);
+  }
+  return g;
+}
 function makeBus() {
   const g = new THREE.Group();
   const key = pickLivery(), L = LIVERIES[key];
@@ -644,7 +684,7 @@ function makeBus() {
   };
   const mats = [...tk.mats, fb.fm ||= panel(fb.front,true), fb.bm ||= panel(fb.back,false)];
   const H = BUS_Y1 - BUS_Y0;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(BUS_W, H, BUS_L), mats);
+  const body = new THREE.Mesh(softBox(BUS_W, H, BUS_L, .17), mats);
   body.position.y = BUS_Y0 + H / 2;
   body.castShadow = true;
   g.add(body);
@@ -1791,24 +1831,16 @@ function makeRoadCleaner(sweeper) {
   const paint = sweeper ? mat('sweepWhite',{color:0xf3f7f6,roughness:.42}) : orange;
   const trim = sweeper ? mat('sweepTeal',{color:0x008e99,roughness:.45}) : grey;
   // кабина спереди (+Z), кузов-бункер сзади
+  if (!sweeper) plowBody(inner, h);
+  else {
   inner.add(box(2.4, 2.2, 2.2, paint, 0, 0.6 + 1.1, h - 1.1));
   inner.add(box(2.2, 0.9, 0.05, glass(), 0, 2.1, h + 0.0));
   inner.add(box(2.42, 0.6, 1.4, glass(), 0, 2.15, h - 1.0));
+  }
   inner.add(box(1.0, 0.45, 2.4, dark, 0, 0.55, 0));                         // рама
   const hopper = box(2.5, 1.9, L - 2.6, paint, 0, 0.9 + 0.95, -1.3);
-  inner.add(hopper);
-  inner.add(box(2.52, 0.12, L - 2.6, trim, 0, 2.86, -1.3));                  // край бункера
-  if (!sweeper) for (let z = -h + 0.6; z < h - 2.4; z += 1.2) inner.add(box(2.54, 1.9, 0.08, grey, 0, 1.85, z));   // рёбра
-  if (!sweeper) {
-    // отвал спереди: широкий, наискось, с полосами
-    const bladeTex = canvasTex(256, 64, (c, w, hh) => {
-      c.fillStyle = '#f07a12'; c.fillRect(0, 0, w, hh);
-      for (let x = -hh; x < w; x += 32) { c.fillStyle = '#111'; c.beginPath(); c.moveTo(x, hh); c.lineTo(x + 16, hh); c.lineTo(x + 16 + hh, 0); c.lineTo(x + hh, 0); c.fill(); }
-    });
-    const blade = box(3.2, 1.0, 0.15, new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.5 }), 0, 0.55, h + 0.7);
-    blade.rotation.y = 0.35;
-    inner.add(blade);
-  }
+  if (sweeper) { inner.add(hopper);
+  inner.add(box(2.52, 0.12, L - 2.6, trim, 0, 2.86, -1.3)); }                // край бункера
   // мигалки на крыше кабины
   const beaconM = new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7000, emissiveIntensity: 1 });
   const beacons = [box(0.3, 0.22, 0.3, beaconM, -0.8, 2.95, h - 1.1), box(0.3, 0.22, 0.3, beaconM, 0.8, 2.95, h - 1.1)];

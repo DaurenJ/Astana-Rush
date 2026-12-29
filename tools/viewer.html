@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf8><body style="margin:0;background:#fbeadb"><script type=importmap>{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/jsm/"}}</script>
+<script type=module>/* стенд для осмотра моделей вне игры */
+import * as T from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {createLighting} from '../src/lighting.js';
+const R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});R.setPixelRatio(1);R.setSize(innerWidth,innerHeight);R.toneMapping=T.CustomToneMapping;R.shadowMap.enabled=true;document.body.append(R.domElement);
+const S=new T.Scene(),H=new T.HemisphereLight(),L=new T.DirectionalLight();S.add(H,L,L.target);L.castShadow=true;const li=createLighting(S,L,H,R,140);
+const C=new T.PerspectiveCamera(30,innerWidth/innerHeight,.05,900);
+const ld=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+window.V={T,R,S,C,ld,li,look(px,py,pz,tx,ty,tz,fov=30){C.fov=fov;C.updateProjectionMatrix();C.position.set(px,py,pz);C.lookAt(tx,ty,tz)},draw(){R.render(S,C)}};
+</script>

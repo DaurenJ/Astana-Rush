@@ -314,7 +314,8 @@ weather.onChange((on, night, rain) => {
   const fogC = lighting.set(on, night, period);
   world.setRain?.(rain);
   world.setWinter(on);
-  setTreesWinter(on);
+  setTreesWinter(on, weather.season);
+  player.setSeason(weather.season);
   setLandmarksWinter(on);
   world.setNight(night,period,on);
   setCityNight(night);
@@ -322,6 +323,15 @@ weather.onChange((on, night, rain) => {
   landmarks.setNight(night, fogC);
   courierLight.intensity = courierBase = night ? 7 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
 });
+// Времена года: в ссылке ?w=spring|summer|autumn|snow|rain. Наурыз — всегда весна.
+let season = 'summer', seasonBag = [];
+function rollSeason(q) {
+  if (['spring', 'summer', 'autumn'].includes(q)) return q;
+  if (q) return lightParams.get('season') || 'summer';
+  if (NAURYZ) return 'spring';
+  if (!seasonBag.length) seasonBag = ['spring', 'summer', 'autumn'].sort(() => Math.random() - .5);   // без длинных повторов
+  return seasonBag.pop();
+}
 const WINTER_CHANCE = 0.33, NIGHT_CHANCE = 0.25;
 // ночью курьера мягко подсвечивает «свет витрин» — чтобы его было видно
 let courierBase=0;
@@ -333,17 +343,18 @@ function rollWeather() {
   const qn = new URLSearchParams(location.search).get('n');   // ?n=1 / ?n=0 — для проверки
   const night = periods.includes(fixedLight) ? fixedLight === 'night' : qn ? qn === '1' : Math.random() < (NEW_YEAR ? 0.45 : NIGHT_CHANCE);   // гирлянды ночью красивее
   const chance = Math.random();
+  season = rollSeason(q);
   period = night ? 'night' : periods.includes(fixedLight) ? fixedLight : qn === '0' ? 'day'
-    : chance < 0.2 ? 'dawn' : chance < 0.5 ? 'sunset' : 'day';
+    : chance < 0.22 ? 'dawn' : chance < 0.6 ? 'sunset' : 'day';
   const rain=q ? q==='rain' : !on && Math.random()<.24;
-  weather.set(on, night, rain);
+  weather.set(on, night, rain, season);
   const rival = challenge.rival;
   if (rival) runLater(() => showBonus(t('⚔️ Обгони: {0} · {1} м', rival.name, rival.dist)), 900);
   else if (NAURYZ) runLater(() => showBonus(t('🌷 Наурыз! Собери 7 продуктов для көже')), 900);
   else if (NEW_YEAR) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
 }
 const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
-weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain');
+weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain',season = rollSeason(lightParams.get('w')));
 delivery.renew(landmarks.districtAt(CFG.deliveryFirst));
 // настоящий персонаж грузится в фоне; до этого бегает временный
 // экран загрузки уходит, когда курьер на месте и нарисован первый кадр

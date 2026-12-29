@@ -29,7 +29,8 @@ function softSnow(shader) {
   shader.fragmentShader = 'varying float vSnow;\n' + shader.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if (vSnow < 0.02) discard;\n\tvec4 diffuseColor = vec4( diffuse, opacity * vSnow );');
 }
 // Текущая погода для модулей, которые читают её внутри onChange (свет неба).
-export const weatherState = { rain: false, winter: false, night: false };
+// season: spring | summer | autumn | winter — независимо от времени суток.
+export const weatherState = { rain: false, winter: false, night: false, season: 'summer' };
 export function createWeather(scene) {
   // снежинки — точки в коробке вокруг игрока; мир едет на нас, снег тоже
   const pos = new Float32Array(N * 3), sinPhase = new Float32Array(N), cosPhase = new Float32Array(N);
@@ -186,15 +187,16 @@ export function createWeather(scene) {
   return {
     get rain(){return wet;},
     get winter() { return on; },
+    get season() { return weatherState.season; },
     get blizzard() { return storm.k; },
     get night() { return night; },
     // кто перекрашивается зимой/ночью: hooks(winter, night)
     onChange(fn) { hooks.push(fn); },
-    set(v, n = night, rainOn=false) {
+    set(v, n = night, rainOn=false, season='summer') {
       endStorm(); storm.wait=param('buran')?2:rnd(35,65);
       on = !!v; night = !!n;
       wet=!!rainOn&&!on;
-      weatherState.rain=wet; weatherState.winter=on; weatherState.night=night;
+      weatherState.rain=wet; weatherState.winter=on; weatherState.night=night; weatherState.season=on?'winter':season==='winter'?'summer':season;
       rain.visible=splashes.visible=wet;
       rain.material.opacity=night ? .43 : .32;
       flakes.visible = on;

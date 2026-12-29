@@ -120,7 +120,7 @@ function roadTexture(wide=false,yard=false) {
   const lanes=yard?[0,1]:wide?[-1.5,-0.5,0.5,1.5]:[-1,0,1];
   return canvasTex(512,1024,(g,w,h)=>{
     const px=w/width;
-    g.fillStyle=yard?'#686969':'#52575d';
+    g.fillStyle=yard?'#6a6673':'#575364';
     g.fillRect(0,0,w,h);
     const laneCenters=lanes.map(k=>(yard?(k+0.5)*2.5:k*(wide?avenue.width:CFG.laneWidth)+width/2)*px);
     asphaltDetail(g,w,h,px,laneCenters,yard?71:wide?29:13);

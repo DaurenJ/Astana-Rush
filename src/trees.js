@@ -335,7 +335,7 @@ const LEAVES = ['bbTree', 'birchLeaf', 'elmLeaf', 'linden', 'pine', 'poplar', 's
 // ели и сосны — в снегу (хвоя светлеет и белеет сверху)
 const BARE = ['birchLeaf', 'elmLeaf', 'linden', 'poplar', 'willow', 'oleaster', 'young', 'shrub', 'mx_poplar', 'mx_birch', 'mx_elm'];
 const SNOWY = ['pine', 'spruce', 'mx_spruce', 'mx_pine'];
-export function setTreesWinter(on) {
+export function setTreesWinter(on, season = 'summer') {
   snowAmount.value=on?1:0;
   for (const k of Object.keys(M)) {
     const m = M[k];

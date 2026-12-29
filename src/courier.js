@@ -323,7 +323,7 @@ export function makeSnack(kind){
 const amberBag={bag:'#008997',gold:'#ffcd32',text:'#ffffff',tower:true};
 export function courierPack(){
   const root=new THREE.Group(), fresh=makeBag(amberBag);
-  fresh.scale.set(1.13,.86,.88);
+  fresh.scale.set(.97,.88,.84);
   fresh.position.set(0,-.041,0);
   root.userData.courierBag=true;
   root.add(fresh);
@@ -336,12 +336,13 @@ function symbol(g,front){
   g.fillStyle='#112433';g.fillRect(0,0,512,17);
   for(let x of [42,424]){g.fillRect(x,438,46,74);g.fillStyle='#96b9bc';g.fillRect(x,456,46,10);g.fillStyle='#112433'}
   if(!front){g.fillStyle='#bce2e5';g.fillRect(0,376,512,17);return}
-  g.fillStyle=g.strokeStyle='#ffca1d';
-  g.beginPath();g.arc(256,136,79,0,Math.PI*2);g.fill();
-  g.lineWidth=22;
-  for(let dir of [-1,1]){
-    g.beginPath();g.moveTo(256+dir*134,146);g.bezierCurveTo(256+dir*39,246,256+dir*26,317,256+dir*60,411);g.stroke();
-    g.beginPath();g.moveTo(256+dir*56,218);g.quadraticCurveTo(256,272,256+dir*12,404);g.stroke();
+  // Байтерек: шар в «короне» из шести ветвей, стянутых к узкому стволу
+  g.fillStyle=g.strokeStyle='#ffc61a';g.lineCap='round';
+  g.beginPath();g.arc(256,150,64,0,Math.PI*2);g.fill();
+  for(const dir of [-1,1])for(const [top,x0,waist,foot,w] of [[92,112,20,66,17],[150,82,13,40,15],[212,42,6,15,14]]){
+    g.lineWidth=w;g.beginPath();g.moveTo(256+dir*x0,top);
+    g.bezierCurveTo(256+dir*(x0*.62),top+92,256+dir*waist,268,256+dir*(waist+5),322);
+    g.bezierCurveTo(256+dir*(waist+8),372,256+dir*foot*.8,398,256+dir*foot,424);g.stroke();
   }
-  g.fillRect(163,403,186,27);
+  g.fillRect(176,416,160,24);
 }

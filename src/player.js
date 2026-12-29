@@ -435,15 +435,16 @@ export function createPlayer(scene) {
   // временно занимает поза временной логики (подъём/наклон всей модели).
   let hero = null, heroDress = null;
   // одежда: образ можно сменить и до загрузки модели — применится, когда она появится
-  let garment = null;
+  let garment = null, wearSeason = 'autumn';
+  const setSeason = (name) => { wearSeason = name; garment?.season(name); };
   let outfitRig = null, outfit = OUTFITS[0];
   let blinkLeft=0;
   function setOutfit(o,blink=false) {
     blinkLeft=blink && hero ? .065 : 0;
     if(hero)hero.holder.visible=!blinkLeft;
     outfit = o;
-    if (garment) garment.visible = o.id === "courier";
     applyOutfit(outfitRig, o.id === "courier" ? jersey : o);
+    garment?.wear(o.id, !!o.hat);
   }
   function placeBag(bag, sc = heroDress?.scale ?? 100) {
     const u = sc / 100;            // кости Mixamo в сантиметрах, у моделей из Meshy — в метрах
@@ -565,6 +566,7 @@ export function createPlayer(scene) {
     }
     outfitRig = model.userData.outfitRig ||= prepareOutfits(model);
     garment = heroDress ? tailor(outfitRig,heroDress.spine) : null;
+    garment?.season(wearSeason);
     setOutfit(outfit);
     const holder = new THREE.Group();
     holder.add(model);
@@ -1195,7 +1197,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, revive, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, revive, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

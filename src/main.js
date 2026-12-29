@@ -295,10 +295,10 @@ const events = createEvents({
 eventsRef = events;
 // железнодорожный переезд у вокзала
 railway = createRailway({
-  scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter, isNight: () => weather.night,
+  scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter, isNight: () => weather.night, wanted: () => !!railway && story.wantsRail,
   ui: {
     tip: (text) => tip('rail', text),
-    passed: (early) => { const sum = early ? 800 : 500; finds += sum; timeLeft += 3; updateEarn(true); audio.coin(8); showBonus(t(early ? '🚂 Успел до шлагбаума! +{0}' : '🚂 Проскочил! +{0}', money(sum)) + ' · +3 ' + t('с')); },
+    passed: (early) => { story.railPassed(); const sum = early ? 800 : 500; finds += sum; timeLeft += 3; updateEarn(true); audio.coin(8); showBonus(t(early ? '🚂 Успел до шлагбаума! +{0}' : '🚂 Проскочил! +{0}', money(sum)) + ' · +3 ' + t('с')); },
   },
 });
 lrt.setSegments(landmarks.lrtSegments);
@@ -472,7 +472,7 @@ function updateSoundUI() {
 const toggleSound = () => { audio.unlock(); audio.setEnabled(!audio.enabled); updateSoundUI(); };
 for (const b of document.querySelectorAll('.soundBtn')) b.addEventListener('click', toggleSound);
 updateSoundUI();
-const settings = createSettings(root, { scarf: { get has() { return !!story.scarf; }, get on() { return scarfOn(); }, set: wearScarf }, audio, perf, onSound: toggleSound });
+const settings = createSettings(root, { scarf: { get has() { return !!story.scarf; }, get on() { return scarfOn(); }, set: wearScarf }, brand: { get has() { return !!story.brand; }, get on() { return brandOn(); }, set: wearBrand }, audio, perf, onSound: toggleSound });
 for (const b of document.querySelectorAll('.gearBtn')) b.addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); settings.open(); });
 
 // перед каждым забегом: прокачка из магазина и счётчики заданий
@@ -506,11 +506,16 @@ const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) =>
 // История: карточка в меню и на экране конца; первый старт начинается с разговора
 const SCARF_OFF = 'astanaRush.scarfOff';
 function scarfOn() { try { return localStorage.getItem(SCARF_OFF) !== '1'; } catch { return true; } }
+const BRAND_OFF = 'astanaRush.brandOff';
+function brandOn() { try { return localStorage.getItem(BRAND_OFF) !== '1'; } catch { return true; } }
+function wearBrand(on) { try { localStorage.setItem(BRAND_OFF, on ? '0' : '1'); } catch { /* */ } player.setBrand(on ? story.brand : ''); }
 function wearScarf(on) { try { localStorage.setItem(SCARF_OFF, on ? '0' : '1'); } catch { /* */ } player.setScarf(on ? story.scarf : ''); }
 const story = createStory(root, { sound: () => { audio.unlock(); audio.click(); }, coin: () => audio.coin(12), onMoney: () => { updateMenuWallet(); if (state === 'over') { $('oTotal').textContent = money(progress.wallet); showNextBuy(); } },
   onScarf: () => { wearScarf(true); saveSoon(); },
+  onBrand: () => { wearBrand(true); saveSoon(); },
   onGoal: (name) => { audio.delivery(); notices.push(name + ' · ' + t('задание выполнено'), { now: true }); } });
 player.setScarf(scarfOn() ? story.scarf : '');
+player.setBrand(brandOn() ? story.brand : '');
 for (const id of ['menuStory', 'oStory']) story.card($(id));
 function updateMenuWallet() {
   const level = document.createElement('small');
@@ -549,7 +554,7 @@ function beginRun() {
   state = 'run'; runT = 0;
   setCalm(rookie.runs === 0 && !fixedStopDemo);
   telegram?.setPlaying(true);
-  newRunProgress();
+  railway.reset(); newRunProgress();
   rollWeather();
   warmer?.beforeRun();
   assignOrder(-1); firstStop(); updateEarn();    // первый заказ уже в сумке
@@ -1141,7 +1146,7 @@ function assignOrder(k) {
 function quoteOrder(){
   dv.multiplier=1+Math.min(5,dv.streak)/10;
   const tierRate=dv.tier==='vip'?2:dv.tier==='express'?1.5:1;
-  dv.price=round50(dv.base*dv.multiplier*tierRate);
+  dv.price=round50(dv.base*dv.multiplier*tierRate*(story.boss?1.1:1));   // своё дело — без комиссии
 }
 function missOrder(){
   dv.late=true;

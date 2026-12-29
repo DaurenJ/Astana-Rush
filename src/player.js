@@ -5,7 +5,7 @@ import {jersey,tailor,realGarment} from "./newRunner.js";
 import * as THREE from 'three';
 import { CFG, laneX, avenue } from './config.js';
 import { makeScooter, makeCityBike } from './props.js';
-import { dressCourier, courierPack as makeBag, BAGS } from './courier.js';
+import { dressCourier, courierPack as makeBag, BAGS, setCourierBrand } from './courier.js';
 import { prepareOutfits, applyOutfit, OUTFITS, makeScarf } from './outfits.js';
 
 const COLORS = {
@@ -468,6 +468,15 @@ export function createPlayer(scene) {
     heroDress.pal = pal;
     heroDress.grow = 0;
     return old;
+  }
+  // своя служба доставки: сумка с выбранным знаком
+  function setBrand(id) {
+    setCourierBrand(id);
+    if (!heroDress) return;
+    const nb = makeBag();
+    heroDress.bag.removeFromParent();
+    placeBag(nb); nb.scale.setScalar(heroDress.scale);
+    heroDress.spine.add(nb); heroDress.bag = nb; heroDress.grow = 1;
   }
   // ---------- поза на самокате: наклон корпуса и простая IK поверх анимации idle ----------
   // Кости ищем по именам Mixamo; цели — в координатах персонажа (смотрит в -Z, правая рука — +X).
@@ -1207,7 +1216,7 @@ export function createPlayer(scene) {
     if(takeaway)carryFood();
   }
 
-  return { st, act, revive, setScarf, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
+  return { st, act, revive, setScarf, setBrand, setSeason, coastSpeed, get gesture(){return {...gesture};}, get animation(){return hero?{name:hero.current,time:hero.actions[hero.current]?.time,duration:hero.actions[hero.current]?.getClip().duration}:null;}, selectRide, update: updateAll, releaseFood, hitbox, setHero, setOutfit, get outfit() { return outfit; }, setGround, forceLane, swapBag, give, celebrate, stumble, die, bounce, reset, object: m.root };
 }
 
 

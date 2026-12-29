@@ -33,7 +33,7 @@ function clean(d) {
   else delete p.day;
   const w = o.weekly;
   if (w && /^\d{4}-W\d\d$/.test(w.id)) { p.weekly = { id: w.id, extra: w.extra === true, paid: (Array.isArray(w.paid) ? w.paid : []).filter(word) }; for (const k of ['meters', 'express', 'vip', 'chain']) if (k in w) p.weekly[k] = num(w[k]); }
-  const h = d.h && typeof d.h === 'object' ? { step: num(d.h.step, 5), have: num(d.h.have), seen: d.h.seen === true, choice: word(d.h.choice) ? d.h.choice : '', end: d.h.end === true, ch: num(d.h.ch, 1),
+  const h = d.h && typeof d.h === 'object' ? { step: num(d.h.step, 5), have: num(d.h.have), seen: d.h.seen === true, choice: word(d.h.choice) ? d.h.choice : '', end: d.h.end === true, ch: num(d.h.ch, 2), boss: d.h.boss === true, brand: ['qyran', 'tulpar'].includes(d.h.brand) ? d.h.brand : '',
     scarf: ['plain', 'oyu'].includes(d.h.scarf) ? d.h.scarf : '', pl: (Array.isArray(d.h.pl) ? d.h.pl : []).filter((x) => typeof x === 'string' && /^[\p{L}\d ·.«»-]{2,40}$/u.test(x)).slice(0, 12) } : null;
   return { h, p, b: num(d.b, 1e6), e: num(d.e), s: (Array.isArray(d.s) ? d.s : []).filter(word).slice(0, 60) };
 }

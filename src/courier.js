@@ -49,6 +49,7 @@ function bagTexture(front, pal) {
   c.width = 512; c.height = 512;
   const g = c.getContext('2d');
   if(pal.arrow){arrows(g,front);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return texCache[key]=tex}
+  if(pal.emblem){emblem(g,front,pal);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return texCache[key]=tex}
   if(pal.tower){symbol(g,front);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return texCache[key]=tex}
   g.fillStyle = pal.bag;
   g.fillRect(0, 0, 512, 512);
@@ -321,9 +322,43 @@ export function makeSnack(kind){
   order.add(model);
   return order;
 }
+// Своя служба доставки (глава 3 истории): игрок выбирает знак — беркут или тұлпар
+const BRANDS={
+  qyran:{bag:'#17408f',gold:'#ffc83a',text:'#ffffff',emblem:'qyran',top:'#0f2f6e',mid:'#2459b8'},
+  tulpar:{bag:'#8f1f2c',gold:'#ffd27a',text:'#ffffff',emblem:'tulpar',top:'#64131d',mid:'#b32c3b'},
+};
+let ownBrand=null;
+export const setCourierBrand=(id)=>{ownBrand=BRANDS[id]||null;};
+function emblem(g,front,pal){
+  const bg=g.createLinearGradient(0,0,0,512);bg.addColorStop(0,pal.top);bg.addColorStop(.25,pal.mid);bg.addColorStop(1,pal.top);
+  g.fillStyle=bg;g.fillRect(0,0,512,512);g.fillStyle='#101a2c';g.fillRect(0,0,512,17);
+  for(const x of [42,424]){g.fillRect(x,438,46,74);g.fillStyle='#d8d2c0';g.fillRect(x,456,46,10);g.fillStyle='#101a2c'}
+  if(!front){ornamentBand(g,24,205,464,84,pal.gold);return}
+  g.fillStyle=g.strokeStyle=pal.gold;g.lineJoin=g.lineCap='round';
+  if(pal.emblem==='qyran'){
+    // беркут с раскрытыми крыльями: по пять маховых перьев, голова повёрнута вправо
+    for(const s of [-1,1])for(let i=0;i<5;i++){
+      const a=.12+i*.27,len=208-i*17,x=256+s*30,y=196+i*13,ex=x+s*Math.cos(a)*len,ey=y+Math.sin(a)*len*.92-64+i*6;
+      g.beginPath();g.moveTo(x,y-16);g.quadraticCurveTo(x+s*len*.5,y-66+i*13,ex,ey);g.quadraticCurveTo(x+s*len*.56,y-14+i*17,x,y+20);g.closePath();g.fill();
+    }
+    g.beginPath();g.moveTo(228,170);g.quadraticCurveTo(212,262,238,318);g.lineTo(274,318);g.quadraticCurveTo(300,262,284,170);g.closePath();g.fill();
+    g.beginPath();g.moveTo(236,306);g.lineTo(204,378);g.lineTo(232,364);g.lineTo(256,388);g.lineTo(280,364);g.lineTo(308,378);g.lineTo(276,306);g.closePath();g.fill();
+    g.beginPath();g.arc(259,140,33,0,7);g.fill();
+    g.beginPath();g.moveTo(280,118);g.quadraticCurveTo(326,126,318,164);g.quadraticCurveTo(304,148,276,158);g.closePath();g.fill();
+    g.fillStyle=pal.top;g.beginPath();g.arc(272,134,6,0,7);g.fill();
+  }else{
+    // тұлпар: голова и шея скакуна, грива и крыло
+    g.beginPath();g.moveTo(330,82);g.lineTo(318,120);g.quadraticCurveTo(364,142,384,190);g.quadraticCurveTo(394,216,372,226);g.quadraticCurveTo(352,232,336,212);g.quadraticCurveTo(312,206,296,216);
+    g.quadraticCurveTo(312,268,300,322);g.quadraticCurveTo(292,358,304,384);g.lineTo(168,384);g.quadraticCurveTo(170,286,206,214);g.quadraticCurveTo(234,150,292,118);g.closePath();g.fill();
+    g.lineWidth=15;for(let i=0;i<5;i++){const x=286-i*24,y=112+i*34;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-46,y-6,x-84,y+30);g.stroke();}
+    g.strokeStyle=pal.mid;g.lineWidth=11;for(let i=0;i<3;i++){g.beginPath();g.moveTo(282-i*6,268+i*34);g.quadraticCurveTo(232,262+i*32,190+i*3,318+i*22);g.stroke();}
+    g.fillStyle=pal.top;g.beginPath();g.arc(328,160,7,0,7);g.fill();g.beginPath();g.arc(371,206,5,0,7);g.fill();
+  }
+  g.fillStyle=pal.text;g.font='900 62px system-ui,"Segoe UI",Roboto,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('ЕРЛАН',256,434,250);
+}
 const amberBag={bag:'#008997',gold:'#ffcd32',text:'#ffffff',tower:true};
 export function courierPack(){
-  const root=new THREE.Group(), fresh=makeBag(amberBag);
+  const root=new THREE.Group(), fresh=makeBag(ownBrand||amberBag);
   fresh.scale.set(.97,.88,.84);
   fresh.position.set(0,-.041,0);
   root.userData.courierBag=true;

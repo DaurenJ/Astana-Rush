@@ -76,7 +76,7 @@ function makeTrain(freight) {
   return g;
 }
 
-export function createRailway({ scene, track, player, audio, landmarks, deliveryNear, isWinter, isNight, ui }) {
+export function createRailway({ scene, track, player, audio, landmarks, deliveryNear, isWinter, isNight, wanted, ui }) {
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   let patience = 0, built = false, trains = [], bed, snowBed, arms = [], lamps = [], cur = null, next = 0, bell = 0;
   const lampOn = new THREE.MeshBasicMaterial({ color: 0xff3524 }), lampOff = new THREE.MeshStandardMaterial({ color: 0x4a0f0c, roughness: .4 });
@@ -161,7 +161,7 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
   }
   let last = Math.random() < .5 ? 'first' : 'chase';
   function stop() { cur = null; root.visible = false; for (const g of trains) g.visible = false; audio.railStop?.(); }
-  function reset() { if (cur) stop(); next = DEMO ? 0 : rnd(260, 520); patience = next + 550; }
+  function reset() { if (cur) stop(); const soon = wanted?.(); next = DEMO ? 0 : soon ? 60 : rnd(260, 520); patience = next + (soon ? 120 : 550); }
   reset();
 
   const near = (s, before = 0, after = 0) => !!cur && s > cur.S - before && s < cur.S + after;

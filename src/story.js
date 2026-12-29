@@ -1,8 +1,8 @@
-// История: парень из аула приехал в Астану и начинает курьером. Главы: «Өз бөлмем», «Апама көмек».
+// История: парень из аула приехал в Астану и начинает курьером. Главы: «Өз бөлмем», «Апама көмек», «Өз ісім».
 // Шаг = разговор с человеком → цель в забегах → благодарность и награда. Хранится в 'astanaRush.story'.
 // Забеги, доставки и экономику не меняет: только считает итоги и кладёт награду в кошелёк.
 // Цели: deliveries, meters, earned — копятся; dash — метры за время с начала забега; places — разные места
-// Астаны; clean — доставки подряд без столкновений.
+// Астаны; clean — доставки подряд без столкновений; best — метры за один забег; rail — переезды; runDeliv — доставки за один забег.
 import { lang } from './i18n.js';
 import { progress } from './progress.js';
 
@@ -84,21 +84,55 @@ const TWO = {
     mum: ['mum', ['Сол кеш маған бәрінен қымбат, балам. Саған ою-өрнекті шарф тоқыдым.', 'Тот вечер мне дороже всего, сынок. Связала тебе шарф с орнаментом.', 'That evening means the most to me, son. I knitted you a scarf with ornaments.'], 0, 'oyu'] },
   gift: ['Апамның шарфы енді сенде', 'Мамин шарф теперь на тебе', 'You now wear Mum’s scarf'],
   last: ['mum', ['Камзолым қандай әдемі! Ауылға келіп тұр, күтемін.', 'Какой красивый камзол! Приезжай в аул, буду ждать.', 'What a beautiful camisole! Come visit the village, I’ll be waiting.']],
-  next: ['3-бөлім жақында · Өз ісім', 'Глава 3 скоро · Своё дело', 'Chapter 3 soon · My own business'], icon: '🧣',
+  next: ['3-бөлім ашылды · Өз ісім', 'Открыта глава 3 · Своё дело', 'Chapter 3 unlocked · My own business'], icon: '🧣',
 };
-const BOOK = [ONE, TWO];
-const UNIT = { deliveries: '📦', meters: '🏃', earned: '💰', dash: '🚆', places: '📍', clean: '🥯' };
+const BOSS = ['Бастық, тапсырыс көбейді! Енді комиссия жоқ: әр тапсырыстан +10%.', 'Босс, заказов всё больше! И комиссии больше нет: +10% с каждого заказа.', 'Boss, orders keep growing! And no more commission: +10% on every order.'];
+const BAG = ['Жаңа сөмке енді арқаңда', 'Новая сумка уже у тебя за спиной', 'Your new bag is on your back'];
+const THREE = {
+  title: ['3-бөлім · Өз ісім', 'Глава 3 · Своё дело', 'Chapter 3 · My own business'],
+  steps: [
+    { who: 'serik', say: [
+      ['Ерлан, сен нағыз кәсіпқойсың. Өз ісіңді ашсаң қайтеді?', 'Ерлан, ты настоящий профи. Может, откроешь своё дело?', 'Erlan, you’re a real pro. Why not start your own business?'],
+      ['Алдымен шыдамыңды көрсет: бір жүгіруде 2 000 метр.', 'Сначала покажи выносливость: 2 000 метров за один забег.', 'First show your stamina: 2,000 metres in one run.']],
+      goal: ['best', 2000], task: ['Бір жүгіруде 2 000 м', '2 000 м за один забег', '2,000 m in one run'], pay: 10000,
+      done: ['Міне, нағыз кәсіпкердің тынысы!', 'Вот это дыхание предпринимателя!', 'Now that’s an entrepreneur’s stamina!'] },
+    { who: 'bolat', say: [
+      ['Көрші, мені де ал! Бірге істейік.', 'Сосед, возьми и меня! Давай вместе.', 'Neighbour, take me too! Let’s do it together.'],
+      ['Бірінші тапсырыс теміржолдың арғы жағында. Өте аламыз ба?', 'Первый заказ — за железной дорогой. Проскочим?', 'The first order is across the railway. Can we make it?']],
+      goal: ['rail', 1], task: ['Теміржол өткелінен өт', 'Проскочи железнодорожный переезд', 'Get across the railway crossing'], pay: 10000,
+      done: ['Өттік! Сенімен істеу қызық екен.', 'Проскочили! С тобой не скучно.', 'We made it! Never a dull moment with you.'] },
+    { who: 'aje', say: [
+      ['Айналайын, ісіңнің өз белгісі болсын. Қыран ба, тұлпар ма?', 'Айналайын, твоему делу нужен свой знак. Беркут или тұлпар?', 'Dear, your business needs its own sign. The eagle or the winged horse?']],
+      choice: [
+        { id: 'qyran', brand: true, cost: 0, text: ['🦅 Қыран', 'Беркут', 'The eagle'], reply: ['Қыран биіктен көреді. Жолың ашық болсын!', 'Беркут видит с высоты. Светлого пути!', 'The eagle sees from above. May your road be open!'] },
+        { id: 'tulpar', brand: true, cost: 0, text: ['🐎 Тұлпар', 'Крылатый конь', 'The winged horse'], reply: ['Тұлпар шаршамайды. Жолың ашық болсын!', 'Тұлпар не знает усталости. Светлого пути!', 'The winged horse never tires. May your road be open!'] }] },
+    { who: 'gulnar', say: [
+      ['Кеңсеге жақсы орын бар. Айына 80 000 теңге.', 'Есть хорошее место под офис. 80 000 теңге в месяц.', 'I have a good place for an office. 80,000 tenge a month.']],
+      goal: ['earned', 80000], task: ['Кеңсеге ақша тап', 'Заработай на офис', 'Earn the office rent'], pay: 25000,
+      done: ['Кеңсе дайын. Маңдайшаңды іліп қой!', 'Офис готов. Вешай вывеску!', 'The office is ready. Hang up your sign!'] },
+    { who: 'serik', say: [
+      ['Бүгін бірінші жұмыс күнің. Клиенттер күтіп тұр!', 'Сегодня твой первый рабочий день. Клиенты ждут!', 'It’s your first day in business. Customers are waiting!']],
+      goal: ['runDeliv', 3], task: ['Бір жүгіруде 3 тапсырыс жеткіз', '3 доставки за один забег', '3 deliveries in one run'], pay: 30000,
+      done: ['Керемет! Енді сен менің бәсекелесімсің!', 'Отлично! Теперь ты мой конкурент!', 'Excellent! Now you’re my competitor!'] },
+  ],
+  ends: { qyran: ['bolat', BOSS, 0, '', true], tulpar: ['bolat', BOSS, 0, '', true] },
+  gift: ['Өз ісің: әр тапсырыстан +10%', 'Своё дело: +10% с каждого заказа', 'Your own business: +10% on every order'],
+  last: ['apa', ['Ісің құтты болсын, ұлым! Бүкіл ауыл сені мақтап жатыр.', 'Поздравляю с делом, сынок! Весь аул тобой гордится.', 'Congratulations on your business, son! The whole village is proud of you.']],
+  next: ['4-бөлім жақында', 'Глава 4 скоро', 'Chapter 4 soon'], icon: '🏢',
+};
+const BOOK = [ONE, TWO, THREE];
+const UNIT = { deliveries: '📦', meters: '🏃', earned: '💰', dash: '🚆', places: '📍', clean: '🥯', best: '🏃', rail: '🚂', runDeliv: '📦' };
 // города-гости из загадок и мост — не места Астаны
 const NOT_ASTANA = /^(LRT.*|ЕСІЛ|АСТАНА|АЛМАТЫ|ШЫМКЕНТ|ТАРАЗ|ТҮРКІСТАН|ҚАРАҒАНДЫ|КӨКШЕТАУ|БАЙҚОҢЫР|АТЫРАУ|АҚТАУ|АҚТӨБЕ|ПАВЛОДАР|СЕМЕЙ|ҚОСТАНАЙ|ҚОНАЕВ|ОРАЛ|ӨСКЕМЕН|ПЕТРОПАВЛ.*|ТАЛДЫҚОРҒАН|ЖЕЗҚАЗҒАН|ҚЫЗЫЛОРДА|ЕКІБАСТҰЗ)$/;
 
-const blank = (ch) => ({ ch, step: 0, have: 0, seen: false, choice: '', end: false, pl: [], scarf: '' });
+const blank = (ch) => ({ ch, step: 0, have: 0, seen: false, choice: '', end: false, pl: [], scarf: '', brand: '', boss: false });
 let S = blank(0);
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* */ }
 if (!BOOK[S.ch] || !(S.step >= 0 && S.step <= BOOK[S.ch].steps.length)) S = blank(0);
 if (!Array.isArray(S.pl)) S.pl = [];
 let CHAPTER = BOOK[S.ch];
 // глава пройдена, а следующая уже написана — открываем её
-function turnPage() { if (!S.end || !BOOK[S.ch + 1]) return; S = { ...blank(S.ch + 1), scarf: S.scarf }; CHAPTER = BOOK[S.ch]; }
+function turnPage() { if (!S.end || !BOOK[S.ch + 1]) return; S = { ...blank(S.ch + 1), scarf: S.scarf, brand: S.brand, boss: S.boss }; CHAPTER = BOOK[S.ch]; }
 turnPage();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* */ } };
 
@@ -143,7 +177,7 @@ const who = (id) => { const w = WHO[id], [k, r] = w[2].split('\n'); return `${es
 const img = (id) => 'assets/story/' + (id === 'mum' ? 'apa' : id) + '.webp';
 const NEXT = ['Әрі қарай', 'Дальше', 'Next'], GO = ['Кеттік!', 'Поехали!', 'Let’s go!'], TAKE = ['Рақмет!', 'Спасибо!', 'Thanks!'];
 
-export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onGoal }) {
+export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onBrand, onGoal }) {
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
   const box = document.createElement('div'); box.id = 'story'; box.hidden = true; root.append(box);
   for (const ev of ['pointerdown', 'touchstart', 'touchmove', 'touchend', 'click']) box.addEventListener(ev, (e) => e.stopPropagation());
@@ -172,12 +206,12 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onGoa
   // следующий человек сразу начинает говорить: история не обрывается на награде
   function advance(after) { S.step++; S.have = 0; S.seen = false; save(); S.step < CHAPTER.steps.length ? talk(after) : finale(after); }
   function finale(after) {
-    const C = CHAPTER, [id, line, sum, scarf] = C.ends[S.choice] || Object.values(C.ends)[0];
-    show(id, line, [[sum || scarf ? TAKE : NEXT, () => {
-      S.end = true; if (scarf) S.scarf = scarf; save(); pay(sum);
+    const C = CHAPTER, [id, line, sum, scarf, boss] = C.ends[S.choice] || Object.values(C.ends)[0];
+    show(id, line, [[sum || scarf || boss ? TAKE : NEXT, () => {
+      S.end = true; if (scarf) S.scarf = scarf; if (boss) { S.boss = true; coin(); } save(); pay(sum);
       if (scarf) { coin(); onScarf?.(scarf); }
       show(C.last[0], C.last[1], [[GO, () => { turnPage(); save(); close(after); }]], `<p class="task gift">${C.icon} ${both(C.next)}</p>`);
-    }]], scarf ? `<p class="task gift">🧣 ${both(C.gift)}</p>` : gift(sum));
+    }]], scarf ? `<p class="task gift">🧣 ${both(C.gift)}</p>` : boss ? `<p class="task gift">💼 ${both(C.gift)}</p>` : gift(sum));
   }
   function talk(after) {
     onOpen?.();
@@ -186,7 +220,7 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onGoa
     if (s.choice) {
       show(s.who, s.say[0], s.choice.map((c, i) => [c.text, () => {
         if (c.cost && !progress.spend(c.cost)) return;
-        S.choice = c.id; save(); onMoney(); show(s.who, c.reply, [[c.pay ? TAKE : NEXT, () => { pay(c.pay || 0); advance(after); }]], gift(c.pay));
+        S.choice = c.id; if (c.brand) { S.brand = c.id; coin(); onBrand?.(c.id); } save(); onMoney(); show(s.who, c.reply, [[c.pay || c.brand ? TAKE : NEXT, () => { pay(c.pay || 0); advance(after); }]], c.brand ? `<p class="task gift">🎒 ${both(BAG)}</p>` : gift(c.pay));
       }, i ? 'alt' : '', c.cost > progress.wallet]));
       return;
     }
@@ -214,11 +248,14 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onGoa
       const before = S.have, [kind] = s.goal;
       if (kind === 'places') S.have = S.pl.length;
       else if (kind === 'dash' || kind === 'clean') S.have = Math.max(S.have, L ? Math.floor(L[kind]) : 0);
+      else if (kind === 'best') S.have = Math.max(S.have, Math.floor(run.meters || 0));
+      else if (kind === 'runDeliv') S.have = Math.max(S.have, run.deliveries || 0);
+      else if (kind === 'rail') S.have += L ? L.rail : 0;
       else S.have += Math.max(0, Math.floor(run[kind] || 0));
       L = null; chip.hidden = true; save(); render();
       return before < s.goal[1] && S.have >= s.goal[1];
     },
-    begin() { L = { t: 0, dash: 0, clean: 0, row: 0, n: 0, bumped: false, told: false }; chipText = ''; chip.hidden = true; },
+    begin() { L = { t: 0, dash: 0, clean: 0, rail: 0, row: 0, n: 0, bumped: false, told: false }; chipText = ''; chip.hidden = true; },
     // каждый кадр забега: { dt, d, deliveries, earned, place, bump }
     live(r) {
       const s = step(); if (!L || S.end || !s?.goal || !S.seen) { chip.hidden = true; return; }
@@ -236,18 +273,24 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onGoa
         if (r.place && !NOT_ASTANA.test(r.place) && !S.pl.includes(r.place) && S.pl.length < need) { S.pl.push(r.place); save(); }
         have = S.pl.length;
       } else if (kind === 'clean') have = L.clean >= need || S.have >= need ? need : L.row;
+      else if (kind === 'best') have = S.have >= need ? need : r.d;
+      else if (kind === 'runDeliv') have = S.have >= need ? need : r.deliveries;
+      else if (kind === 'rail') have = S.have + L.rail;
       else have = S.have + (kind === 'meters' ? r.d : r[kind]);
       const done = have >= need;
       if (done && !L.told) { L.told = true; L.at = L.t; onGoal?.(en ? WHO[s.who][1] : WHO[s.who][0]); }
       if (done) { text = en ? 'Done!' : 'Орындалды! · Готово'; off = L.t - L.at > 4; warn = false; }
-      const step10 = kind === 'meters' ? 10 : kind === 'earned' ? 50 : 1, shown = Math.floor(have / step10) * step10;
+      const step10 = kind === 'meters' || kind === 'best' ? 10 : kind === 'earned' ? 50 : 1, shown = Math.floor(have / step10) * step10;
       text ||= `${shown.toLocaleString('ru-RU')} / ${need.toLocaleString('ru-RU')}`;
       const key = text + warn + off + done + s.who; if (key === chipText) return; chipText = key;
       if (chip.dataset.who !== s.who) { chip.dataset.who = s.who; chip.innerHTML = `<img alt="" src="${img(s.who)}"><span></span>`; }
       chip.lastChild.innerHTML = `${UNIT[kind]} <em>${esc(text)}</em>`;
       chip.className = (warn ? 'warn ' : '') + (done ? 'ok ' : '') + (off ? 'off' : ''); chip.hidden = false;
     },
-    get scarf() { return S.scarf; },
+    get scarf() { return S.scarf; }, get brand() { return S.brand; }, get boss() { return S.boss === true; },
+    // проскочил переезд; wantsRail — задание ждёт переезда, пусть появится скорее
+    railPassed() { if (L) L.rail++; },
+    get wantsRail() { return !S.end && S.seen && step()?.goal?.[0] === 'rail' && !ready(); },
     render,
     get debug() { return S; },
   };

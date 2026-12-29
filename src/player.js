@@ -761,8 +761,8 @@ export function createPlayer(scene) {
   function gesturePose(r,h,flight){
     const a=gesture;
     if(st.air!==armsUp){armsUp=st.air;if(st.air)leadArm=motion.steer>.2?1:motion.steer<-.2?-1:-leadArm;}
-    // На крыльях, в сальто и у капота руки заняты другим.
-    const leap=st.gliding || st.wings>0 || st.trick || st.rollT>0 ? 0 : st.wJump*(1-a.vault)*(1-a.bus)*(1-a.dance);
+    // В сальто и у капота руки заняты другим.
+    const leap=st.trick || st.rollT>0 ? 0 : st.wJump*(1-a.vault)*(1-a.bus)*(1-a.dance);
     const arc=st.air && !st.dropping ? st.wJump*(1-flight*flight)*(1-a.vault) : 0;
     const twist=(a.variant===1?1:a.variant===2?-1:0)*arc;
     // проскочил вплотную: плечо и корпус резко уходят от машины

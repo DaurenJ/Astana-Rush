@@ -938,7 +938,7 @@ function collectBaursak(fromGrandma = false) {
 function powerHud() {
   const parts = [];
   if (player.st.scooter > 0) parts.push((player.st.cycling?'🚲 ':'🛴 ') + Math.ceil(player.st.scooter));
-  if (player.st.energy > 0) parts.push((player.st.wings > 0 ? '🦅 ' : '⚡ ') + Math.ceil(player.st.energy));
+  if (player.st.energy > 0) parts.push('⚡ ' + Math.ceil(player.st.energy));
   if (sprintT > 0) parts.push('💨 ' + Math.ceil(sprintT));
   if (slowTime.left > 0) parts.push('⏳ ' + Math.ceil(slowTime.left));
   if (cashT > 0) parts.push('💳 ' + Math.ceil(cashT));
@@ -1784,7 +1784,7 @@ function step(real) {
     }
     player.st.wings = Math.max(0, player.st.wings - dt);
     player.st.wingsHold = dv.phase === 'hand' || dv.phase === 'corner';
-    if (player.st.flap) { player.st.flap = false; energyFx.flap(); audio.wings(); runFx.burst(player.st,'kumys'); }
+    if (player.st.flap) { player.st.flap = false; audio.jump(); runFx.burst(player.st,'kumys'); }
     if (player.st.energy > 0) {
       player.st.energy = Math.max(0, player.st.energy - dt);
       if (player.st.energy === 0) { audio.scooterOff(); }
@@ -1996,7 +1996,7 @@ function step(real) {
       if (pw === 'energy' || pw === 'kumys' || pw === 'kozhe') {
         const seconds = activateJumpBoost(ENERGY_TIME, pw === 'kozhe' ? 'kumys' : pw, pw === 'kozhe' ? pickup.obj.userData.drinkMap : undefined);
         audio.energyDrink();
-        tip('wings',pw === 'kozhe' ? t('Көже! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Крылья {0} с · ↑↑ выше, ↓ вниз', seconds));
+        tip('wings',pw === 'kozhe' ? t('Көже! Двойной прыжок {0} с · ↑↑ выше, ↓ вниз', seconds) : pw === 'kumys' ? t('Қымыз! Двойной прыжок {0} с · ↑↑ выше, ↓ вниз', seconds) : pickup.rail ? (trainHint?roofHint():t('NOMAD ENERGY! Двойной прыжок {0} с · ↑↑ выше, ↓ вниз', seconds)) : pickup.y ? t('⚡ LRT · ↑ Прыгай с автобуса!') : t('NOMAD ENERGY! Двойной прыжок {0} с · ↑↑ выше, ↓ вниз', seconds));
         missionDone(progress.report('energy', 1));
       }
       if (pw === 'outfit') {

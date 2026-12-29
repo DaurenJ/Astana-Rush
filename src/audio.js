@@ -326,13 +326,6 @@ export const audio = {
     const t = ctx.currentTime;
     [392, 523, 784].forEach((f, i) => tone(f, t + i * .09, i === 2 ? .42 : .16, { type: 'triangle', vol: .2, attack: .008 }));
   },
-  // взмах больших крыльев
-  wings() {
-    if (!ctx || paused || !enabled) return;
-    const t = ctx.currentTime;
-    noise(t, .30, { scrape: true, vol: .34, freq: 420, to: 1050, q: .8 });
-    noise(t + .20, .30, { scrape: true, vol: .20, freq: 760, to: 300, q: .8 });
-  },
   // рация строителя: щелчок тангенты, короткое «пш-ш», отбой
   radio() {
     if (!ctx || paused || !enabled) return;

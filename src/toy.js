@@ -12,7 +12,7 @@ export function makeToy() {
   const Y = CFG.curbHeight, LX = CFG.walkLaneX;
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
   const white = mat(0xfdfaf4, { emissive: 0x3a3834 }), pink = mat(0xf59ab8, { emissive: 0x3a1822 }), rose = mat(0xe04470, { emissive: 0x300812 }), leaf = mat(0x4f9a4c), gold = mat(0xf0b82e, { roughness: .35, metalness: .4, emissive: 0x4a3200 });
-  const red = mat(0xb3202f, { roughness: .95 }), wood = mat(0x7a4b2a), blue = mat(0x1aa0c4, { roughness: .4 }), dough = mat(0xd99a3e), meat = mat(0x9a5a34), glow = new THREE.MeshBasicMaterial({ color: 0xffe9a8 });
+  const red = mat(0x8a1b28, { roughness: .95 }), wood = mat(0x7a4b2a), blue = mat(0x1aa0c4, { roughness: .4 }), dough = mat(0xd99a3e), meat = mat(0x9a5a34), glow = new THREE.MeshBasicMaterial({ color: 0xffe9a8 });
   const put = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); still.add(o); return o; };
   const slab = (w, h, d, m, x, y, z) => still.add(box(w, h, d, m, x, y, z));
   // ковровая дорожка с золотым кантом

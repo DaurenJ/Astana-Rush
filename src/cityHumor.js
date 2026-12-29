@@ -213,7 +213,10 @@ export function createStreetTalk(node,point,english,onRadio){
     age=0;wait=3;
   }
   function reset(){
-    stop();wait=2.8;tries=0;age=0;wantCar=false;step=said=stepAge=0;spoken.clear();
+    stop();wait=2.8;tries=0;age=0;wantCar=false;said=stepAge=0;spoken.clear();
+    // сценка про кочергу — раз в пять забегов: каждый раз одна и та же шутка надоедает
+    let n=0;try{n=+localStorage.getItem('astanaRush.scene')||0;localStorage.setItem('astanaRush.scene',String(n+1));}catch{/* */}
+    step=n%5?scene.length:0;
   }
   function project(obj,car,camera){
     point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);

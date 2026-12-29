@@ -170,6 +170,9 @@ const css = `
 #storyRun img{width:29px;height:29px;border-radius:50%;object-fit:cover;display:block}
 #storyRun em{font-style:normal;color:#7df5c1}#storyRun.warn em{color:#ff9d8f}#storyRun.ok{background:#0f8a63}#storyRun.ok em{color:#fff}
 #game.menu #storyRun{display:none}
+/* внизу одновременно только одно: вопрос о городе важнее цели, шутка города — над ней */
+#game:not(.menu):has(#quiz.show) #storyRun{opacity:0}
+#game:has(#storyRun:not([hidden])) #cityMoment{bottom:calc(60px + env(safe-area-inset-bottom,0px) + var(--ar-tg-bottom,0px))}
 @media(prefers-reduced-motion:reduce){#story .face{animation:none}}`;
 const esc = (x) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const both = ([kk, ru, e]) => en ? esc(e) : `${esc(kk)}<small lang="ru">${esc(ru)}</small>`;

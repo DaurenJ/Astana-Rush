@@ -209,7 +209,7 @@ export function createTrack(scene) {
     nextRoofRun = Math.max(nextRoofRun, d + 90);
   }
   function reset() {
-    clearRows();nextRover=230;nextJay=rnd(120,165);nextTaxi=85;nextSuitcase=rnd(1350,2600);lastDrop=null;
+    clearRows();nextRover=rnd(200,430);nextJay=rnd(120,165);nextTaxi=rnd(85,170);nextSuitcase=rnd(1350,2600);lastDrop=null;
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=30;farOpen=-5;

@@ -1023,7 +1023,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
-  if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector && rookie.level(d) === 2) {
+  if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector && rookie.level(d) === 2 && !railway.near(d, 300, 40)) {
     const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30) && !landmarks.quizBetween(d - 20, d + 260);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
@@ -1053,7 +1053,7 @@ function updateBully(dt) {
   const clear = !railUntil && !railGrace && dv.phase === 'idle' && ghostT <= 0 && st.scooter <= 0 && st.energy <= 0 && !quiz.active &&
     !landmarks.nearRiver(d) && !landmarks.nearRiver(d + 60) && !deliveryNear(d + 60, 70, 20) && !landmarks.quizBetween(d - 20, d + 120) &&
     !(track.jam && d + 70 > track.jam.from && d < track.jam.to + 15);
-  if (state === 'run' && !bully.active && d > nextBully && (bullyDemo || rookie.level(d) === 2)) {
+  if (state === 'run' && !bully.active && d > nextBully && (bullyDemo || rookie.level(d) === 2) && !railway.near(d, 260, 40)) {
     const ok = clear && !tut.active && !inspector.active && !st.air && bully.spawn(st.lane);
     // чем дальше, тем чаще: сначала раз в 700 м, к 8 км — раз в 350
     nextBully = d + (ok ? (bullyDemo ? 120 : rnd(600, 800) - 340 * latePressure(d)) : 25);

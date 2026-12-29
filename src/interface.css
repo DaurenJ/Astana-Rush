@@ -320,3 +320,8 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 #game :is(#menu,#over) .menuBtns button {background:linear-gradient(#0d7f86,#0a6470);border:1px solid #7fe3df55;box-shadow:inset 0 1px #ffffff40,0 3px #063f4a}
 #game #menu .stats {background:#101f33e0;border-color:#ffffff30}
 #game #dvHint,#game #bonus {background:#101f33ee}
+/* значок заказа уже есть в тексте: на телефоне место отдаём цене */
+@container (max-width:460px) {
+  #game #runBar .parcel {display:none}
+  #game #runBar #order {font-size:clamp(11.5px,3.3cqw,14px)}
+}

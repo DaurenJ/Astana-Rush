@@ -110,7 +110,7 @@ export function makeCan() {
   put(g, new THREE.CylinderGeometry(R * .84, R, .07, 28), metal, 0, H / 2 + .035); put(g, new THREE.CylinderGeometry(R, R * .82, .06, 28), metal, 0, -H / 2 - .03);
   put(g, new THREE.TorusGeometry(R * .83, .018, 6, 28), metal, 0, H / 2 + .075).rotation.x = Math.PI / 2;
   const tab = put(g, new THREE.TorusGeometry(.055, .017, 6, 14), metal, .03, H / 2 + .085); tab.rotation.x = Math.PI / 2; tab.scale.x = 1.4;
-  return g;
+  bake(g); return g;
 }
 // ---------- пиалы с орнаментом ----------
 function scrollBand(c, w, y, h, color, lw) {
@@ -129,7 +129,7 @@ export function makeKumysBowl() {
   const g = new THREE.Group();
   const milk = mat('milk', { map: tex('milk', 256, 256, (c, w, h) => { const q = c.createRadialGradient(110, 100, 10, 128, 128, 128); q.addColorStop(0, '#fffdf4'); q.addColorStop(1, '#efe3cb'); c.fillStyle = q; c.fillRect(0, 0, w, h); let s = 3; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216; for (let i = 0; i < 60; i++) { c.fillStyle = '#fffffff0'; c.strokeStyle = '#d9caa8'; c.beginPath(); c.arc(60 + r() * 150, 50 + r() * 120, 2 + r() * 6, 0, 7); c.fill(); c.stroke(); } }), roughness: .5 });
   bowl(g, 'K', ['#fff6e2', '#eadbc0'], '#0f9a98', '#efb23a', milk).rotation.x = -Math.PI / 2;
-  return g;
+  bake(g); return g;
 }
 export function makeBaursakBowl() {
   const g = new THREE.Group();
@@ -141,5 +141,5 @@ export function makeBaursakBowl() {
     parts.push(paint(b, (c, X, Y) => c.setHex(0xf0a63a).lerp(new THREE.Color(0xb8651a), Math.max(0, Math.min(1, .75 - (Y - y + .1) * 4 + (i % 3) * .06)))));
   });
   put(g, mergeGeometries(parts), mat('dough', { vertexColors: true, roughness: .55, emissive: 0x7a3a05, emissiveIntensity: .22 }));
-  return g;
+  bake(g); return g;
 }

@@ -150,6 +150,9 @@ const TONE = {
   autumn: { flLeaf: 0xf09a26, flBloom: 0xdf4a24, flBirch: 0xf8c22e, bush: [0xe8742c, 0xc83a4e, 0xf6b63c, 0xa8448c] },
   winter: { flLeaf: 0xffffff, flBloom: 0xffffff, flBirch: 0xffffff, bush: [0xffffff, 0xf1f6ff, 0xe6effc, 0xffffff] },
 };
+// Адаптивное качество: на слабых телефонах цветущие кусты только рядом, на минимуме — без них.
+export const bushReach = { z: -68 };
+export function setFloraQuality(q) { bushReach.z = q >= 3 ? 99 : q === 2 ? -34 : q === 1 ? -52 : -68; }
 export let bushTones = TONE.summer.bush.map(c => new THREE.Color(c));
 export function setFloraSeason(season) {
   const t = TONE[season] || TONE.summer, bare = season === 'winter';

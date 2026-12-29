@@ -1508,7 +1508,7 @@ function updateCamera(dt) {
   lighting.follow(player.st.x);
   lighting.scroll(player.st.distance);
   const ts=player.st;
-  tazy.update(dt,{d:ts.distance,x:ts.x,y:ts.y,ground:ts.ground,speed,running:state==='run'&&speed>2,obstacles:track.obstacles,
+  tazy.update(dt,{d:ts.distance,x:ts.x,y:ts.y,ground:ts.ground,speed,quality:perf.level,running:state==='run'&&speed>2,obstacles:track.obstacles,
     hide:!!railUntil||railGrace>0||dv.phase==='corner'||(state==='menu'&&!menuK)||(state==='over')});
 }
 

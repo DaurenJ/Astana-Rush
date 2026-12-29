@@ -80,6 +80,11 @@ export function createVehicleFx(scene) {
       fleet.near.visible=detail;
       fleet.far.visible=!detail;
     }
+    const small=obj.userData.farParts;
+    if(small){
+      const near=z>-(quality>=2?24:44);
+      if(obj.userData.nearNow!==near){obj.userData.nearNow=near;for(const o of small)o.visible=near;}
+    }
     if(!fx || !obj.visible || z>5)return;
     const signal=obj.userData.turnSignal;
     const distant=z<-(quality>=2?29:55);

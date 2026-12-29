@@ -2,7 +2,7 @@
 // одну общую сетку с цветом вершин. Геометрия не создаётся при смене кадра.
 import * as THREE from 'three';
 import { uploadInstances } from './perf.js';
-import { flowerBushes, bushTones } from './flora.js';
+import { flowerBushes, bushTones, bushReach } from './flora.js';
 
 const ink=0x253747, brass=0xd6a656, granite=0xb6aba0, snow=0xf5faff;
 const timber=[0x975331,0xba7140,0xc78955,0xab6237];
@@ -244,7 +244,7 @@ export function createBorders(scene,rows,gardens){
   const bushes=flowerBushes(scene,rows.length*6+gardens.length*4);
   // цветущий куст: место постоянное, оттенок и поворот зависят только от номера ряда
   function bush(x,z,k,size){
-    if(bushes.count>=bushes.instanceMatrix.count)return;
+    if(z<bushReach.z||bushes.count>=bushes.instanceMatrix.count)return;
     transform.makeRotationY(k*1.7).scale(sizeV.set(size,size*1.05,size)).setPosition(x,.2,z);
     bushes.setMatrixAt(bushes.count,transform);bushes.setColorAt(bushes.count++,bushTones[k%4]);
   }

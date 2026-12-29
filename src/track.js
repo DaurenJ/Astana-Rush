@@ -88,10 +88,25 @@ export function createTrack(scene) {
       return g;
     });
   }
+  // Дальний вид автобуса и грузовика: только кузов. Тень — от крупных частей, мелочь её не меняет.
+  const BIG=new Set(['bus','truck','tow','plow','sweeper']);
+  function farParts(type,obj){
+    if(!BIG.has(type)||obj.userData.farParts)return obj;
+    const parts=[],size=new THREE.Vector3();
+    for(const o of obj.children){
+      if(!o.isMesh||o.userData.keep)continue;
+      o.geometry.computeBoundingBox();o.geometry.boundingBox.getSize(size);
+      const area=size.y*size.z, solid=o.material.map&&size.y>1.4;
+      if(!solid && !(size.y>1.6&&size.z>2.2))parts.push(o);
+      if(o.castShadow && (area<2.5||size.y<.6))o.castShadow=false;
+    }
+    if(parts.length<obj.children.length)obj.userData.farParts=parts;
+    return obj;
+  }
   const specialCars=new Set(['wcar','limo','police','govcar']);
   function buildObstacle(type,localTruck=false,model=null,forcedModel=null){
     made[type] = (made[type] || 0) + 1;
-    return (forcedModel==='bendy' && bake(MAKERS.bendy(),{collapse:true})) || (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) }));   // статичное — одним мешем на материал
+    return farParts(type, (forcedModel==='bendy' && bake(MAKERS.bendy(),{collapse:true})) || (type==='rover' && makeRover()) || (model && makeFleetCar(model)) || (forcedModel==='taxi'&&makeCar('taxi')) || (NO_BAKE.has(type) ? MAKERS[type]() : bake(localTruck ? MAKERS.truck(true) : MAKERS[type](), { collapse: COLLAPSE.has(type) })));   // статичное — одним мешем на материал
   }
   // По одной модели в кадре меню. Не добавляем заготовки в сцену.
   // Размеры колонн соответствуют spawnConvoy в events.js.

@@ -658,6 +658,25 @@ function softBox(w,h,d,r){
   }
   return g;
 }
+// Все стороны кузова на одном холсте: автобус рисуется одним вызовом вместо шести
+// (в пробке это сотни вызовов на кадр). Табло светится через общую карту свечения.
+const ATLAS = [[0, 0, 1024, 256], [0, 256, 1024, 256], [512, 512, 128, 512], [512, 512, 128, 512], [0, 512, 256, 296], [256, 512, 256, 296]];
+let shellGeo = null;
+function busShell() {
+  if (shellGeo) return shellGeo;
+  const g = softBox(BUS_W, BUS_Y1 - BUS_Y0, BUS_L, .17), uv = g.attributes.uv, done = new Uint8Array(uv.count);
+  for (const { start, count, materialIndex } of g.groups) { const [x, y, w, h] = ATLAS[materialIndex]; for (let i = start; i < start + count; i++) { const v = g.index.getX(i); if (done[v]) continue; done[v] = 1; const px = Math.min(w - 1, Math.max(1, uv.getX(v) * w)), py = Math.min(h - 1, Math.max(1, (1 - uv.getY(v)) * h)); uv.setXY(v, (x + px) / 1024, 1 - (y + py) / 1024); } }
+  g.clearGroups(); g.userData.shared = true;
+  return (shellGeo = g);
+}
+function busAtlas(id, mats) {
+  return (BUS_TEX['atlas' + id] ||= (() => {
+    const paint = (pick, back) => canvasTex(1024, 1024, (c) => { c.fillStyle = back; c.fillRect(0, 0, 1024, 1024); ATLAS.forEach(([x, y, w, h], i) => { const im = pick(mats[i]); if (im && i !== 3) c.drawImage(im, x, y, w, h); }); });
+    const m = new THREE.MeshStandardMaterial({ map: paint((q) => q.map.image, '#f5f1ea'), roughness: .45, metalness: .1 });
+    m.emissiveMap = paint((q) => q.emissiveMap?.image, '#000'); m.emissive.set(0xffffff); m.emissiveIntensity = 1.4;
+    return m;
+  })());
+}
 function makeBus() {
   const g = new THREE.Group();
   const key = pickLivery(), L = LIVERIES[key];
@@ -684,7 +703,8 @@ function makeBus() {
   };
   const mats = [...tk.mats, fb.fm ||= panel(fb.front,true), fb.bm ||= panel(fb.back,false)];
   const H = BUS_Y1 - BUS_Y0;
-  const body = new THREE.Mesh(softBox(BUS_W, H, BUS_L, .17), mats);
+  const body = new THREE.Mesh(busShell(), busAtlas(key + ri, mats));
+  g.userData.mats = mats;
   body.position.y = BUS_Y0 + H / 2;
   body.castShadow = true;
   g.add(body);
@@ -738,7 +758,7 @@ function makeBus() {
 // ---------- автобус-гармошка: передний салон, складчатое сочленение, прицеп со своей осью ----------
 const BENDY = { L: 17.5, a: 9, b: 7.2 };                         // общая длина, передняя и задняя секции, м
 function makeBendy() {
-  const src = makeBus(), mats = src.children[0].material, key = src.userData.livery;
+  const src = makeBus(), mats = src.userData.mats, key = src.userData.livery;
   const g = new THREE.Group(), rear = new THREE.Group(), fold = new THREE.Group();
   const half = BENDY.L / 2, za = half - BENDY.a / 2, zb = -half + BENDY.b / 2, joint = half - BENDY.a - (BENDY.L - BENDY.a - BENDY.b) / 2;
   const H = BUS_Y1 - BUS_Y0, dark = mat('bendyEnd', { color: 0x15181b, roughness: 0.9 });

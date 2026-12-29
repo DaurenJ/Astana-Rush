@@ -3,6 +3,7 @@
 // Одна скелетная сетка (~1700 вершин), один материал: один вызов отрисовки плюс тень.
 import * as THREE from 'three';
 import { avenue, laneX } from './config.js';
+import { bake } from './bake.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FUR = 0xf6deb4, LIGHT = 0xfff4de, GOLD = 0xffdc9a, DARK = 0x3b2c28;
@@ -74,8 +75,8 @@ function build() {
   // ошейник: бирюзовая кожа, золотые бляшки и медальон
   const collar = new THREE.Group(), teal = new THREE.MeshStandardMaterial({ color: 0x0d7c86, roughness: .6 }), gold = new THREE.MeshStandardMaterial({ color: 0xffc83c, roughness: .35, metalness: .3 });
   const band = new THREE.Mesh(new THREE.CylinderGeometry(.047, .052, .036, 20, 1, true), teal); teal.side = THREE.DoubleSide; band.scale.z = 1.16; collar.add(band);
-  const studs = new THREE.InstancedMesh(new THREE.SphereGeometry(.0075, 6, 5), gold, 12), m4 = new THREE.Matrix4(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; studs.setMatrixAt(i, m4.makeTranslation(Math.cos(a) * .051, 0, Math.sin(a) * .059)); } studs.frustumCulled = false; collar.add(studs);
-  const tag = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .006, 14), gold); tag.rotation.x = Math.PI / 2; tag.position.set(0, -.035, -.058); collar.add(tag);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, st = new THREE.Mesh(new THREE.SphereGeometry(.0075, 6, 5), gold); st.position.set(Math.cos(a) * .051, 0, Math.sin(a) * .059); collar.add(st); }
+  const tag = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .006, 14), gold); tag.rotation.x = Math.PI / 2; tag.position.set(0, -.035, -.058); collar.add(tag); bake(collar, { collapse: true });
   collar.position.set(0, .105, -.072); collar.rotation.x = -.62; names.neck.add(collar);
   return { mesh, b: names };
 }
@@ -100,7 +101,7 @@ export function createTazy(scene) {
   let time = 0;
   // p: d, x, y, speed, running, hide, obstacles
   function update(dt, p) {
-    time += dt;
+    time += dt; mesh.castShadow = !(p.quality >= 2);
     root.visible = !p.hide; if (p.hide) { s.x = p.x + s.side * 1.1; s.y = p.y; s.hidden = 1; return; }
     if (s.hidden) { s.hidden = 0; s.z = 2.2; }
     // сторона, где впереди свободно: машина в соседней полосе — перебегает или прячется за курьером

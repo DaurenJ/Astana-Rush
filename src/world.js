@@ -16,7 +16,7 @@ import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders, createParkPath } from './park.js';
 import { makeTreeSlot } from './trees.js';
-import { groundLitter, windTick } from './flora.js';
+import { groundLitter, windTick, setFloraQuality } from './flora.js';
 import { weatherState } from './weather.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 import { NAURYZ, makeNauryzGarland } from './festive.js';
@@ -1294,7 +1294,7 @@ export function createWorld(scene) {
   function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false, boost=0, runnerY=0, running=false) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
-    windTick(passengerTime);
+    windTick(passengerTime);setFloraQuality(quality);
     dNow = d;
     showGracia();
     const dz = speed * dt;

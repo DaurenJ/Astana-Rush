@@ -323,5 +323,5 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 /* значок заказа уже есть в тексте: на телефоне место отдаём цене */
 @container (max-width:460px) {
   #game #runBar .parcel {display:none}
-  #game #runBar #order {font-size:clamp(11.5px,3.3cqw,14px)}
+  #game #runBar #order {font-size:clamp(10.5px,2.95cqw,14px)}
 }

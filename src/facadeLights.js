@@ -57,7 +57,7 @@ function facadeShader(shader) {
         vec3 glow = wash * (0.95 * beam + 0.18 * rib + 0.26 * crown)
                   + trim * (0.42 * crown * rib + 0.22 * smoothstep(0.97,0.99,height01));
         float fadeF = 1.0 - smoothstep(85.0, 285.0, length(vViewPosition));
-        totalEmissiveRadiance += glow * (0.13 + 0.67 * diffuseColor.rgb) * fadeF;
+        totalEmissiveRadiance += glow * (0.2 + 1.05 * diffuseColor.rgb) * fadeF;
         #ifdef FACADE_WINDOWS
         // Окна в текстуре Meshy: голубовато-серое стекло на светлой или кирпичной
         // стене. Светим только стекло, по квартирам вразнобой, тёплым светом.
@@ -79,7 +79,7 @@ function facadeShader(shader) {
         float on = step(mix(0.5, 0.62, office), rnd) * smoothstep(0.03, 0.08, vFacade.y);
         vec3 tint = fract(rnd * 7.13) > 0.88 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.86, 0.62), fract(rnd * 3.7));
         tint = mix(tint, vec3(0.78, 0.86, 0.95), office);
-        totalEmissiveRadiance += mix(vec3(1.0, 0.77, 0.5) * glass * 0.05, tint * glass * on * (0.5 + 0.6 * fract(rnd * 5.3)), sharp) * mix(1.0, 0.13, office) * (0.35 + 0.65 * fadeF);
+        totalEmissiveRadiance += mix(vec3(1.0, 0.77, 0.5) * glass * 0.05, tint * glass * on * (0.85 + 0.8 * fract(rnd * 5.3)), sharp) * mix(1.0, 0.13, office) * (0.35 + 0.65 * fadeF);
         #endif
       }
     `);

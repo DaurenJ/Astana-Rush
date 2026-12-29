@@ -653,8 +653,9 @@ export function createWorld(scene) {
   }
   const poolsFX=glowBatch(true),halosFX=glowBatch(false);
   const lampMatrix=new THREE.Matrix4();
+  const lampLight=new THREE.PointLight(0xffbd74,0,0,2400);scene.add(lampLight);   // см. lampRow в lighting.js
   const cool=new THREE.Color(0xffd9a6),warm=new THREE.Color(0xffce8d);
-  let lampStrength=0, wet=false;
+  let lampStrength=0, lampPower=0, wet=false;
   const asphalt=[road,farRoad,yardParts[0],wideParts[0]];
   function setRain(on){
     wet=!!on;
@@ -680,6 +681,12 @@ export function createWorld(scene) {
       const u=(px-x)/(w*.62),v=z/(length*.5);
       closest=Math.max(closest,1-u*u-v*v);
     }
+    // настоящий свет: правый ряд опор и второй — середина проспекта или левый тротуар
+    const A=streetLights.find(l=>l.side>0&&!l.median).obj.position,B=streetLights.find(l=>avenue.classic?l.median:l.side<0&&!l.median);
+    const ax=A.x-3.4,step=avenue.classic?30:24,bx=B.obj.position.x+(avenue.classic?2.6:3.4);
+    lampLight.position.set(ax,avenue.yard?6.2:8.2,A.z);
+    lampLight.distance=bx-ax;lampLight.decay=step*100+(((B.obj.position.z-A.z)%step)+step)%step;
+    lampLight.intensity=lampStrength*lampPower;
     for(const {obj,side,median} of streetLights){
       const {x,y,z}=obj.position;
       if(!obj.visible || z>15 || z< -reach)continue;
@@ -1382,7 +1389,8 @@ export function createWorld(scene) {
   function setNight(on,period='day',snow=false) {
     lampStrength=on ? 1 : (period==="sunset" || period==="dawn") ? .42 : 0;
     poolsFX.visible=halosFX.visible=lampStrength>0;
-    poolsFX.material.opacity=lampStrength*(wet ? .67 : snow ? .32 : .48);
+    lampPower=on ? (snow ? 3 : 4.9) : 1.6;if(!lampStrength)lampLight.intensity=0;
+    poolsFX.material.opacity=lampStrength*(wet ? .6 : snow ? .2 : .3);
     halosFX.material.opacity=lampStrength*.88;
     roadLED.emissiveIntensity=.35+lampStrength*3;
     walkLED.emissiveIntensity=.35+lampStrength*2.65;

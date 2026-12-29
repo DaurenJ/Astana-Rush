@@ -135,8 +135,8 @@ export function createBackdrop(scene) {
     scroll(d) { u.uD.value = ((d % SPAN) + SPAN) % SPAN; },
     tone(haze, tint, night, wet) {
       u.uHaze.value.set(haze); u.uTint.value.set(tint);
-      tower.material.uniforms.uFar.value = wet ? .55 : night ? .12 : .2; tower.material.uniforms.uGlow.value = night ? .3 : 0;
-      u.uNight.value = night ? (wet ? .32 : .5) : 0;
+      tower.material.uniforms.uFar.value = wet ? .55 : night ? .12 : .2; tower.material.uniforms.uGlow.value = night ? .75 : 0;
+      u.uNight.value = night ? (wet ? .55 : .95) : 0;
       u.uDepth.value = wet ? .42 : night ? .7 : .72;
     },
   };

@@ -15,11 +15,11 @@ const palettes = {
   // сезоны днём: весной — розоватая дымка, осенью — золотистый низ
   spring: ['#3f7fd0','#7fb0e6','#bccdee','#f0d3e2','#fdeae4'],
   autumn: ['#2f6fb9','#6d9fd3','#b9c6d6','#f3d2a8','#fde7c6'],
-  night:  ['#050f29','#0c1b42','#1e3362','#454779','#786084'],
-  polar:  ['#0e1933','#1a2946','#30405f','#4b5270','#6f6a82'],
+  night:  ['#0a1a45','#16306b','#30518f','#6b679f','#b08a94'],
+  polar:  ['#14264f','#28406c','#486089','#74789a','#aa979f'],
   // дождь: низкая серая облачность; ночью — подсветка города снизу
   rain:   ['#4f5e73','#6a7b91','#8d9db0','#adb9c6','#bfc9d3'],
-  rainnight:['#070c18','#0f1729','#1d273b','#2e374c','#423f52']
+  rainnight:['#101a30','#1d2942','#32405a','#4d566e','#706a78']
 };
 // Свет по режимам: небо, отражение от земли, солнце/луна, экспозиция, сила тени.
 // Ночь чуть темнее и холоднее, чтобы читались фонари; дождь — рассеянный свет.
@@ -30,10 +30,10 @@ const LIGHT = {
   sunset:   {sky:0xdccbff,ground:0x9d7fae,hemi:1.4, sun:0xffa75a,power:3.05,exp:1.08,shade:1,   contact:.52,fog:.46,gloss:.75},
   spring:   {sky:0xe4e2ff,ground:0xa392a6,hemi:1.2, sun:0xffe9cf,power:2.5,exp:1.05,shade:1,   contact:.52,fog:.44,gloss:.6},
   autumn:   {sky:0xdfe2ff,ground:0xa08c92,hemi:1.14,sun:0xffdca6,power:2.65,exp:1.05,shade:1,  contact:.54,fog:.44,gloss:.6},
-  night:    {sky:0x8ea6e6,ground:0x6f5d5c,hemi:1,   sun:0xa9c3ff,power:.6, exp:1.1, shade:.6,  contact:.44,fog:.4,gloss:.42},
-  polar:    {sky:0x93a8dc,ground:0x6f7895,hemi:.96, sun:0xb4c8ff,power:.56,exp:1.08,shade:.55, contact:.42,fog:.36,gloss:.4},
+  night:    {sky:0xa3b4ec,ground:0x8f7480,hemi:1.08,sun:0xb4caff,power:.8, exp:1.2, shade:.6,  contact:.44,fog:.4,gloss:.42},
+  polar:    {sky:0xa4b6e6,ground:0x868aa8,hemi:1.02,sun:0xbccdff,power:.7, exp:1.16,shade:.55, contact:.42,fog:.36,gloss:.4},
   rain:     {sky:0xc9d6e4,ground:0x737880,hemi:1.42,sun:0xe9ecef,power:1.05,exp:1.1,  shade:.38, contact:.64,fog:.3,gloss:.72},
-  rainnight:{sky:0x8c9fcf,ground:0x6b5e5c,hemi:.94, sun:0x9fb6e6,power:.45,exp:1.08,shade:.4,  contact:.5, fog:.32}
+  rainnight:{sky:0x9dadd8,ground:0x84767e,hemi:1.12,sun:0xa9bdec,power:.6, exp:1.18,shade:.4,  contact:.5, fog:.32}
 };
 // Цвет: киношная кривая ACES гасит насыщенность, поэтому возвращаем её здесь же.
 // Это часть обычного шейдера материалов — отдельного прохода по экрану нет.
@@ -46,6 +46,33 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
     c *= mix( vec3( 1.03, .955, 1.13 ), vec3( 1.035, 1.006, .955 ), smoothstep( .02, .5, l ) );   // тени сиреневые, свет тёплый — как на концептах
     return saturate( c );
   }`);
+// Фонари светят по-настоящему: один «источник» в шейдере считает сразу два бесконечных ряда опор.
+// Ряд A — от position с шагом 24 м; ряд B сдвинут на distance по X, а в decay упакованы его шаг и сдвиг по Z.
+// Поэтому свет ложится на дорогу, дома, машины и людей, а стоит как одна лампа.
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(
+  'void getPointLightInfo( const in PointLight pointLight, const in vec3 geometryPosition, out IncidentLight light ) {',
+  `vec4 lampRow( vec3 toLamp, float period ) {
+    vec3 ax = viewMatrix[ 0 ].xyz, ay = viewMatrix[ 1 ].xyz, az = viewMatrix[ 2 ].xyz;
+    float dz = dot( toLamp, az ), z = dz - period * floor( dz / period + .5 );
+    float x = dot( toLamp, ax ), y = dot( toLamp, ay );
+    float r = ( z * z + x * x * .55 ) / ( period * period * .3 );
+    float k = saturate( 1. - r );
+    return vec4( normalize( toLamp + az * ( z - dz ) ), k * k * smoothstep( -7., 1.5, y ) );
+  }
+  void getPointLightInfo( const in PointLight pointLight, const in vec3 geometryPosition, out IncidentLight light ) {
+    if ( pointLight.decay > 1000. ) {
+      light.color = vec3( 0. ); light.direction = vec3( 0., 1., 0. ); light.visible = false;
+      if ( pointLight.color.r > 0. ) {
+        vec3 to = pointLight.position - geometryPosition;
+        float period = floor( pointLight.decay / 100. ), off = pointLight.decay - period * 100.;
+        vec4 a = lampRow( to, 24. );
+        vec4 b = lampRow( to + viewMatrix[ 0 ].xyz * pointLight.distance + viewMatrix[ 2 ].xyz * off, period );
+        light.direction = normalize( a.xyz * a.w + b.xyz * b.w + vec3( 1e-4 ) );
+        light.color = pointLight.color * min( a.w + b.w, 1.25 );
+        light.visible = true;
+      }
+      return;
+    }`);
 // Контровой свет курьера: тонкий светлый край отделяет его от дороги.
 export const heroRim = { value: new THREE.Color(0x000000) };
 function rimShader(shader) {

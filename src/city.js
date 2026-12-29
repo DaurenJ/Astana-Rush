@@ -121,7 +121,7 @@ function applyNight(m, on) {
   if (on) {
     m.userData.dayE ||= { c: m.emissive.clone(), i: m.emissiveIntensity, map: m.emissiveMap };
     m.emissiveMap = m.userData.litMap ||= litTexture(m.userData.lit.rx, m.userData.lit.ry);
-    m.emissive.set(0xffffff); m.emissiveIntensity = 1.35;
+    m.emissive.set(0xffffff); m.emissiveIntensity = 1.8;
   } else if (m.userData.dayE) {
     m.emissiveMap = m.userData.dayE.map; m.emissive.copy(m.userData.dayE.c); m.emissiveIntensity = m.userData.dayE.i;
   }
@@ -129,9 +129,9 @@ function applyNight(m, on) {
 }
 export function setCityNight(on) {
   setFacadeNight(on);
-  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.035 : 0);   // лёгкий отсвет стен, окна — в шейдере
+  for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.08 : 0);   // лёгкий отсвет стен, окна — в шейдере
   nightOn = on;
-  if (retail) retail.emissiveIntensity = on ? 0.88 : 0.18;
+  if (retail) retail.emissiveIntensity = on ? 1.3 : 0.18;
   for (const m of FACADES) if (!!m.userData.lightsOn !== on) applyNight(m, on);
   for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : LED_DAY); }
 }

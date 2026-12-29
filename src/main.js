@@ -1393,7 +1393,7 @@ function resize() {
   camera.aspect = W / H;
   // держим одинаковую ширину обзора дороги на любом экране
   const v = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(CFG.hfov / 2)) / camera.aspect);
-  camera.fov = baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 82);
+  camera.fov = baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(v), 50, 90);
   camera.updateProjectionMatrix();
   if (wasSized) { perf.resetClock(); last = performance.now(); }
 }
@@ -1454,6 +1454,7 @@ function updateCamera(dt) {
   const sh = corner.reduced.matches ? 0 : shake * shake * 0.35;
   camera.position.set(camX + (Math.random() - 0.5) * sh, camY - landingDip + (Math.random() - 0.5) * sh, CFG.camBack + onRoof * 1.2 + speedView*.42);
   camera.lookAt(camX * (0.6+0.4*centerView) + (avenue.yard ? avenue.yardCenter * 0.4 : avenue.wide ? avenue.center * 0.4 : 0), CFG.camLookHeight + camGround + jumpY * (0.25 + 0.47 * camFly), -CFG.camLookAhead - onRoof * 3);
+  camera.rotateX(THREE.MathUtils.degToRad(CFG.camTilt));
   if(bankView)camera.rotateZ(-bankView*.013);
   if (turnYaw) camera.rotateOnWorldAxis(UP, turnYaw);       // поворот в боковую улицу
   player.object.rotation.y = turnYaw * 0.7;
@@ -2063,7 +2064,7 @@ function step(real) {
   runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK) : 0,perf.level);
   updateTreeBillboards(camera);
   // при ускорении обзор чуть шире — видно скорость
-  const fov = baseFov + (corner.reduced.matches || state !== 'run' ? 0 : 13 * sprintK);
+  const fov = baseFov - CFG.menuNarrow * menuK + (corner.reduced.matches || state !== 'run' ? 0 : 9 * sprintK);
   if (Math.abs(camera.fov - fov) > .02) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
   energyFx.update(dt, player.object, state === 'run' ? player.st.energy : 0, state === 'run' ? player.st : null);
   updateCarSprites(camera);

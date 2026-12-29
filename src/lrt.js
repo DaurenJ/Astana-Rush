@@ -34,7 +34,6 @@ export function createLRT(scene) {
   const X = -(CFG.roadHalf + CFG.median / 2);       // ось разделителя
   const concrete = new THREE.MeshStandardMaterial({ color: 0xdcd8d0, roughness: 0.85, emissive: 0x3c3a36 });   // снизу не зеленеет от травы
   const concreteDark = new THREE.MeshStandardMaterial({ color: 0xc4bfb5, roughness: 0.9, emissive: 0x34322e });
-  const underside = new THREE.MeshBasicMaterial({ color: 0x9d9a93 });   // низ полотна — ровный серый бетон
   const rail = new THREE.MeshStandardMaterial({ color: 0x8d939a, roughness: 0.4, metalness: 0.7 });
 
   // пролёт: опора-«молоток» и кусок полотна длиной SPAN (опора в начале пролёта)
@@ -46,10 +45,59 @@ export function createLRT(scene) {
   const GIRDER = [[3.8, DECK_Y + .8], [3.8, DECK_Y + .6], [3.72, DECK_Y + .57], [3.72, DECK_Y + .36]];
   for (const p of new THREE.CubicBezierCurve(new THREE.Vector2(3.6, DECK_Y + .3), new THREE.Vector2(2.75, DECK_Y + .16), new THREE.Vector2(2.35, DECK_Y - .1), new THREE.Vector2(2.06, PIER_TOP + .06)).getPoints(8)) GIRDER.push([p.x, p.y]);
   const SECTION = [...GIRDER, ...[...GIRDER].reverse().map(([x, y]) => [-x, y])];
-  const sectionShape = () => { const sh = new THREE.Shape(); SECTION.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); return sh; };
+  // Низ балки: своя поверхность с фактурой бетона, под ней сердцевина чуть меньше, чтобы плоскости не спорили.
+  const CORE = GIRDER.map(([x, y], i) => i < 4 ? [x, y] : [x - .1, y + .1]), CORE_RING = [...CORE, ...[...CORE].reverse().map(([x, y]) => [-x, y])];
+  const HALF = [GIRDER[3], ...GIRDER.slice(4)], SOFFIT = [...HALF, ...[...HALF].reverse().map(([x, y]) => [-x, y])];
+  const ACROSS = [0]; for (let i = 1; i < SOFFIT.length; i++) ACROSS.push(ACROSS[i - 1] + Math.hypot(SOFFIT[i][0] - SOFFIT[i - 1][0], SOFFIT[i][1] - SOFFIT[i - 1][1]));
+  const WIDE = ACROSS.at(-1), BELLY = ACROSS[HALF.length - 1] / WIDE;            // где кончается изгиб и начинается плоское дно
+  const RIBS = [6, 12, 18, 24], LAMPS = [3, 9, 15, 21, 27];                         // метры от опоры
+  const soffitDay = tex(1024, 512, (c, w, h) => {
+    const m = w / SPAN, e0 = BELLY * h, e1 = h - e0;
+    c.fillStyle = '#c9c4ba'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 10; i++) { c.fillStyle = `rgba(${i % 2 ? '255,250,240' : '96,90,80'},${.03 + (i * 37 % 10) / 130})`; c.fillRect(i * 3 * m, 0, 3 * m, h); }   // блоки отлиты в разные дни
+    for (let i = 0; i < 260; i++) { const x = Math.random() * w, y = Math.random() * h, q = 8 + Math.random() * 46, g = c.createRadialGradient(x, y, 0, x, y, q); g.addColorStop(0, Math.random() < .55 ? 'rgba(92,86,76,.09)' : 'rgba(255,252,244,.1)'); g.addColorStop(1, 'rgba(120,115,105,0)'); c.fillStyle = g; c.fillRect(x - q, y - q, q * 2, q * 2); }
+    // потёки от карниза вниз по изгибу
+    for (let i = 0; i < 70; i++) { const x = Math.random() * w, l = e0 * (.25 + Math.random() * .7), a = .06 + Math.random() * .13, up = i % 2; const g = c.createLinearGradient(0, up ? 0 : h, 0, up ? l : h - l); g.addColorStop(0, `rgba(70,64,54,${a})`); g.addColorStop(1, 'rgba(70,64,54,0)'); c.fillStyle = g; c.fillRect(x, up ? 0 : h - l, 2 + Math.random() * 7, l); }
+    // тень у опор и под карнизом
+    for (const [x0, x1] of [[0, 3.2 * m], [w, w - 3.2 * m]]) { const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, 'rgba(40,36,30,.5)'); g.addColorStop(1, 'rgba(40,36,30,0)'); c.fillStyle = g; c.fillRect(Math.min(x0, x1), 0, 3.2 * m, h); }
+    for (const [y0, y1] of [[0, 34], [h, h - 34]]) { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, 'rgba(40,36,30,.4)'); g.addColorStop(1, 'rgba(40,36,30,0)'); c.fillStyle = g; c.fillRect(0, Math.min(y0, y1), w, 34); }
+    // тёмная полоса рядом с рёбрами
+    for (const u of RIBS) { const x = u * m, g = c.createLinearGradient(x - 22, 0, x + 22, 0); g.addColorStop(0, 'rgba(40,36,30,0)'); g.addColorStop(.5, 'rgba(40,36,30,.42)'); g.addColorStop(1, 'rgba(40,36,30,0)'); c.fillStyle = g; c.fillRect(x - 22, 0, 44, h); }
+    // швы опалубки и отверстия от стяжек
+    c.fillStyle = 'rgba(66,60,52,.62)'; for (let u = 3; u < SPAN; u += 6) c.fillRect(u * m - 1, 0, 2, h); for (const y of [e0, h / 2, e1]) c.fillRect(0, y - 1, w, 2);
+    c.fillStyle = 'rgba(255,252,245,.35)'; for (let u = 3; u < SPAN; u += 6) c.fillRect(u * m + 1, 0, 1, h); for (const y of [e0, h / 2, e1]) c.fillRect(0, y + 1, w, 1);
+    for (let u = 1; u < SPAN; u += 2) for (const y of [e0 * .55, e0 + 30, h / 2 - 30, h / 2 + 30, e1 - 30, h - e0 * .55]) { c.fillStyle = 'rgba(58,53,46,.7)'; c.beginPath(); c.arc(u * m, y, 1.6, 0, 7); c.fill(); }
+    // смотровой люк
+    c.fillStyle = 'rgba(88,84,77,.75)'; c.fillRect(17 * m, h * .53, 30, 44); c.strokeStyle = 'rgba(48,44,38,.8)'; c.lineWidth = 2; c.strokeRect(17 * m, h * .53, 30, 44);
+  });
+  // ночью: тёплые пятна от светильников и бирюзовый отсвет вдоль кромок
+  const soffitNight = tex(512, 256, (c, w, h) => {
+    const m = w / SPAN, e0 = BELLY * h;
+    c.fillStyle = '#1a1713'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'lighter';
+    for (const u of LAMPS) { c.save(); c.translate(u * m, h / 2); c.scale(1, 1.75); const g = c.createRadialGradient(0, 0, 0, 0, 0, 3.4 * m); g.addColorStop(0, 'rgba(255,196,120,.95)'); g.addColorStop(.3, 'rgba(226,150,80,.5)'); g.addColorStop(1, 'rgba(120,70,30,0)'); c.fillStyle = g; c.fillRect(-60, -80, 120, 160); c.restore(); }
+    for (const y of [e0, h - e0]) { const g = c.createLinearGradient(0, y - 26, 0, y + 26); g.addColorStop(0, 'rgba(0,110,125,0)'); g.addColorStop(.5, 'rgba(20,175,190,.6)'); g.addColorStop(1, 'rgba(0,110,125,0)'); c.fillStyle = g; c.fillRect(0, y - 26, w, 52); }
+    c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(0,0,0,.45)'; for (let u = 3; u < SPAN; u += 6) c.fillRect(u * m - .5, 0, 1, h); for (const u of RIBS) c.fillRect(u * m - 4, 0, 8, h);
+  });
+  for (const t of [soffitDay, soffitNight]) { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; }
+  const soffit = new THREE.MeshStandardMaterial({ map: soffitDay, emissiveMap: soffitDay, emissive: 0x8a8a88, roughness: .92, side: THREE.DoubleSide });
+  const ledLine = new THREE.MeshBasicMaterial({ color: 0xcfd6d8 }), ledLamp = new THREE.MeshBasicMaterial({ color: 0xe9e4d8 });
+  function setNight(on) {
+    soffit.emissiveMap = on ? soffitNight : soffitDay; soffit.emissive.setHex(on ? 0xffffff : 0x8a8a88);
+    ledLine.color.setHex(on ? 0x35e6ee : 0xcfd6d8); ledLamp.color.setHex(on ? 0xffe2ad : 0xe9e4d8);
+  }
+  // поверхность низа вдоль пути: us — метры, at(u, смещение) → [x, z]
+  function soffitStrip(us, at) {
+    const v = [], uv = [], id = [], n = SOFFIT.length;
+    us.forEach((u, i) => SOFFIT.forEach(([o, y], k) => { const [x, z] = at(u, o); v.push(x, y, z); uv.push(u / SPAN, ACROSS[k] / WIDE); if (i && k) { const b = i * n + k, a = b - n; id.push(a - 1, b - 1, a, a, b - 1, b); } }));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id); g.computeVertexNormals();
+    return new THREE.Mesh(g, soffit);
+  }
+  // поперечное ребро: повторяет изгиб и выступает на 7 см
+  const ribShape = () => { const sh = new THREE.Shape(), q = HALF.map(([x, y], i) => { const k = Math.min(1, i / 4); return [x + .05 * k, y - .07 * k]; }); [...q, ...[...q].reverse().map(([x, y]) => [-x, y])].forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); return sh; };
+  const sectionShape = (ring = SECTION) => { const sh = new THREE.Shape(); ring.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); return sh; };
   const rust = new THREE.MeshStandardMaterial({ color: 0x7d5238, roughness: .6, metalness: .35 });      // рельсы
   const plate = new THREE.MeshStandardMaterial({ color: 0xb9c6d1, roughness: .45, metalness: .25, emissive: 0x20262b });   // мостик между путями
-  const seam = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 1 }), underLine = new THREE.MeshStandardMaterial({ color: 0xa9a499, roughness: 1, emissive: 0x2a2825 });
+  const seam = new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 1 });
   const white = new THREE.MeshStandardMaterial({ color: 0xe6ecf1, roughness: .5, emissive: 0x34383b, side: THREE.DoubleSide });
   // Перила: белые изогнутые стойки и тонкие прутья, секция 2 м
   const bars = tex(256, 128, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; const line = (x, lw, k) => { c.lineWidth = lw; c.beginPath(); c.moveTo(x, h); c.bezierCurveTo(x - k, h * .7, x + k, h * .35, x, 0); c.stroke(); }; for (const x of [0, w]) line(x, 30, 9); for (let i = 1; i < 11; i++) line(i * w / 11, 6, 9); c.fillStyle = '#fff'; c.fillRect(0, h - 9, w, 9); });
@@ -77,10 +125,18 @@ export function createLRT(scene) {
   function makeSpan() {
     const g = new THREE.Group();
     g.add(...makePier().children);
-    const e = new THREE.ExtrudeGeometry(sectionShape(), { depth: SPAN, bevelEnabled: false }); e.translate(0, 0, -SPAN);
-    g.add(new THREE.Mesh(e, concreteDark), box(4.06, .02, SPAN, underside, 0, PIER_TOP + .055, -SPAN / 2));
-    // стык пролётов над опорой и тонкие швы между блоками
-    for (let j = 0; j < 10; j++) { const w = j ? .035 : .16, q = new THREE.ExtrudeGeometry(sectionShape(), { depth: w, bevelEnabled: false }); q.translate(0, -DECK_Y, 0); q.scale(1.004, 1.012, 1); q.translate(0, DECK_Y - .006, -j * 3 - w / 2); g.add(new THREE.Mesh(q, j ? underLine : seam)); }
+    const e = new THREE.ExtrudeGeometry(sectionShape(CORE_RING), { depth: SPAN, bevelEnabled: false }); e.translate(0, 0, -SPAN);
+    g.add(new THREE.Mesh(e, concreteDark), soffitStrip([0, SPAN], (u, o) => [o, -u]));
+    // стык пролётов над опорой
+    { const q = new THREE.ExtrudeGeometry(sectionShape(), { depth: .16, bevelEnabled: false }); q.translate(0, -DECK_Y, 0); q.scale(1.004, 1.012, 1); q.translate(0, DECK_Y - .006, -.08); g.add(new THREE.Mesh(q, seam)); }
+    for (const u of RIBS) { const q = new THREE.ExtrudeGeometry(ribShape(), { depth: .34, bevelEnabled: false }); q.translate(0, 0, -u - .17); g.add(new THREE.Mesh(q, concreteDark)); }
+    const LOW = PIER_TOP + .06;
+    for (const u of LAMPS) g.add(box(.34, .1, 1.3, seam, 0, LOW - .05, -u), box(.24, .03, 1.16, ledLamp, 0, LOW - .115, -u));   // светильники
+    for (const q of [-1, 1]) {
+      g.add(box(.07, .07, SPAN - 1.7, ledLine, q * 2.12, LOW - .02, -SPAN / 2));                                                    // световая линия по кромке
+      g.add(box(.1, .1, SPAN - 1.7, seam, q * .95, LOW - .1, -SPAN / 2));                                                           // кабельные трубы
+    }
+    g.add(box(.13, PIER_TOP - .5, .13, white, SHAFT + .1, (PIER_TOP - .5) / 2 - .6, -.45));                                      // водосток вдоль опоры
     for (const side of [-1, 1]) {
       for (let j = 0; j < 24; j++) g.add(box(2.1, .06, .5, concrete, side * 1.7, DECK_Y + .83, -.62 - 1.25 * j));   // шпалы
       for (const x of [1, 2.4]) g.add(box(.1, .14, SPAN, rust, side * x, DECK_Y + .88, -SPAN / 2));
@@ -375,9 +431,12 @@ export function createLRT(scene) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(id); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2));
       const o = new THREE.Mesh(g, m); turnout.add(o); return o;
     };
+    const both2 = (m) => { m.side = THREE.DoubleSide; return m; };
     const both = (m) => { const k = m.clone(); k.side = THREE.DoubleSide; return k; };
     const C = both(concrete), D = both(concreteDark), RL = both(rust), Y = both(safety), S = both(seam), P = both(plate);
-    sweepRing(SECTION, D); sweep(-2.03, 2.03, PIER_TOP + .05, PIER_TOP + .07, both(underside));
+    sweepRing(CORE_RING, D);
+    { const us = [], arc = R * Math.PI / 2; for (let u = 0; u < arc; u += 2.5) us.push(u); us.push(arc, arc + LEG); turnout.add(soffitStrip(us, (u, o) => { const r = R - o; return u < arc ? [R - r * Math.cos(u / R), -r * Math.sin(u / R)] : [R + u - arc, -r]; })); }
+    for (const q of [-2.12, 2.12]) sweep(q - .035, q + .035, PIER_TOP + .005, PIER_TOP + .075, both2(ledLine));
     for (const x of [-2.4, -1, 1, 2.4]) sweep(x - .05, x + .05, DECK_Y + .81, DECK_Y + .95, RL);
     sweep(-.42, .42, DECK_Y + 1, DECK_Y + 1.05, P); sweep(-.31, .31, DECK_Y + .8, DECK_Y + 1.01, S);
     for (const q of [-1, 1]) {
@@ -558,7 +617,7 @@ export function createLRT(scene) {
     }
     return true;
   }
-  return { crossingClear, runway, stationNear, ceiling, headroom:DECK_Y+5.45, prepare, turnAt, hitFar:HIT_FAR, hitNear:HIT_NEAR, live:() => train.visible || bendCars.visible, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
+  return { setNight, crossingClear, runway, stationNear, ceiling, headroom:DECK_Y+5.45, prepare, turnAt, hitFar:HIT_FAR, hitNear:HIT_NEAR, live:() => train.visible || bendCars.visible, get roofY(){return roofY;}, farX:X-1.7, runnerX:X+1.7, runnerY:DECK_Y+.92, update, setSegments(fn) { segs = fn; }, STATIONS, train, tr };
 }
 
 

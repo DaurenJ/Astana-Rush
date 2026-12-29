@@ -342,7 +342,7 @@ weather.onChange((on, night, rain) => {
   world.setNight(night,period,on);
   setCityNight(night);
   setVehiclesNight(night,period);
-  landmarks.setNight(night, fogC);
+  landmarks.setNight(night, fogC); lrt.setNight(night);
   courierLight.intensity = courierBase = night ? 7 : (period === 'sunset' || period === 'dawn') ? 2.2 : 0;
 });
 // Времена года: в ссылке ?w=spring|summer|autumn|snow|rain. Наурыз — всегда весна.

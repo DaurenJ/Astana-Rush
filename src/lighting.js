@@ -364,11 +364,13 @@ export function createLighting(scene,sun,hemi,renderer,range) {
   function light(canvas,mode) {
     ex.fillStyle=palettes[mode][0]; ex.fillRect(0,0,256,14);
     ex.drawImage(canvas,0,0,W,horizon,0,13,256,52);
+    // днём стены освещает не только синева неба, но и солнечный отсвет улицы: без этой поправки бежевый камень становился голубым
+    if(!/night|polar/.test(mode)){ex.fillStyle=mode==='sunset'||mode==='dawn'?'rgba(226,200,176,.3)':'rgba(222,206,182,.6)';ex.fillRect(0,0,256,65);}
     const g=ex.createLinearGradient(0,64,0,128); g.addColorStop(0,palettes[mode][3]); g.addColorStop(.14,/night|polar/.test(mode)?'#1b1b1e':mode==='snow'?'#a9aeb3':'#6c6a66'); g.addColorStop(1,/night|polar/.test(mode)?'#141416':mode==='snow'?'#8f9499':'#4b4a48');
     ex.fillStyle=g; ex.fillRect(0,64,256,64);
     eqTex.needsUpdate=true;
     const next=pmrem.fromEquirectangular(eqTex); scene.environment=next.texture; envMap?.dispose(); envMap=next;
-    scene.environmentIntensity=/night|polar/.test(mode)?1.3:mode==='sunset'||mode==='dawn'?1.25:1.05;
+    scene.environmentIntensity=/night|polar/.test(mode)?1.3:mode==='sunset'||mode==='dawn'?1.05:.8;
   }
   const paint=makeSky(scene,light), contacts=makeContacts(scene), backdrop=createBackdrop(scene);
   towerAhead=backdrop.tower;

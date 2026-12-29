@@ -22,7 +22,7 @@ const SKY = new THREE.Color(0xcfe8f7);
 // ---------- материалы без тумана (дымку считаем сами) ----------
 const hazeList = [];
 function M(opts) {
-  const m = new THREE.MeshStandardMaterial({ fog: false, ...opts });
+  const m = new THREE.MeshStandardMaterial({ fog: false, envMapIntensity: opts.metalness > .2 || opts.roughness < .35 ? .7 : .22, ...opts });   // стекло отражает небо, камень держит свой цвет
   m.userData.base = m.color.clone();
   m.userData.baseE = m.emissive.clone();
   return m;
@@ -57,6 +57,7 @@ function fromModel(src, H) {
     if (!o.isMesh) return;
     o.castShadow = false; o.receiveShadow = false;
     o.material = o.material.clone();
+    o.material.envMapIntensity = .3;
     o.material.fog = false;                      // дымку считаем сами: туман дороги (140 м) стирал здание добела
     // ночью здание светится своими цветами; без карты свечение было одним белым пятном
     if (o.material.map && !o.material.emissiveMap) { o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 1; o.material.userData.glow = .42; }
@@ -67,9 +68,32 @@ function fromModel(src, H) {
   return g;
 }
 
+// Байтерек: рёбра на дальней стороне темнее ближних — ствол читается сквозной решёткой, а не белым пятном;
+// шар — зеркальное золото, а не жёлтая краска. Маску золота берём из цвета текстуры.
+function towerLook(m) {
+  m.envMapIntensity = .62;
+  m.customProgramCacheKey = () => 'baiterek';
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNear; varying float vUp;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec2 axis = modelMatrix[3].xz, off = (modelMatrix * vec4(transformed, 1.)).xz - axis;
+        vNear = dot(off / max(length(off), .01), normalize(cameraPosition.xz - axis)); vUp = transformed.y;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear; varying float vUp; float gold, rib;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        gold = smoothstep(.1, .3, (diffuseColor.r + diffuseColor.g) * .5 - diffuseColor.b);
+        rib = mix(.26, .84, smoothstep(-.8, .6, vNear));
+        diffuseColor.rgb *= mix(vec3(rib) * mix(vec3(.93, .96, 1.04), vec3(1.), rib), vec3(1.22, .98, .62), gold);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.62, .24, gold);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0., .72, gold);')
+      // ночная подсветка снизу: у земли ярко, к кроне мягче, дальние рёбра в тени
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(rib * rib * mix(1.25, .8, smoothstep(0., 50., vUp)), 1.15, gold);');
+  };
+}
+
 function baiterek() {
   if (MODELS.baiterek) {
     const g = fromModel(MODELS.baiterek, 97 * 0.75);
+    g.traverse((o) => { if (o.isMesh) towerLook(o.material); });
     g.userData = { h: 97 * 0.75, name: 'БӘЙТЕРЕК', ru: 'Байтерек' };
     return g;
   }
@@ -689,33 +713,28 @@ function keruen(){
 
 // Пирамида — Дворец мира и согласия: светлый камень, верхушка из сине-жёлтого витража, на зелёном холме
 function pyramid() {
-  const g = new THREE.Group(), B = 46, H = 43, N = 7;
-  // одна грань на холсте: ряды треугольников внутри белой решётки
-  const face = canvasTex(1024, 1024, (c, w, h) => {
-    c.fillStyle = '#efe6df'; c.fillRect(0, 0, w, h);
-    const X = (r, k) => w / 2 + (k - r / 2) * w / N, Y = (r) => r * h / N;
-    const tri = (p, col) => { c.fillStyle = col; c.beginPath(); p.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.closePath(); c.fill(); };
-    for (let r = 0; r < N; r++) for (let k = 0; k <= r; k++) for (const down of [0, 1]) {
-      if (down && k === r) continue;
-      const p = down ? [[X(r, k), Y(r)], [X(r, k + 1), Y(r)], [X(r + 1, k + 1), Y(r + 1)]] : [[X(r, k), Y(r)], [X(r + 1, k), Y(r + 1)], [X(r + 1, k + 1), Y(r + 1)]];
-      const cx = (p[0][0] + p[1][0] + p[2][0]) / 3, cy = (p[0][1] + p[1][1] + p[2][1]) / 3, q = p.map(([x, y]) => [cx + (x - cx) * .84, cy + (y - cy) * .84]);
-      const v = (r * 5 + k * 3 + down) % 4;
-      tri(q, r < 2 ? ['#2a5cb0', '#3d76c9', '#2450a0', '#4b86d6'][v] : r < 5 ? ['#b7b6d0', '#a9abca', '#c4c0d6', '#9fa6cb'][v] : ['#d8c9c6', '#cdbec0', '#e0d1cb', '#c6b8bd'][v]);
-      if (r < 5) tri([q[0], [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2], q[2]], '#ffffff22');
-      if (r < 2) { c.strokeStyle = '#f6c945'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, 12, 3.4, 6.0); c.stroke(); }
-    }
+  if (MODELS.pyramid) { const g = fromModel(MODELS.pyramid, 46); g.userData = { h: 46, name: 'ПИРАМИДА', ru: 'Дворец мира и согласия' }; return g; }
+  const g = new THREE.Group();
+  const B = 44, H = 42;
+  g.add(mesh(new THREE.CylinderGeometry(B * 0.95, B * 1.05, 5, 4, 1), M({ color: 0x7fb85a, roughness: 1 }), 0, 2.5).rotateY(Math.PI / 4));
+  const stone = canvasTex(64, 64, (c, w, h) => {
+    c.fillStyle = '#e3dccd'; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(0, 31, w, 2); c.fillRect(31, 0, 2, h);
+  }, 10, 8);
+  const body = mesh(new THREE.ConeGeometry(B / Math.SQRT2, H * 0.78, 4, 1), M({ map: stone, roughness: 0.85, flatShading: true }), 0, 5 + H * 0.39);
+  body.rotation.y = Math.PI / 4;
+  g.add(body);
+  // витражная верхушка: жёлтые голуби на синем
+  const glassT = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#2d6fb3'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#f2c230';
+    for (let i = 0; i < 6; i++) { const x = 20 + (i % 3) * 40, y = 30 + ((i / 3) | 0) * 50; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 10, y - 12, x + 22, y); c.quadraticCurveTo(x + 10, y - 4, x, y); c.fill(); }
   });
-  const m = M({ map: face, emissiveMap: face, roughness: .38, metalness: .08, side: THREE.DoubleSide }); m.userData.glow = .4; m.userData.led = true;
-  const pos = [], uv = [], nor = [], y0 = 3, hb = B / 2, C = [[-hb, hb], [hb, hb], [hb, -hb], [-hb, -hb]];
-  for (let i = 0; i < 4; i++) { const p = C[i], q = C[(i + 1) % 4], nx = (p[0] + q[0]) / B, nz = (p[1] + q[1]) / B, L = Math.hypot(H, hb), n = [nx * H / L, hb / L, nz * H / L]; pos.push(p[0], y0, p[1], q[0], y0, q[1], 0, y0 + H, 0); uv.push(0, 0, 1, 0, .5, 1); for (let k = 0; k < 3; k++) nor.push(...n); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.add(new THREE.Mesh(geo, m));
-  const white = M({ color: 0xf3ece6, roughness: .5 }), grass = M({ color: 0x79a845, roughness: 1 }), dark = M({ color: 0x2a3350, roughness: .3, emissive: 0x3a2a10 });
-  seasonal.push({ m: grass, summer: 0x79a845, snow: 0xf2f7fb });
-  for (const [x, z] of C) { const a = new THREE.Vector3(x, y0, z), t = new THREE.Vector3(0, y0 + H, 0), e = mesh(new THREE.CylinderGeometry(.42, .5, a.distanceTo(t), 8), white); e.position.lerpVectors(a, t, .5); e.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), t.clone().sub(a).normalize()); g.add(e); }
-  const base = mesh(new THREE.CylinderGeometry(B * .74, B * .82, 3, 4, 1), grass, 0, 1.5); base.rotation.y = Math.PI / 4; g.add(base);
-  // портал со стороны проспекта и ступени
-  for (const [r, sx, sz] of [[0, 0, 1], [Math.PI / 2, 1, 0], [-Math.PI / 2, -1, 0]]) { const p = new THREE.Group(); p.position.set(sx * hb * .94, y0, sz * hb * .94); p.rotation.y = r; p.add(mesh(new THREE.BoxGeometry(13, 5.4, 5), white, 0, 2.7, .6), mesh(new THREE.BoxGeometry(10.4, 3.9, .3), dark, 0, 2, 3.12)); for (let i = -2; i <= 2; i++) p.add(mesh(new THREE.BoxGeometry(.22, 3.9, .2), white, i * 2.05, 2, 3.3)); for (let i = 0; i < 5; i++) p.add(mesh(new THREE.BoxGeometry(12 + i, .6, 1.2), white, 0, -.3 - i * .6, 3.6 + i * 1.1)); g.add(p); }
-  g.userData = { h: H + 4, name: 'ПИРАМИДА', ru: 'Дворец мира и согласия' };
+  const topH = H * 0.24;
+  const tip = mesh(new THREE.ConeGeometry((B / Math.SQRT2) * 0.24, topH, 4, 1), M({ map: glassT, roughness: 0.2, metalness: 0.3, emissive: 0x2a3a50, emissiveIntensity: 0.5, flatShading: true }), 0, 5 + H * 0.78 + topH / 2 - 0.3);
+  tip.rotation.y = Math.PI / 4;
+  g.add(tip);
+  g.userData = { h: H + 5, name: 'ПИРАМИДА', ru: 'Дворец мира и согласия' };
   return g;
 }
 

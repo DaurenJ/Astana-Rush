@@ -52,7 +52,7 @@ function glassPane(g, [x, y, w, h]) {
 }
 // Стена до окон: зерно штукатурки и потёки; для кирпича — фотография кладки в тон стены
 function wallGrain(g, w, h, brick) {
-  if (brick) tile(g, 'brick', w, h, 32, 32, 'multiply', .8);
+  if (brick) tile(g, 'brick', w, h, 32, 32, 'overlay', .7);   // «overlay» сохраняет тон стены: «multiply» делал красный кирпич бордовым
   tile(g, 'asphalt', w, h, 64, 64, 'soft-light', brick ? .3 : .55);
 }
 const windowAtlas = (key, pane, draw) => {
@@ -567,17 +567,33 @@ const stalinTex = (wall) => windowAtlas('st' + wall, [18, 9, 28, 44], (g, w, h) 
   g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(31, 9, 2, 44); g.fillRect(18, 22, 28, 2);
 });
 const BALC = [0xe8e6df, 0xd9d4c4, 0xc9cfd6, 0xbfc7b8, 0x9fb3c4, 0xe2cfa8, 0xc8b6a0, 0xf0f0ea];
+const balconyTex = () => canvasTex('balconyWall', 512, 256, (g) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 16) { g.fillStyle = 'rgba(40,46,54,.3)'; g.fillRect(x, 0, 2, 256); g.fillStyle = 'rgba(40,46,54,.07)'; g.fillRect(x + 9, 0, 7, 256); }
+  g.fillStyle = 'rgba(30,34,40,.28)'; g.fillRect(0, 0, 256, 12); g.fillRect(0, 238, 256, 18);
+  // четыре створки: стекло с отсветом, занавески, белые рамы
+  g.fillStyle = '#eef0f0'; g.fillRect(256, 0, 256, 256);
+  for (let k = 0; k < 4; k++) {
+    const x = 256 + 6 + k * 62.5, q = g.createLinearGradient(x, 0, x + 40, 256); q.addColorStop(0, '#8fa9bd'); q.addColorStop(.45, '#4c6274'); q.addColorStop(1, '#2d3a46');
+    g.fillStyle = q; g.fillRect(x, 14, 56, 226);
+    if (k % 3 === 0) { g.fillStyle = 'rgba(240,232,214,.55)'; g.fillRect(x + (k ? 30 : 0), 14, 26, 226); }
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(x + 8, 240); g.lineTo(x + 34, 14); g.lineTo(x + 46, 14); g.lineTo(x + 20, 240); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, 14, 56, 5);
+  }
+});
 // балконы «кто во что горазд» и кондиционеры — главный признак постсоветского двора
 function balconies(g, w, d, floors, fh, base, step) {
   // все балконы и кондиционеры дома — одной сеткой с цветами вершин (один вызов отрисовки)
   const parts = [];
-  const part = (bw, bh, bd, color, x, y, z) => {
+  // half: 0 — обшивка из вагонки, 1 — остекление с рамами (левая и правая половины одной картинки)
+  const part = (bw, bh, bd, color, x, y, z, half = 0) => {
     const geo = new THREE.BoxGeometry(bw, bh, bd).toNonIndexed();
     geo.translate(x, y, z);
     const c = new THREE.Color(color), n = geo.attributes.position.count, arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
     geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    geo.deleteAttribute('uv');
+    const uv = geo.attributes.uv, nrm = geo.attributes.normal, side = Math.min(1, bd / bw + .02);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, half * .5 + .01 + .48 * uv.getX(i) * (Math.abs(nrm.getX(i)) > .5 ? side : 1), Math.abs(nrm.getY(i)) > .5 ? .03 : .02 + .96 * uv.getY(i));
     parts.push(geo);
   };
   for (let x = -w / 2 + step / 2; x < w / 2 - 1; x += step) {
@@ -586,7 +602,8 @@ function balconies(g, w, d, floors, fh, base, step) {
       const y = base + f * fh;
       if (Math.random() < 0.55) {
         part(2.6, 1.1, 1.1, pickOf(BALC), x, y + 0.55, d / 2 + 0.55);
-        if (Math.random() < 0.6) part(2.6, 1.0, 1.08, 0x7d93a3, x, y + 1.6, d / 2 + 0.56);
+        if (Math.random() < 0.6) { part(2.6, 1.3, 1.06, 0xffffff, x, y + 1.72, d / 2 + 0.54, 1); part(2.7, .08, 1.18, 0x8d949b, x, y + 2.4, d / 2 + .58); }
+        else part(2.66, .07, 1.16, 0xf4f4f2, x, y + 1.13, d / 2 + .56);
       }
       if (Math.random() < 0.22) part(0.8, 0.5, 0.3, 0xf2f2ef, x + 1.7, y + 1.6, d / 2 + 0.2);
     }
@@ -594,7 +611,7 @@ function balconies(g, w, d, floors, fh, base, step) {
   if (!parts.length) return;
   const geo = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
-  g.add(new THREE.Mesh(geo, mat('balcVC', { vertexColors: true, roughness: 0.7 })));
+  g.add(new THREE.Mesh(geo, mat('balcVC', { vertexColors: true, roughness: 0.6, map: balconyTex() })));
 }
 function shopRu(g, w, d, fh) {
   stores(g,w,d/2,Math.min(fh-.25,3.55),'right');

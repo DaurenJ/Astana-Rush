@@ -44,21 +44,10 @@ function atlas() {
   return t;
 }
 
-// Байтерек в конце улицы: белые рёбра, раскрытая крона, золотой шар. Рисунок 512×1024, один щит.
+// Байтерек в конце улицы: снимок настоящей модели (assets/sky/baiterek.webp, 1:2), один щит.
 function towerTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const g = c.getContext('2d');
-  const prof = [[1010, 104], [960, 92], [800, 66], [640, 50], [520, 47], [430, 62], [340, 104], [250, 160], [180, 206], [128, 232]];
-  const at = (k, tw) => { const pts = []; for (let i = 0; i <= 40; i++) { const u = i / 40, f = u * (prof.length - 1), a = Math.min(prof.length - 2, f | 0), q = f - a, y = prof[a][0] + (prof[a + 1][0] - prof[a][0]) * q, r = prof[a][1] + (prof[a + 1][1] - prof[a][1]) * q; pts.push([256 + r * Math.sin(k + tw * u * 1.5), y]); } return pts; };
-  const line = (p, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); };
-  g.fillStyle = '#b9b2c4'; g.beginPath(); g.moveTo(222, 1010); g.lineTo(236, 420); g.lineTo(276, 420); g.lineTo(290, 1010); g.fill();
-  for (let i = 0; i < 12; i++) line(at(i / 12 * 6.283 + .2, i % 2 ? .7 : -.7), 9, '#cfc6d3');
-  const q = g.createRadialGradient(222, 150, 16, 256, 190, 132); q.addColorStop(0, '#fff1b0'); q.addColorStop(.35, '#ffcb4a'); q.addColorStop(.8, '#d98a16'); q.addColorStop(1, '#a8620c');
-  g.fillStyle = q; g.beginPath(); g.arc(256, 190, 122, 0, 7); g.fill();
-  g.strokeStyle = '#8a4e0a66'; g.lineWidth = 3; for (const k of [.25, .6, .9]) { g.beginPath(); g.ellipse(256, 190, 122 * k, 122, 0, 0, 7); g.stroke(); } for (const d of [-70, -25, 25, 70]) { const w = Math.sqrt(122 * 122 - d * d); g.beginPath(); g.ellipse(256, 190 + d, w, 9, 0, 0, 7); g.stroke(); }
-  for (let i = 0; i < 9; i++) line(at((i - 4) / 4.4 * 1.5, 0), 11, i % 2 ? '#fbf4ee' : '#efe5e2');
-  for (const y of [470, 520, 575, 640]) line([[210, y], [302, y]], 5, '#f3eae6');
-  g.fillStyle = '#efe5e2'; g.fillRect(120, 990, 272, 26);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.TextureLoader().load('assets/sky/baiterek.webp');
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 export function createBackdrop(scene) {

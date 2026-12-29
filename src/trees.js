@@ -3,6 +3,7 @@
 // у бордюра — подстриженные кусты (спирея, кизильник).
 import * as THREE from 'three';
 import { bake, toFloat } from './bake.js';
+import { leafTree, setFloraSeason } from './flora.js';
 
 // модели из Blender (assets/trees.glb, tools/blender/trees.py): порода → варианты → части по материалам
 const GLB = {};
@@ -223,7 +224,8 @@ function mxTree(k, deciduous) {
   g.userData.noBake = true;
   return g;
 }
-const MX_SPECIES = [[() => mxTree('spruce'), 40], [() => mxTree('pine'), 18], [() => mxTree('poplar', true), 14], [() => mxTree('birch', true), 14], [() => mxTree('elm', true), 14]];
+// лиственные с живой листвой (flora.js) и голубые ели — как на концептах
+const MX_SPECIES = [[() => mxTree('spruce'), 14], [() => leafTree('leaf', 0), 26], [() => leafTree('leaf', 1), 18], [() => leafTree('bloom', 1), 26], [() => leafTree('birch', 2), 16]];
 
 const SPECIES = [[blueSpruce, 42], [pine, 20], [poplar, 10], [birch, 9], [willow, 6], [young, 5], [elm, 4], [linden, 2], [oleaster, 2]];
 
@@ -337,6 +339,7 @@ const BARE = ['birchLeaf', 'elmLeaf', 'linden', 'poplar', 'willow', 'oleaster', 
 const SNOWY = ['pine', 'spruce', 'mx_spruce', 'mx_pine'];
 export function setTreesWinter(on, season = 'summer') {
   snowAmount.value=on?1:0;
+  setFloraSeason(on ? 'winter' : season);
   for (const k of Object.keys(M)) {
     const m = M[k];
     if (BARE.includes(k)) { m.visible = !on; continue; }

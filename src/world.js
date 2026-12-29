@@ -16,6 +16,8 @@ import { makeBanner } from './venues.js';
 import { districtProps } from './districts.js';
 import { createBorders, createParkPath } from './park.js';
 import { makeTreeSlot } from './trees.js';
+import { groundLitter, windTick } from './flora.js';
+import { weatherState } from './weather.js';
 import { NEW_YEAR, makeGarland, twinkle } from './newyear.js';
 import { NAURYZ, makeNauryzGarland } from './festive.js';
 
@@ -436,6 +438,12 @@ export function createWorld(scene) {
   }
   alignFrontage();
 
+  // листья и лепестки на дороге: один общий слой
+  const litter=groundLitter(), LITTER_TILE=9;
+  for(const tex of [litter.tex,litter.extra]){tex.repeat.set(26/LITTER_TILE,len/LITTER_TILE);scrollers.push({tex,tile:LITTER_TILE});}
+  const litterPlane=new THREE.Mesh(new THREE.PlaneGeometry(26,len),litter.mat);
+  litterPlane.rotation.x=-Math.PI/2;litterPlane.position.set(-1,.022,NEAR-len/2);litterPlane.renderOrder=1;scene.add(litterPlane);
+
   // ---------- придорожные объекты ----------
   // Каждый объект знает свою сторону и вид; когда уезжает за камеру, его
   // переставляют вперёд и решают, показывать ли (у достопримечательностей
@@ -523,9 +531,9 @@ export function createWorld(scene) {
   }
 
   // Проспект: высокая дуга над асфальтом, нижняя консоль над тротуаром.
-  const poleMat=new THREE.MeshStandardMaterial({color:0x46576a,roughness:.42,metalness:.4});
+  const poleMat=new THREE.MeshStandardMaterial({color:0x2c2f40,roughness:.5,metalness:.35});
   const brass=new THREE.MeshStandardMaterial({color:0xe4b558,metalness:.42,roughness:.4});
-  const roadLED=new THREE.MeshStandardMaterial({color:0xf0f6ff,emissive:0xe4f2ff,emissiveIntensity:0});
+  const roadLED=new THREE.MeshStandardMaterial({color:0xffedcf,emissive:0xffd08a,emissiveIntensity:0});
   const walkLED=new THREE.MeshStandardMaterial({color:0xffeed2,emissive:0xffcc83,emissiveIntensity:0});
   const accent=new THREE.MeshStandardMaterial({color:0x138e9b,emissive:0x1fd7e6,emissiveIntensity:0});
   for(const led of [roadLED,walkLED,accent])led.userData.live=true;
@@ -562,14 +570,38 @@ export function createWorld(scene) {
         tube(scroll.map(([u,v])=>[s*u,y+v]),.042,brass);
         tube([[s*1.17,y-.92],[s*1.74,y-.59],[x*.68,y-.06]],.038,brass);
       }
-      add(new THREE.BoxGeometry(w,.135,.43),poleMat,x,y);
-      add(new THREE.BoxGeometry(w*.89,.065,.354),walk?walkLED:roadLED,x,y-.096);
-      add(new THREE.BoxGeometry(w*.83,.035,.438),accent,x,y+.023);
+      // мягкий овальный плафон: тёмный колпак и тёплое стекло снизу
+      add(new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2),poleMat,x,y-.05).scale.set(w*.56,.17,.27);
+      add(new THREE.SphereGeometry(1,16,6,0,Math.PI*2,Math.PI/2,Math.PI/2),walk?walkLED:roadLED,x,y-.05).scale.set(w*.52,.12,.24);
     }
     if(median){arm(-4.65,9.5,false);arm(4.65,9.5,false);}
     else{arm(-5.35,8.35,false);arm(-1.72,5.55,true);}
     return bake(g,{collapse:true});
   }
+  // Бирюзовое полотнище с солнцем и орнаментом на каждой опоре
+  const bannerTex=canvasTex(256,640,(g,w,h)=>{
+    const gr=g.createLinearGradient(0,0,w,h);gr.addColorStop(0,'#0aa0ae');gr.addColorStop(.5,'#078c9c');gr.addColorStop(1,'#056d80');
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    g.strokeStyle='#f6c33c';g.fillStyle='#f6c33c';g.lineWidth=5;g.strokeRect(12,12,w-24,h-24);
+    g.save();g.translate(w/2,h*.36);
+    for(let i=0;i<28;i++){g.rotate(Math.PI/14);g.beginPath();g.moveTo(-5,52);g.lineTo(0,82);g.lineTo(5,52);g.fill();}
+    g.beginPath();g.arc(0,0,43,0,7);g.fill();g.restore();
+    // парящий орёл: два крыла и хвост
+    for(const s of [-1,1]){g.beginPath();g.moveTo(w/2,h*.55);g.quadraticCurveTo(w/2+s*44,h*.50,w/2+s*88,h*.455);g.quadraticCurveTo(w/2+s*78,h*.545,w/2+s*26,h*.585);g.quadraticCurveTo(w/2+s*10,h*.60,w/2,h*.625);g.fill();}
+    g.lineWidth=9;g.lineCap='round';
+    for(const y of [.76,.89])for(const s of [-1,1]){g.beginPath();g.moveTo(w/2,h*y+30);g.bezierCurveTo(w/2,h*y-18,w/2+s*22,h*y-38,w/2+s*54,h*y-26);g.bezierCurveTo(w/2+s*86,h*y-10,w/2+s*66,h*y+26,w/2+s*44,h*y+4);g.stroke();}
+  });
+  const bannerMat=new THREE.MeshStandardMaterial({map:bannerTex,emissiveMap:bannerTex,emissive:0x3a3a3a,roughness:.85,side:THREE.DoubleSide});
+  function pennant(){
+    const g=new THREE.Group(),geo=new THREE.PlaneGeometry(1.02,2.5,3,8),p=geo.attributes.position;
+    for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getY(i)*2.1+p.getX(i)*2)*.045);
+    geo.computeVertexNormals();
+    const cloth=new THREE.Mesh(geo,bannerMat);cloth.position.set(-.74,4.05,0);g.add(cloth);
+    for(const y of [2.78,5.32]){const rod=new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,1.26,6),poleMat);rod.rotation.z=Math.PI/2;rod.position.set(-.66,y,0);g.add(rod);}
+    g.traverse(o=>{if(o.isMesh)o.geometry.userData.batch=true;});
+    return g;
+  }
+  const streetFlag=pennant();
   const streetMast=mast(false), medianMast=mast(true);
   for(const m of [streetMast,medianMast])m.traverse(o=>{if(o.isMesh && !o.material.transparent && !Array.isArray(o.material))o.geometry.userData.batch=true;});
   function addMast(side,z,median,flag){
@@ -577,16 +609,15 @@ export function createWorld(scene) {
     obj.userData.noBake=true;
     if(side<0 && !median)obj.rotation.y=Math.PI;
     if(flag){
-      const f=makeFlag();
-      f.position.set(0,3.92,0);f.rotation.y=Math.PI/2;obj.add(f);
+      const f=streetFlag.clone();obj.add(f);
     }
     addProp(obj,z,median?30:24,side,median?'mlamp':'lamp');
     streetLights.push({obj,side,median});batcher.add(obj);
   }
   let lampIndex=0;
   for(let z=NEAR;z>NEAR-span(24);z-=24){
-    addMast(1,z-12,false,lampIndex++%2===0);
-    addMast(-1,z,false,false);
+    addMast(1,z-12,false,true);lampIndex++;
+    addMast(-1,z,false,true);
   }
   if (NEW_YEAR || NAURYZ) {
     const garland = bake(NEW_YEAR ? makeGarland() : makeNauryzGarland(-(CFG.roadHalf + 0.5), CFG.roadHalf + CFG.sidewalk - 4.75));                         // одна форма на все гирлянды — рисуются пачкой
@@ -622,7 +653,7 @@ export function createWorld(scene) {
   }
   const poolsFX=glowBatch(true),halosFX=glowBatch(false);
   const lampMatrix=new THREE.Matrix4();
-  const cool=new THREE.Color(0xd6e8ff),warm=new THREE.Color(0xffce8d);
+  const cool=new THREE.Color(0xffd9a6),warm=new THREE.Color(0xffce8d);
   let lampStrength=0, wet=false;
   const asphalt=[road,farRoad,yardParts[0],wideParts[0]];
   function setRain(on){
@@ -1263,6 +1294,7 @@ export function createWorld(scene) {
   function update(dt, speed, d = dNow, quality=0, runnerX=0, cheering=false, boost=0, runnerY=0, running=false) {
     passengerTime+=dt;
     if (NEW_YEAR) twinkle(nyTime += dt);
+    windTick(passengerTime);
     dNow = d;
     showGracia();
     const dz = speed * dt;
@@ -1352,8 +1384,8 @@ export function createWorld(scene) {
     poolsFX.visible=halosFX.visible=lampStrength>0;
     poolsFX.material.opacity=lampStrength*(wet ? .67 : snow ? .32 : .48);
     halosFX.material.opacity=lampStrength*.88;
-    roadLED.emissiveIntensity=lampStrength*3;
-    walkLED.emissiveIntensity=lampStrength*2.65;
+    roadLED.emissiveIntensity=.35+lampStrength*3;
+    walkLED.emissiveIntensity=.35+lampStrength*2.65;
     accent.emissiveIntensity=lampStrength*1.15;
     syncStreetLights();
   }
@@ -1363,6 +1395,11 @@ export function createWorld(scene) {
     setPeopleWinter(on);
     if(on!==borderSeason)setBordersWinter(on);
     borderSeason=on;
+    const season=weatherState.season;
+    litter.season(season);litterPlane.visible=litter.mat.visible;
+    // газон: сочный летом, салатовый весной, выгоревший осенью
+    const turfTone=on?0xffffff:season==='autumn'?0xffd796:season==='spring'?0xf3ffd2:0xffffff;
+    lawn.material.color.setHex(turfTone);medMat.color.setHex(turfTone);
     lawn.material.map=on ? whiteTurf : turf;
     if(avenue.park)parkPath.season(on);
     frontageMat.map=avenue.park ? (on?parkPath.winterGrass:parkPath.grass) : on?frontageSnow:frontageSummer;

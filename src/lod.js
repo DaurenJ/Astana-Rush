@@ -8,6 +8,7 @@ MeshoptSimplifier.ready?.then(() => { ok = MeshoptSimplifier.supported !== false
 const low = new WeakMap();
 
 export function lowDetail(geo, ratio = .3, error = .03) {
+  if (geo.userData.low) return geo.userData.low;          // готовая лёгкая форма (листва)
   if (!ok) return geo;                                    // ещё не загрузилось или не поддерживается — рисуем как есть
   const had = low.get(geo); if (had) return had;
   let out = geo;

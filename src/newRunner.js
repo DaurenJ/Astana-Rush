@@ -115,7 +115,7 @@ function hairLocks() {
   const pos = [], nor = [], col = [], idx = [];
   let s = 5; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 8) / 16777216;
   const dir = new T.Vector3(), side = new T.Vector3(), out = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(0, 1, 0);
-  const c0 = new T.Color(0x120c0b), c1 = new T.Color(0x5a3b2b);
+  const c0 = new T.Color(0x120c0b), c1 = new T.Color(0x3d271d);
   function lock(az, el, len, w, swirl) {
     out.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     p.set(out.x * .070, .122 + out.y * .082, -.004 + out.z * .086);
@@ -149,7 +149,9 @@ function hairLocks() {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-  const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: T.DoubleSide }));
+  const hairMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: T.DoubleSide });
+  hairMat.onBeforeCompile = () => {};                  // без контрового света: на прядях он читался белыми полосками
+  const m = new T.Mesh(g, hairMat);
   m.castShadow = true;
   return m;
 }

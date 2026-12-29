@@ -2,6 +2,7 @@
 // одну общую сетку с цветом вершин. Геометрия не создаётся при смене кадра.
 import * as THREE from 'three';
 import { uploadInstances } from './perf.js';
+import { flowerBushes, bushTones } from './flora.js';
 
 const ink=0x253747, brass=0xd6a656, granite=0xb6aba0, snow=0xf5faff;
 const timber=[0x975331,0xba7140,0xc78955,0xab6237];
@@ -238,15 +239,25 @@ export function createBorders(scene,rows,gardens){
     scene.add(mesh);
     return mesh;
   });
-  const transform=new THREE.Matrix4();
-  let active=batches[0];
+  const transform=new THREE.Matrix4(), sizeV=new THREE.Vector3();
+  let active=batches[0], blooming=true;
+  const bushes=flowerBushes(scene,rows.length*6+gardens.length*4);
+  // цветущий куст: место постоянное, оттенок и поворот зависят только от номера ряда
+  function bush(x,z,k,size){
+    if(bushes.count>=bushes.instanceMatrix.count)return;
+    transform.makeRotationY(k*1.7).scale(sizeV.set(size,size*1.05,size)).setPosition(x,.2,z);
+    bushes.setMatrixAt(bushes.count,transform);bushes.setColorAt(bushes.count++,bushTones[k%4]);
+  }
   function update(){
+    bushes.count=0;
     active.count=0;
-    for(const {obj} of rows){
+    for(let n=0;n<rows.length;n++){
+      const {obj}=rows[n];
       const {x,z}=obj.position;
       if(!obj.visible || z>7 || z< -68) continue;
       transform.makeTranslation(x,.15,z);
       active.setMatrixAt(active.count++,transform);
+      if(blooming)for(const side of [-1,1]){const k=n*3+(side>0?1:0);bush(x+.12*side,z+side*.62,k,.92);bush(x-.1,z+side*1.22,k+(k>>1),1.04);bush(x+.05,z+side*1.82,k,.86);}
     }
     uploadInstances(active);
     for(const bed of beds)bed.count=0;
@@ -256,10 +267,13 @@ export function createBorders(scene,rows,gardens){
       const bed=beds[gap.palette];
       transform.makeScale(gap.width,1,1).setPosition(gap.x,.15,z);
       bed.setMatrixAt(bed.count++,transform);
+      if(blooming)for(let i=-1;i<=1;i++)bush(gap.x,z+i*.82,gap.palette*2+(i?0:1),.98);
     }
     for(const bed of beds)uploadInstances(bed);
+    uploadInstances(bushes);bushes.visible=bushes.count>0;
   }
   function season(on){
+    blooming=!on;
     active.visible=false;
     active.count=0;
     active=batches[on?1:0];

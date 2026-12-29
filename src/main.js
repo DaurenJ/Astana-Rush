@@ -38,6 +38,7 @@ import { progress, UPGRADES } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { rookie } from './rookie.js';
+import { saves, saveSoon, keepStorage } from './save.js';
 import { createPerf, savedLevel, skipHiddenTransforms } from './perf.js';
 import { setupInstall } from './install.js';
 import { lang, t, th, applyStatic } from './i18n.js';
@@ -496,6 +497,7 @@ $('menuProfile')?.addEventListener('click',e=>{
 for (const id of ['menuShop', 'oShop', 'oNext']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openShop(); });
 for (const id of ['menuMis', 'oMis']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); shop.openMissions(); });
 progress.onChange(updateMenuWallet);
+progress.onChange(saveSoon);
 // вызов друга в меню: кого обгонять
 function updateRival() {
   const r = challenge.rival, el = $('menuRival');
@@ -1312,6 +1314,7 @@ function gameOver() {
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   if(record && dist>=100)confetti(root);
+  saveSoon(); keepStorage();
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = best + ' ' + t('м');
   hud.best.setAttribute('aria-label', t('Рекорд {0} м', best));
@@ -2203,6 +2206,8 @@ function renderFrame(now) {
       boot.stage = 'graphics';
     } else {
       ready = true;
+      saveSoon();                                     // то, что уже есть на телефоне, сразу уходит в облако
+      { const link = saves.incoming(); if (link) settings.restoreFrom(link); }
       boot.stage = 'ready';
       window.__loadDone?.();
       showMenuDone();

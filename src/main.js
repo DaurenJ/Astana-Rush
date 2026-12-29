@@ -38,6 +38,7 @@ import { progress, UPGRADES } from './progress.js';
 import { createShop } from './shop.js';
 import { createTutorial } from './tutorial.js';
 import { rookie } from './rookie.js';
+import { createStory } from './story.js';
 import { loadPhotos } from './photo.js';
 import { saves, saveSoon, keepStorage } from './save.js';
 import { createPerf, savedLevel, skipHiddenTransforms } from './perf.js';
@@ -490,6 +491,9 @@ const rankingEnabled = document.documentElement.dataset.leaderboard !== 'off';
 const lbui = rankingEnabled ? createLeaderboardUI(root) : { open_: false };
 if (rankingEnabled) for (const id of ['menuTop', 'oTop']) $(id).addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.click(); lbui.open(); });
 const shop = createShop(root, { onUpgrade: () => audio.coin(10), onWear: (id) => { player.setOutfit(outfitById(id)); audio.coin(12); } });
+// История: карточка в меню и на экране конца; первый старт начинается с разговора
+const story = createStory(root, { sound: () => { audio.unlock(); audio.click(); }, coin: () => audio.coin(12), onMoney: () => { updateMenuWallet(); if (state === 'over') { $('oTotal').textContent = money(progress.wallet); showNextBuy(); } } });
+for (const id of ['menuStory', 'oStory']) story.card($(id));
 function updateMenuWallet() {
   const level = document.createElement('small');
   level.className = 'levelTag';
@@ -515,7 +519,8 @@ function updateRival() {
 }
 updateRival();
 function startGame() {
-  if (!ready || boot.failed || boot.lost) return;
+  if (!ready || boot.failed || boot.lost || story.open_) return;
+  if (state === 'menu' && story.waiting && !debugMode && !shop.open && !settings.open_ && !lbui.open_) { story.talk(startGame); return; }
   try { beginRun(); if (state === 'run') telegram?.enterGame(); } catch (error) { boot.fail(error); }
 }
 function beginRun() {
@@ -559,8 +564,8 @@ function quitToMenu() {
   returnToMenu();
 }
 function returnToMenu(){
-  if(state!=='over'||shop.open||settings.open_||lbui.open_)return;
-  restart();
+  if(state!=='over'||shop.open||settings.open_||lbui.open_||story.open_)return;
+  storySkip=true;restart();
   state = 'menu';
   telegram?.setPlaying(false);
   player.st.menu = true;
@@ -1323,6 +1328,7 @@ function gameOver() {
   hud.over.hidden = false;
   hud.over.scrollTop=0;
   if(record && dist>=100)confetti(root);
+  story.report({ deliveries: dv.count, meters: dist, earned: gain });
   saveSoon(); keepStorage();
   hintShown = false; hud.hint.classList.add('hide');
   hud.best.textContent = best + ' ' + t('м');
@@ -1380,8 +1386,11 @@ function lessonStep() {
     warn(t('Заказ! Встань на тротуар {0} — получишь деньги и время', dv.left ? '←' : '→'));
   }
 }
+let storySkip = false;
 function resetRun() {
-  if (shop.open || settings.open_ || lbui.open_) return;
+  if (shop.open || settings.open_ || lbui.open_ || story.open_) return;
+  if (state === 'over' && story.waiting && !storySkip && !debugMode) { story.talk(() => { storySkip = true; restart(); }); return; }
+  storySkip = false;
   hud.over.hidden = true;
   asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintK=0;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;

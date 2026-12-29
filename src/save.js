@@ -3,7 +3,7 @@
 // • в браузере — ссылкой: открыл её на новом телефоне и нажал «Восстановить».
 // Этот файл не должен импортировать progress.js: облако читается раньше, чем игра разберёт хранилище.
 import { URL_GAME } from './challenge.js';
-const K = { p: 'astanaRush.progress', b: 'astanaRush.best', e: 'astanaRush.bestEarn', s: 'astanaRush.passport' };
+const K = { p: 'astanaRush.progress', b: 'astanaRush.best', e: 'astanaRush.bestEarn', s: 'astanaRush.passport', h: 'astanaRush.story' };
 const BACKUP = 'astanaRush.backup', MARK = '#save=';
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
@@ -14,7 +14,7 @@ const sum = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (Math.imu
 
 function snapshot() {
   const p = parse(read(K.p)); delete p.history;                          // история забегов остаётся на телефоне
-  return { v: 1, p, b: num(read(K.b)), e: num(read(K.e)), s: Object.keys(parse(read(K.s))).filter(word) };
+  return { v: 1, p, b: num(read(K.b)), e: num(read(K.e)), s: Object.keys(parse(read(K.s))).filter(word), h: parse(read(K.h)) };
 }
 // Чужим данным не верим: берём только известные поля нужного вида.
 function clean(d) {
@@ -33,13 +33,15 @@ function clean(d) {
   else delete p.day;
   const w = o.weekly;
   if (w && /^\d{4}-W\d\d$/.test(w.id)) { p.weekly = { id: w.id, extra: w.extra === true, paid: (Array.isArray(w.paid) ? w.paid : []).filter(word) }; for (const k of ['meters', 'express', 'vip', 'chain']) if (k in w) p.weekly[k] = num(w[k]); }
-  return { p, b: num(d.b, 1e6), e: num(d.e), s: (Array.isArray(d.s) ? d.s : []).filter(word).slice(0, 60) };
+  const h = d.h && typeof d.h === 'object' ? { step: num(d.h.step, 5), have: num(d.h.have), seen: d.h.seen === true, choice: word(d.h.choice) ? d.h.choice : '', end: d.h.end === true } : null;
+  return { h, p, b: num(d.b, 1e6), e: num(d.e), s: (Array.isArray(d.s) ? d.s : []).filter(word).slice(0, 60) };
 }
 const about = (d) => ({ wallet: num(d.p.wallet), best: num(d.b), runs: num(d.p.career?.runs), earned: num(d.p.totalEarned) });
 function apply(d) {
   write(BACKUP, JSON.stringify(snapshot()));
   const old = parse(read(K.s)), now = Date.now();
   for (const id of d.s) old[id] ||= now;                                 // штампы только прибавляются
+  if (d.h) write(K.h, JSON.stringify(d.h));
   d.p.history = parse(read(K.p)).history || [];
   const ok = write(K.p, JSON.stringify(d.p));
   write(K.b, String(Math.max(d.b, num(read(K.b))))); write(K.e, String(Math.max(d.e, num(read(K.e))))); write(K.s, JSON.stringify(old));

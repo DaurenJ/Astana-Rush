@@ -59,7 +59,7 @@ function glossShader(shader) {
       { vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b));
         float pane = step(mx,.075) * step(c0.r*1.25,c0.b) * smoothstep(.86,.95,vCar.y);
         roughnessFactor = mix(max(.2, roughnessFactor*.55), .04, pane);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.006,.008,.010), pane); }`).replace('#include <opaque_fragment>', `
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.022,.032,.044), pane); }`).replace('#include <opaque_fragment>', `
       {
         vec3 viewDir = normalize(vViewPosition);
         vec3 ref = inverseTransformDirection(reflect(-viewDir, normal), viewMatrix);
@@ -68,11 +68,13 @@ function glossShader(shader) {
         vec3 env = mix(uEnvGround, sky, smoothstep(-0.03, 0.03, ref.y));
         float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         float k = .45 * uEnvStrength * (0.03 + 0.7 * fres) * smoothstep(0.003, 0.03, lum);
+        // стекло отражает небо сильнее лака и не бывает угольно-чёрным
+        if (roughnessFactor < .06) k = uEnvStrength * (.17 + .62 * fres);
         outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
       }
       #include <opaque_fragment>`);
 }
-const glossKey = () => 'skyGloss6';
+const glossKey = () => 'skyGloss7';
 // Тот же блеск для кузовов из props.js (автобусы, грузовики, спецтехника).
 export function skyGloss(material) {
   if (!material?.isMeshStandardMaterial || material.transparent) return material;

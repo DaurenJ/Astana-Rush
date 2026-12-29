@@ -163,6 +163,7 @@ function coat(q, material, kind, variant) {
 
 let winter=false;
 export function setPeopleWinter(on) { winter=on; }
+export const peopleWinter=()=>winter;
 const knit = new THREE.TorusGeometry(.149,.045,6,20);
 // шапка: купол и отворот; координаты в пространстве кости головы
 const hatY=.168, hatZ=.012;
@@ -208,7 +209,51 @@ function schoolKit(spine,kind){
   tie.position.set(0,-.076,.135);kit.add(tie);
   spine.add(bake(kit,{collapse:true}));
 }
+// Зимняя куртка для реалистичных жителей: берём их же туловище и рукава, чуть раздуваем и красим.
+// Скелет общий, поэтому куртка гнётся вместе с человеком. Форма одна на модель, видна только зимой.
+const JACKET=[0x7a2630,0x24405f,0x2f5a4c,0x3a3d44,0x8a6a45,0x5a3b66,0xb8923e,0x1f6f78,0x6d7680,0xc9bfae];
+const jackets=new WeakMap();
+let quilt=null;
+function quiltMap(){
+  if(quilt)return quilt;
+  const c=document.createElement('canvas');c.width=16;c.height=128;const x=c.getContext('2d');
+  for(let i=0;i<2;i++){const q=x.createLinearGradient(0,i*64,0,i*64+64);q.addColorStop(0,'#a2a2a2');q.addColorStop(.1,'#d6d6d6');q.addColorStop(.42,'#ffffff');q.addColorStop(.88,'#d8d8d8');q.addColorStop(1,'#9c9c9c');x.fillStyle=q;x.fillRect(0,i*64,16,64);}
+  quilt=new THREE.CanvasTexture(c);quilt.colorSpace=THREE.SRGBColorSpace;quilt.wrapS=quilt.wrapT=THREE.RepeatWrapping;return quilt;
+}
+function jacketGeometry(mesh){
+  const src=mesh.geometry;if(jackets.has(src))return jackets.get(src);
+  const P=src.attributes.position,N=src.attributes.normal,I=src.attributes.skinIndex,W=src.attributes.skinWeight,n=P.count;
+  const bones=mesh.skeleton.bones.map(b=>b.name),v=new THREE.Vector3();
+  let lo=1e9,hi=-1e9;for(let i=0;i<n;i++){const y=P.getY(i);lo=Math.min(lo,y);hi=Math.max(hi,y);}
+  const H=hi-lo,m=H/1.75,hem=lo+H*.455;                    // m — метр в единицах модели
+  const pos=new Float32Array(n*3),uv=new Float32Array(n*2),keep=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    let body=0,arm=0,hand=0,head=0;
+    for(let k=0;k<4;k++){const w=W.getComponent(i,k),b=bones[I.getComponent(i,k)]||'';if(/Hips|Spine|UpLeg/.test(b))body+=w;else if(/Shoulder|Arm|ForeArm/.test(b))arm+=w;else if(/Hand/.test(b))hand+=w;else if(/Neck|Head/.test(b))head+=w;}
+    const y=P.getY(i),x=P.getX(i);
+    keep[i]=body+arm>.5&&hand<.4&&head<.45&&y>hem?1:0;
+    const low=Math.max(0,1-(y-hem)/(H*.16)),fat=(arm>body?.026:.03+.02*low)*m;
+    v.set(N.getX(i),N.getY(i),N.getZ(i)).normalize();
+    pos[i*3]=x+v.x*fat;pos[i*3+1]=y+v.y*fat*.6;pos[i*3+2]=P.getZ(i)+v.z*fat;
+    uv[i*2]=.5;uv[i*2+1]=(arm>.6?Math.abs(x):y)/m/.17;
+  }
+  const idx=[],S=src.index;for(let i=0;i<S.count;i+=3){const a=S.getX(i),b=S.getX(i+1),c=S.getX(i+2);if(keep[a]&&keep[b]&&keep[c])idx.push(a,b,c);}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',N);geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geo.setAttribute('skinIndex',I);geo.setAttribute('skinWeight',W);geo.setIndex(idx);geo.userData.shared=true;
+  jackets.set(src,geo);return geo;
+}
+const jacketMat=(color)=>{const k='jacket'+color;if(!matCache.has(k))matCache.set(k,new THREE.MeshStandardMaterial({color,map:quiltMap(),roughness:.72,envMapIntensity:.5}));return matCache.get(k);};
+function putJacket(root,kind){
+  let body=null;root.traverse(o=>{if(o.isSkinnedMesh&&!o.userData.cold&&(!body||o.geometry.attributes.position.count>body.geometry.attributes.position.count))body=o;});
+  if(!body||!body.geometry.index)return null;
+  const o=new THREE.SkinnedMesh(jacketGeometry(body),jacketMat(kind==='seller'?0xf0efe9:pick(JACKET)));
+  o.position.copy(body.position);o.quaternion.copy(body.quaternion);o.scale.copy(body.scale);
+  o.bind(body.skeleton,body.bindMatrix);o.name='Jacket';o.userData.cold=true;o.castShadow=true;o.frustumCulled=false;o.visible=winter;
+  body.parent.add(o);return o;
+}
 function dress(g,root,kind,anim,real) {
+  const jacket=real?putJacket(root,kind):null;
   const neck=root.getObjectByName('mixamorigNeck');
   const wrist=root.getObjectByName('mixamorigLeftHand');
   let scarf, bag;
@@ -232,7 +277,7 @@ function dress(g,root,kind,anim,real) {
     scarf.rotation.x=Math.PI/2;
     scarf.scale.set(1,.91,1.26);
     scarf.position.set(0,.012,.015);
-    scarf.visible=winter;
+    scarf.visible=winter;scarf.userData.cold=true;
     if(real)scarf.scale.multiplyScalar(.78);
     neck.add(scarf);
   }
@@ -246,7 +291,7 @@ function dress(g,root,kind,anim,real) {
     // у подростков объёмная причёска — шапка крупнее, чтобы волосы не торчали сквозь неё
     if(schoolBase(kind)==='youth'){ hat.scale.set(1.16,1.12,1.2); hat.position.y=-.012; hat.position.z=hatZ+.012; }
     if(real){hat.scale.set(.74,.7,.74);hat.position.y=.012;hat.position.z=.012;}
-    hat.visible=winter;
+    hat.visible=winter;hat.userData.cold=true;
     head.add(hat);
   }
   if(wrist && anim!=='offer' && !student && Math.random()<.48){
@@ -259,6 +304,7 @@ function dress(g,root,kind,anim,real) {
     g.add(bag);
   }
   return (phase)=>{
+    if(jacket) jacket.visible=winter;
     if(scarf) scarf.visible=winter;
     if(hat) hat.visible=winter;
     if(bag){

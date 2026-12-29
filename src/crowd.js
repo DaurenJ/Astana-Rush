@@ -1,7 +1,7 @@
 // Толпа на тротуарах: много прохожих почти бесплатно. Походка каждого облика заранее «снята» в несколько
 // неподвижных поз, все прохожие одного облика рисуются одним вызовом. Только вид: на бег и столкновения не влияет.
 import * as THREE from 'three';
-import { makePed } from './people.js';
+import { makePed, peopleWinter } from './people.js';
 import { lowDetail } from './lod.js';
 
 const LOOKS = ['man', 'woman', 'youth', 'girl', 'elder', 'woman', 'man', 'youth', 'schoolgirl', 'man'];
@@ -24,14 +24,15 @@ export function createCrowd(scene) {
       L = looks[i] = { ped, parts: [], phase: Math.random(), ready: false };
       if (!ped) return true;
       ped.traverse((o) => {
-        if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return;
+        // шапки, шарфы и куртки снимаем всегда, а показываем по сезону: погода меняется от забега к забегу
+        if (!o.isMesh || !o.visible && !o.userData.cold || !o.geometry.attributes.position) return;
         const mesh = new THREE.InstancedMesh(o.geometry, o.material, MAX);
         mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.name = 'Crowd';
         // В карту теней идут только ближние: они стоят в начале пачки.
         mesh.onBeforeShadow = () => { mesh.count = mesh.userData.near; };
         mesh.onAfterShadow = () => { mesh.count = mesh.userData.all; };
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        L.parts.push({ src: o, mesh, frames: [] });
+        L.parts.push({ src: o, mesh, frames: [], cold: !!o.userData.cold });
       });
     }
     if (!L.ped) return true;
@@ -102,7 +103,7 @@ export function createCrowd(scene) {
       if (moving) L.phase = (L.phase + dt * 1.25 / STEP) % 1;
       for (const p of L.parts) {
         p.mesh.count = p.mesh.userData.all = p.n; p.mesh.userData.near = p.near;
-        p.mesh.visible = p.n > 0; p.mesh.castShadow = quality < 2 && p.near > 0;
+        p.mesh.visible = p.n > 0 && (!p.cold || peopleWinter()); p.mesh.castShadow = quality < 2 && p.near > 0;
         if (!p.n) continue;
         p.mesh.geometry = p.frames[Math.floor(L.phase * FRAMES) % FRAMES];
         p.mesh.instanceMatrix.needsUpdate = true;

@@ -1026,6 +1026,20 @@ export function makeBusStop(side=1) {
     for(let i=0;i<3;i++)block(4.34,.065,.15,wood,x,.47,-1.15+i*.165);
     for(const offset of [-1.07,0,1.07])block(.019,.41,.015,steel,x+offset,.22,-.76);
   }
+  const scroll=canvasTex('shelterScroll',256,512,(c,w,h)=>{
+    const q=c.createLinearGradient(0,0,w,h);q.addColorStop(0,'#1d7f93');q.addColorStop(.5,'#2f9bac');q.addColorStop(1,'#146577');
+    c.fillStyle=q;c.fillRect(0,0,w,h);c.strokeStyle='#f3bd3a';c.lineCap='round';c.lineWidth=17;
+    for(let i=0;i<4;i++)for(const s of [-1,1]){
+      const y=64+i*128,x=w/2;c.beginPath();c.moveTo(x,y+62);c.bezierCurveTo(x+s*4,y+18,x+s*70,y+26,x+s*82,y-14);
+      c.bezierCurveTo(x+s*88,y-46,x+s*44,y-54,x+s*38,y-24);c.bezierCurveTo(x+s*36,y-6,x+s*58,y-6,x+s*58,y-18);c.stroke();
+      c.beginPath();c.moveTo(x,y+62);c.bezierCurveTo(x+s*2,y+20,x+s*22,y-30,x,y-64);c.stroke();
+    }
+    c.strokeStyle='#ffffff55';c.lineWidth=4;c.strokeRect(6,6,w-12,h-12);
+  });
+  const ornament=mat('shelterOrnament',{map:scroll,emissiveMap:scroll,emissive:0x3a3a3a,roughness:.4,side:THREE.DoubleSide});
+  panel(1.3,2.5,ornament,5.245,1.35,-.5,1);
+  panel(1.32,2.52,ornament,-4.32,1.34,-1.215);
+  panel(1.32,2.52,ornament,2.8,1.34,-1.215);
   const name=canvasTex('shelterName',512,112,(c,w,h)=>{
     c.fillStyle='#263345';c.fillRect(0,0,w,h);
     c.strokeStyle=c.fillStyle='#f2f6ff';c.lineWidth=5;

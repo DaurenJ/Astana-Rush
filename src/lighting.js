@@ -110,9 +110,10 @@ function cloudField() {
 const AHEAD = W * 0.75, BEHIND = W * 0.25;
 // Какие силуэты скрыть: здание уже стоит на улице (см. landmarks.js).
 const hidden = new Set();
-let repaint = null;
+let repaint = null, towerAhead = null;
 export function setSkylineHidden(keys) {
   hidden.clear(); for (const k of keys) hidden.add(k);
+  if (towerAhead) towerAhead.visible = !hidden.has('baiterek');
   repaint?.();
 }
 function skylinePath(ctx, base) {
@@ -159,7 +160,7 @@ function landmarksAt(ctx, base, x0, gold, night, windows) {
   // Пирамида
   if (!hidden.has('pyramid')) P([[-15,0],[0,19],[15,0]], x0 + 156);
   // Байтерек: ствол, «крона» веером и золотой шар
-  const bai = !hidden.has('baiterek');
+  const bai = false;                             // крупный Байтерек впереди рисует backdrop.js
   if (bai) {
     R(x0, 3, 30);
     P([[-1.5,27],[-8,36],[-6,40],[0,33],[6,40],[8,36],[1.5,27]], x0);
@@ -321,6 +322,7 @@ function makeContacts(scene) {
 
 export function createLighting(scene,sun,hemi,renderer,range) {
   const paint=makeSky(scene), contacts=makeContacts(scene), backdrop=createBackdrop(scene);
+  towerAhead=backdrop.tower;
   const direction=new THREE.Vector3();
   scene.fog=new THREE.Fog(0xe4f2fc,range*0.45,range);
   sun.shadow.normalBias=0.025;

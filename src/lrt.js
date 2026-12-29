@@ -210,14 +210,14 @@ export function createLRT(scene) {
   // Четыре секции. Ось Z направлена к кабине, сцепки закрыты переходными мостиками.
   const train=new THREE.Group();
   const CAR=13.76, GAP=.32, TRAIN_LEN=4*CAR+3*GAP;
-  const blue=new THREE.MeshStandardMaterial({color:0x008ccc,metalness:.21,roughness:.35,emissive:0x002037});
+  const blue=new THREE.MeshStandardMaterial({color:0xf2f1f5,metalness:.1,roughness:.35,emissive:0x2a2a32});
   const ink=new THREE.MeshStandardMaterial({color:0x111f31,roughness:.3,metalness:.28});
   const silver=new THREE.MeshStandardMaterial({color:0xd3e1ec,metalness:.24,roughness:.38});
   const gold=new THREE.MeshStandardMaterial({color:0xffc34d,emissive:0x653400});
   const lamp=new THREE.MeshBasicMaterial({color:0xf3ffff});
   const flank=tex(1024,256,(c,w,h)=>{
     const paint=c.createLinearGradient(0,0,0,h);
-    for(const [v,col] of [[0,'#93e7ff'],[.13,'#00a8de'],[.62,'#007eba'],[1,'#035486']])paint.addColorStop(v,col);
+    for(const [v,col] of [[0,'#ffffff'],[.13,'#f4f2f6'],[.62,'#e4e1ea'],[1,'#b9b5c6']])paint.addColorStop(v,col);
     c.fillStyle=paint;c.fillRect(0,0,w,h);
     c.fillStyle='#122232';c.fillRect(0,34,w,106);
     const pane=c.createLinearGradient(0,40,0,140);
@@ -228,9 +228,8 @@ export function createLRT(scene) {
       c.fillStyle='#beefff38';c.fillRect(x,45,78,5);
       c.fillStyle='#112839aa';c.fillRect(x+8,109,55,22);
     }
-    c.fillStyle='#e6f5ff';c.fillRect(0,146,w,4);
-    c.fillStyle='#ffcd47';c.fillRect(0,154,w,4);
-    c.lineWidth=5;c.strokeStyle='#ffd262';
+    c.fillStyle='#0c98a4';c.fillRect(0,148,w,13);
+    c.lineWidth=4;c.strokeStyle='#0c98a48c';
     for(let i=0;i<16;i++){
       c.save();c.translate(i*64+32,198);
       for(const s of [-1,1]){
@@ -240,12 +239,12 @@ export function createLRT(scene) {
       c.restore();
     }
     for(const x of [158,512,866]){
-      c.fillStyle='#092944';c.fillRect(x-62,22,124,221);
+      c.fillStyle='#5d5a6b';c.fillRect(x-62,22,124,221);
       for(const dx of [-58,2]){
-        c.fillStyle='#059ace';c.fillRect(x+dx,25,56,215);
+        c.fillStyle='#ece9f0';c.fillRect(x+dx,25,56,215);
         c.fillStyle='#102c40';c.fillRect(x+dx+5,41,46,109);
         c.fillStyle=pane;c.fillRect(x+dx+8,44,40,103);
-        c.fillStyle='#ffc945';c.fillRect(x+dx,234,56,5);
+        c.fillStyle='#0c98a4';c.fillRect(x+dx,190,56,9);
       }
       c.fillStyle='#f9ffff';c.fillRect(x-14,13,28,5);
     }
@@ -259,7 +258,7 @@ export function createLRT(scene) {
     c.fillStyle='#07131f';c.fillRect(40,30,432,80);
     c.textAlign='center';c.font='bold 43px sans-serif';c.fillStyle='#ffce57';c.fillText('НҰРЛЫ ЖОЛ',256,87);
     c.strokeStyle='#b9efff30';c.lineWidth=28;c.beginPath();c.moveTo(146,123);c.lineTo(12,310);c.stroke();
-    c.fillStyle='#f3ffff';c.font='900 55px sans-serif';c.fillText('LRT',256,381);
+    c.fillStyle='#7ff3ff';c.shadowColor='#23d7ee';c.shadowBlur=18;c.font='900 92px sans-serif';c.fillText('LRT',256,300);c.shadowBlur=0;
     c.font='bold 25px sans-serif';c.fillText('LRV  002',256,432);
   });
   const windshield=new THREE.MeshBasicMaterial({map:face});

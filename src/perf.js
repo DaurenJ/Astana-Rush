@@ -74,7 +74,11 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
   let running = false, stalls = 0, peak = 0;
   // Меню рисует ту же улицу: по его скорости выбираем, с чего начать забег.
   let menuFps = 0;
-  const startLevel = () => !menuFps ? 1 : menuFps < 42 ? 2 : menuFps < 54 ? 1 : 0;
+  // Экран 90 Гц (Pixel, Samsung A): кадр показывается через 11 или 22 мс, поэтому ровный бег
+  // там — это 45–60, а не 60. С мерками для 60 Гц такой телефон зря получал мыльную картинку.
+  let short = 0, hz90 = 0;
+  const lim = () => hz90 >= 2 ? { poor: 48, severe: 34, good: 54, low: 40, mid: 48 } : { poor: 52, severe: 40, good: 58, low: 42, mid: 54 };
+  const startLevel = () => !menuFps ? 1 : menuFps < lim().low ? 2 : menuFps < lim().mid ? 1 : 0;
   // Проверка пользы: если мельче картинка, а кадров не прибавилось, дело не в пикселях —
   // возвращаем чёткость, мыльная картинка ничего не даёт.
   let trial = null, keepSharp = 0;
@@ -146,9 +150,13 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
       if (!active && rawDt > 0.5) return;
       frames++; acc += Math.min(rawDt, 2); worst = Math.max(worst, rawDt);
       if (rawDt >= .035) late++;
+      if (rawDt > .0098 && rawDt < .0124) short++;
       if (acc < .85) return; // замер меньше секунды
 
       fps = frames / acc;
+      if (short > frames * .15) hz90 = Math.min(9, hz90 + 1);
+      short = 0;
+      const L = lim();
       const hadTraffic=traffic>0;
       if (!active && loaded) menuFps = menuFps ? menuFps * .5 + fps * .5 : fps;
       if(active)sampleTraffic();
@@ -160,7 +168,7 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
         qualityCooldown = Math.max(0, qualityCooldown - acc);
         upgradeAge += acc;
         const uneven = late >= 2 || worst >= .09;
-        const severe = fps < 40 && slow >= 1;     // одиночный фриз — не повод терять чёткость
+        const severe = fps < L.severe && slow >= 1;     // одиночный фриз — не повод терять чёткость
         keepSharp = Math.max(0, keepSharp - acc);
         if (trial && qualityCooldown === 0) {
           trial.sum += fps; trial.n++;
@@ -172,11 +180,11 @@ export function createPerf({ THREE, renderer, sun, getSize, isRunning, telegram 
             }
           }
         }
-        const poor = fps < 52 || uneven;
+        const poor = fps < L.poor || uneven;
         slow = poor ? slow + 1 : Math.max(0, slow - 1);
         // Даем потоку время уменьшиться до снижения чёткости, кроме тяжёлого фриза.
         if (shedTraffic && !severe) {qualityCooldown=Math.max(qualityCooldown,2.6);slow=0;}
-        stable = fps >= 58 && worst < .03 && late === 0 ? stable + acc : 0;
+        stable = fps >= L.good && worst < .03 && late === 0 ? stable + acc : 0;
         if (qualityCooldown === 0 && (slow >= 2 || severe) && level < 3 && !trial && !(keepSharp > 0 && fps >= 30)) {
           trial = { level, fps, sum: 0, n: 0 };
           // Если улучшение не выдержало реальной нагрузки, следующая проба

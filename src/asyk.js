@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { box, canvasTex } from './props.js';
 import { bake } from './bake.js';
+import { pickupGlow } from './goods.js';
+import { lang } from './i18n.js';
 
 export const ASYK_NEED = 3;
-const DYES = [0xd8322f, 0x1f8fd0, 0x2f9c4a, 0xf2a51f, 0x8a3fb5];
 let geo = null;
 const mats = new Map();
 const dye = (c, metal = 0) => { if (!mats.has(c)) mats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: metal ? .32 : .5, metalness: metal, emissive: c, emissiveIntensity: .16 })); return mats.get(c); };
@@ -29,19 +30,21 @@ function asykGeometry() {
   geo.computeVertexNormals();
   return geo;
 }
-export function makeAsyk(color = DYES[0], size = 1, metal = 0) {
+export function makeAsyk(color = 0xffc21f, size = 1, metal = 0) {
   const o = new THREE.Mesh(asykGeometry(), dye(color, metal));
   o.scale.setScalar(size); o.castShadow = true;
   return o;
 }
 
-let turn = 0;
+// Асык на дороге всегда золотой: цветной издали походил на ограждение.
+const GOLD = 0xffc21f;
 export function makeAsykPickup() {
   const g = new THREE.Group(), spin = new THREE.Group();
-  const bone = makeAsyk(DYES[turn++ % DYES.length], .78); bone.rotation.z = .5;
+  const bone = makeAsyk(GOLD, 1.02, .25); bone.rotation.z = .5;
   spin.add(bone); g.add(spin);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.62, .05, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffd36b }));
   ring.rotation.x = Math.PI / 2; ring.position.y = .08; g.add(ring);
+  pickupGlow(g, { orb: 1.95, y: .9 });
   g.userData.spin = spin;
   return g;
 }
@@ -57,24 +60,32 @@ export function makeAsykRing() {
   });
   const disc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 40), new THREE.MeshBasicMaterial({ map: chalk, transparent: true, depthWrite: false }));
   disc.rotation.x = -Math.PI / 2; disc.position.y = .035; disc.scale.set(1, 1.5, 1); g.add(disc);
-  for (let i = 0; i < 5; i++) { const b = makeAsyk(DYES[i], .5); g.add(b); bones.push({ b, v: new THREE.Vector3(), w: new THREE.Vector3() }); }
+  for (let i = 0; i < 5; i++) { const b = makeAsyk(i % 2 ? GOLD : 0xfff0c4, .56); g.add(b); bones.push({ b, v: new THREE.Vector3(), w: new THREE.Vector3() }); }
   const saqa = makeAsyk(0xffc928, .62, .5); g.add(saqa);
   // стрелка-маячок над кругом: видно, в какую полосу встать
-  const mark = new THREE.Mesh(new THREE.ConeGeometry(.6, 1, 4), new THREE.MeshBasicMaterial({ color: 0xffd23c })); mark.rotation.x = Math.PI; g.add(mark);
+  // и подпись, чтобы круг с косточками не приняли за преграду
+  const mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(256, 192, (c) => {
+    c.clearRect(0, 0, 256, 192); c.lineJoin = 'round';
+    c.fillStyle = '#ffd23c'; c.strokeStyle = '#0b2b40'; c.lineWidth = 10;
+    c.beginPath(); c.roundRect(10, 10, 236, 96, 30); c.stroke(); c.fill();
+    c.beginPath(); c.moveTo(82, 112); c.lineTo(174, 112); c.lineTo(128, 178); c.closePath(); c.stroke(); c.fill();
+    c.fillStyle = '#0b2b40'; c.font = '900 66px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lang === 'en' ? 'ASYK' : 'АСЫҚ', 128, 61, 214);
+  }), transparent: true, depthWrite: false, fog: false, toneMapped: false })); mark.scale.set(2.1, 1.575, 1); mark.renderOrder = 3; g.add(mark);
+  const glow = new THREE.Group(); pickupGlow(glow, { height: 5 }); g.add(glow);
   let t = 0, flight = -1, hits = 0, from = new THREE.Vector3(), clock = 0;
   g.userData.spin = g;
   g.userData.reset = () => {
-    flight = -1; t = 0; saqa.visible = false; mark.visible = true;
+    flight = -1; t = 0; saqa.visible = false; mark.visible = glow.visible = true;
     bones.forEach(({ b }, i) => { b.position.set((i - 2) * .38, .29, (i % 2 ? -.12 : .12)); b.rotation.set(0, .25 * (i % 2 ? 1 : -1), Math.PI / 2); });
   };
   g.userData.thrown = () => flight >= 0;
   g.userData.throwFrom = (x, y, z, count) => {
-    hits = count; flight = 0; mark.visible = false; saqa.visible = true;
+    hits = count; flight = 0; mark.visible = glow.visible = false; saqa.visible = true;
     from.set(x - g.position.x, y - g.position.y, z - g.position.z);
     bones.forEach(({ v, w }, i) => { v.set((i - 2) * 1.5 + (Math.random() - .5), 3.4 + Math.random() * 2.2, -3 - Math.random() * 3); w.set(Math.random() * 14, Math.random() * 10, Math.random() * 14); });
   };
   g.userData.tick = (dt) => {
-    clock += dt; mark.position.set(0, 2.5 + Math.sin(clock * 5) * .18, 0); mark.rotation.y = clock * 2;
+    clock += dt; mark.position.set(0, 2.6 + Math.sin(clock * 5) * .18, 0);
     if (flight < 0) return false;
     const was = flight; flight += dt / .32;
     const k = Math.min(1, flight), miss = hits ? 0 : 1.7 * Math.sign(-from.x || 1);

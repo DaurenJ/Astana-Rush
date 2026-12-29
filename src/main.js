@@ -1129,7 +1129,7 @@ function tickExpress(dt){
 }
 function renderOrder(){
   const tier=dv.tier==='vip'?'VIP ':dv.tier==='express'?'⏱'+Math.ceil(dv.remaining)+' ':'';
-  hud.order.textContent=dv.item.icon+' '+tier+money(dv.price)+(dv.surge?' ⚡':'')+(dv.sarqyt?' 🥡':'');
+  hud.order.textContent=dv.item.icon+(dv.surge?' ⚡':'')+(dv.sarqyt?' 🥡':'')+' '+tier.trim()+'\n'+money(dv.price);
   hud.order.dataset.tier=dv.tier;
   hud.order.title=t(dv.item.name)+(dv.item.name==='Посылка'?' · '+t('Постамат'):'')+' · '+money(dv.price);
   $('delivBox').classList.toggle('has',dv.count>0);

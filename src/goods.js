@@ -143,3 +143,26 @@ export function makeBaursakBowl() {
   put(g, mergeGeometries(parts), mat('dough', { vertexColors: true, roughness: .55, emissive: 0x7a3a05, emissiveIntensity: .22 }));
   bake(g); return g;
 }
+
+// Общий знак «это можно брать»: золотой столб света и сияющий ободок. У препятствий его нет никогда.
+const canvasTex = (w, h, draw) => { const e = document.createElement('canvas'); e.width = w; e.height = h; draw(e.getContext('2d'), w, h); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; return t; };
+let beamMat = null, orbMat = null;
+export function pickupGlow(root, { orb = 0, y = .9, height = 4.4 } = {}) {
+  beamMat ||= new THREE.SpriteMaterial({ map: canvasTex(64, 256, (c, w, h) => {
+    const a = c.createLinearGradient(0, 0, 0, h); a.addColorStop(0, 'rgba(255,214,90,0)'); a.addColorStop(.55, 'rgba(255,220,100,.62)'); a.addColorStop(1, 'rgba(255,232,150,.95)');
+    c.fillStyle = a; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'destination-in';
+    const b = c.createLinearGradient(0, 0, w, 0); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(.5, '#000'); b.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = b; c.fillRect(0, 0, w, h);
+  }), transparent: true, depthWrite: false, fog: false, toneMapped: false });
+  const beam = new THREE.Sprite(beamMat); beam.center.set(.5, 0); beam.scale.set(1.35, height, 1); beam.position.y = .05; beam.renderOrder = 1; root.add(beam);
+  if (orb) {
+    orbMat ||= new THREE.SpriteMaterial({ map: canvasTex(256, 256, (c) => {
+      const g = c.createRadialGradient(128, 128, 20, 128, 128, 126);
+      g.addColorStop(0, 'rgba(255,240,180,.10)'); g.addColorStop(.68, 'rgba(60,235,225,.22)'); g.addColorStop(.80, 'rgba(255,255,255,.95)'); g.addColorStop(.87, 'rgba(60,235,225,.75)'); g.addColorStop(1, 'rgba(60,235,225,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(128, 128, 127, 0, 7); c.fill();
+    }), transparent: true, depthWrite: false, fog: false, toneMapped: false });
+    const o = new THREE.Sprite(orbMat); o.scale.setScalar(orb); o.position.y = y; o.renderOrder = 2; root.add(o);
+  }
+  return root;
+}

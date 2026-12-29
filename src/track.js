@@ -13,7 +13,7 @@ import { NAURYZ, makeKozhePickup, makeKazanPickup } from './festive.js';
 import { makeEnergyPickup, makeKumysPickup } from './energy.js';
 import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
-import { makeNoteStack, makeLetterTile, suitcaseBody } from './goods.js';
+import { makeNoteStack, makeLetterTile, suitcaseBody, pickupGlow } from './goods.js';
 import { makeAsykPickup, makeAsykRing } from './asyk.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
 
@@ -115,8 +115,8 @@ export function createTrack(scene) {
   let warmIndex=0;
   // и бонусы по одному каждого вида: велосипед и чемодан собираются дольше кадра
   const warmPowers=[['bike',()=>makeRidePickup(true)],['scooter',()=>makeRidePickup(false)],['suitcase',makeSuitcase],
-    ['baursak',makeBaursakPickup],['energy',makeEnergyPickup],['kumys',makeKumysPickup],['kozhe',makeKozhePickup],
-    ['cashback',makeCashbackPickup],['outfit',makeOutfitPickup],['asyk',makeAsykPickup],['asykring',makeAsykRing],
+    ['baursak',()=>pickupGlow(makeBaursakPickup())],['energy',()=>pickupGlow(makeEnergyPickup())],['kumys',()=>pickupGlow(makeKumysPickup())],['kozhe',()=>pickupGlow(makeKozhePickup())],
+    ['cashback',()=>pickupGlow(makeCashbackPickup())],['outfit',()=>pickupGlow(makeOutfitPickup())],['asyk',makeAsykPickup],['asykring',makeAsykRing],
     ['letter',()=>makeToken(false)],['note',()=>makeToken(true)]];
   function warmTraffic(){
     if(warmIndex>=warmQueue.length){
@@ -391,7 +391,7 @@ export function createTrack(scene) {
     } else if (s >= nextBaursak && !inDelivery(s - 6, CFG.deliveryClearBefore)) {
       // тарелка бауырсаков: чаще на тротуаре, иначе в открытой полосе
       const lane = Math.random() < 0.5 && !isReserved(2, s - 6) ? 2 : (!isReserved(open - 1, s - 6) ? open - 1 : 2);
-      const obj = powerPool.baursak.pop() || makeBaursakPickup();
+      const obj = powerPool.baursak.pop() || pickupGlow(makeBaursakPickup());
       scene.add(obj);
       powers.push({ type: 'baursak', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       nextBaursak = s + rnd(480, 800);
@@ -403,7 +403,7 @@ export function createTrack(scene) {
         // Чередуем напитки в существующих энергетических слотах. Частота
         // высоких прыжков не растёт, а специальных бонусов на LRT не касаемся.
         const type = nextKumys ? (NAURYZ ? 'kozhe' : 'kumys') : 'energy';
-        const obj = powerPool[type].pop() || (type === 'kozhe' ? makeKozhePickup() : nextKumys ? makeKumysPickup() : makeEnergyPickup());
+        const obj = powerPool[type].pop() || (type === 'kozhe' ? pickupGlow(makeKozhePickup()) : nextKumys ? pickupGlow(makeKumysPickup()) : pickupGlow(makeEnergyPickup()));
         nextKumys = !nextKumys;
         scene.add(obj);
         powers.push({ type, lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
@@ -413,7 +413,7 @@ export function createTrack(scene) {
       // карточка «Кэшбэк» — в свободной полосе проезжей части
       const free = [open - 1, 0, -1, 1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
-        const obj = powerPool.cashback.pop() || makeCashbackPickup();
+        const obj = powerPool.cashback.pop() || pickupGlow(makeCashbackPickup());
         scene.add(obj);
         powers.push({ type: 'cashback', lane: free[0], x: laneX(free[0],s-6), s: s - 6, obj, taken: false });
       }
@@ -422,7 +422,7 @@ export function createTrack(scene) {
       // футболка (как в GTA Vice City) — смена одежды на бегу
       const free = [open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
-        const obj = powerPool.outfit.pop() || makeOutfitPickup();
+        const obj = powerPool.outfit.pop() || pickupGlow(makeOutfitPickup());
         obj.userData.tint.color.setHSL(Math.random(), 0.75, 0.55);
         scene.add(obj);
         powers.push({ type: 'outfit', lane: free[0], x: laneX(free[0],s-6), s: s - 6, obj, taken: false });
@@ -433,7 +433,7 @@ export function createTrack(scene) {
       const free = [2, open - 1, 0, 1, -1].filter((l) => !isReserved(l, s - 6));
       if (free.length) {
         const lane = free[Math.random() < 0.5 ? 0 : Math.min(1, free.length - 1)];
-        const obj = powerPool.gift.pop() || (NEW_YEAR ? makeGiftPickup() : makeKazanPickup());
+        const obj = powerPool.gift.pop() || (NEW_YEAR ? pickupGlow(makeGiftPickup()) : pickupGlow(makeKazanPickup()));
         scene.add(obj);
         powers.push({ type: 'gift', lane, x: laneX(lane,s-6), s: s - 6, obj, taken: false });
       }
@@ -780,13 +780,13 @@ export function createTrack(scene) {
     roofRun={from:s,to:s+46,lane,open:1};
     nextRail=end;
     nextRoofRun=Math.max(nextRoofRun,s+180);
-    const obj=powerPool.energy.pop() || makeEnergyPickup();
+    const obj=powerPool.energy.pop() || pickupGlow(makeEnergyPickup());
     scene.add(obj);
     powers.push({type:'energy',lane,x:laneX(lane,start),s:start+2,y:PROPS.bus.y1,obj,taken:false});
     for(let u=1;u<PROPS.tow.len;u+=1.5)addCoinRaw(lane,s+u,.9+PROPS.tow.top.find(([a,b])=>u>=a&&u<b)[2]);
     for(let u=5;u<34;u+=2)addCoinRaw(lane,start+u,4.1);
     prepareTrain(s);
-    const cell=powerPool.energy.pop() || makeEnergyPickup();
+    const cell=powerPool.energy.pop() || pickupGlow(makeEnergyPickup());
     scene.add(cell);
     const center=-(CFG.roadHalf+CFG.median/2);
     powers.push({type:'energy',lane,x:center+1.7,s:s+68,y:7.92,rail:true,obj:cell,taken:false});

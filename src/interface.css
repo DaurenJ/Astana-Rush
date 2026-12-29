@@ -296,7 +296,7 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 #game #runBar #pauseBtn {grid-area:1/1/3/2;width:44px;height:52px;background:none;color:#fff;border-radius:11px}
 #game #runBar .orderBox {grid-area:1/2/3/3;min-width:0;display:flex;align-items:center;gap:6px;margin-right:11px;padding-left:8px;border-left:1px solid #ffffff4a;height:32px;align-self:center}
 #game #runBar .parcel {width:25px;height:25px;flex:none}
-#game #runBar #order {margin:0;text-align:left;white-space:normal;color:#fff;font-size:clamp(10.5px,3.1cqw,14px);font-weight:750;line-height:1.14;overflow-wrap:anywhere;max-height:2.4em;overflow:hidden}
+#game #runBar #order {margin:0;text-align:left;white-space:pre-line;color:#fff;font-size:clamp(10.5px,3.1cqw,14px);font-weight:750;line-height:1.14;overflow-wrap:anywhere;max-height:2.4em;overflow:hidden}
 #game #runBar #timer {
   grid-area:1/3/3/4;display:grid;place-items:center;min-width:clamp(84px,25cqw,124px);padding:0 8px 2px;border-radius:11px;
   background:#101f33e0;box-shadow:0 3px 10px #0a122640;color:#7df5c1;font-style:italic;font-weight:900;font-size:clamp(25px,8cqw,38px);line-height:1;letter-spacing:.01em
@@ -323,5 +323,5 @@ html[lang="en"] #game #place b {font-size:clamp(19px,6cqw,27px);line-height:1.1;
 /* значок заказа уже есть в тексте: на телефоне место отдаём цене */
 @container (max-width:460px) {
   #game #runBar .parcel {display:none}
-  #game #runBar #order {font-size:clamp(10.5px,2.95cqw,14px)}
+  #game #runBar #order {font-size:clamp(10.5px,2.95cqw,14px);white-space:pre-line}
 }

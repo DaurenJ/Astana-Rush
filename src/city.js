@@ -148,11 +148,18 @@ export function setCityNight(on) {
   for (const m of CM_NIGHT) m.emissive.setScalar(on ? 0.08 : 0);   // лёгкий отсвет стен, окна — в шейдере
   nightOn = on;
   if (retail) retail.emissiveIntensity = on ? 1.3 : 0.18;
+  for (const m of PODIUM) m.emissiveIntensity = on ? .8 : .04;
   for (const m of FACADES) if (!!m.userData.lightsOn !== on) applyNight(m, on);
   for (const m of LEDS) { m.emissiveIntensity = on ? 3 : 0; m.color.set(on ? m.userData.led : LED_DAY); }
 }
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  // торец короче фасада: окон на нём меньше, а не те же самые, сжатые в щели
+  const lit = m.userData?.lit;
+  if (lit && lit.rx > 3 && w > d * 1.25) {
+    const k = Math.max(2, Math.round(lit.rx * d / w)) / lit.rx, uv = b.geometry.attributes.uv, n = b.geometry.attributes.normal;
+    for (let i = 0; i < uv.count; i++) if (Math.abs(n.getX(i)) > .5) uv.setX(i, uv.getX(i) * k);
+  }
   b.position.set(x, y, z);
   return b;
 };
@@ -417,8 +424,45 @@ function stores(g,w,z,h,district) {
   }
   streetPlate(g,district,w,z+.07);
 }
+// Боковая стена первого этажа: плитка, витрина, дверь служебного входа, решётка, светильники.
+const PODIUM=[];
+function podiumMat(wall){
+  if(MAT['podium'+wall])return MAT['podium'+wall];
+  const base=new THREE.Color(wall),tone=k=>'#'+base.clone().multiplyScalar(k).getHexString();
+  const draw=(lit)=>c=>{
+    const R=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+    if(lit)R(0,0,512,160,'#000');
+    else{
+      for(let y=0;y<5;y++)for(let x=-1;x<9;x++){R(x*64+(y%2)*32,y*30,64,30,tone(.94+((x*7+y*5+20)%5)*.04));}
+      for(let y=0;y<=5;y++){R(0,y*30,512,1.5,'rgba(0,0,0,.28)');R(0,y*30+1.5,512,1,'rgba(255,255,255,.1)');}
+      for(let y=0;y<5;y++)for(let x=0;x<9;x++)R(x*64+(y%2)*32,y*30,1.5,30,'rgba(0,0,0,.24)');
+      R(0,144,512,16,'#3a3d40');R(0,143,512,2,'rgba(255,255,255,.16)');R(0,0,512,7,'rgba(0,0,0,.3)');
+    }
+    // три витрины; четвёртый проём — служебная дверь
+    [[44,96],[156,96],[372,96]].forEach(([x,w],k)=>{
+      const q=c.createLinearGradient(0,38,0,138);
+      if(lit){q.addColorStop(0,'#ffdf9f');q.addColorStop(.5,'#b98d52');q.addColorStop(1,'#4d3820');}
+      else{q.addColorStop(0,'#2b4354');q.addColorStop(.5,'#54788c');q.addColorStop(1,'#20303c');R(x-5,33,w+10,109,'#22282d');}
+      c.fillStyle=q;c.fillRect(x,38,w,100);
+      // полки и товар силуэтом
+      for(const y of [78,104,130]){R(x+5,y,w-10,2,lit?'#2a1d10':'rgba(0,0,0,.35)');for(let i=0;i<7;i++){const H=8+((i*5+k*3+y)%4)*3;R(x+9+i*(w-18)/7,y-H,7,H,lit?'#3a2917':'rgba(12,20,26,.4)');}}
+      R(x+w/2-1.5,38,3,100,'#22282d');R(x,60,w,2,'#22282d');
+      if(!lit){c.fillStyle='rgba(255,255,255,.12)';c.beginPath();c.moveTo(x+12,138);c.lineTo(x+40,38);c.lineTo(x+56,38);c.lineTo(x+28,138);c.fill();}
+    });
+    if(!lit){R(290,46,42,98,'#23292e');R(294,50,34,92,'#59646c');R(294,50,34,3,'#7b868e');R(320,96,3,12,'#d2d7da');for(let y=122;y<136;y+=4)R(300,y,22,2,'#3c454b');R(482,52,22,16,'#30363b');for(let y=54;y<67;y+=3)R(484,y,18,1.5,'#6c757c');}
+    for(const x of [22,268,348])if(lit){const q=c.createRadialGradient(x,34,1,x,44,40);q.addColorStop(0,'#ffe2a6');q.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=q;c.fillRect(x-20,24,40,70);}else R(x-3,26,6,11,'#1d2226');
+  };
+  const m=mat('podium'+wall,{map:canvasTex('podium'+wall,512,160,draw(false)),emissiveMap:canvasTex('podiumLit',512,160,draw(true)),emissive:0xffffff,emissiveIntensity:nightOn?.8:.04,roughness:.8});
+  PODIUM.push(m);return m;
+}
+// Ящик первого этажа: рисунок только на торцах, на фасаде за витринами — ровная плитка.
+function podium(w,h,d,wall){
+  const b=box(w,h,d,podiumMat(wall)),uv=b.geometry.attributes.uv,n=b.geometry.attributes.normal;
+  for(let i=0;i<uv.count;i++)if(Math.abs(n.getX(i))<.5)uv.setXY(i,.018+uv.getX(i)*.004,.3+uv.getY(i)*.004);
+  b.position.y=h/2;return b;
+}
 function shopFront(g,w,d,h,wall,district='left'){
-  g.add(box(w+.4,h,d+.4,mat('plinth'+wall,{color:wall}),0,h/2));
+  g.add(podium(w+.4,h,d+.4,wall));
   const storefrontHeight=Math.min(3.65,h-.16);
   if(h>5){
     const upper=h-storefrontHeight-.32;
@@ -446,15 +490,56 @@ function streetBlock(name,w,d,wall,cool=false,district='left'){
 }
 const limestone=()=>mat('limestone',{color:0xf3ddb5,roughness:.76});
 const slate=()=>mat('roofSlate',{color:0x314455,roughness:.64});
+// Витраж: 4×4 ячейки. В ячейке два стекла с тонким алюминиевым переплётом, внизу глухая
+// полоса перекрытия; стёкла чуть разного тона, кое-где опущены рулонные шторы.
+const curtainTex=(tint)=>{
+  const t=canvasTex('curtain4'+tint,512,512,c=>{
+    let seed=41;const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)/16777216;
+    const base=new THREE.Color(tint),col=(k,mix=0)=>'#'+base.clone().multiplyScalar(k).lerp(new THREE.Color('#5d93b4'),mix).getHexString();
+    for(let y=0;y<4;y++)for(let x=0;x<8;x++){
+      const X=x*64,Y=y*128,k=.8+r()*.4,q=c.createLinearGradient(X,Y,X+22,Y+96);
+      q.addColorStop(0,col(.42*k,.05));q.addColorStop(.55,col(.8*k,.16));q.addColorStop(1,col(.62*k,.1));
+      c.fillStyle=q;c.fillRect(X,Y,64,96);
+      if(r()<.16){c.fillStyle='rgba(206,214,216,.34)';c.fillRect(X+3,Y+5,58,16+r()*34);}
+      c.fillStyle='rgba(0,0,0,.3)';c.fillRect(X,Y,64,5);
+      c.fillStyle=col(.34,.04);c.fillRect(X,Y+98,64,30);
+      c.fillStyle='rgba(255,255,255,.07)';c.fillRect(X,Y+99,64,3);
+      c.fillStyle='#8d9aa3';c.fillRect(X,Y,3,128);c.fillStyle='rgba(0,0,0,.35)';c.fillRect(X+3,Y,2,128);
+    }
+    for(let y=0;y<4;y++){c.fillStyle='#8d9aa3';c.fillRect(0,y*128+96,512,3);c.fillRect(0,y*128+126,512,2);}
+  });
+  t.userData.cells=[4,4];return t;
+};
 function curtain(key,tint,bays,rows){
-  return facadeMat(key,canvasTex('curtain'+tint,128,128,c=>{
-    const sky=c.createLinearGradient(0,0,35,126);
-    for(const [p,v] of [[0,'#132f44'],[.25,tint],[.83,'#b5e1e3'],[1,'#39718a']])sky.addColorStop(p,v);
-    c.fillStyle=sky;c.fillRect(0,0,128,128);
-    c.fillStyle='#ffffff32';c.beginPath();c.moveTo(25,0);c.lineTo(54,0);c.lineTo(97,128);c.lineTo(70,128);c.fill();
-    c.fillStyle='#14354a';c.fillRect(0,0,128,10);c.fillRect(0,0,5,128);c.fillRect(63,0,3,128);
-    c.fillStyle='#d3f5f6';c.fillRect(4,0,2,128);c.fillRect(0,10,128,2);
-  }),bays,rows,0xffffff,{metalness:.14,roughness:.26});
+  return facadeMat(key,curtainTex(tint),bays,rows,0xffffff,{metalness:.1,roughness:.3});
+}
+// Офисная башня в стекле: скруглённые углы, белые рёбра на всю высоту, техэтаж и корона.
+function curvedTower(){
+  const tint=pickOf(['#1c7f86','#2a6d99','#31596f']),g=streetBlock('Glass Tower',22,17,'#2c3942',true);
+  const floors=pickOf([13,15,17]),h=floors*3.6,q=3.1,seg=5;
+  const white=mat('towerFin',{color:0xe4e9ea,roughness:.5}),steel=mat('towerSteel',{color:0x5b6a74,roughness:.5,metalness:.25});
+  // стена по скруглённому контуру; развёртка идёт вдоль периметра, поэтому переплёт нигде не тянется
+  const wall=(w,d,H,y,m,cap)=>{
+    const pts=[];
+    for(const [cx,cz,a0] of [[w/2-q,d/2-q,0],[-w/2+q,d/2-q,1],[-w/2+q,-d/2+q,2],[w/2-q,-d/2+q,3]])
+      for(let i=0;i<=seg;i++){const a=(a0+i/seg)*Math.PI/2;pts.push([cx+Math.cos(a)*q,cz+Math.sin(a)*q,Math.cos(a),Math.sin(a)]);}
+    pts.push(pts[0]);
+    const P=[],N=[],U=[],I=[];let run=0,len=0;for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+    pts.forEach(([x,z,nx,nz],i)=>{if(i)run+=Math.hypot(x-pts[i-1][0],z-pts[i-1][1]);for(const v of [0,1]){P.push(x,y+v*H,z);N.push(nx,0,nz);U.push(run/len,v);}if(i){const b=i*2;I.push(b-2,b-1,b,b,b-1,b+1);}});
+    const n=pts.length-1,c=P.length/3;
+    if(cap){P.push(0,y+H,0);N.push(0,1,0);U.push(0,0);for(let i=0;i<=n;i++){P.push(pts[i][0],y+H,pts[i][1]);N.push(0,1,0);U.push(0,0);}for(let i=0;i<n;i++)I.push(c,c+2+i,c+1+i);}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));geo.setIndex(I);
+    g.add(new THREE.Mesh(geo,m));
+  };
+  wall(21,16,h,4.3,curtain('tower'+tint,tint,20,floors),false);
+  for(let f=5;f<floors;f+=5)wall(21.36,16.36,.34,4.3+f*3.6-.4,white,true);
+  wall(21.5,16.5,.7,4.3+h,white,true);
+  wall(17,12,3.2,5+h,steel,true);wall(17.5,12.5,.3,8.2+h,white,true);
+  for(const s of [-1,1]){
+    for(const x of [-5.4,-1.8,1.8,5.4])g.add(box(.34,h+1.6,.62,white,x,5.1+h/2,s*8.2));
+    for(const z of [-3,0,3])g.add(box(.62,h+1.6,.34,white,s*10.7,5.1+h/2,z));
+  }
+  g.userData.h=h+9;return g;
 }
 function emerald(){
   const g=streetBlock('Emerald Quarter',23,17,'#214a51',true);
@@ -470,8 +555,10 @@ function emerald(){
     mesh.geometry.computeVertexNormals();g.add(mesh);
     for(const s of [-1,1]){
       const dx=lean+s*w*.12;
-      const rib=box(.24,Math.hypot(h,dx),6.77,edge,x+s*w/2+dx/2,4.3+h/2,z);
-      rib.rotation.z=-Math.atan2(dx,h);g.add(rib);
+      for(const e of [-1,1]){
+        const rib=box(.3,Math.hypot(h,dx),.42,edge,x+s*w/2+dx/2,4.3+h/2,z+e*3.2);
+        rib.rotation.z=-Math.atan2(dx,h);g.add(rib);
+      }
     }
     for(const u of [.48,.96,1])g.add(box(w*(1+u*.24)+.45,.46,6.9,edge,x+u*lean,4.3+h*u,z));
   }
@@ -483,7 +570,8 @@ function moscow(){
   for(const s of [-1,1]){
     const x=s*6.9;
     g.add(box(7.8,46,13,blue,x,27.3),box(8.3,.55,13.55,cream,x,50.5));
-    for(const j of [-1,0,1])g.add(box(.4,47,13.6,cream,x+j*3.8,27.8));
+    g.add(box(.4,47,13.6,cream,x,27.8));
+    for(const j of [-1,1])for(const e of [-1,0,1])g.add(box(.4,47,.7,cream,x+j*3.8,27.8,e*6.45));   // стойки, а не глухая стена поверх стекла
     for(const y of [12,25,38])g.add(box(8.3,.46,13.6,cream,x,y));
   }
   g.add(box(6.3,53,13.9,facadeMat('ms',stoneWin('#e6c8a0','#314f65'),3,16),0,30.8));
@@ -529,7 +617,9 @@ function modern(district='left'){
   const warm=mat('terracotta',{color:0xc3764e,roughness:.73});
   const glass=curtain('garden','#386573',8,9),rail=mat('gardenRail',{color:0x45798a,metalness:.32,roughness:.24});
   g.add(box(22,27,14,glass,0,17.8));
-  for(const x of [-10.8,-3.7,3.7,10.8])g.add(box(.53,27.6,14.7,warm,x,18));
+  for(const x of [-3.7,3.7])g.add(box(.53,27.6,14.7,warm,x,18));
+  const ends=facadeMat('gardenEnd',stoneWin('#b9714c','#486478'),4,9);
+  for(const x of [-10.8,10.8])g.add(box(.53,27.6,14.7,ends,x,18));
   for(let i=0;i<9;i++){
     const y=4.5+i*3,x=i%2?6.95:-6.95;
     g.add(box(22.53,.22,14.46,limestone(),0,y),box(6.61,.21,1.76,limestone(),x,y,7.83),
@@ -638,8 +728,8 @@ function brick5() {
   g.add(box(w, h, d, facadeMat('b5', brickTex(wall), Math.round(w / 3), floors), 0, h / 2));
   // двускатная шиферная/жестяная крыша
   const roofC = pickOf([0x8a8f94, 0x6f8b6a, 0x9c5b46]);
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, d * 0.62, 2.4, 4, 1), mat('b5r' + roofC, { color: roofC, roughness: 0.8 }));
-  roof.rotation.y = Math.PI / 4; roof.scale.set(w / d * 1.0, 1, 1); roof.position.y = h + 1.2;
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, d * 0.745, 2.4, 4, 1).rotateY(Math.PI / 4), mat('b5r' + roofC, { color: roofC, roughness: 0.8 }));
+  roof.scale.set(w / d, 1, 1); roof.position.y = h + 1.2;
   g.add(roof);
   balconies(g, w, d, floors, fh, 0, 7);
   if (Math.random() < 0.7) shopRu(g, w, d, fh);
@@ -677,7 +767,7 @@ function zhk() {
   const g = new THREE.Group(), w = rnd(32, 42), d = 15, floors = 9 + (Math.random() * 6 | 0), fh = 3, base = 4.3, H = floors * fh;
   const [a, b] = pickOf([['#efe3cd', '#a4553a'], ['#e9e6df', '#6f7f8c'], ['#f1e7d3', '#c58b45'], ['#e6ddd0', '#7a4a3a']]);
   g.add(box(w, H, d, facadeMat('zh', stoneWin(a, '#486478'), Math.round(w / 3), floors), 0, base + H / 2));
-  g.add(box(w + .4, base, d + .4, mat('zhb' + b, { color: b, roughness: .85 }), 0, base / 2));
+  g.add(podium(w + .4, base, d + .4, b));
   const n = Math.max(2, Math.round(w / 12)), dark = facadeMat('zhd', stoneWin(b, '#5b7f93'), 2, floors + 1);
   for (let i = 0; i < n; i++) g.add(box(5.4, H + 1.6, d + 1.3, dark, -w / 2 + (i + .5) * w / n, base + (H + 1.6) / 2));   // тёмные выступы делят дом на секции
   g.add(box(w + .8, .6, d + .8, mat('zhr', { color: 0x5a6066, roughness: .9 }), 0, base + H + .3));
@@ -691,7 +781,7 @@ function stalinka() {
   const w = rnd(30, 42), d = rnd(14, 16), floors = (rnd(4, 6) | 0), fh = 3.4, base = 4.2, h = base + floors * fh;
   const wall = pickOf(['#e8c9a0', '#f0d9b5', '#e2b98f', '#eedfc4', '#d9a98a']);
   g.add(box(w, floors * fh, d, facadeMat('sk', stalinTex(wall), Math.round(w / 3.2), floors), 0, base + floors * fh / 2));
-  g.add(box(w, base, d, mat('skb' + wall, { color: new THREE.Color(wall).multiplyScalar(0.85), roughness: 0.9 }), 0, base / 2));
+  g.add(podium(w, base, d, '#' + new THREE.Color(wall).multiplyScalar(0.8).getHexString()));
   const corn = mat('skc', { color: 0xf6f1e6, roughness: 0.7 });
   for (const y of [base, h]) g.add(box(w + 1.2, 0.7, d + 1.2, corn, 0, y));
   g.add(box(w * 0.22, 3, 1, corn, 0, h + 1.5, d / 2 - 0.5));                      // фронтон
@@ -803,7 +893,7 @@ function meshyBuilding(k, hMin, hMax, maxW) {
   return g;
 }
 const lOrnament = () => meshyBuilding('lornament', 44, 58, 30) || moscow();
-const lGlass = () => meshyBuilding('lglass', 52, 70, 26) || emerald();
+const lGlass = curvedTower;
 const rPanel = () => meshyBuilding('rpanel', 26, 29, 46) || panel9();
 const rBrick = () => meshyBuilding('rbrick', 16, 18, 44) || brick5();
 

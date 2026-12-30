@@ -66,12 +66,12 @@ function facadeShader(shader) {
         // чем мельче окно на экране, тем более размытую копию текстуры берём: порог по цвету перестаёт рябить
         float sharp = 1.0 - smoothstep(0.12, 0.45, max(gw.x, gw.y));
         #ifdef USE_MAP
-        vec3 base = diffuse * texture2D(map, vMapUv, mix(4.0, 1.0, sharp)).rgb;
+        vec3 base = diffuse * texture2D(map, vMapUv, mix(4.0, 1.2, sharp)).rgb;
         #else
         vec3 base = diffuseColor.rgb;
         #endif
         float lumW = dot(base, vec3(0.2126, 0.7152, 0.0722));
-        float glass = smoothstep(0.012, 0.06, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW)) * (1.0 - smoothstep(110.0, 210.0, length(vViewPosition)));
+        float glass = smoothstep(0.012, 0.09, base.b - base.r) * (1.0 - smoothstep(0.32, 0.55, lumW)) * (1.0 - smoothstep(110.0, 210.0, length(vViewPosition)));
         float office = smoothstep(0.08, 0.2, base.g - base.r);
         vec2 grid = vec2(vFacade.x * mix(70.0, 120.0, office), vFacade.y * heightM / mix(3.1, 1.6, office));
         vec2 cell = floor(grid);
@@ -79,7 +79,7 @@ function facadeShader(shader) {
         float on = step(mix(0.5, 0.62, office), rnd) * smoothstep(0.03, 0.08, vFacade.y);
         vec3 tint = fract(rnd * 7.13) > 0.88 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.68, 0.36), vec3(1.0, 0.86, 0.62), fract(rnd * 3.7));
         tint = mix(tint, vec3(0.78, 0.86, 0.95), office);
-        totalEmissiveRadiance += mix(vec3(1.0, 0.77, 0.5) * glass * 0.05, tint * glass * on * (0.85 + 0.8 * fract(rnd * 5.3)), sharp) * mix(1.0, 0.13, office) * (0.35 + 0.65 * fadeF);
+        totalEmissiveRadiance += mix(vec3(1.0, 0.77, 0.5) * glass * 0.05, tint * tint * glass * on * (0.24 + 0.2 * fract(rnd * 5.3)) * (0.7 + 2.0 * lumW), sharp) * mix(1.0, 0.13, office) * (0.35 + 0.65 * fadeF);
         #endif
       }
     `);

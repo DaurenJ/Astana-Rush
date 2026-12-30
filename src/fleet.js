@@ -69,12 +69,20 @@ function glossShader(shader) {
         float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         float k = .45 * uEnvStrength * (0.03 + 0.7 * fres) * smoothstep(0.003, 0.03, lum);
         // стекло отражает небо сильнее лака и не бывает угольно-чёрным
-        if (roughnessFactor < .06) k = uEnvStrength * (.17 + .62 * fres);
+        if (roughnessFactor < .06) {
+          k = uEnvStrength * (.17 + .62 * fres);
+          // в стекле видны мягкие облака и силуэт домов по сторонам улицы
+          vec2 cl = ref.xz * 3.1 / (.35 + abs(ref.y));
+          float cloud = .5 + .25 * sin(cl.x * 1.7 + 1.3 * sin(cl.y * 1.1)) + .25 * sin(cl.y * 2.3 + cl.x * .8);
+          env *= .72 + .62 * smoothstep(.35, .85, cloud);
+          float az = ref.x / (.25 + abs(ref.z)) * 5.0, hc = fract(sin(floor(az) * 12.98) * 43758.5);
+          env *= 1.0 - .55 * (1.0 - smoothstep(-.02, .02, ref.y - (.08 + .26 * hc) * smoothstep(.12, .5, abs(ref.x))));
+        }
         outgoingLight = outgoingLight * (1.0 - 0.3 * k) + env * k;
       }
       #include <opaque_fragment>`);
 }
-const glossKey = () => 'skyGloss7';
+const glossKey = () => 'skyGloss9';
 // Тот же блеск для кузовов из props.js (автобусы, грузовики, спецтехника).
 export function skyGloss(material) {
   if (!material?.isMeshStandardMaterial || material.transparent) return material;

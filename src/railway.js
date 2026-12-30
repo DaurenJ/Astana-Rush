@@ -12,7 +12,7 @@ import { rookie } from './rookie.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const Q = new URLSearchParams(location.search), DEMO = Q.get('rail');   // ?rail=1|2 — переезд сразу, 2 — поезд впереди
 const GATE = 6, ARM_Y = 1.02, UP = 1.38, EDGE = 10.2, HALF = 90;            // стрела за 6 м до рельсов; EDGE — где стоит нос поезда, пока ждёт
-const LOWER_FROM = 1.0, LOWER_TIME = 2.0, WARN = 3.2;                     // секунды: предупреждение, опускание, запас до встречи
+const LOWER_FROM = .6, LOWER_TIME = 1.7, WARN = 2.9;                     // секунды; запас считаем по самому быстрому рывку: стрела всегда внизу к приходу
 
 function canvas(w, h, draw, rx = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -119,7 +119,7 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
   function layout() {
     for (const a of arms) a.pivot.parent.removeFromParent(); arms = []; lamps = [];
     const R = CFG.roadHalf + .55, walk = laneX(2, 1e9);
-    if (avenue.classic) { buildGate(R, -1, CFG.roadHalf * 2 + .3, GATE, [-1, 0, 1]); buildGate(-(CFG.roadHalf + CFG.median + CFG.farRoad + .55), 1, CFG.farRoad + .2, -GATE, [-6, -5, -4]); }
+    if (avenue.classic) { buildGate(R, -1, CFG.roadHalf * 2 + .3, GATE, [-1, 0, 1]); buildGate(laneX(-3, 1e9) - 1.35, 1, laneX(-2, 1e9) - laneX(-3, 1e9) + 2.5, GATE, [-3, -2], true); buildGate(-(CFG.roadHalf + CFG.median + CFG.farRoad + .55), 1, CFG.farRoad + .2, -GATE, [-6, -5, -4]); }
     else if (avenue.wide) { const half = (R - avenue.left + .55) / 2; buildGate(R, -1, half - .3, GATE, [1, 0]); buildGate(avenue.left - .55, 1, half - .3, GATE, [-2, -1]); buildGate(laneX(-3, 1e9) - 1.5, 1, 2.5, GATE, [-3], true); }
     else { buildGate(R, -1, CFG.roadHalf + 1.9, GATE, [0, 1]); buildGate(laneX(-1) - 1.5, 1, 2.5, GATE, [-1], true); }
     buildGate(walk + 1.6, -1, 2.6, GATE, [2], true);
@@ -188,11 +188,11 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
     const lit = isNight() ? .95 : .0; for (const m of T.userData.glow) m.emissiveIntensity = lit;
 
     const toGate = ahead - GATE, pace = Math.max(8, speedAt(c.d));
-    if (cur.t < 0 && c.state === 'run' && (cur.kind === 'first' ? ahead < 128 : toGate < pace * WARN)) cur.t = 0;
-    if (!cur.warned && ahead < 132 && c.state === 'run') { cur.warned = true; ui.tip(t(cur.kind === 'first' ? '🚂 Поезд! Под шлагбаум ↓ или через него ↑' : '🚂 Поезд рядом! Ускорься или ныряй под шлагбаум ↓')); }
+    if (cur.t < 0 && c.state === 'run' && (cur.kind === 'first' ? ahead < 128 : toGate < (pace + 15) * WARN)) cur.t = 0;
+    if (!cur.warned && ahead < 132 && c.state === 'run') { cur.warned = true; ui.tip(t('🚂 Поезд! Под шлагбаум ↓ или через него ↑')); }
     if (cur.t >= 0) cur.t += dt;
     // стрелы
-    const k = THREE.MathUtils.clamp((cur.t - LOWER_FROM) / LOWER_TIME, 0, 1), th = UP * (1 - k * k * (3 - 2 * k)) + (k >= 1 ? Math.sin(cur.t * 9) * .012 * Math.exp(-(cur.t - 3) * 1.5) : 0);
+    const k = THREE.MathUtils.clamp((cur.t - LOWER_FROM) / LOWER_TIME, 0, 1), th = UP * (1 - k * k * (3 - 2 * k)) + (k >= 1 ? Math.sin(cur.t * 9) * .012 * Math.exp(-(cur.t - LOWER_FROM - LOWER_TIME) * 1.5) : 0);
     for (const a of arms) { a.pivot.rotation.z = -a.dir * -th; const sn = Math.sin(Math.max(0, th)); for (const g of a.gates) { g.p.y0 = a.base + ARM_Y - .07 + g.far * sn; g.p.y1 = g.p.y0 + .2; } }
     // огни и звонок
     const on = cur.t >= 0 && ahead > -30, blink = Math.floor(Math.max(0, cur.t) * 2.4) % 2;
@@ -214,7 +214,9 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
     // машины не едут сквозь поезд: убираем их с переезда, пока они далеко
     if (on) track.clearVehicles(S - 14, S + 40, c.d + 48);
 
-    if (player.st.stumbleT > 0 && ahead < GATE + 3 && ahead > 0) cur.clean = false;
+    if (player.st.stumbleT > 0 && ahead < GATE + 3 && ahead > 0) { if (cur.clean) cur.knock = 1; cur.clean = false; }
+    // от удара стрела отгибается вперёд и качается
+    if (cur.knock > .01) { cur.knock *= Math.exp(-dt * 2.6); for (const a of arms) if (a.z > 0) a.pivot.rotation.y = -a.dir * -.5 * cur.knock * Math.cos((1 - cur.knock) * 9); }
     if (!cur.done && ahead < 1 && c.state === 'run') { cur.done = true; if (cur.clean) ui.passed(th > .22 && player.st.slideT <= 0 && !player.st.air); }
     const dist = Math.abs(ahead);
     return over && c.state === 'run' ? (cur.kind === 'chase' ? .3 * Math.max(0, 1 - dist / 38) : .16 * Math.max(0, 1 - dist / 75)) : 0;

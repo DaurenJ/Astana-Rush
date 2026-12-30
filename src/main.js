@@ -2367,7 +2367,7 @@ window.__game = debugMode ? {
   get snowballs(){return world.snowStats;},
   god: false,
   warm() { (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).all(); }, warmTick() { warmer?.tick('run', player.st.distance); },
-  slowTime, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
+  sprint: (t) => startSprint(t), slowTime, notices, revive, get reviveCost(){return reviveCost;}, get ghost(){return ghostT;},
   sim(sec, dt = 1 / 60, draw = false) { for (let t = 0; t < sec; t += dt) step(dt); if (draw) drawScene(); },
 } : Object.freeze({
   get state(){return state;},

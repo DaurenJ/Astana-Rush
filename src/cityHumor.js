@@ -11,7 +11,7 @@ const titles = {
   weather:'🌤️ В Астане четыре сезона за один день.',
 };
 export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g,(_,i)=>a[i]),random=Math.random}) {
-  let active=null, nextAt=Infinity, lastSnow=null, pendingSnow=-Infinity, lastJump=false;
+  let quiet=true, active=null, nextAt=Infinity, lastSnow=null, pendingSnow=-Infinity, lastJump=false;
   let contextAt=Infinity, shown=0, completed=0, cachedTitle='', cachedDetail='';
   const used=new Set();
   function display(title='',detail=''){
@@ -19,14 +19,15 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
     cachedTitle=title;cachedDetail=detail;render(title,detail);
   }
   function reset(){
-    active=null;nextAt=900+random()*500;contextAt=700;lastSnow=null;pendingSnow=-Infinity;lastJump=false;
+    quiet=!quiet;active=null;nextAt=1300+random()*900;contextAt=1000;lastSnow=null;pendingSnow=-Infinity;lastJump=false;
     shown=completed=0;used.clear();display();
   }
   function stop(){active=null;display();}
   function finish(d){active=null;contextAt=d+1300;nextAt=Math.max(nextAt,d+1500+random()*700);display();}
+  // шутка — одна строка через забег, без заданий и обратного отсчёта: игрок просто бежит
   function start(kind,c){
     used.add(kind);shown++;
-    const mode=kind==='winter'?'jump':kind==='jam'||kind==='walk'||kind==='rain'?'walk':kind==='delivery'?'delivery':'joke';
+    const mode='joke';
     active={kind,mode,left:mode==='delivery'?25:mode==='joke'?3.5:12,progress:0,deliveries:c.deliveries,amount:mode==='delivery'?700:500};
     if(kind==='snow')pendingSnow=-Infinity;
     lastJump=c.jumping;
@@ -38,7 +39,7 @@ export function createCityHumor({render,reward,t=(s,...a)=>s.replace(/\{(\d)\}/g
     const jumped=c.jumping&&!lastJump;
     lastJump=c.jumping;
     if(!active){
-      if(!c.canStart||c.d<Math.min(nextAt,contextAt))return;
+      if(shown||quiet||!c.canStart||c.d<Math.min(nextAt,contextAt))return;
       if(c.d<nextAt && !(c.d-pendingSnow<90&&!used.has('snow')||c.wind&&!used.has('wind')||c.works&&!used.has('works')||c.jam&&!used.has('jam')))return;
       const candidates=[];
       if(c.d-pendingSnow<90)candidates.push('snow');
@@ -198,11 +199,11 @@ export function createStreetTalk(node,point,english,onRadio){
   let speaker=null,actor=null,age=0,wait=0,tries=0,wantCar=false;
   // Строитель встречается редко: начинаем со случайной фразы, иначе всегда звучала бы первая.
   const cursor={walk:0,car:1,rush:Math.floor(Math.random()*chatter.rush.length),plans:Math.floor(Math.random()*chatter.plans.length)};
-  let reaction=null;
+  let reaction=null,replied=0;
   let step=0,said=0,stepAge=0,spoken=new Set();     // ход сценки
   function stop(){node.hidden=true;speaker=actor=reaction=null;}
   function reply(kind,person,left){
-    if(!person)return;
+    if(!person || replied++%2)return;             // отвечает каждый второй: облачко не мелькает на каждом заказе
     stop();
     const lines=replies[kind],i=cursor[kind]||0;
     cursor[kind]=(i+1)%lines.length;
@@ -210,13 +211,11 @@ export function createStreetTalk(node,point,english,onRadio){
     node.dataset.kind=kind;
     node.dataset.detached='no';
     reaction={person,left,kind};
-    age=0;wait=3;
+    age=0;wait=16;
   }
   function reset(){
-    stop();wait=2.8;tries=0;age=0;wantCar=false;said=stepAge=0;spoken.clear();
-    // сценка про кочергу — раз в пять забегов: каждый раз одна и та же шутка надоедает
-    let n=0;try{n=+localStorage.getItem('astanaRush.scene')||0;localStorage.setItem('astanaRush.scene',String(n+1));}catch{/* */}
-    step=n%5?scene.length:0;
+    stop();wait=12;tries=0;age=0;wantCar=false;said=stepAge=0;spoken.clear();
+    step=scene.length;                                // длинная сценка выключена: читать на бегу некогда
   }
   function project(obj,car,camera){
     point.copy(obj.position);point.y+=car?1.68:1.93;point.project(camera);
@@ -247,7 +246,7 @@ export function createStreetTalk(node,point,english,onRadio){
     if(waiting && (stepAge+=dt)>(step?40:16)){if(step)step=scene.length;else said=stepAge=0;return;}
     for(const w of walkers)if(w.obj.userData.spoke && !w.obj.visible)w.obj.userData.spoke=false;
     // строителю пауза между чужими репликами короче: его фразы короткие, а встреча редкая
-    const site=!waiting && !speaker && wait>0 && wait<5.5 && walkers.some(w=>w.obj.visible && w.obj.userData.job && !w.obj.userData.spoke);
+    const site=!waiting && !speaker && wait>0 && wait<3 && walkers.some(w=>w.obj.visible && w.obj.userData.job && !w.obj.userData.spoke);
     if(!speaker && wait>0 && !site)return;
     camera.updateMatrixWorld();
     if(!speaker){
@@ -277,7 +276,7 @@ export function createStreetTalk(node,point,english,onRadio){
           if(inScene){step++;stepAge=0;spoken.add(obj);}
           else{cursor[kind]++;said++;}
           node.dataset.detached="no";node.dataset.kind=kind;node.hidden=false;
-          wait=inScene&&step<scene.length?2.6:9+(cursor[kind]%4);
+          wait=26+(cursor[kind]%4)*3;
           break;
         }
       }

@@ -95,7 +95,7 @@ export function createPassport() {
     try { localStorage.setItem(KEY, JSON.stringify(got)); } catch { /* */ }
     const n = count(); fresh++;
     // Показываем только самый первый штамп и последний: остальные — одной строкой в итогах забега.
-    if (n === 1 || n === LIST.length) toast(`${name(r)} · ${en ? 'stamp' : 'мөр · штамп'} ${n}/${LIST.length}`, stamp(r, LIST.indexOf(r)));
+    if (n === LIST.length) toast(`${name(r)} · ${en ? 'stamp' : 'мөр · штамп'} ${n}/${LIST.length}`, stamp(r, LIST.indexOf(r)));
     dispatchEvent(new CustomEvent('astana:passport', { detail: { id, count: n, total: LIST.length, complete: n === LIST.length } }));
   }
   // штамп — в момент, когда курьер поравнялся со зданием

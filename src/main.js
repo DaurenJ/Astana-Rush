@@ -279,7 +279,7 @@ let smsTimer = 0;
 const events = createEvents({
   scene, track, player, audio, landmarks, deliveryNear: (s, b, a) => deliveryNear(s, b, a) || !!railway?.near(s, b + 30, a + 20), isWinter: () => weather.winter,
   ui: {
-    bonus: (t, bad) => showBonus(t, bad), warn,
+    bonus: (t, bad) => showBonus(t, bad), small: showSmall, warn,
     baursak: () => collectBaursak(true),
     dance: () => dance('toy', .35),
     sarqyt: () => { dv.sarqyt = true; audio.coin(8); updateEarn(true); showBonus(t('Сарқыт! Отнеси клиенту: +{0}', money(SARQYT_PAY))); },
@@ -308,7 +308,7 @@ lrt.setSegments(landmarks.lrtSegments);
 turns = createTurns({
   scene, landmarks, deliveryNear, audio, busy: () => events.busy(),
   ui: {
-    bonus: (t, bad) => showBonus(t, bad), warn,
+    bonus: (t, bad) => showBonus(t, bad), small: showSmall, warn,
     addTime: (x) => { timeLeft = Math.max(0.5, timeLeft + x); },
     // новая улица после поворота: другие дома, чуть «перемешанная» трасса
     newStreet: () => { world.refresh(player.st.distance); },
@@ -374,7 +374,7 @@ function rollWeather() {
   const rival = challenge.rival;
   if (rival) runLater(() => showBonus(t('⚔️ Обгони: {0} · {1} м', rival.name, rival.dist)), 900);
   else if (NAURYZ) runLater(() => showBonus(t('🌷 Наурыз! Собери 7 продуктов для көже')), 900);
-  else if (NEW_YEAR) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
+  else if (NEW_YEAR && giftHint()) runLater(() => showBonus(t('🎄 Жаңа жылыңызбен! Собирай подарки 🎁')), 900);
 }
 const menuWinter = lightParams.has('w') ? lightParams.get('w') === 'snow' : NEW_YEAR;
 weather.set(menuWinter, periods.includes(fixedLight) ? period === 'night' : lightParams.get('n') === '1',lightParams.get('w')==='rain',season = rollSeason(lightParams.get('w')));
@@ -440,6 +440,8 @@ const cityHumor=createCityHumor({t,render(title,detail){
   if(cityDetail.textContent!==detail)cityDetail.textContent=detail;
   cityDetail.hidden=!detail;
 },reward(amount){finds+=amount;updateEarn(true);audio.coin(6);}});
+// про подарки говорим один раз и не поверх первых подсказок
+function giftHint() { try { if (localStorage.getItem('astanaRush.gifts') || rookie.runs < 1) return false; localStorage.setItem('astanaRush.gifts', '1'); return true; } catch { return false; } }
 let runEpoch = 0;
 const runTimers = new Set();
 function runLater(fn, ms) {
@@ -638,6 +640,8 @@ function replay(node,cls){
 const notices=createNotices(hud.bonus,replay);
 // обычное сообщение ждёт очереди; warn — показать сразу: от него зависит, что делать прямо сейчас
 function showBonus(text, bad = false, key = '') { notices.push(text,{bad,key}); }
+// мелкая прибыль: сумма и так видна наверху, поэтому говорим о ней только первые два раза
+function showSmall(text) { notices.push(text,{once:true}); }
 // Подсказка-обучение: каждую показываем не больше max раз за всё время, потом игрок уже знает.
 let tipCount={};
 try { tipCount=JSON.parse(localStorage.getItem('astanaRush.tips'))||{}; } catch { /* */ }
@@ -822,7 +826,6 @@ function advanceRace(ahead,onWalk){
   if(onWalk && player.st.laneT>=.8)r.meters=Math.min(raceGoal,r.meters+distance);
   if(r.meters>=raceGoal && ahead<=33 && !r.won){
     r.won=true;
-    warn(t('Финишный рывок! К прилавку'));
   }
   const pass=THREE.MathUtils.smoothstep(85-ahead,0,r.robot?29:23);
   const finish=THREE.MathUtils.smoothstep(20-ahead,0,8);
@@ -879,7 +882,7 @@ function updateDelivery(dt) {
         const miss=lesson?0:mistakePenalty(CFG.missPenalty,d);
         timeLeft = Math.max(0.5, timeLeft - miss);
         if(!lesson)missOrder();   // опоздание — клиент платит меньше
-        showBonus(lesson ? t('Мимо! В следующий раз встань на тротуар') : t(locker ? '−{0} с · Мимо постамата!' : direct ? '−{0} с · Клиент остался ждать' : '−{0} с · Мимо прилавка! Заказ опаздывает', miss), true);
+        lesson ? showBonus(t('Мимо! В следующий раз встань на тротуар'), true) : showBonus('−' + miss + ' ' + t('с'), true);
         audio.bonk();
         updateEarn();
         delivery.miss();
@@ -1032,7 +1035,6 @@ function updateInspector(dt) {
   const ev = inspector.update(dt, { d, speed, pace: speedAt(d), x: st.x, y: st.y, lane: st.lane, alive: state === 'run',
     clear:!railUntil && !railGrace && dv.phase==='idle' && !avenue.yard && !landmarks.nearRiver(d) && ghostT<=0 });
   if (ev === 'whistle') { audio.whistle(); warn(t('Погоня! Ускоряйся или уходи на тротуар')); }
-  if (ev === 'escaped') warn(t('Оторвался от инспектора!'));
   if (ev === 'dash') tip('dash',t('Рывок! Смени полосу или прыгни'),3);
   if (ev === 'caught' && state === 'run') {
     const penalty=mistakePenalty(FINE,d,8);
@@ -1062,12 +1064,12 @@ function updateBully(dt) {
   }
   const ev = bully.update(dt, { d, speed, x: st.x, y: st.y, lane: st.lane, moving: st.laneT < 1, alive: state === 'run', clear, obstacles: track.obstacles });
   if (ev === 'windup') audio.whoosh();
-  if (ev === 'dodged') { audio.whoosh(); showBonus(t('😎 Увернулся!')); }
+  if (ev === 'dodged') { audio.whoosh(); }
   if (ev === 'countered') {
     const prize = BULLY_PRIZE + 250 * Math.min(6, bullyWins++);
     finds += prize; updateEarn(true);
     audio.bonk(); audio.coin(6); shake = Math.max(shake, .3);
-    showBonus(t('💪 Оттолкнул соперника! +{0}', money(prize)));
+    showSmall(t('💪 Оттолкнул соперника! +{0}', money(prize)));
   }
   if (ev === 'shove') {
     const penalty = mistakePenalty(2, d, 5);
@@ -1902,7 +1904,7 @@ function step(real) {
     track.setMagnetY(player.st.y + 0.9);
     if (cashT > 0) {
       cashT = Math.max(0, cashT - dt);
-      if (cashT === 0 && cashSum > 0) { showBonus(t('💳 Кэшбэк вернул {0}', money(cashSum))); cashSum = 0; }
+      if (cashT === 0 && cashSum > 0) { showSmall(t('💳 Кэшбэк вернул {0}', money(cashSum))); cashSum = 0; }
     }
     if (player.st.superJump) { player.st.superJump = false; energyFx.jump(player.st.ground); audio.energyJump(); }
     if (ghostT > 0) {
@@ -1954,7 +1956,6 @@ function step(real) {
     const stage=hardStage(player.st.distance);
     if(stage>announcedHardStage){
       announcedHardStage=stage;
-      showBonus(t('🔥 Темп растёт! Уровень {0}',stage+1));
     }
   }
   sounds(dt, wasAir);

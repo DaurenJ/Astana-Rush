@@ -61,8 +61,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (wind.phase === 'off') {
       if (c.state === 'run' && c.d > wind.next && c.calm) {
         wind.phase = 'sms'; wind.t = 0;
-        audio.sms();
-        ui.sms(t('ДЧС г. Астаны'), t('Штормовое предупреждение! Ветер до 28 м/с'));
+        ui.warn('💨 ' + t('Ветер сносит!'));             // коротко и заранее, вместо длинной СМС
       }
       return 0;
     }
@@ -156,7 +155,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     // обгоняешь рядом по свободной полосе — из окон бросают «шашу»
     const lane = player.st.lane;
     if (near < 10 && (lane === -1 || lane === 2) && c.state === 'run') {
-      if (!wed.cheered) { wed.cheered = true; ui.bonus(t('Той! Шашу! 🎉')); }
+      if (!wed.cheered) { wed.cheered = true; ui.small(t('Той! Шашу! 🎉')); }
       wed.rainT -= dt;
       if (wed.rainT <= 0) { wed.rainT = 0.12; track.addCoinAt(lane, c.d + rnd(5, 9), rnd(0.6, 1.6)); }
     }

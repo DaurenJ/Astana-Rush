@@ -298,7 +298,7 @@ eventsRef = events;
 railway = createRailway({
   scene, track, player, audio, landmarks, deliveryNear, isWinter: () => weather.winter, isNight: () => weather.night, wanted: () => !!railway && story.wantsRail,
   ui: {
-    tip: (text) => tip('rail', text),
+    tip: (text) => tip('rail', text), warn,
     passed: (early) => { story.railPassed(); const sum = early ? 800 : 500; finds += sum; timeLeft += 3; updateEarn(true); audio.coin(8); showBonus(t(early ? '🚂 Успел до шлагбаума! +{0}' : '🚂 Проскочил! +{0}', money(sum)) + ' · +3 ' + t('с')); },
   },
 });
@@ -1990,7 +1990,7 @@ function step(real) {
   }
   {
     const d = player.st.distance;
-    const calm = !blowing && !landmarks.quizBetween(d - 30, d + 200) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    const calm = !blowing && !railway.near(d, 230, 25) && !landmarks.quizBetween(d - 30, d + 200) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
     shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !railway.cur && !landmarks.quizBetween(d - 30, d + 390) && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;

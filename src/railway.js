@@ -1,6 +1,8 @@
 // Железнодорожный переезд: рельсы поперёк улицы, светофоры, шлагбаумы и поезд. Рядом — вокзал.
 // Два случая: 'chase' — поезд стоит справа у переезда, гудит, трогается и проходит сразу за спиной (шлагбаум ещё закрывается, на ускорении
 // можно успеть под поднятую стрелу); 'first' — состав идёт перед курьером и освобождает путь к его приходу.
+// Шлагбаум трёх видов: уже закрыт — через него ↑ или под ним ↓; ещё опускается (closing) — только ↓;
+// закрыт с решёткой до земли (fence) — только ↑.
 // Поезд привязан к метрам курьера, поэтому задавить не может: препятствие здесь только стрела шлагбаума.
 import * as THREE from 'three';
 import { t } from './i18n.js';
@@ -12,6 +14,7 @@ import { rookie } from './rookie.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const Q = new URLSearchParams(location.search), DEMO = Q.get('rail');   // ?rail=1|2 — переезд сразу, 2 — поезд впереди
 const GATE = 6, ARM_Y = 1.02, UP = 1.38, EDGE = 10.2, HALF = 90;            // стрела за 6 м до рельсов; EDGE — где стоит нос поезда, пока ждёт
+const HOLD = 1.36;                                                          // высота опускающейся стрелы над полосой курьера
 const LOWER_FROM = .6, LOWER_TIME = 1.7, WARN = 2.9;                     // секунды; запас считаем по самому быстрому рывку: стрела всегда внизу к приходу
 
 function canvas(w, h, draw, rx = 1) {
@@ -114,7 +117,11 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
     const pivot = new THREE.Group(); pivot.position.y = ARM_Y; g.add(pivot);
     const stripes = canvas(256, 16, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#f6f6f2' : '#d42a20'; c.fillRect(i * 32, 0, 32, h); } }, Math.max(1, Math.round(len / 4)));
     const arm = new THREE.Group(); arm.add(box(len, .13, .1, M({ map: stripes, roughness: .5, emissiveMap: stripes, emissive: 0xffffff, emissiveIntensity: .12 }), dir * (len / 2 + .1), 0, .27), box(.7, .3, .24, dark, dir * -.42, 0, .27)); bake(arm); pivot.add(arm);
-    arms.push({ pivot, px, dir, z, lanes, base: high ? .15 : 0, gates: [] });
+    // решётка под стрелой: красно-белые прутья до земли
+    const n = Math.floor(len / .3), grille = new THREE.Group(), bars = new THREE.InstancedMesh(new THREE.BoxGeometry(.075, .84, .05), M({ emissive: 0xffffff, emissiveIntensity: .06, roughness: .5 }), n), m4 = new THREE.Matrix4(), tone = new THREE.Color();
+    for (let i = 0; i < n; i++) { bars.setMatrixAt(i, m4.setPosition(dir * (.35 + i * .3), -.46, .27)); bars.setColorAt(i, tone.setHex(i % 4 < 2 ? 0xd42a20 : 0xf6f6f2)); }
+    bars.frustumCulled = false; grille.add(bars, box(len - .1, .08, .07, M({ color: 0xd42a20, roughness: .5 }), dir * (len / 2 + .1), -.88, .27)); grille.visible = false; pivot.add(grille);
+    arms.push({ grille, pivot, px, dir, len, z, lanes, base: high ? .15 : 0, gates: [] });
   }
   function layout() {
     for (const a of arms) a.pivot.parent.removeFromParent(); arms = []; lamps = [];
@@ -153,12 +160,16 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
     build(); layout();
     const kind = DEMO === '2' ? 'first' : DEMO ? 'chase' : last === 'chase' ? 'first' : 'chase'; last = kind;
     const train = trains[Math.random() < .6 ? 0 : 1]; for (const g of trains) g.visible = false;
-    cur = { S, kind, train, dir: kind === 'chase' ? -1 : Math.random() < .5 ? -1 : 1, t: -1, x: 0, done: false, horn: false, warned: false, clean: true };
+    cur = { S, kind, closing: false, fence: false, train, dir: kind === 'chase' ? -1 : Math.random() < .5 ? -1 : 1, t: -1, x: 0, done: false, horn: false, warned: false, clean: true };
+    // вид шлагбаума: два раза подряд один и тот же не бывает
+    const pick = DEMO ? { 3: 'closing', 4: 'fence' }[DEMO] || 'closed' : (() => { const q = ['closing', 'fence', 'closing', 'fence', 'closed'].filter((v) => v !== lastArm); return q[Math.random() * q.length | 0]; })();
+    lastArm = pick; cur.closing = pick === 'closing'; cur.fence = pick === 'fence';
     train.scale.x = cur.dir < 0 ? 1 : -1;
     for (const a of arms) a.gates = a.lanes.map((lane) => {
       const s = S - a.z, x = laneX(lane, s), g = track.addGate(lane, s, { w: 2.3, len: .15, y0: 9, y1: 9.2, act: 'jump|slide' }); return { p: g.p, far: Math.abs(x - a.px) };
     });
   }
+  let lastArm = ''; 
   let last = Math.random() < .5 ? 'first' : 'chase';
   function stop() { cur = null; root.visible = false; for (const g of trains) g.visible = false; audio.railStop?.(); }
   function reset() { if (cur) stop(); const soon = wanted?.(); next = DEMO ? 0 : soon ? 60 : rnd(260, 520); patience = next + (soon ? 120 : 550); }
@@ -174,6 +185,19 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
     return a > -15 && a < 9;
   }
 
+  // Стрела идёт вниз вместе с приближением курьера: на любой скорости она у него над головой, на высоте груди-плеч.
+  // Прыжок ударит о неё сверху, поэтому выход один — под неё.
+  function lowering(dt, c, toGate) {
+    const left = toGate / Math.max(9, c.speed || 0), past = toGate < -.6;
+    for (const a of arms) {
+      const mine = a.z > 0 && player.st.x > Math.min(a.px, a.px + a.dir * a.len) - .3 && player.st.x < Math.max(a.px, a.px + a.dir * a.len) + .3;
+      const far = Math.max(1.1, mine ? Math.abs(player.st.x - a.px) : a.len * .5), low = past ? 0 : Math.asin(Math.min(.6, (HOLD - ARM_Y - a.base * .4) / far));
+      const q = THREE.MathUtils.clamp(left / 1.5, 0, 1), want = low + (UP - low) * q * q * (3 - 2 * q);
+      a.th = Math.max(want, (a.th ?? UP) - 3.2 * dt); if (cur.t < 0) a.th = UP;
+      a.pivot.rotation.z = -a.dir * -a.th; const sn = Math.sin(Math.max(0, a.th));
+      for (const g of a.gates) { const y = a.base + ARM_Y - .07 + g.far * sn; g.p.y0 = toGate < 2 ? Math.min(y, a.base + HOLD) : y; g.p.y1 = g.p.y0 + 1.5; }
+    }
+  }
   // c: { d, speed, state }; возвращает тряску камеры
   function update(dt, c) {
     if (!cur) {
@@ -189,11 +213,15 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
 
     const toGate = ahead - GATE, pace = Math.max(8, speedAt(c.d));
     if (cur.t < 0 && c.state === 'run' && (cur.kind === 'first' ? ahead < 128 : toGate < (pace + 15) * WARN)) cur.t = 0;
-    if (!cur.warned && ahead < 132 && c.state === 'run') { cur.warned = true; ui.tip(t('🚂 Поезд! Под шлагбаум ↓ или через него ↑')); }
+    if (!cur.warned && ahead < 132 && c.state === 'run') { cur.warned = true; if (!cur.closing && !cur.fence) ui.tip(t('🚂 Поезд! Под шлагбаум ↓ или через него ↑')); }
     if (cur.t >= 0) cur.t += dt;
     // стрелы
+    if (cur.fence && !cur.told && c.state === 'run' && toGate < pace * 2.4) { cur.told = true; ui.warn(t('🚂 Решётка! Только прыжок ↑')); }
+    if (cur.closing && !cur.told && c.state === 'run' && toGate < pace * 2.1) { cur.told = true; ui.warn(t('🚂 Закрывается! Ныряй под шлагбаум ↓')); }
     const k = THREE.MathUtils.clamp((cur.t - LOWER_FROM) / LOWER_TIME, 0, 1), th = UP * (1 - k * k * (3 - 2 * k)) + (k >= 1 ? Math.sin(cur.t * 9) * .012 * Math.exp(-(cur.t - LOWER_FROM - LOWER_TIME) * 1.5) : 0);
-    for (const a of arms) { a.pivot.rotation.z = -a.dir * -th; const sn = Math.sin(Math.max(0, th)); for (const g of a.gates) { g.p.y0 = a.base + ARM_Y - .07 + g.far * sn; g.p.y1 = g.p.y0 + .2; } }
+    if (cur.closing) lowering(dt, c, toGate);
+    else for (const a of arms) { a.pivot.rotation.z = -a.dir * -th; const sn = Math.sin(Math.max(0, th)); for (const g of a.gates) { g.p.y0 = a.base + ARM_Y - .07 + g.far * sn; g.p.y1 = g.p.y0 + .2; if (cur.fence && k > .8) g.p.y0 = 0; } }
+    for (const a of arms) { a.grille.visible = cur.fence && k > .25; a.grille.scale.y = Math.max(.02, k * k); }
     // огни и звонок
     const on = cur.t >= 0 && ahead > -30, blink = Math.floor(Math.max(0, cur.t) * 2.4) % 2;
     for (const pair of lamps) pair.forEach(({ l, s }, i) => { const v = on && i === blink; l.material = v ? lampOn : lampOff; s.visible = v; });

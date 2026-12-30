@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { setPeopleWinter, makePed } from './people.js';
 import { createCrowd } from './crowd.js';
 import { bake } from './bake.js';
+import { createPaving, PAVE } from './paving.js';
 import { CFG, avenue, BAY, bayWidth } from './config.js';
 import { featuredBlocks, makeTriumph, makeGracia, makeBuilding, makeFlag, makeBusStop } from './city.js';
 import { makeBanner } from './venues.js';
@@ -180,28 +181,6 @@ function roadTexture(wide=false,yard=false) {
 }
 
 const WALK_TILE=4;
-function walkTexture() {
-  return canvasTex(512,512,(g,w,h)=>{
-    g.scale(2,2);w=h=256;
-    const r=seeded(23);
-    g.fillStyle='#7d7972'; g.fillRect(0,0,w,h);
-    for(let j=0;j<16;j++) for(let i=-1;i<8;i++) {
-      const x=i*32+(j%2)*16,y=j*16;
-      // каждая плитка немного своего тона, изредка — потемневшая от времени
-      const v=181+((i*23+j*31+64)%27)+(r()*10|0)-(r()<0.07?18:0);
-      g.fillStyle=j===4||j===11?'#a48b7e':'rgb('+(v-8)+','+(v-11)+','+(v-16)+')';
-      g.fillRect(x+0.5,y+0.5,31,15);
-      // фаска: свет сверху и слева, тень снизу и справа
-      g.fillStyle='#ffffff4a'; g.fillRect(x+1,y+1,30,1); g.fillRect(x+1,y+1,1,14);
-      g.fillStyle='#2b241c33'; g.fillRect(x+1,y+14.5,30,1); g.fillRect(x+30.5,y+1,1,14);
-    }
-    tile(g,'asphalt',w,h,w/2,h/2,'soft-light',.85);
-    // редкие пятна и потёртости
-    for(let i=0;i<7;i++) blotchY(g,h,w*r(),h*r(),10+r()*22,r()<0.6?'#3a33291a':'#ffffff14');
-    grain(g,w,h,13);
-  });
-}
-
 export function createWorld(scene) {
   const scrollers = []; // текстуры, которые прокручиваются
   const len = CFG.viewDistance + NEAR;
@@ -220,9 +199,7 @@ export function createWorld(scene) {
   scrollers.push({ tex: roadTex, tile: ROAD_TILE });
 
   // ---------- тротуары и бордюры ----------
-  const walkTex = walkTexture();
-  walkTex.repeat.set(CFG.sidewalk / WALK_TILE, len / WALK_TILE);
-  const walkMat = new THREE.MeshStandardMaterial({ map: walkTex, roughness: 0.95 });
+  const paving = createPaving(len, NEAR), walkMat = paving.mat;
   const curbTex=canvasTex(32,256,(g,w,h)=>{
     g.fillStyle='#d4d1c7'; g.fillRect(0,0,w,h);
     const r=seeded(61);
@@ -296,9 +273,9 @@ export function createWorld(scene) {
     c.receiveShadow=true; scene.add(c); return side?bendable(c,side):c;
   };
   // справа — тротуар
-  strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, CFG.curbHeight, walkMat,1);
+  paving.fit(strip(CFG.sidewalk, CFG.roadHalf + CFG.sidewalk / 2, CFG.curbHeight, walkMat,1).geometry, CFG.sidewalk, true);
   curbAt(CFG.roadHalf + 0.05,1);
-  scrollers.push({ tex: walkTex, tile: WALK_TILE });
+  scrollers.push({ tex: paving.scroll, tile: PAVE });
 
   // слева — разделитель с газоном и красными цветами по краям, как на Мәңгілік Ел
   const MED_TILE = 6;
@@ -354,11 +331,8 @@ export function createWorld(scene) {
   const farX = -(medR + CFG.farRoad / 2);
   const farRoad = strip(CFG.farRoad, farX, 0.005, new THREE.MeshStandardMaterial({ map: farTex, roughness: 0.92 }));
   scrollers.push({ tex: farTex, tile: ROAD_TILE });
-  const farWalkTex = walkTex.clone();
-  farWalkTex.needsUpdate = true;
-  farWalkTex.repeat.set(CFG.farWalk / WALK_TILE, len / WALK_TILE);
   const farWalkX = -(medR + CFG.farRoad + CFG.farWalk / 2);
-  edges.push(strip(CFG.farWalk, farWalkX, CFG.curbHeight, new THREE.MeshStandardMaterial({ map: farWalkTex, roughness: 0.95 }),-1));
+  edges.push(strip(CFG.farWalk, farWalkX, CFG.curbHeight, walkMat,-1)); paving.fit(edges.at(-1).geometry, CFG.farWalk, false);
   edges.push(curbAt(-(medR + CFG.farRoad + 0.05),-1));
   const yardTex = roadTexture(false, true);
   yardTex.repeat.set(1, len / ROAD_TILE);
@@ -372,17 +346,14 @@ export function createWorld(scene) {
   const wideTex = roadTexture(true);
   wideTex.repeat.set(1, len / ROAD_TILE);
   scrollers.push({ tex: wideTex, tile: ROAD_TILE });
-  const wideWalk = walkTex.clone();
-  wideWalk.repeat.x = (medR + CFG.farRoad + avenue.left) / WALK_TILE;
-  scrollers.push({ tex: wideWalk, tile: WALK_TILE });
   const wideParts = [
     strip(4 * avenue.width, avenue.center, 0, new THREE.MeshStandardMaterial({map:wideTex, roughness:0.92})),
     strip(medR + CFG.farRoad + avenue.left, (avenue.left - medR - CFG.farRoad)/2, CFG.curbHeight,
-      new THREE.MeshStandardMaterial({map:wideWalk, roughness:0.95}),-1),
+      walkMat,-1),
     curbAt(avenue.left - 0.05,-1)
   ];
   for (const part of wideParts) part.visible = false;
-  scrollers.push({ tex: farWalkTex, tile: WALK_TILE });
+  paving.fit(yardParts[1].geometry, CFG.sidewalk, false); paving.fit(wideParts[1].geometry, medR + CFG.farRoad + avenue.left, false);
   const leftEdge = medR + CFG.farRoad + CFG.farWalk;   // где начинается застройка слева
 
   // газон за тротуаром и земля до горизонта
@@ -1309,6 +1280,7 @@ export function createWorld(scene) {
     if (NEW_YEAR) twinkle(nyTime += dt);
     windTick(passengerTime);setFloraQuality(quality);
     dNow = d;
+    paving.update(d);
     showGracia();
     const dz = speed * dt;
     for (const s of scrollers) s.tex.offset.y += dz / s.tile;
@@ -1350,6 +1322,7 @@ export function createWorld(scene) {
   function refresh(d, fn = clearFn, districtFn = null, keepBuildings = false) {
     clearFn = fn;
     if (districtFn) districtAt = districtFn;
+    paving.reset(null, d === 0); paving.update(d);
     dNow = d;
     if(avenue.park && d===0)parkPath.entrance.obj.position.z=-32;
     graciaAllowed=!avenue.yard && [-25,0,25].every(offset=>
@@ -1476,7 +1449,7 @@ export function createWorld(scene) {
   function medianClear(distance){
     return !dividers.some(p=>p.obj.visible && Math.abs(p.obj.position.z+distance)<.95);
   }
-  return { syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
+  return { paving, syncBatches: batcher.sync, installEngineer, walkers, traffic, roofSource, medianClear, changeRoad, update, refresh, setRain, setWinter, setNight, syncStreetLights, stopsBetween, get snowHitCount(){return snowHits;}, get snowStats(){return {throws:snowThrows,courier:courierThrows,hits:snowHits,active:snowPairs.filter(p=>p.ball.visible||p.phase==='burst').length}} };
 }
 
 

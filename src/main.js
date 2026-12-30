@@ -246,6 +246,7 @@ const clearZones = (side, s, kind, footprint) =>
   || (avenue.wide && (kind === 'cross' || kind === 'mlamp' || (side < 0 && kind === 'tree' && nearShop(s)))) || landmarks.clear(side, s, kind, footprint) || (side > 0 && (kind === 'tree' || kind === 'stop' || kind === 'lamp') && nearShop(s))
   || (turns ? turns.clearAt(side, s, kind) : false) || (eventsRef ? eventsRef.clearAt(side, s, kind) : false) || !!railway?.clearAt(side, s, kind, footprint)
   || (kind === 'mlamp' && landmarks.lrtAt(s));
+world.paving.reset((s) => avenue.park ? 'park' : avenue.yard ? 'yard' : avenue.wide ? 'wide' : landmarks.streetAt(s));
 world.refresh(0, clearZones, landmarks.districtAt);
 const track = createTrack(scene);
 track.setLrtCheck(s=>landmarks.lrtAt(s),stationExit,s=>lrt.prepare(s));
@@ -2251,7 +2252,7 @@ function prepareStep() {                         // true — можно пока
   const end = now + 24;
   while (more && !late && performance.now() < end) {
     if (prep.stage === 0) { if (!track.warmTraffic()) prep.stage = 1; }
-    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm() && !railway.prewarm()) { quizReady = true; quiz.prewarm(); prep.stage = 2; } }
+    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !world.paving.prewarm(renderer)) { quizReady = true; quiz.prewarm(); prep.stage = 2; } }
     else if (prep.stage === 2) { warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock); prep.done++; if (!warmer.load()) prep.stage = 3; }
     // первое обращение к программе ждёт её сборки — ждём здесь, а не посреди забега
     else { const next = renderer.info.programs[prep.ask++]; if (next) next.getUniforms(); else more = false; }
@@ -2303,7 +2304,7 @@ function renderFrame(now) {
   }
   if (ready && state === 'menu') track.warmTraffic();
   // города для загадок достраиваем по одному, пока никто не бежит
-  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 8 === 0 && !landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !quizReady) {
+  if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 8 === 0 && !landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !world.paving.prewarm(renderer) && !quizReady) {
     quizReady = true;
     if (state === 'menu') quiz.prewarm();
   }

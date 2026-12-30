@@ -1319,7 +1319,7 @@ export function createLandmarks(scene) {
       s += route.bank === 'left' && n++ === longGap ? rnd(620, 700) : rnd(400, 480);
     }
     const bridgeS = first && earlyBridge ? 196 : s - rnd(80, 160);
-    zones.push({ from, to: bridgeS, district });
+    zones.push({ from, to: bridgeS, district, name });
     if (!skylinePreview && !megaPreview && !keruenPreview) planQuiz(from, bridgeS);
     // LRT на левом берегу: линия над разделителем со станцией; в конце путь сворачивает с проспекта.
     // to — начало последнего пролёта, turn.s — где начинается дуга, turn.side — куда она уходит.
@@ -1422,6 +1422,8 @@ export function createLandmarks(scene) {
     return null;
   }
   // какой район на этой позиции маршрута
+  // улица маршрута: бульвар, проспект… — от неё зависит плитка на тротуаре
+  function streetAt(s) { ensure(s); for (let i = zones.length - 1; i >= 0; i--) if (s >= zones[i].from) return zones[i].name; return 'bulvar'; }
   function districtAt(s) {
     ensure(s);
     for (let i = zones.length - 1; i >= 0; i--) if (s >= zones[i].from) return zones[i].district;
@@ -1783,7 +1785,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { stationBefore, addStation, update, clear, districtAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     // один недостроенный город за вызов; false — все готовы
     buildAhead() {
       for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }

@@ -61,7 +61,8 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
     if (wind.phase === 'off') {
       if (c.state === 'run' && c.d > wind.next && c.calm) {
         wind.phase = 'sms'; wind.t = 0;
-        ui.warn('💨 ' + t('Ветер сносит!'));             // коротко и заранее, вместо длинной СМС
+        audio.sms();
+        ui.sms(t('ДЧС г. Астаны'), t('Штормовое предупреждение! Ветер до 28 м/с'));
       }
       return 0;
     }

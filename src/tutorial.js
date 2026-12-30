@@ -1,7 +1,7 @@
 // Подсказка управления: в начале первых забегов на пару секунд — полупрозрачные стрелки
 // (↑ прыжок, ↓ подкат, ← → полоса). Игра не останавливается; подсказка исчезает сама
 // или при первом движении. Кнопка «как играть» в меню показывает её снова.
-import { t, th } from './i18n.js';
+import { t, th, onKeys } from './i18n.js';
 
 const KEY = 'astanaRush.hintRuns';
 const SHOW_RUNS = 3;          // столько первых забегов показываем
@@ -71,7 +71,7 @@ export function createTutorial(root) {
       if (step === 'end') return false;
       if (step === 'wait') {
         if (d < 70 || !can) return false;
-        hide(); keep(shown + 1); holdText('👆', 'Держи палец на экране — ускорение');
+        hide(); keep(shown + 1); holdText(onKeys ? '⇧' : '👆', 'Держи палец на экране — ускорение');
         hold.classList.add('on'); step = 'show';
       }
       stepT += dt;

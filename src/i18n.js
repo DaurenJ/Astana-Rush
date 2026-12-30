@@ -1055,6 +1055,15 @@ const KR = {
 
 const DICT = { en: EN, kr: KR };
 
+// На компьютере подсказки говорят про клавиши, а не про палец
+export const onKeys = !!globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches && !navigator.maxTouchPoints;
+if (onKeys) {
+  Object.assign(EN, {
+    'Держи палец на экране — ускорение': 'Press Shift to sprint',
+    'Свайпы или стрелки · успей доставить заказ': 'Arrow keys or WASD · deliver orders in time',
+  });
+  Object.assign(KR, { 'Держи палец на экране — ускорение': 'Shift — жылдамдау\nShift — ускорение' });
+}
 export function t(s, ...a) {
   const d = DICT[lang];
   let r = (d && d[s] !== undefined ? d[s] : s);

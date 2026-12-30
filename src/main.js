@@ -1835,7 +1835,7 @@ function step(real) {
     sprintT = Math.max(0, sprintT - dt);
     sprintK += ((sprintT > 0 ? 1 : 0) - sprintK) * Math.min(1, dt * (sprintT > 0 ? 14 : 5));
     player.st.sprint = sprintK;                    // поза «руки назад»
-    if (tut.sprint(dt, player.st.distance, input.holding && sprintK > .5, canSprint())) audio.coin(10);
+    if (tut.sprint(dt, player.st.distance, sprintK > .5, canSprint())) audio.coin(10);
     // последние метры до прилавка рывок плавно гаснет, чтобы не проскочить; по дороге мимо — не гаснет
     const toCounter = dv.phase === 'approach' && player.st.lane === (dv.left ? avenue.leftWalk : WALK)
       ? THREE.MathUtils.clamp((deliveryS(dv.k) - player.st.distance - 4) / 18, 0, 1) : 1;

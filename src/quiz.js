@@ -1,4 +1,4 @@
-// «Бұл қай қала?» — загадка на бегу: у дороги стоит достопримечательность другого города,
+// Загадка на бегу: «Бұл не?» (что это за место) или «Бұл қай қала?». У дороги стоит известное место Казахстана,
 // перед ней две арки с названиями. Ответ — полоса, по которой пробежал. Ошибка ничем не грозит:
 // просто показываем правильный город. Средняя полоса на проспекте — «не знаю».
 // Место загадки выбирает landmarks.js (planQuiz), дорогу перед арками освобождает track (setDeliveryCheck).
@@ -7,6 +7,7 @@ import { CFG, avenue, laneX } from './config.js';
 import { lang, t } from './i18n.js';
 import { rnd } from './extrasState.js';
 import { CITY } from './cities.js';
+import { PLACES, otherPlace } from './places.js';
 
 const en = lang === 'en';
 const cityName = (id) => CITY[id][en ? 1 : 0];
@@ -23,8 +24,9 @@ const css = `#quiz{display:none;position:absolute;left:50%;bottom:calc(14px + en
 #quiz .q em{display:block;font-style:normal;font-size:15px;line-height:1.3;color:#ffe08a}#quiz .q em+em{font-size:13px;color:#cfe6f5}
 #quiz.after :is(.a,.bar){display:none}#quiz.after .q{padding:3px 0 2px}
 #quiz .a{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#quiz .a span{--c:#2fd3e0;display:grid;place-items:center;min-height:46px;box-sizing:border-box;padding:6px 4px;border-radius:13px;background:#ffffff12;border:2px solid var(--c);color:#fff;font-weight:900;font-size:clamp(14px,4.4cqw,18px);line-height:1.15;white-space:nowrap;transition:transform .12s,background .12s}
+#quiz .a span{--c:#2fd3e0;display:grid;place-items:center;min-height:46px;box-sizing:border-box;padding:6px 4px;border-radius:13px;background:#ffffff12;border:2px solid var(--c);color:#fff;font-weight:900;font-size:clamp(14px,4.4cqw,18px);line-height:1.15;transition:transform .12s,background .12s}
 #quiz .a span+span{--c:#ffb52e}
+#quiz .a small{display:block;font-size:12px;font-weight:600;line-height:1.2;opacity:.82}#quiz.long .a span{font-size:15px;min-height:56px;text-wrap:balance}
 #quiz .a .on{background:var(--c);color:#06203a;transform:scale(1.03)}
 #quiz .a .right{background:#13804a;border-color:#7df0b0;color:#fff}
 #quiz .a .wrong{background:#a5322a;border-color:#ffb0a6;color:#fff}
@@ -34,6 +36,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
   const ui = document.createElement('div'); ui.id = 'quiz';
   const ASK = en ? 'Which city is this from?' : 'Бұл қай қала? <small lang="ru">Из какого города?</small>';
+  const ASK_PLACE = en ? 'What is this place?' : 'Бұл қай жер? <small lang="ru">Что это за место?</small>';
   ui.innerHTML = `<div class="qcard"><div class="q">${ASK}</div><div class="bar"><i></i></div><div class="a"><span></span><span></span></div></div>`;
   document.getElementById('game').append(ui);
   const line = ui.querySelector('.q'), pills = ui.querySelectorAll('.a span'), bar = ui.querySelector('.bar i');
@@ -120,10 +123,13 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
     horn(x, w / 2, 62, 27);
     for (const d of [-1, 1]) for (let i = 0; i < 2; i++) horn(x, w / 2 + d * (190 + i * 100), 108, 14);
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = '900 150px system-ui, sans-serif';
-    const wide = x.measureText(text).width;
-    if (wide > w - 60) x.font = `900 ${Math.max(50, Math.floor(150 * (w - 60) / wide))}px system-ui, sans-serif`;
-    x.fillText(text, w / 2, h * .715);
+    // длинное название — в две строки
+    const words = text.split(' '), rows = text.length > 13 && words.length > 1 ? null : [text];
+    const two = rows || words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).sort((p, q) => Math.max(...p.map((v) => v.length)) - Math.max(...q.map((v) => v.length)))[0];
+    let px = two.length > 1 ? 96 : 150; x.font = `900 ${px}px system-ui, sans-serif`;
+    const wide = Math.max(...two.map((v) => x.measureText(v).width));
+    if (wide > w - 60) { px = Math.max(44, Math.floor(px * (w - 60) / wide)); x.font = `900 ${px}px system-ui, sans-serif`; }
+    two.forEach((v, i) => x.fillText(v, w / 2, h * (two.length > 1 ? .735 : .715) + (i - (two.length - 1) / 2) * Math.min(96, px * 1.06)));
     a.map.needsUpdate = true;
   }
   // ширина и место арок зависят от улицы: проспект (3 полосы), широкая (4), двор и парк (2)
@@ -141,27 +147,31 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
   // 0 — левая арка, 1 — правая, -1 — между ними
   const choice = (lane) => avenue.classic ? (lane < 0 ? 0 : lane > 0 ? 1 : -1) : avenue.wide ? (lane < 0 ? 0 : 1) : lane <= 0 ? 0 : 1;
 
-  let cur = null, right = 0, prev = -1, hold = 0;
+  let cur = null, right = 0, prev = -1, hold = 0, asked = 0;
   function start(q) {
-    cur = q; hold = 0; line.innerHTML = ASK; ui.classList.remove('after', 'done');
-    const others = Object.keys(CITY).filter((id) => id !== q.city);
-    const other = others[Math.floor(rnd(0, others.length)) % others.length];
+    // чаще спрашиваем про само место, каждый третий раз — про город
+    const ask = PLACES[q.place], byPlace = !!ask && asked++ % 3 !== 2;
+    cur = q; hold = 0; line.innerHTML = byPlace ? ASK_PLACE : ASK; ui.classList.remove('after', 'done'); ui.classList.toggle('long', byPlace);
     right = rnd() < .5 ? 0 : 1;
-    q.names = right ? [cityName(other), cityName(q.city)] : [cityName(q.city), cityName(other)];
-    arches.forEach((a, i) => { print(a, q.names[i]); a.carpet.visible = true; });
-    pills.forEach((p, i) => { p.textContent = i ? q.names[i] + ' →' : '← ' + q.names[i]; p.className = ''; });
+    let mine = [cityName(q.city), ''], other;
+    if (byPlace) { const form = (p) => en ? [p[1], ''] : [p[0], p[2] === p[0] ? '' : p[2]]; mine = form(ask); other = form(otherPlace(q.place, rnd)); }
+    else { const others = Object.keys(CITY).filter((id) => id !== q.city); other = [cityName(others[Math.floor(rnd(0, others.length)) % others.length]), '']; }
+    q.names = right ? [other, mine] : [mine, other]; q.answer = mine[0];
+    arches.forEach((a, i) => { print(a, q.names[i][0]); a.carpet.visible = true; });
+    pills.forEach((p, i) => { pill(p, i ? q.names[i][0] + ' →' : '← ' + q.names[i][0], q.names[i][1]); p.className = ''; });
   }
+  function pill(p, text, note) { const b = document.createElement('b'); b.textContent = text.replace(/-/g, '\u2011'); if (note) { const e = document.createElement('small'); e.lang = 'ru'; e.textContent = note; b.append(e); } p.replaceChildren(b); }
   function finish(pick) {
     cur.done = true; hold = 2.6; ui.classList.add('done');
-    pills.forEach((p, i) => { p.textContent = (i === right ? '✓ ' : '') + cur.names[i]; p.className = i === right ? 'right' : i === pick ? 'wrong' : ''; });
-    print(arches[right], cur.names[right], '#13804a');
-const result = onAnswer(pick < 0 ? 'skip' : pick === right ? 'right' : 'wrong', cityName(cur.city)), lines = t(cur.place).split(' · ');
+    pills.forEach((p, i) => { pill(p, (i === right ? '✓ ' : '') + cur.names[i][0], cur.names[i][1]); p.className = i === right ? 'right' : i === pick ? 'wrong' : ''; });
+    print(arches[right], cur.names[right][0], '#13804a');
+const result = onAnswer(pick < 0 ? 'skip' : pick === right ? 'right' : 'wrong', cur.answer), lines = t(cur.place).split(' · ');
     line.textContent = result;
-    for (const s of lines) { const e = document.createElement('em'); e.textContent = s; line.append(e); }
+    for (const s of ui.classList.contains('long') ? [cityName(cur.city) + ' · ' + lines[0], ...lines.slice(1)] : lines) { const e = document.createElement('em'); e.textContent = s; line.append(e); }
     printSign(cityName(cur.city), lines);
   }
   // шрифт и холсты табличек готовим в меню
-  function prewarm() { for (const a of arches) print(a, 'Алматы'); printSign('Алматы', ['Алматы', 'Алматы']); }
+  function prewarm() { for (const a of arches) print(a, 'Алматы мұнарасы'); printSign('Алматы', ['Алматы', 'Алматы']); }
   function reset() { cur = null; prev = -1; hold = 0; root.visible = sign.visible = false; ui.classList.remove('show'); }
   // lane — полоса курьера; away — бежит по эстакаде LRT и арки не касается
   function update(dt, { d, running, lane, away }) {

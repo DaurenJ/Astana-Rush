@@ -1193,7 +1193,7 @@ export function createTrack(scene) {
         c.obj.position.set(c.x, c.y + Math.sin(time * 4 + c.s) * 0.06, z);
       }
       if (z >= -CFG.viewDistance && ci < COIN_MAX) {
-        c.obj.rotation.y = time * 4 + c.s * 0.3;
+        c.obj.rotation.y = c.taken ? time * 14 : Math.sin(time * 3 + c.s * 0.3) * 0.85;   // покачивается лицом к игроку: ребром не встаёт
         c.obj.updateMatrix();
         coinMesh.setMatrixAt(ci++, c.obj.matrix);
       }

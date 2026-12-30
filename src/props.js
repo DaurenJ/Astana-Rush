@@ -1219,55 +1219,47 @@ function makeHole() {
 }
 let holeSign;
 
-// Чеканка рисуется один раз для всей трассы. Номинал на рисунке декоративный.
+// Монета 200 теңге образца 2020 года: кольцо из светлого нейзильбера, внутри золотистый диск
+// (18,3 мм из 26). «200» на горизонтальной штриховке, внизу TEŃGE, слева QUB.
+// Рисуется один раз для всей трассы. Номинал декоративный.
 function tengeFace(c) {
-  const gold=c.createLinearGradient(80,0,420,512);
-  const silver=c.createLinearGradient(160,120,330,390);
-  for(const [t,a,b] of [[0,'#ffdc74','#fffdf3'],[.24,'#fff2a4','#e1d7bd'],
-    [.48,'#d69a30','#fff9e7'],[.72,'#ffdc67','#c9bda4'],[1,'#a36816','#fdf3d8']]){
-    gold.addColorStop(t,a);silver.addColorStop(t,b);
-  }
-  const circle=r=>{c.beginPath();c.arc(256,256,r,0,2*Math.PI);};
-  c.fillStyle=gold;c.fillRect(0,0,512,512);
-  for(const [r,col,width] of [[251,'#fff2a3',7],[242,'#805017',5],[237,'#ffec93',4],
-    [176,'#fff5b8',7],[172,'#784113',6]]){
-    circle(r);c.strokeStyle=col;c.lineWidth=width;c.stroke();
-  }
-  c.save();circle(169);c.clip();
-  for(let y=80;y<430;y+=7){
-    c.fillStyle='#965c1d';c.fillRect(80,y,352,3);
-    c.fillStyle='#fff1ae';c.fillRect(80,y+3,352,2);
+  const O=256, R=236, D=172, grad=(stops)=>{const g=c.createLinearGradient(70,30,430,490);stops.forEach(([t,v])=>g.addColorStop(t,v));return g;};
+  const silver=grad([[0,'#dfe5ea'],[.22,'#b4bdc5'],[.45,'#8d98a2'],[.62,'#ccd4da'],[1,'#7c8791']]);
+  const gold=grad([[0,'#f3cd55'],[.25,'#e0a422'],[.5,'#c07f0c'],[.7,'#ecb93c'],[1,'#a96c08']]);
+  const circle=(r)=>{c.beginPath();c.arc(O,O,r,0,7);}, ring=(r,col,w)=>{circle(r);c.strokeStyle=col;c.lineWidth=w;c.stroke();};
+  c.fillStyle='#14171c';c.fillRect(0,0,512,512);                 // тёмный ободок: монета видна и на снегу, и на асфальте
+  circle(R);c.fillStyle=silver;c.fill();
+  ring(R-5,'#eef2f5',6);ring(R-12,'#59636d',3);
+  // орнамент кольца: вертикальные штрихи волной сверху и снизу
+  c.save();circle(R-14);c.arc(O,O,D+10,0,7,true);c.clip('evenodd');
+  for(let x=96;x<=416;x+=9){
+    const u=(x-O)/160, lift=16*Math.cos(u*9);
+    for(const q of [-1,1]){
+      if(q>0&&Math.abs(x-O)<92)continue;                          // место для TEŃGE
+      const y0=O+q*(Math.sqrt(Math.max(0,(D+16)**2-(x-O)**2))||60), y1=y0+q*(26+lift);
+      c.strokeStyle='#6f7a84';c.lineWidth=4;c.beginPath();c.moveTo(x,y0);c.lineTo(x,y1);c.stroke();
+      c.strokeStyle='#ffffff';c.lineWidth=2;c.beginPath();c.moveTo(x-3,y0);c.lineTo(x-3,y1);c.stroke();
+    }
   }
   c.restore();
-  // Парные завитки по краю и восьмилучевая розетка.
-  const scroll=new Path2D('M156 66 Q130 116 104 132 C119 160 80 180 86 150 C97 163 105 139 89 144 Q54 171 68 211 L82 224 L64 238 Q41 267 66 295 C48 261 95 273 70 306 Q106 366 93 396 L44 307 L51 293 Q26 256 48 223 L41 210 Q44 159 80 125 L83 112 Z');
-  const base=new Path2D('M256 484 Q245 483 242 473 Q181 484 136 445 Q156 439 177 452 Q210 469 244 461 C221 438 212 472 201 451 C200 429 235 438 256 456');
-  function emboss(path){
-    c.lineJoin='round';c.lineWidth=6;c.strokeStyle='#865619';c.stroke(path);
-    c.save();c.translate(0,-3);c.strokeStyle='#fff5ac';c.lineWidth=3;c.stroke(path);
-    c.fillStyle=gold;c.fill(path);c.restore();
-  }
-  for(const sign of [1,-1]){
-    c.save();if(sign<0){c.translate(512,0);c.scale(-1,1);}
-    emboss(scroll);emboss(base);c.restore();
-  }
-  const star=new Path2D();
-  for(let i=0;i<16;i++){
-    const a=i*Math.PI/8,r=i%2?18:25;
-    star.lineTo(256+r*Math.cos(a),52+r*Math.sin(a));
-  }
-  star.closePath();emboss(star);
-  c.textAlign='center';c.lineJoin='round';
-  for(const [word,size,y,width,line] of [['100',201,310,282,16],['TEŃGE',54,378,222,8]]){
-    c.font='900 '+size+'px Arial, sans-serif';
-    c.strokeStyle='#fff2a3';c.lineWidth=line+6;c.strokeText(word,256,y,width);
-    c.strokeStyle='#552e10';c.lineWidth=line;c.strokeText(word,256,y,width);
-    c.fillStyle='#ac8553';c.fillText(word,256,y+2,width);
-    c.fillStyle=silver;c.fillText(word,256,y-2,width);
-  }
+  // диск
+  circle(D);c.fillStyle=gold;c.fill();ring(D,'#3a2606',9);ring(D-7,'#ffe28a',4);
+  c.save();circle(D-9);c.clip();
+  for(let y=84;y<430;y+=9){c.fillStyle='rgba(150,98,14,.42)';c.fillRect(80,y,352,3);c.fillStyle='rgba(255,246,196,.5)';c.fillRect(80,y+3,352,2);}
+  c.restore();
+  c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+  c.font='900 176px Arial, sans-serif';
+  c.strokeStyle='#ffdf80';c.lineWidth=30;c.strokeText('200',O,O+6,286);
+  c.strokeStyle='#2e1c02';c.lineWidth=22;c.strokeText('200',O,O+6,286);
+  c.fillStyle='#fffbe6';c.fillText('200',O,O+4,286);
+  // буквы по кольцу
+  const arc=(t,a,r,size,flip)=>{c.font='900 '+size+'px Arial, sans-serif';const step=size*.76/r;[...t].forEach((ch,i)=>{const q=a+(flip?-1:1)*(i-(t.length-1)/2)*step;c.save();c.translate(O+Math.cos(q)*r,O+Math.sin(q)*r);c.rotate(q+(flip?-1:1)*Math.PI/2);c.strokeStyle='#ffffff';c.lineWidth=6;c.strokeText(ch,0,0);c.fillStyle='#3a424b';c.fillText(ch,0,0);c.restore();});};
+  arc('TEŃGE',Math.PI/2,207,48,true);arc('QUB',Math.PI,207,32,false);
+  c.save();c.translate(O+207,O);c.rotate(Math.PI/4);c.fillStyle='#3a424b';c.fillRect(-13,-13,26,26);c.fillStyle='#f3f6f8';c.fillRect(-6,-6,12,12);c.restore();
 }
 
 // ---------- монета ₸ ----------
+const COIN_R = .36;                               // чуть крупнее прежней: издалека читаются кольцо и середина
 let coinGeo = null, coinMats = null;
 // все монеты — один инстанс-меш (3 вызова отрисовки на все монеты вместо 3 на каждую)
 export function makeCoinMesh(max) {
@@ -1278,26 +1270,23 @@ export function makeCoinMesh(max) {
 }
 export function makeCoin() {
   if (!coinGeo) {
-    coinGeo = new THREE.CylinderGeometry(.3,.3,.065,32);
+    coinGeo = new THREE.CylinderGeometry(COIN_R,COIN_R,.075,36);
     coinGeo.rotateX(Math.PI/2);
     // Разворачиваем оборотную сторону по горизонтали относительно камеры.
     const {position,normal,uv}=coinGeo.attributes;
     for(let i=0;i<position.count;i++){
       const nz=normal.getZ(i);
-      if(Math.abs(nz)>.99)uv.setXY(i,.5+nz*position.getX(i)/.6,.5+position.getY(i)/.6);
+      if(Math.abs(nz)>.99)uv.setXY(i,.5+nz*position.getX(i)/COIN_R/2,.5+position.getY(i)/COIN_R/2);
     }
     const face=canvasTex(512,512,tengeFace);
     const milling=canvasTex(512,32,(c,w,h)=>{
-      c.fillStyle='#d19023';c.fillRect(0,0,w,h);
-      for(let x=0;x<w;x+=8){
-        c.fillStyle='#ffeb87';c.fillRect(x,0,3,h);
-        c.fillStyle='#915314';c.fillRect(x+5,0,2,h);
-      }
+      c.fillStyle='#59626b';c.fillRect(0,0,w,h);                 // гурт: 16 секторов, гладкие чередуются с рифлёными
+      for(let x=0;x<w;x+=8)if((x>>5)%2){c.fillStyle='#a5afb8';c.fillRect(x,0,3,h);c.fillStyle='#2f363d';c.fillRect(x+5,0,2,h);}
     });
-    const edge=new THREE.MeshStandardMaterial({map:milling,metalness:.7,roughness:.28,
-      emissiveMap:milling,emissive:0xffb93c,emissiveIntensity:.5});
-    const faceM=new THREE.MeshStandardMaterial({map:face,color:0xffd27a,metalness:.5,roughness:.3,
-      emissiveMap:face,emissive:0xffc860,emissiveIntensity:.62});
+    const edge=new THREE.MeshStandardMaterial({map:milling,metalness:.35,roughness:.35,
+      emissiveMap:milling,emissive:0xffffff,emissiveIntensity:.2});
+    const faceM=new THREE.MeshStandardMaterial({map:face,color:0xb8b8b8,metalness:.15,roughness:.4,
+      emissiveMap:face,emissive:0xffffff,emissiveIntensity:.34});
     coinMats = [edge, faceM, faceM];
   }
   const m = new THREE.Mesh(coinGeo, coinMats);

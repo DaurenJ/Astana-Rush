@@ -663,9 +663,8 @@ export function createTrack(scene) {
     for(const side of [-1,1]){
       const stop=side>0?BAY.right:BAY.left;
       if(stop-d>CFG.viewDistance || stop<d+25 || stop===(side>0?lastStopBus:servedLeft))continue;
-      if(side>0)lastStopBus=stop;
+      if(side>0)lastStopBus=stop; else servedLeft=stop;   // запомнить сразу: иначе автобус ставился заново каждый кадр
       busStops.push(stop); if(busStops.length>8)busStops.shift();
-      else servedLeft=stop;
       if(Math.random()>.62)continue;
       const bus=addObstacle('bus',side>0?1:-2,stop-(side>0?8:3),0,true);
       bus.x=(side>0?CFG.roadHalf:avenue.left)+side*BAY.width/2;

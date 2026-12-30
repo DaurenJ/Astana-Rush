@@ -7,10 +7,10 @@ import { CFG, avenue, laneX } from './config.js';
 import { lang, t } from './i18n.js';
 import { rnd } from './extrasState.js';
 import { CITY } from './cities.js';
-import { PLACES, otherPlace } from './places.js';
+import { PLACES, REGION, otherPlace } from './places.js';
 
 const en = lang === 'en';
-const cityName = (id) => CITY[id][en ? 1 : 0];
+const cityName = (id) => (CITY[id] || REGION[id])[en ? 1 : 0];
 const SHOW = 135;                                     // за сколько метров появляется вопрос
 
 const css = `#quiz{display:none;position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;box-sizing:border-box;width:min(94%,372px);color:#fff;text-align:center;pointer-events:none}
@@ -150,7 +150,7 @@ export function createQuiz({ scene, landmarks, onAnswer }) {
   let cur = null, right = 0, prev = -1, hold = 0, asked = 0;
   function start(q) {
     // чаще спрашиваем про само место, каждый третий раз — про город
-    const ask = PLACES[q.place], byPlace = !!ask && asked++ % 3 !== 2;
+    const ask = PLACES[q.place], byPlace = !!ask && (asked++ % 3 !== 2 || !CITY[q.city]);
     cur = q; hold = 0; line.innerHTML = byPlace ? ASK_PLACE : ASK; ui.classList.remove('after', 'done'); ui.classList.toggle('long', byPlace);
     right = rnd() < .5 ? 0 : 1;
     let mine = [cityName(q.city), ''], other;

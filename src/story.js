@@ -134,6 +134,8 @@ let CHAPTER = BOOK[S.ch];
 // глава пройдена, а следующая уже написана — открываем её
 function turnPage() { if (!S.end || !BOOK[S.ch + 1]) return; S = { ...blank(S.ch + 1), scarf: S.scarf, brand: S.brand, boss: S.boss }; CHAPTER = BOOK[S.ch]; }
 turnPage();
+// История выключена: игрок сразу бежит, без лиц, разговоров и целей на экране. Полученные шарф, сумка и +10 % остаются.
+const ON = false;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* */ } };
 
 const css = `
@@ -242,11 +244,12 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onBra
   }
   return {
     get open_() { return !box.hidden; },
-    get waiting() { return fresh(); },
+    get waiting() { return ON && fresh(); },
     talk,
-    card(el) { el.classList.add('storyCard'); cards.push(el); el.addEventListener('click', (e) => { e.stopPropagation(); sound(); if (fresh() || !step()) talk(); else lines(step().who, step().say.slice(-1), () => close(), taskLine(step()), GO); }); render(); },
+    card(el) { if (!ON) { el.hidden = true; el.style.display = 'none'; return; } el.classList.add('storyCard'); cards.push(el); el.addEventListener('click', (e) => { e.stopPropagation(); sound(); if (fresh() || !step()) talk(); else lines(step().who, step().say.slice(-1), () => close(), taskLine(step()), GO); }); render(); },
     // итоги забега: { deliveries, meters, earned }; true — цель шага выполнена
     report(run) {
+      if (!ON) return false;
       const s = step(); if (S.end || !s?.goal || !S.seen) return false;
       const before = S.have, [kind] = s.goal;
       if (kind === 'places') S.have = S.pl.length;
@@ -261,7 +264,7 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onBra
     begin() { L = { t: 0, dash: 0, clean: 0, rail: 0, row: 0, n: 0, bumped: false, told: false }; chipText = ''; chip.hidden = true; },
     // каждый кадр забега: { dt, d, deliveries, earned, place, bump }
     live(r) {
-      const s = step(); if (!L || S.end || !s?.goal || !S.seen) { chip.hidden = true; return; }
+      const s = step(); if (!ON || !L || S.end || !s?.goal || !S.seen) { chip.hidden = true; return; }
       const [kind, need, limit] = s.goal; let have = 0, text = '', warn = false, off = false;
       L.t += r.dt;
       if (r.deliveries > L.n) { L.row += r.deliveries - L.n; L.n = r.deliveries; L.clean = Math.max(L.clean, L.row); }
@@ -293,7 +296,7 @@ export function createStory(root, { sound, coin, onMoney, onOpen, onScarf, onBra
     get scarf() { return S.scarf; }, get brand() { return S.brand; }, get boss() { return S.boss === true; },
     // проскочил переезд; wantsRail — задание ждёт переезда, пусть появится скорее
     railPassed() { if (L) L.rail++; },
-    get wantsRail() { return !S.end && S.seen && step()?.goal?.[0] === 'rail' && !ready(); },
+    get wantsRail() { return ON && !S.end && S.seen && step()?.goal?.[0] === 'rail' && !ready(); },
     render,
     get debug() { return S; },
   };

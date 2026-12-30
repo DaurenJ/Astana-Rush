@@ -4,6 +4,7 @@
 import { firCrown, firMat } from './flora.js';
 import * as THREE from 'three';
 import { moreGuests } from './guests2.js';
+import { wonders } from './guests3.js';
 import { minersGeo, coalGeo } from './minersStatue.js';
 
 export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
@@ -545,5 +546,5 @@ export function createGuests({ M, canvasTex, mesh, GOLD, seasonal }) {
     return root;
   }
   return { turkistan, aktau, karagandy, aktobe, pavlodar, baikonyr, semey, atyrau, taraz,
-    ...moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex, rod }) };
+    ...moreGuests({ kit, paint, skin, season, ground, leaves, canvasTex, rod }), ...wonders({ kit, paint, skin, season, canvasTex }) };
 }

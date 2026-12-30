@@ -219,13 +219,6 @@ html[lang="en"] #game .big small[lang="ru"] {display:none}
 #game #place {transition:opacity .35s .15s,transform .35s .15s}
 #game:has(#quiz.show) #place,#game:has(#bonus.pop) #place,#game:has(#dvHint.show) #place,#game:has(#sms.show) #place {opacity:0;transition:opacity .08s}
 
-/* собранные асыки: три точки у левого края, исчезают после броска */
-#asyk{position:absolute;left:10px;top:calc(var(--bar-top) + 196px);display:none;flex-direction:column;gap:5px;pointer-events:none;z-index:3}
-#asyk.show{display:flex}
-#asyk i{width:20px;height:13px;border-radius:7px 7px 5px 5px;background:#08244499;border:2px solid #ffffff8c;box-sizing:border-box}
-#asyk i.on{background:#ffc928;border-color:#fff3c4}
-#game:is(.menu) #asyk,#game:has(#over:not([hidden])) #asyk{display:none}
-
 /* уворот и трюк: короткая надпись над курьером, без плашки */
 #thrill{position:absolute;left:50%;top:47%;transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:3;white-space:nowrap;font-weight:900;font-size:19px;color:#ffe15a;text-shadow:0 2px 0 #06223c,0 0 8px #06223ccc}
 #thrill.pop{animation:thrill .95s ease-out}

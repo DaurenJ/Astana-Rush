@@ -256,7 +256,7 @@ export function createEvents({ scene, track, player, audio, landmarks, deliveryN
       const s = c.d + FEAST_AHEAD;
       const cross = Math.round((s - 60) / CFG.crossEvery) * CFG.crossEvery + 60;     // переход со светофором
       const bad = Math.abs(s - cross) < 26 || bayOffset(1, s - 14) || bayOffset(1, s) || bayOffset(1, s + 14) || deliveryNear(s, 75, 45) || landmarks.nearRiver(s) ||
-        landmarks.quizBetween(s - 40, s + 120) || landmarks.gateBetween(s - 40, s + 40) !== null || landmarks.clear(1, s, 'street', { from: -14, to: 14 }) || landmarks.clear(1, s, 'tree', { from: -14, to: 14 });
+        landmarks.gateBetween(s - 40, s + 40) !== null || landmarks.clear(1, s, 'street', { from: -14, to: 14 }) || landmarks.clear(1, s, 'tree', { from: -14, to: 14 });
       if (bad) { feast.next = c.d + 35; return; }
       feast.obj ||= makeToy();
       if (!feast.obj.parent) scene.add(feast.obj);

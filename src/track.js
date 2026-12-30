@@ -15,7 +15,6 @@ import { makeRover } from './delivery.js';
 import { makeOutfitPickup } from './outfits.js';
 import { makeNoteStack, makeLetterTile, suitcaseBody, pickupGlow } from './goods.js';
 import { rookie } from './rookie.js';
-import { makeAsykPickup, makeAsykRing } from './asyk.js';
 import { NEW_YEAR, makeGiftPickup } from './newyear.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -118,7 +117,7 @@ export function createTrack(scene) {
   // и бонусы по одному каждого вида: велосипед и чемодан собираются дольше кадра
   const warmPowers=[['bike',()=>makeRidePickup(true)],['scooter',()=>makeRidePickup(false)],['suitcase',makeSuitcase],
     ['baursak',()=>pickupGlow(makeBaursakPickup())],['energy',()=>pickupGlow(makeEnergyPickup())],['kumys',()=>pickupGlow(makeKumysPickup())],['kozhe',()=>pickupGlow(makeKozhePickup())],
-    ['cashback',()=>pickupGlow(makeCashbackPickup())],['outfit',()=>pickupGlow(makeOutfitPickup())],['asyk',makeAsykPickup],['asykring',makeAsykRing],
+    ['cashback',()=>pickupGlow(makeCashbackPickup())],['outfit',()=>pickupGlow(makeOutfitPickup())],
     ['letter',()=>makeToken(false)],['note',()=>makeToken(true)]];
   function warmTraffic(){
     if(warmIndex>=warmQueue.length){
@@ -171,7 +170,7 @@ export function createTrack(scene) {
   let nextRow = 0, coinsTaken = 0, time = 0, lastPass = null, lastRowS = -1e9;
   let quiet = false, magnetT = 0, magnetY = 1;
   const busStops = [];                              // остановки, где стоит автобус — для звука дверей
-  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, nextAsyk = 90, wantRing = false, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
+  let powers = [], nextPower = 0, nextBaursak = 0, nextEnergy = 0, nextCash = 0, nextOutfit = 0, nextGift = 0, toyAt = () => false;  // самокаты, бауырсаки и NOMAD ENERGY на трассе
   let blueScooter=false, nextBike=true, nextKumys=true;
   let nextRover=230,nextJay=140,firstMerge=true,nextTaxi=85,nextSuitcase=0,dropAt=null,lastDrop=null;
   let roofSource=()=>null;
@@ -213,7 +212,7 @@ export function createTrack(scene) {
     jam = null; nextJam = rnd(900, 1400);
     newWord();nextLetter=65;nextNote=rnd(240,440);
     nextFar=30;farOpen=-5;
-    nextRail=0;lastGate=0;nextAsyk=90;wantRing=false;
+    nextRail=0;lastGate=0;
     works = null; nextWorks = rnd(255, 305); nextRoofRun = rnd(350, 550);
     nextKumys = Math.random() < .5;
     nextRow = FIRST_ROW; lastPass = null; lastRowS = -1e9; coinsTaken = 0; nextPower = rnd(140, 210); nextBaursak = rnd(380, 560); nextEnergy = rnd(450, 700); nextCash = rnd(300, 500); magnetT = 0; nextOutfit = rnd(220, 380); nextGift = rnd(60, 95);
@@ -455,16 +454,6 @@ export function createTrack(scene) {
        powers.some(p=>Math.abs(at-p.s)<9) ||
        obstacles.some(o=>o.lane===lane && !o.k && o.s<at+2 && o.s+o.p.len>at-2))return;
     if(rookie.level(at)<2)return;
-    if(at>=nextAsyk || wantRing){
-      // асық; после третьего — круг для броска в свободной полосе
-      const type=wantRing?'asykring':'asyk';
-      if(wantRing && inDelivery(at,130))return;
-      const obj=powerPool[type].pop() || (wantRing?makeAsykRing():makeAsykPickup());
-      obj.userData.reset?.();scene.add(obj);
-      powers.push({type,lane,x:laneX(lane,at),s:at,obj,taken:false});
-      wantRing=false;nextAsyk=at+rnd(95,165);
-      return;
-    }
     const note=at>=nextNote;
     if(!note && (at<nextLetter || powers.some(p=>p.type==='letter'&&!p.taken)))return;
     const type=note?'note':'letter',obj=powerPool[type].pop() || makeToken(note);
@@ -1192,7 +1181,7 @@ export function createTrack(scene) {
       } else {
         c.obj.position.set(c.x, c.y + Math.sin(time * 4 + c.s) * 0.06, z);
       }
-      if (z >= -CFG.viewDistance && ci < COIN_MAX) {
+      if (z >= -CFG.viewDistance && z < 1.6 && ci < COIN_MAX) {        // позади курьера не рисуем: у камеры монета закрывала весь экран
         c.obj.rotation.y = c.taken ? time * 14 : Math.sin(time * 3 + c.s * 0.3) * 0.85;   // покачивается лицом к игроку: ребром не встаёт
         c.obj.updateMatrix();
         coinMesh.setMatrixAt(ci++, c.obj.matrix);
@@ -1490,7 +1479,7 @@ export function createTrack(scene) {
   }
 
   reset();
-  return { addGate, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead, requestRing(){wantRing=true;}, setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
+  return { addGate, clearVehicles, stopsNear: (a, b) => stopsBetween(a, b).length > 0, busStops, clearAhead,  setToyCheck(fn){toyAt=fn;}, warmTraffic, stock:()=>[...Object.values(pools).flat(),...Object.values(powerPool).flat()], setRoofSource(fn){roofSource=fn;}, setDropSource(fn){dropAt=fn;}, get word(){return word;}, get letterIndex(){return letterIndex;}, changeRoad, made, setWinterCheck: (fn) => { isWinter = fn; }, get works() { return works; }, get jam() { return jam; }, spawnMotorcade, setStopsCheck: (fn) => { stopsBetween = fn; }, setLrtCheck: (fn,end=()=>0,prepare=()=>{}) => { underLrt = fn; railEnd=end; prepareTrain=prepare; }, spawnConvoy, addCoinAt, collectPower, setGateCheck: (fn) => { gateBetween = fn; }, setDeliveryCheck: (fn) => { deliveryNear = fn; }, reset, update, hit, groundAt, collect, spawn: (type, lane, s, v = 0) => addObstacle(type, lane, s, v), get coins() { return coinsTaken; }, get obstacles() { return obstacles; }, get _powers() { return powers; }, set quiet(v) { quiet = v; }, magnet(t) { magnetT = t; }, get magnetT() { return magnetT; }, setMagnetY(y) { magnetY = y; }, get quiet() { return quiet; } };
 }
 
 

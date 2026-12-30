@@ -141,7 +141,7 @@ export function createRailway({ scene, track, player, audio, landmarks, delivery
   // ---------- где поставить ----------
   const crossAt = (s) => Math.round((s - 60) / CFG.crossEvery) * CFG.crossEvery + 60;
   function free(S) {
-    if (Math.abs(S - crossAt(S)) < 36 || landmarks.nearRiver(S) || landmarks.quizBetween(S - 90, S + 90) || landmarks.gateBetween(S - 60, S + 60) !== null || deliveryNear(S, 95, 70)) return false;
+    if (Math.abs(S - crossAt(S)) < 36 || landmarks.nearRiver(S) || landmarks.gateBetween(S - 60, S + 60) !== null || deliveryNear(S, 95, 70)) return false;
     for (const x of [-60, -30, 0, 30, 60]) if (landmarks.lrtAt(S + x)) return false;
     if (landmarks.turnNear(S, 150)) return false;
     for (const side of [-1, 1]) if (landmarks.clear(side, S, 'building', { from: -13, to: 13 })) return false;

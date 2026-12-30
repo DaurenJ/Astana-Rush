@@ -388,11 +388,21 @@ export function createWorld(scene) {
   const frontageSnow=canvasTex(256,256,(g,w,h)=>{
     g.fillStyle='#a6a7a4';g.fillRect(0,0,w,h);grain(g,w,h,29);
   },FORECOURT_WIDTH/FORECOURT_TILE,FORECOURT_LENGTH/FORECOURT_TILE);
+  // земля у домов зимой под снегом; грунт лишь чуть проступает
+  function snowOver(){
+    const c=frontageSnow.image,g=c.getContext('2d');
+    g.fillStyle='rgba(236,242,249,.84)';g.fillRect(0,0,c.width,c.height);
+    for(let i=0;i<9;i++){const x=(i*97)%256,y=(i*61)%256,r=34+i%3*14;
+      for(const dx of [-256,0,256])for(const dy of [-256,0,256]){const q=g.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);q.addColorStop(0,i%3?'rgba(255,255,255,.4)':'rgba(176,193,214,.24)');q.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=q;g.fillRect(x+dx-r,y+dy-r,2*r,2*r);}}
+    frontageSnow.needsUpdate=true;
+  }
+  snowOver();
   // Optional compressed texture: fallback is immediately usable, even offline.
   const groundArt=new Image();
   groundArt.onload=()=>{
     const c=frontageSnow.image;
     c.getContext('2d').drawImage(groundArt,0,0,c.width,c.height);
+    snowOver();
     frontageSnow.needsUpdate=true;
   };
   groundArt.src='assets/urban-ground.webp';

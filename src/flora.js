@@ -234,16 +234,27 @@ function petals() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 export function groundLitter() {
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), r = rng(17);
-  for (let i = 0; i < 74; i++) {
-    const x = 20 + r() * 472, y = 20 + r() * 472, k = 190 + r() * 65 | 0, a = r() * 6.283, s = 6 + r() * 5;
-    g.fillStyle = `rgb(${k},${k * (.78 + r() * .22) | 0},${k * .9 | 0})`;
-    for (let p = -1; p <= 1; p++) leafShape(g, x, y, a + p * .75, s * (p ? 1.3 : 1.8), s * .42);
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), r = rng(17);
+  // кленовый, берёзовый и липовый лист натурального размера; лежат кучками, а не сеткой
+  const TONES = ['#d99a2b', '#c9761f', '#e3b546', '#a9531d', '#8a4a22', '#bf8f33', '#97682c'];
+  const maple = (s) => { g.beginPath(); for (let i = 0; i <= 20; i++) { const a = i / 20 * 6.283, q = s * (.52 + .48 * Math.pow(Math.abs(Math.cos(a * 2.5)), 1.4)) * (i === 0 || i === 20 ? .5 : 1); g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); };
+  const oval = (s) => { g.beginPath(); g.moveTo(-s, 0); g.quadraticCurveTo(-s * .2, -s * .85, s, 0); g.quadraticCurveTo(-s * .2, s * .85, -s, 0); };
+  for (let k = 0; k < 34; k++) {
+    const X = r() * 1024, Y = r() * 1024, n = 1 + (r() * r() * 11 | 0);
+    for (let i = 0; i < n; i++) {
+      const x = X + (r() - .5) * 120, y = Y + (r() - .5) * 120, s = 7 + r() * 5, a = r() * 6.283, flat = .55 + r() * .45, shape = r() < .45 ? maple : oval, tone = TONES[r() * 7 | 0];
+      for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) {
+        if (Math.abs(x + dx - 512) > 530 || Math.abs(y + dy - 512) > 530) continue;
+        g.save(); g.translate(x + dx, y + dy); g.rotate(a); g.scale(1, flat);
+        g.fillStyle = '#2b2620'; g.translate(1.5, 1.5); shape(s); g.fill(); g.translate(-1.5, -1.5);
+        g.fillStyle = tone; shape(s); g.fill(); g.strokeStyle = 'rgba(70,35,10,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-s * 1.2, 0); g.lineTo(s * .8, 0); g.stroke(); g.restore();
+      }
+    }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: .5, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const spring = petals();
-  return { tex: t, extra: spring, mat: m, season(name) { m.map = name === 'spring' ? spring : t; m.visible = name === 'autumn' || name === 'spring'; m.color.setHex(name === 'autumn' ? 0xf0962a : 0xffc4d8); } };
+  return { tex: t, extra: spring, mat: m, season(name) { m.map = name === 'spring' ? spring : t; m.visible = name === 'autumn' || name === 'spring'; m.color.setHex(name === 'autumn' ? 0xffffff : 0xffc4d8); } };
 }
 
 // Роща за деревьями парка: ели, кроны и кусты — по одной сетке на материал
@@ -257,4 +268,20 @@ export function groveFoliage() {
   for (let i = 0; i < 12; i++) leaves.push(ball(-1.4 + Math.cos(i * 2.5) * .55, .5, -8 + i * 1.41, .95, i * 1.7));
   const set = [[fir([[1, 4, 7.6], [3, -8, 5], [13, -1, 11]]), firMat(false)], [fir([[6, -4, 10], [10, 6, 8.9], [.4, -2, 5.6]]), firMat(true)], [mergeGeometries(leaves), leafMat('flLeaf', 0xffffff)]];
   return set.map(([g, m]) => { g.userData.shared = true; const o = new THREE.Mesh(g, m); return o; });
+}
+
+// Для скверов у достопримечательностей: пышный куст, цветочная кочка, ёлка и плотная изгородь.
+// Материалы свои: сквер красит их по сезону отдельно от деревьев.
+export function squareGreens() {
+  const leaf = (color) => leafy(new THREE.MeshStandardMaterial({ map: (leafMap ||= leafTex()), color, alphaTest: .42, side: THREE.DoubleSide, vertexColors: true, roughness: .95 }), 0);
+  const wall = canvas(256, (g, S) => {
+    const r = rng(53); g.fillStyle = '#4c5148'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 1500; i++) { const k = 90 + i / 1500 * 130 + r() * 35 | 0, x = r() * S, y = r() * S, a = r() * 6.283; g.fillStyle = `rgb(${k},${k},${k * .9 | 0})`; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (Math.abs(x + dx - S / 2) < S * .56 && Math.abs(y + dy - S / 2) < S * .56) leafShape(g, x + dx, y + dy, a, 13 + r() * 6, 5); }
+  });
+  wall.wrapS = wall.wrapT = THREE.RepeatWrapping;
+  return {
+    bush: cards([[0, 0, 0, 1]], 16, 1.05, 23, [0, -.2, 0], .9), tuft: cards([[0, 0, 0, .8]], 5, 1.3, 47, [0, -.4, 0], .5),
+    flower: cards([[0, 0, 0, 1]], 6, 1.5, 83, [0, -.6, 0], .55), fir: firCards(9, 6, 99),
+    leaf, wall, flowerMat: () => leafy(new THREE.MeshStandardMaterial({ map: (flowerMap ||= flowerTex()), alphaTest: .4, side: THREE.DoubleSide, vertexColors: true, roughness: .95 }), 0), firMat: firMat(false),
+  };
 }

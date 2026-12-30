@@ -44,7 +44,7 @@ async function load() {
 export function createChill({ scene, landmarks, deliveryNear, feastAt }) {
   const bubble = phrase(); scene.add(bubble);
   let guy = null, loading = false, spot = null, garden = null, time = 0;
-  const free = (s) => !bayOffset(1, s) && !feastAt(s, 12) && !deliveryNear(s, 26, 26) && !landmarks.nearRiver(s) && !landmarks.quizBetween(s - 40, s + 60);
+  const free = (s) => !bayOffset(1, s) && !feastAt(s, 12) && !deliveryNear(s, 26, 26) && !landmarks.nearRiver(s);
   function hide() { if (guy) guy.root.visible = false; bubble.visible = false; }
   function preload() {
     if (loading) return false;

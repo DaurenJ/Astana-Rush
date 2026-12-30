@@ -24,7 +24,6 @@ import { createLRT } from './lrt.js';
 import { createEvents } from './events.js';
 import { createCityHumor, createStreetTalk } from './cityHumor.js';
 import { createTurns } from './turns.js';
-import { createQuiz } from './quiz.js';
 import { setTreesWinter, setTreeModels, setTreeBillboards, updateTreeBillboards, setMeshyTrees } from './trees.js';
 import { setCityNight, setCityModels } from './city.js';
 import { setVehiclesNight, setCarModels, setCarArt, setWorkerModel, makeSiteEngineer, setWorkProps } from './props.js';
@@ -60,7 +59,6 @@ import { GIVE_TIME } from './player.js';
 import { audio } from './audio.js';
 import { createSlowTime } from './slowTime.js';
 import { createNotices } from './notices.js';
-import { ASYK_NEED } from './asyk.js';
 import { createRevive } from './revive.js';
 import { clearToasts } from './extrasState.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -207,7 +205,7 @@ function deliveryS(k) {
     const prev=dvPlan.at(-1)??0;
     let s = dvPlan.length ? prev + CFG.deliveryEvery : rookie.runs===0 && !fixedStopDemo ? 900 : CFG.deliveryFirst;
     s+=Math.round((Math.random()-.5)*(dvPlan.length?160:90));
-    while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35) || landmarks.gateBetween(s - 45, s + 75) !== null || landmarks.quizBetween(s - 210, s + 165)) s += 60;
+    while (landmarks.nearRiver(s) || landmarks.nearRiver(s + 35) || landmarks.gateBetween(s - 45, s + 75) !== null) s += 60;
     // Если ТРЦ попадает в этот отрезок, следующая доставка — у его входа.
     const mall=fixedStopDemo?null:landmarks.mallStopBetween(prev+240,s+260);
     if(mall!==null)s=mall;
@@ -256,7 +254,7 @@ track.setRoofSource(world.roofSource);
 track.setDropSource(landmarks.dropAt);
 track.setToyCheck((s) => events.feastAt(s, 10));
 track.setWinterCheck(() => weather.winter);
-track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!railway?.near(s, b, a) || !!landmarks.quizBetween(s - a, s + b));   // у арок с городами дорога пустая
+track.setDeliveryCheck((s, b, a) => deliveryNear(s, b, a) || (turns ? turns.near(s, b, a) : false) || !!railway?.near(s, b, a));   // у арок с городами дорога пустая
 const player = createPlayer(scene);
 player.setOutfit(outfitById(progress.outfit));   // образ из гардероба (модель — когда загрузится)
 const input = createInput(root, () => startSprint());
@@ -314,18 +312,7 @@ turns = createTurns({
     newStreet: () => { world.refresh(player.st.distance); },
   },
 });
-// загадка «Из какого города?»: две арки с ответами, полоса = ответ; ошибка ничем не грозит
-const QUIZ_PAY = 3000, QUIZ_TIME = 10;
-const quiz = createQuiz({ scene, landmarks, onAnswer(result, city) {
-  if (result === 'right') {
-    finds += QUIZ_PAY; timeLeft += QUIZ_TIME; updateEarn(true);
-    audio.delivery(); audio.coin(10); runFx.celebrate?.(player.st);
-    return '+' + money(QUIZ_PAY) + ' · +' + QUIZ_TIME + ' ' + t('с');
-  } else {
-    if (result === 'wrong') audio.bonk();
-    return '📍 ' + t('Это {0}!', city);
-  }
-} });
+const PLACE_TIME = 5;                            // пробежал мимо знаменитого места Казахстана — немного времени в подарок
 let turnYaw = 0, jamWarned = -1;
 const UP = new THREE.Vector3(0, 1, 0);
 const weather = createWeather(scene);
@@ -719,37 +706,7 @@ function updateThrill(dt){
     }
   }
 }
-// Асық ату: бросок сам, когда курьер подбежал к кругу; важно выбрать полосу.
-let asyks = 0;
-const ASYK_PAY = 5000, ASYK_TIME = 5, SARQYT_PAY = 5000;
-function renderAsyks() {
-  let n = $('asyk');
-  if (!n) { n = document.createElement('div'); n.id = 'asyk'; n.innerHTML = '<i></i>'.repeat(ASYK_NEED); $('game').append(n); }
-  [...n.children].forEach((e, i) => e.classList.toggle('on', i < asyks));
-  n.classList.toggle('show', asyks > 0);
-}
-function updateAsyk() {
-  const st = player.st;
-  for (const p of track._powers) {
-    if (p.type !== 'asykring') continue;
-    const ahead = p.s - st.distance, u = p.obj.userData;
-    if (!u.thrown() && ahead < 9 + speed * .45 && ahead > 2 && state === 'run') {
-      const off = Math.abs(st.x - p.x);
-      p.hits = st.railX != null ? 0 : off < 1.15 ? 5 : off < 3.3 ? 2 : 0;
-      u.throwFrom(st.x, st.y + 1.3, -.4, p.hits);
-      asyks = 0; renderAsyks();
-    }
-    if (p.struck && !p.paid) {
-      p.paid = true;
-      if (p.hits) {
-        const sum = p.hits === 5 ? ASYK_PAY : 1500;
-        finds += sum; if (p.hits === 5) { dance('zhorga',2.4); timeLeft += ASYK_TIME; runFx.celebrate?.(st); }
-        audio.asyk(p.hits); updateEarn(true);
-        showBonus(p.hits === 5 ? t('Асық! Бесеуі де! +{0} · +{1} с', money(sum), ASYK_TIME) : t('Асық! +{0}', money(sum)));
-      }
-    }
-  }
-}
+const SARQYT_PAY = 5000;
 function dvHint(target,left,ready,ahead){
   cue.classList.toggle('show',!!target);
   if(!target){if(cueText.textContent)cueText.textContent='';return;}
@@ -1028,7 +985,7 @@ function updateInspector(dt) {
   const st = player.st, d = st.distance;
   // появляется, когда курьер бежит по проезжей части (не у прилавка и не на мосту)
   if (state === 'run' && !tut.active && !inspector.active && !bully.active && d > nextInspector && rookie.level(d) === 2 && !railway.near(d, 300, 40)) {
-    const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30) && !landmarks.quizBetween(d - 20, d + 260);
+    const ok = !bayOffset(1,d+80) && !bayOffset(-1,d+80) && (!track.works || d > track.works.to) && !avenue.yard && st.lane >= (avenue.classic?-1:-2) && st.lane <= 1 && dv.phase === 'idle' && !landmarks.nearRiver(d + 80) && !deliveryNear(d + 80, 60, 30);
     if (ok && inspector.spawn(d + 80, st.lane)) nextInspector = d + rnd(700, 1100);
     else nextInspector = d + 60;
   }
@@ -1053,8 +1010,8 @@ const BULLY_PRIZE = 500;                      // оттолкнул первым
 let nextBully = bullyDemo ? 40 : 450, bullyWins = 0;
 function updateBully(dt) {
   const st = player.st, d = st.distance;
-  const clear = !railUntil && !railGrace && dv.phase === 'idle' && ghostT <= 0 && st.scooter <= 0 && st.energy <= 0 && !quiz.active &&
-    !landmarks.nearRiver(d) && !landmarks.nearRiver(d + 60) && !deliveryNear(d + 60, 70, 20) && !landmarks.quizBetween(d - 20, d + 120) &&
+  const clear = !railUntil && !railGrace && dv.phase === 'idle' && ghostT <= 0 && st.scooter <= 0 && st.energy <= 0 &&
+    !landmarks.nearRiver(d) && !landmarks.nearRiver(d + 60) && !deliveryNear(d + 60, 70, 20) &&
     !(track.jam && d + 70 > track.jam.from && d < track.jam.to + 15);
   if (state === 'run' && !bully.active && d > nextBully && (bullyDemo || rookie.level(d) === 2) && !railway.near(d, 260, 40)) {
     const ok = clear && !tut.active && !inspector.active && !st.air && bully.spawn(st.lane);
@@ -1420,7 +1377,7 @@ function resetRun() {
   if (state === 'over' && story.waiting && !storySkip && !debugMode) { story.talk(() => { storySkip = true; restart(); }); return; }
   storySkip = false;
   hud.over.hidden = true;
-  asyks=0; renderAsyks(); dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintK=0;
+  dv.sarqyt=false; thrill.reset(); dashT=sprintT=sprintK=0;
   notices.clear(); clearToasts(); revive.close(); revived=false; reviveCost=0; reviveGhost=false;
   crossingRequest=null;
   railUntil=railGrace=0;railBend=railCrash=null;bendHint=false;
@@ -1444,7 +1401,7 @@ function resetRun() {
   inspector.hide(); nextInspector = earlyPatrol ? 25 : rnd(650, 900);
   bully.hide(); nextBully = bullyDemo ? 40 : rnd(380, 520); bullyWins = 0;
   events.reset(); railway.reset();
-  quiz.reset(); turns.reset(); hud.turnSign.classList.remove('show');
+  turns.reset(); hud.turnSign.classList.remove('show');
   clearTimeout(smsTimer);
   hud.sms.classList.remove('show');
   rollWeather();
@@ -1860,7 +1817,7 @@ function step(real) {
   showBend();
   input.tick(real);
   // вопрос о городе или СМС на экране — награды ждут своей очереди
-  notices.tick(real,hud.sms.classList.contains('show')||$('quiz')?.classList.contains('show'));
+  notices.tick(real,hud.sms.classList.contains('show'));
   tickExpress(clockDt);
   updateDelivery(dt); // на стартовом экране точка просто стоит на своём месте впереди
   if (state === 'menu') {
@@ -1944,6 +1901,7 @@ function step(real) {
   player.update(dt, speed, state==='run' && dv.phase==='idle' ? track.obstacles : null, events.debug.wind);
   // пробежал свой рекорд — қара жорға
   if(state==='run' && best>=150 && fromD<best && player.st.distance>=best){dance('zhorga',4);audio.dombra();runFx.celebrate?.(player.st);runFx.fireworks(player.st,6);}
+  if (state === 'run' && landmarks.guestBetween(fromD + .001, player.st.distance)) { timeLeft += PLACE_TIME; audio.coin(8); showSmall(t('📍 Известное место! +{0} с', PLACE_TIME)); }
   if(state==='run' && landmarks.gateBetween(fromD+.001,player.st.distance)!==null){
     timeLeft+=GATE_TIME;
     showBonus(t('🏛 Арка! +{0} с',GATE_TIME));
@@ -1967,7 +1925,6 @@ function step(real) {
   if (avenue.classic) placeLabel = lrt.update(dt, player.st.distance, !!railUntil && dv.left, !!railUntil) || placeLabel;
   if (state === 'run') storyLive(dt);
   cityVoices(player.st.distance);
-  quiz.update(dt, { d: player.st.distance, running: state === 'run', lane: player.st.lane, away: !!railUntil });
   updateInspector(dt);
   updateBully(dt);
   const wasBlowing = weather.blizzard > 0;
@@ -1990,8 +1947,8 @@ function step(real) {
   }
   {
     const d = player.st.distance;
-    const calm = !blowing && !railway.near(d, 230, 25) && !landmarks.quizBetween(d - 30, d + 200) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
-    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !railway.cur && !landmarks.quizBetween(d - 30, d + 390) && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
+    const calm = !blowing && !railway.near(d, 230, 25) && dv.phase === 'idle' && !landmarks.nearRiver(d + 100) && !deliveryNear(d + 60, 80, 30);
+    shake = Math.max(shake, events.update(dt, { d, speed, state, calm, allowConvoy: !blowing && !railway.cur && avenue.classic && (!track.works || d > track.works.to) && !deliveryNear(d, 390, 30), canPush: !blowing && (!avenue.classic || player.st.lane>=-1) && !railUntil && !railGrace && dv.phase === 'idle' && !tut.active && ghostT<=0 && player.st.laneT===1 && player.st.slideT<=0 && player.st.stumbleT<=0 }));
     // час пик: предупреждение перед пробкой
     const jam = track.jam;
     if (jam && state === 'run' && jam.from - d < 130 && jam.from - d > 0 && jamWarned !== jam.from) {
@@ -2013,7 +1970,6 @@ function step(real) {
     const falling=track._powers.find(p=>p.type==='suitcase'&&!p.warned&&p.s-player.st.distance<110);
     if(falling){falling.warned=true;falling.atlant ? tip('atlant',t('💼 С ЖК «Атлант» падает чемодан с деньгами!'),4) : tip('case',t('💼 Чемодан с деньгами падает с крыши!'));}
   }
-  updateAsyk();
   updateThrill(dt);
   if (state === 'run') {
     const hb = player.hitbox();
@@ -2087,11 +2043,6 @@ function step(real) {
       }
       if (pw) runFx.burst(player.st,pw === 'kozhe' ? 'kumys' : pw);
       if (pw === 'baursak') collectBaursak();
-      if (pw === 'asyk') {
-        asyks++; audio.asyk(asyks); renderAsyks();
-        if (asyks >= ASYK_NEED) { track.requestRing(); tip('ring', t('Асық ату! Встань напротив круга'), 3); }
-        else tip('asyk', t('Асық! Собери три — и бросай'), 2);
-      }
       if (pw === 'scooter' || pw === 'bike') {
         events.onScooter(player.st.distance);
         player.selectRide(pw==='bike',pickup.obj.userData.spin.userData.blue);
@@ -2156,7 +2107,7 @@ function step(real) {
   // City moments only read existing game state; they never spawn geometry or change movement.
   const st=player.st,d=st.distance,works=track.works,jam=track.jam;
   cityHumor.update(dt,{running:state==='run',d,
-    canStart:rookie.level(d)===2 && !tut.active && !quiz.active && !notices.current && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
+    canStart:rookie.level(d)===2 && !tut.active && !notices.current && dv.phase==='idle' && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),
     winter:weather.winter,rain:weather.rain,wind:events.debug.wind.phase==='gust',
     works:!!(works&&d>=works.from-65&&d<=works.to+5),jam:!!(jam&&d>=jam.from-65&&d<=jam.to+5),
     snowHits:world.snowHitCount,jumping:st.air&&st.vy>0&&!st.dropping,
@@ -2167,7 +2118,7 @@ function step(real) {
   updateCamera(real);
   const moving = state === 'run' && dv.phase === 'idle';
   // болтают, только когда на экране нет ничего важного
-  streetTalk.update(dt,moving && !events.talking && !tut.active && !quiz.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
+  streetTalk.update(dt,moving && !events.talking && !tut.active && !notices.current && !hud.dvHint.classList.contains('show') && !railUntil && !railGrace && !hud.sms.classList.contains('show') && !hud.turnSign.classList.contains('show'),world.walkers,track.obstacles,camera,W,H,speed);
   runFx.update(dt,moving ? speed : 0,moving ? Math.max(scooterK,sprintK) : 0,perf.level);
   updateTreeBillboards(camera);
   // при ускорении обзор чуть шире — видно скорость
@@ -2253,7 +2204,7 @@ function prepareStep() {                         // true — можно пока
   const end = now + 24;
   while (more && !late && performance.now() < end) {
     if (prep.stage === 0) { if (!track.warmTraffic()) prep.stage = 1; }
-    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !world.paving.prewarm(renderer)) { quizReady = true; quiz.prewarm(); prep.stage = 2; } }
+    else if (prep.stage === 1) { if (!landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !world.paving.prewarm(renderer)) { quizReady = true; prep.stage = 2; } }
     else if (prep.stage === 2) { warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock); prep.done++; if (!warmer.load()) prep.stage = 3; }
     // первое обращение к программе ждёт её сборки — ждём здесь, а не посреди забега
     else { const next = renderer.info.programs[prep.ask++]; if (next) next.getUniforms(); else more = false; }
@@ -2307,7 +2258,6 @@ function renderFrame(now) {
   // города для загадок достраиваем по одному, пока никто не бежит
   if (ready && (state === 'menu' || state === 'over') && ++idleFrames % 8 === 0 && !landmarks.buildAhead() && !events.prewarm() && !railway.prewarm() && !world.paving.prewarm(renderer) && !quizReady) {
     quizReady = true;
-    if (state === 'menu') quiz.prewarm();
   }
   if (ready) (warmer ||= createWarmer(renderer, scene, camera, landmarks, track.stock)).tick(state, player.st.distance);
   const meters = Math.floor(player.st.distance);
@@ -2358,7 +2308,7 @@ requestAnimationFrame(frame);
 // Обычная игра предоставляет загрузчику лишь безопасный статус.
 if (debugMode) window.__THREE = THREE;
 window.__game = debugMode ? {
-  avenue, deliveryS, landmarks, quiz, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
+  avenue, deliveryS, landmarks, dv, delivery, inspector, bully, weather, lrt, events, cityHumor, turns, selectRoad, startGame, setPause, audio, camera, scene, renderer,
   get railway() { return railway; }, tazy, lighting, get menuK() { return menuK; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
   CFG, player, track, restart, perf, act: (a) => {if(!railInput(a) && !medianInput(a))player.act(a);}, get guard() { return guard; }, set guard(v) { guard = v; }, carSprites: (c) => updateCarSprites(c),
   get state() { return state; }, get lastHit() { return lastHit && lastHit.type; },

@@ -1108,7 +1108,7 @@ function zherAna() {
 // Забег идёт без выбора берега: левый берег (новая Астана) и правый берег
 // (старый город) чередуются, между ними — мост через Есиль.
 // x — отступ от оси дороги (слева за разделителем ещё вторая проезжая часть).
-// Загадка «Из какого города?»: здание-гость стоит через QUIZ_AHEAD м после арок с ответами (quiz.js).
+// Знаменитые места других городов стоят у дороги по очереди (guests*.js).
 const QUIZ_AHEAD = 92;
 // Земля вокруг гостя. Дорога и площадь вдали растворяются в тумане, а здание видно за 250 м:
 // без своей лужайки оно выглядит висящим в воздухе. Края лужайки мягко сходят на нет.
@@ -1372,10 +1372,9 @@ export function createLandmarks(scene) {
       return;
     }
   }
-  // загадка, чьи арки стоят в отрезке [lo, hi]
-  function quizBetween(lo, hi) {
-    ensure(hi + QUIZ_AHEAD);
-    for (let i = firstAt(lo + QUIZ_AHEAD); i < plan.length && plan[i].s <= hi + QUIZ_AHEAD; i++) if (plan[i].quiz) return plan[i].quiz;
+  // знаменитое место Казахстана, мимо которого пробегаем на отрезке (lo, hi]
+  function guestBetween(lo, hi) {
+    for (let i = firstAt(lo); i < plan.length && plan[i].s <= hi; i++) if (plan[i].quiz) return plan[i];
     return null;
   }
   // вокзал у железнодорожного переезда: уже стоит перед ним или ставим сами, если рядом пусто
@@ -1677,7 +1676,6 @@ export function createLandmarks(scene) {
         m.color.copy(m.userData.base).lerp(SKY, f);
         m.emissive.copy(m.userData.baseE).lerp(SKY, f * 0.22);   // сильнее — здание выцветает добела
       }
-      if (it.quiz && !it.quiz.done) continue;                    // название — только после ответа
       if (!label && ahead < 240 && ahead > (it.quiz ? 8 : 40)) label = it.label || o.obj.userData; // название — пока хорошо видно впереди
 
     }
@@ -1788,7 +1786,7 @@ export function createLandmarks(scene) {
     }
   }
 
-  return { stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, quizBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
+  return { stationBefore, addStation, update, clear, districtAt, streetAt, reset, megaAt, megaStopBetween, mallAt, mallStopBetween, gateBetween, guestBetween, dropAt, nearRiver, riverDist, gardenNear, lrtSegments, lrtAt, turnNear, setNight, extras, get plan() { return plan; },
     // один недостроенный город за вызов; false — все готовы
     buildAhead() {
       for (let i = 0; i < QUIZ.length; i++) { const r = QUIZ[(quizNext + i) % QUIZ.length]; if (!objs.has(r.make)) { build(r); return true; } }
